@@ -44,6 +44,7 @@ import androidx.navigation.compose.rememberNavController
 import ua.monosync.core.Currency
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.Kind
+import ua.monosync.data.db.cur
 import ua.monosync.data.db.Source
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.ui.components.FitText
@@ -241,6 +242,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             }
             composable("notion") {
                 val discovery by vm.discovery.collectAsStateWithLifecycle()
+                val notionParents by vm.notionParents.collectAsStateWithLifecycle()
                 NotionScreen(
                     settings = settings,
                     hasToken = notionToken != null,
@@ -261,6 +263,11 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onIncludeTime = { vm.setNotionIncludeTime(it) },
                     onStartAt = { vm.setNotionStartAt(it) },
                     onDisconnect = { vm.disconnectNotion() },
+                    parents = notionParents,
+                    defaultCurrency = accounts.firstOrNull { it.id == settings.primaryAccountId }?.cur ?: Currency.UAH,
+                    onFindParents = { vm.findNotionParents(it) },
+                    onCancelParents = { vm.cancelNotionParents() },
+                    onCreateTemplate = { page, cur -> vm.createNotionTemplate(page, cur) },
                 )
             }
             composable("accounts") {

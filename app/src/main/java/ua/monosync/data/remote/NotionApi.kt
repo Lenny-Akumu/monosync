@@ -31,6 +31,8 @@ data class NotionDataSource(
     val properties: List<NotionProperty>,
 )
 
+data class NotionPage(val id: String, val title: String)
+
 data class NotionRow(val id: String, val title: String, val numbers: Map<String, Double?>)
 
 class NotionApi(private val tokenProvider: () -> String?) {
@@ -68,6 +70,58 @@ class NotionApi(private val tokenProvider: () -> String?) {
             cursor = if (o["has_more"]?.jsonPrimitive?.contentOrNull == "true") o.str("next_cursor") else null
         } while (cursor != null)
         return result
+    }
+
+    suspend fun searchPages(): List<NotionPage> {
+        val result = mutableListOf<NotionPage>()
+        var cursor: String? = null
+        do {
+            val body = buildJsonObject {
+                putJsonObject("filter") { put("property", "object"); put("value", "page") }
+                put("page_size", 100)
+                cursor?.let { put("start_cursor", it) }
+            }
+            val o = request("POST", "/search", body)
+            o["results"]?.jsonArray?.forEach { el ->
+                val page = el.jsonObject
+                val parentType = page["parent"]?.jsonObjectOrNull()?.str("type")
+                if (parentType == "database_id" || parentType == "data_source_id") return@forEach
+                if (page["in_trash"]?.jsonPrimitive?.contentOrNull == "true" || page["archived"]?.jsonPrimitive?.contentOrNull == "true") return@forEach
+                val title = page["properties"]?.jsonObjectOrNull()?.values?.map { it.jsonObject }
+                    ?.firstOrNull { it.str("type") == "title" }?.get("title").plainText()
+                page.str("id")?.let { result += NotionPage(it, title.ifBlank { "Без назви" }) }
+            }
+            cursor = if (o["has_more"]?.jsonPrimitive?.contentOrNull == "true") o.str("next_cursor") else null
+        } while (cursor != null)
+        return result
+    }
+
+    suspend fun createChildPage(parentPageId: String, title: String, icon: JsonObject, children: JsonArray): String {
+        val body = buildJsonObject {
+            putJsonObject("parent") { put("type", "page_id"); put("page_id", parentPageId) }
+            put("icon", icon)
+            putJsonObject("properties") { put("title", title(title)) }
+            put("children", children)
+        }
+        return request("POST", "/pages", body).str("id") ?: throw ApiException(500, "Notion не повернув id сторінки")
+    }
+
+    /** Creates an inline database under a page and returns the id of its data source. */
+    suspend fun createDatabase(parentPageId: String, name: String, icon: JsonObject, properties: JsonObject): String {
+        val body = buildJsonObject {
+            putJsonObject("parent") { put("type", "page_id"); put("page_id", parentPageId) }
+            putJsonArray("title") { add(buildJsonObject { putJsonObject("text") { put("content", name) } }) }
+            put("is_inline", true)
+            put("icon", icon)
+            putJsonObject("initial_data_source") { put("properties", properties) }
+        }
+        val o = request("POST", "/databases", body)
+        return o["data_sources"]?.jsonArray?.firstOrNull()?.jsonObject?.str("id")
+            ?: throw ApiException(500, "Notion не повернув базу «$name»")
+    }
+
+    suspend fun updateDataSource(id: String, properties: JsonObject) {
+        request("PATCH", "/data_sources/$id", buildJsonObject { put("properties", properties) })
     }
 
     suspend fun dataSource(id: String): NotionDataSource? = parseDataSource(request("GET", "/data_sources/$id"))
@@ -167,6 +221,18 @@ class NotionApi(private val tokenProvider: () -> String?) {
                         putJsonObject("annotations") { put("color", "gray") }
                     })
                 }
+            }
+        }
+
+        fun externalIcon(url: String) = buildJsonObject { put("type", "external"); putJsonObject("external") { put("url", url) } }
+
+        fun callout(text: String, emoji: String) = buildJsonObject {
+            put("object", "block")
+            put("type", "callout")
+            putJsonObject("callout") {
+                putJsonArray("rich_text") { add(buildJsonObject { put("type", "text"); putJsonObject("text") { put("content", text) } }) }
+                putJsonObject("icon") { put("type", "emoji"); put("emoji", emoji) }
+                put("color", "gray_background")
             }
         }
 

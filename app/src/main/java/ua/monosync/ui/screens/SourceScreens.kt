@@ -1,5 +1,7 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.core.Currency
+import ua.monosync.data.remote.NotionPage
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -231,9 +233,15 @@ fun NotionScreen(
     onIncludeTime: (Boolean) -> Unit,
     onStartAt: (Long) -> Unit,
     onDisconnect: () -> Unit,
+    parents: List<NotionPage>?,
+    defaultCurrency: Currency,
+    onFindParents: (String) -> Unit,
+    onCancelParents: () -> Unit,
+    onCreateTemplate: (NotionPage, Currency) -> Unit,
 ) {
     val context = LocalContext.current
     var token by rememberSaveable { mutableStateOf("") }
+    var parent by remember { mutableStateOf<NotionPage?>(null) }
     var pickRole by remember { mutableStateOf<NotionRole?>(null) }
     var pickCurrency by remember { mutableStateOf(false) }
     var pickStart by remember { mutableStateOf(false) }
@@ -296,6 +304,10 @@ fun NotionScreen(
                         modifier = Modifier.weight(1f),
                     ) { Text("Зберегти") }
                 }
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { onFindParents("") }, enabled = busy is Busy.Idle, modifier = Modifier.fillMaxWidth()) {
+                    Text("Створити нову сторінку monosync data")
+                }
             }
 
             config == null || !hasToken -> {
@@ -320,7 +332,15 @@ fun NotionScreen(
                     onClick = { onDiscover(token) },
                     enabled = token.length > 20 && busy is Busy.Idle,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) { Text("Знайти бази") }
+                ) { Text("Знайти мої бази") }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { onFindParents(token) },
+                    enabled = token.length > 20 && busy is Busy.Idle,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) { Text("Створити сторінку monosync data") }
+                Spacer(Modifier.height(8.dp))
+                Hint("Немає своїх баз? monosync сам створить сторінку monosync data з рахунками, категоріями, витратами, доходами й переказами. Дай інтеграції доступ до будь-якої сторінки, всередині неї вона й з'явиться.")
             }
 
             else -> {
@@ -398,6 +418,26 @@ fun NotionScreen(
             onDismiss = { pickRole = null },
             noneLabel = "Не використовувати",
             onNone = { onRole(role, null) },
+        )
+    }
+    parents?.let { list ->
+        SelectDialog(
+            title = "Де створити monosync data",
+            options = list,
+            selected = null,
+            label = { it.title },
+            onSelect = { parent = it },
+            onDismiss = onCancelParents,
+        )
+    }
+    parent?.let { p ->
+        SelectDialog(
+            title = "Валюта сум у Notion",
+            options = Currency.entries.toList(),
+            selected = defaultCurrency,
+            label = { "${it.code} ${it.symbol}" },
+            onSelect = { onCreateTemplate(p, it) },
+            onDismiss = { parent = null },
         )
     }
     if (pickCurrency) {

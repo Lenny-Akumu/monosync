@@ -80,7 +80,9 @@ class Repository(
 
         val (account, newAccount) = resolveCard(parsed, settingsNow)
 
-        val amountAbs = parsed.accountAmountMinor(account.cur)
+        val amountAbs = if (parsed.currency != null && parsed.currency != account.cur && (parsed.rate ?: 0.0) <= 0.0)
+            convert(parsed.amountMinor, parsed.currency, account.cur)
+        else parsed.accountAmountMinor(account.cur)
         val signed = if (parsed.direction == Direction.IN) amountAbs else -amountAbs
         val kind = if (signed > 0) Kind.INCOME else Kind.EXPENSE
         val description = parsed.description ?: if (signed > 0) "Поповнення" else "Переказ з картки"
@@ -116,13 +118,16 @@ class Repository(
     /** Finds the card a notification talks about, or creates a placeholder for a card we have not seen. */
     private suspend fun resolveCard(parsed: ParsedNotification, s: AppSettings, guessIfUnnamed: Boolean = true): Pair<AccountEntity, Boolean> {
         val cardKey = parsed.cardKey
+        val cur = parsed.currency
         val existing = cardKey?.let { db.accounts().byKey(it) }.orEmpty()
-        existing.firstOrNull { it.confirmed }?.let { return it to false }
-        existing.firstOrNull()?.let { return it to false }
+        (existing.firstOrNull { it.confirmed && it.cur == cur } ?: existing.firstOrNull { it.cur == cur }
+            ?: existing.firstOrNull { it.confirmed } ?: existing.firstOrNull())?.let { return it to false }
         if (cardKey == null && guessIfUnnamed) {
             val cards = db.accounts().all().filter { !it.isJar && !it.hidden }
-            val guess = cards.firstOrNull { it.id == s.primaryAccountId }
-                ?: cards.firstOrNull { it.confirmed && it.cur == (parsed.currency ?: Currency.UAH) }
+            val primary = cards.firstOrNull { it.id == s.primaryAccountId }
+            val guess = primary?.takeIf { cur == null || it.cur == cur }
+                ?: cards.firstOrNull { it.confirmed && it.cur == (cur ?: Currency.UAH) }
+                ?: primary
                 ?: cards.firstOrNull { it.confirmed }
             if (guess != null) return guess to false
         }
@@ -713,4 +718,29 @@ class Repository(
 
     private fun sha(s: String): String =
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    suspend fun convert(minor: Long, from: Currency, to: Currency): Long {
+        if (from == to) return minor
+        val rates = loadRates()
+        fun uahPer(c: Currency): Double? {
+            if (c == Currency.UAH) return 1.0
+            val r = rates.items.firstOrNull { it.a == c.iso && it.b == Currency.UAH.iso } ?: return null
+            return r.cross ?: r.sell?.let { s -> r.buy?.let { b -> (s + b) / 2 } ?: s } ?: r.buy
+        }
+        val f = uahPer(from) ?: return minor
+        val t = uahPer(to) ?: return minor
+        return Math.round(minor * f / t)
+    }
+
+    private suspend fun loadRates(): Rates {
+        val cached = settings.rates()
+        if (cached != null && System.currentTimeMillis() - cached.at < 6 * 3600_000L) return cached
+        return try {
+            val fresh = mono.rates().map { Rate(it.currencyCodeA, it.currencyCodeB, it.rateBuy, it.rateSell, it.rateCross) }
+            Rates(System.currentTimeMillis(), fresh).also { settings.setRates(it) }
+        } catch (e: Exception) {
+            cached ?: Rates(0, listOf(Rate(978, 980, cross = 48.0), Rate(840, 980, cross = 41.5), Rate(578, 980, cross = 3.9)))
+        }
+    }
+
 }
