@@ -21,6 +21,7 @@ import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.remote.NotionDataSource
+import ua.monosync.data.remote.NotionPage
 import ua.monosync.sync.MonoListenerService
 import ua.monosync.sync.SyncScheduler
 import ua.monosync.widget.BalanceWidget
@@ -171,6 +172,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cancelDiscovery() { _discovery.value = null }
+
+    private val _notionParents = MutableStateFlow<List<NotionPage>?>(null)
+    val notionParents: StateFlow<List<NotionPage>?> = _notionParents.asStateFlow()
+
+    fun findNotionParents(token: String) = work("Шукаю сторінки в Notion…") {
+        if (token.isNotBlank()) repo.secrets.setNotionToken(token)
+        val pages = notion.parentPages()
+        if (pages.isEmpty()) {
+            _message.value = "Інтеграція не бачить жодної сторінки. Відкрий у Notion сторінку, куди покласти monosync data → ••• → Connections → додай інтеграцію"
+        } else _notionParents.value = pages
+    }
+
+    fun cancelNotionParents() { _notionParents.value = null }
+
+    fun createNotionTemplate(parent: NotionPage, currency: Currency) = work("Створюю monosync data в Notion…") {
+        _notionParents.value = null
+        notion.createTemplate(parent.id, currency)
+        _discovery.value = null
+        _message.value = "Сторінку monosync data створено в «${parent.title}» і підключено"
+        SyncScheduler.notionNow(app)
+    }
 
     fun refreshNotionLookups() = work("Оновлюю рахунки й категорії…") {
         notion.refreshLookups()

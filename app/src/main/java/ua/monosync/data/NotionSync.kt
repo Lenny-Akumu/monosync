@@ -1,6 +1,8 @@
 package ua.monosync.data
 
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import ua.monosync.core.Currency
 import ua.monosync.core.Mcc
 import ua.monosync.core.Money
@@ -26,6 +28,8 @@ enum class NotionRole(val title: String, val hints: List<String>) {
     ACCOUNTS("Рахунки", listOf("account", "рахун", "гаманц", "wallet")),
     CATEGORIES("Категорії", listOf("categor", "катег")),
 }
+
+private const val APP_ICON = "https://raw.githubusercontent.com/Lenny-Akumu/monosync/HEAD/docs/icon.png"
 
 class NotionSync(private val repo: Repository) {
     val api = NotionApi { repo.secrets.notionToken.value }
@@ -319,28 +323,112 @@ class NotionSync(private val repo: Repository) {
         return minor / 100.0
     }
 
-    suspend fun convert(minor: Long, from: Currency, to: Currency): Long {
-        if (from == to) return minor
-        val rates = loadRates()
-        fun uahPer(c: Currency): Double? {
-            if (c == Currency.UAH) return 1.0
-            val r = rates.items.firstOrNull { it.a == c.iso && it.b == Currency.UAH.iso } ?: return null
-            return r.cross ?: r.sell?.let { s -> r.buy?.let { b -> (s + b) / 2 } ?: s } ?: r.buy
-        }
-        val f = uahPer(from) ?: return minor
-        val t = uahPer(to) ?: return minor
-        return Math.round(minor * f / t)
-    }
+    suspend fun convert(minor: Long, from: Currency, to: Currency): Long = repo.convert(minor, from, to)
 
-    private suspend fun loadRates(): Rates {
-        val cached = settings.rates()
-        if (cached != null && System.currentTimeMillis() - cached.at < 6 * 3600_000L) return cached
-        return try {
-            val fresh = repo.mono.rates().map { Rate(it.currencyCodeA, it.currencyCodeB, it.rateBuy, it.rateSell, it.rateCross) }
-            Rates(System.currentTimeMillis(), fresh).also { settings.setRates(it) }
-        } catch (e: Exception) {
-            cached ?: Rates(0, listOf(Rate(978, 980, cross = 48.0), Rate(840, 980, cross = 41.5), Rate(578, 980, cross = 3.9)))
+    suspend fun parentPages() = api.searchPages()
+
+    /** Builds the finance planner from scratch under a page the integration can see, then connects to it. */
+    suspend fun createTemplate(parentPageId: String, currency: Currency) {
+        val fmt = when (currency) {
+            Currency.UAH -> "hryvnia"
+            Currency.EUR -> "euro"
+            Currency.USD -> "dollar"
+            Currency.GBP -> "pound"
+            Currency.PLN -> "zloty"
+            Currency.NOK -> "norwegian_krone"
+            Currency.SEK -> "swedish_krona"
+            Currency.DKK -> "danish_krone"
+            Currency.CHF -> "swiss_franc"
         }
+        fun icon(name: String) = NotionApi.externalIcon("https://www.notion.so/icons/${name}_gray.svg")
+        fun money() = buildJsonObject { putJsonObject("number") { put("format", fmt) } }
+        fun date() = buildJsonObject { putJsonObject("date") {} }
+        fun title() = buildJsonObject { putJsonObject("title") {} }
+        fun relation(ds: String, back: String) = buildJsonObject {
+            putJsonObject("relation") {
+                put("data_source_id", ds)
+                put("type", "dual_property")
+                putJsonObject("dual_property") { put("synced_property_name", back) }
+            }
+        }
+        fun rollup(rel: String, prop: String) = buildJsonObject {
+            putJsonObject("rollup") { put("relation_property_name", rel); put("rollup_property_name", prop); put("function", "sum") }
+        }
+        fun formula(expr: String) = buildJsonObject { putJsonObject("formula") { put("expression", expr) } }
+
+        val page = api.createChildPage(
+            parentPageId, "monosync data", NotionApi.externalIcon(APP_ICON),
+            NotionApi.blocks(NotionApi.callout("Ці бази веде monosync: витрати, доходи й перекази з телефона з'являються тут самі. Назви колонок краще не змінювати.", "📲")),
+        )
+        val accounts = api.createDatabase(page, "Accounts", icon("library"), buildJsonObject {
+            put("Account", title()); put("Початкова Сума", money())
+        })
+        val categories = api.createDatabase(page, "Categories", icon("grid"), buildJsonObject {
+            put("Category", title()); put("Місячний бюджет", money())
+        })
+        val expenses = api.createDatabase(page, "Expenses", icon("arrow-up-line"), buildJsonObject {
+            put("Витрати", title()); put("Сума", money()); put("Дата", date())
+            put("Рахунок", relation(accounts, "Expenses"))
+            put("Категорія", relation(categories, "Expenses"))
+            put("Expense This Month", formula("if(formatDate(prop(\"Дата\"), \"YYYY-MM\") == formatDate(now(), \"YYYY-MM\"), prop(\"Сума\"), 0)"))
+        })
+        val incomes = api.createDatabase(page, "Incomes", icon("arrow-down-line"), buildJsonObject {
+            put("Дохід", title()); put("Сума", money()); put("Дата", date())
+            put("Рахунок", relation(accounts, "Incomes"))
+        })
+        val transfers = api.createDatabase(page, "Transfers", icon("repeat"), buildJsonObject {
+            put("Перекази", title()); put("Сума", money()); put("Дата", date())
+            put("З Рахунку", relation(accounts, "TransferOut"))
+            put("На Рахунок", relation(accounts, "TransferToAccount"))
+        })
+
+        runCatching {
+            api.updateDataSource(accounts, buildJsonObject {
+                put("Total income", rollup("Incomes", "Сума"))
+                put("Total Expenses", rollup("Expenses", "Сума"))
+                put("Total TransferIn", rollup("TransferToAccount", "Сума"))
+                put("Total TransferOut", rollup("TransferOut", "Сума"))
+            })
+            api.updateDataSource(accounts, buildJsonObject {
+                put("Баланс", formula(
+                    "if(empty(prop(\"Початкова Сума\")), 0, prop(\"Початкова Сума\")) + prop(\"Total income\") - prop(\"Total Expenses\") + prop(\"Total TransferIn\") - prop(\"Total TransferOut\")"
+                ))
+            })
+        }
+        runCatching {
+            api.updateDataSource(categories, buildJsonObject { put("Витрати цього місяця", rollup("Expenses", "Expense This Month")) })
+            api.updateDataSource(categories, buildJsonObject {
+                put("Використано", formula(
+                    "if(prop(\"Місячний бюджет\") > 0, format(round(prop(\"Витрати цього місяця\") / prop(\"Місячний бюджет\") * 100)) + \"%\", \"\")"
+                ))
+            })
+        }
+
+        db.categories().all().forEach { c ->
+            runCatching {
+                api.createPage(categories, buildJsonObject {
+                    put("Category", NotionApi.title(c.name))
+                    c.budget?.let { put("Місячний бюджет", NotionApi.number(it / 100.0)) }
+                })
+            }
+        }
+        db.accounts().all().filter { it.confirmed && !it.hidden }.forEach { a ->
+            runCatching {
+                val start = a.balance?.let { convert(it, a.cur, currency) / 100.0 }
+                val id = api.createPage(accounts, buildJsonObject {
+                    put("Account", NotionApi.title(a.name))
+                    start?.let { put("Початкова Сума", NotionApi.number(it)) }
+                })
+                db.accounts().upsert(a.copy(notionAccountId = id))
+            }
+        }
+
+        val roles = mapOf(
+            NotionRole.EXPENSES to expenses, NotionRole.INCOMES to incomes, NotionRole.TRANSFERS to transfers,
+            NotionRole.ACCOUNTS to accounts, NotionRole.CATEGORIES to categories,
+        ).mapNotNull { (role, id) -> api.dataSource(id)?.let { role to it } }.toMap()
+        if (settings.current().notionStartAt == 0L) settings.setNotionStartAt(System.currentTimeMillis())
+        saveRoles(roles, currency.code)
     }
 
     suspend fun saveRoles(roles: Map<NotionRole, NotionDataSource>, currencyOverride: String?) {
