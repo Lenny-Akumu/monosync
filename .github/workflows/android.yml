@@ -38,6 +38,10 @@ jobs:
           echo "MONOSYNC_KEYSTORE=$RUNNER_TEMP/monosync.jks" >> "$GITHUB_ENV"
 
       - name: Test and build release APK
+        env:
+          MONOSYNC_KEYSTORE_PASSWORD: ${{ secrets.MONOSYNC_KEYSTORE_PASSWORD }}
+          MONOSYNC_KEY_PASSWORD: ${{ secrets.MONOSYNC_KEY_PASSWORD }}
+          MONOSYNC_KEY_ALIAS: ${{ secrets.MONOSYNC_KEY_ALIAS }}
         run: ./gradlew :core:test :app:assembleRelease --continue
 
       - name: Rename APK

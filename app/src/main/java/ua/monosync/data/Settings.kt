@@ -205,42 +205,74 @@ class Settings(private val context: Context) {
 }
 
 class Secrets(context: Context) {
-    private val prefs: SharedPreferences = runCatching {
-        val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-        EncryptedSharedPreferences.create(
-            context, "secrets", key,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
-    }.getOrElse { context.getSharedPreferences("secrets_plain", Context.MODE_PRIVATE) }
+    private val prefs: SharedPreferences? = open(context)
 
-    private val _monoToken = MutableStateFlow(prefs.getString("mono", null))
-    private val _notionToken = MutableStateFlow(prefs.getString("notion", null))
+    private fun get(k: String) = runCatching { prefs?.getString(k, null) }.getOrNull()
+
+    private fun put(k: String, v: String?) {
+        prefs?.edit()?.apply { if (v == null) remove(k) else putString(k, v) }?.apply()
+    }
+
+    private val _monoToken = MutableStateFlow(get("mono"))
+    private val _notionToken = MutableStateFlow(get("notion"))
     val monoToken: StateFlow<String?> = _monoToken.asStateFlow()
     val notionToken: StateFlow<String?> = _notionToken.asStateFlow()
 
-    fun setMonoToken(v: String?) {
-        prefs.edit().apply { if (v.isNullOrBlank()) remove("mono") else putString("mono", v.trim()) }.apply()
-        _monoToken.value = v?.trim()?.takeIf { it.isNotEmpty() }
-    }
-
-    private val _ebKey = MutableStateFlow(prefs.getString("eb_key", null))
-    private val _ebSession = MutableStateFlow(prefs.getString("eb_session", null))
+    private val _ebKey = MutableStateFlow(get("eb_key"))
+    private val _ebSession = MutableStateFlow(get("eb_session"))
     val ebKey: StateFlow<String?> = _ebKey.asStateFlow()
     val ebSession: StateFlow<String?> = _ebSession.asStateFlow()
 
+    fun setMonoToken(v: String?) {
+        val t = v?.trim()?.takeIf { it.isNotEmpty() }
+        put("mono", t); _monoToken.value = t
+    }
+
     fun setEbKey(v: String?) {
-        prefs.edit().apply { if (v.isNullOrBlank()) remove("eb_key") else putString("eb_key", v.trim()) }.apply()
-        _ebKey.value = v?.trim()?.takeIf { it.isNotEmpty() }
+        val t = v?.trim()?.takeIf { it.isNotEmpty() }
+        put("eb_key", t); _ebKey.value = t
     }
 
     fun setEbSession(v: String?) {
-        prefs.edit().apply { if (v.isNullOrBlank()) remove("eb_session") else putString("eb_session", v) }.apply()
-        _ebSession.value = v?.takeIf { it.isNotEmpty() }
+        val t = v?.takeIf { it.isNotEmpty() }
+        put("eb_session", t); _ebSession.value = t
     }
 
     fun setNotionToken(v: String?) {
-        prefs.edit().apply { if (v.isNullOrBlank()) remove("notion") else putString("notion", v.trim()) }.apply()
-        _notionToken.value = v?.trim()?.takeIf { it.isNotEmpty() }
+        val t = v?.trim()?.takeIf { it.isNotEmpty() }
+        put("notion", t); _notionToken.value = t
+    }
+
+    private companion object {
+        const val FILE = "secrets"
+        const val LEGACY = "secrets_plain"
+
+        fun create(context: Context): SharedPreferences {
+            val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+            return EncryptedSharedPreferences.create(
+                context, FILE, key,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            ).also { it.all }
+        }
+
+        fun open(context: Context): SharedPreferences? {
+            val prefs = runCatching { create(context) }.getOrElse {
+                // ключ у Keystore втрачено: старі шифровані дані вже не прочитати
+                context.deleteSharedPreferences(FILE)
+                runCatching {
+                    java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                        .deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+                }
+                runCatching { create(context) }.getOrNull()
+            } ?: return null
+            val legacy = context.getSharedPreferences(LEGACY, Context.MODE_PRIVATE)
+            if (legacy.all.isNotEmpty()) {
+                val e = prefs.edit()
+                legacy.all.forEach { (k, v) -> if (v is String && !prefs.contains(k)) e.putString(k, v) }
+                if (e.commit()) context.deleteSharedPreferences(LEGACY)
+            }
+            return prefs
+        }
     }
 }

@@ -8,6 +8,8 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+fun env(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }
+
 val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
@@ -28,9 +30,9 @@ android {
         if (keystore != null) {
             create("release") {
                 storeFile = keystore
-                storePassword = System.getenv("MONOSYNC_KEYSTORE_PASSWORD") ?: "monosync"
-                keyAlias = System.getenv("MONOSYNC_KEY_ALIAS") ?: "monosync"
-                keyPassword = System.getenv("MONOSYNC_KEY_PASSWORD") ?: "monosync"
+                storePassword = env("MONOSYNC_KEYSTORE_PASSWORD") ?: "monosync"
+                keyAlias = env("MONOSYNC_KEY_ALIAS") ?: "monosync"
+                keyPassword = env("MONOSYNC_KEY_PASSWORD") ?: storePassword
             }
         }
     }
