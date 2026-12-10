@@ -38,38 +38,63 @@ object NotificationParser {
     private const val NUM = "(?<![\\d\\p{L}/.,])(\\d{1,3}(?:[ \\u00A0\\u202F\\u2009]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)"
     private const val CUR = "(₴|грн\\.?|UAH|€|EUR|\\$|USD|£|GBP|zł|PLN|CHF|NOK|SEK|DKK)"
     private const val SP = "[\\s\\u00A0\\u202F\\u2009]?"
+    // Word edges that also work for Cyrillic (\\b is ASCII-only in Java).
+    private const val L = "(?<![\\p{L}\\p{N}])"
+    private const val R = "(?![\\p{L}\\p{N}])"
+    private val I = RegexOption.IGNORE_CASE
 
     private val amountSuffix = Regex("([+\\-−–]?)$NUM$SP$CUR", RegexOption.IGNORE_CASE)
     private val amountPrefix = Regex("([+\\-−–]?)$CUR$SP$NUM", RegexOption.IGNORE_CASE)
     private val bracketed = Regex("\\(\\s*[+\\-−–]?$NUM$SP$CUR\\s*\\)", RegexOption.IGNORE_CASE)
-    private val balance = Regex("(?:Баланс|Залишок|Доступно)\\s*:?\\s*([+\\-−–]?)\\s?$NUM\\s?$CUR?", RegexOption.IGNORE_CASE)
+    private val balance = Regex("$L(?:Баланс|Залишок|Остаток|Доступно|Balance|Available)\\s*:?\\s*([+\\-−–]?)\\s?$NUM\\s?$CUR?", RegexOption.IGNORE_CASE)
     private val rateRx = Regex(
         "Курс\\s*:?\\s*(?:(\\d+(?:[.,]\\d+)?)\\s*$CUR?\\s*=\\s*)?(\\d+(?:[.,]\\d+)?)\\s*$CUR?",
         RegexOption.IGNORE_CASE,
     )
-    private val mobileRx = Regex("(мобільн|київстар|kyivstar|vodafone|lifecell|телефон)", RegexOption.IGNORE_CASE)
-    private val jarWords = Regex("(поповнення|зняття|переказ)", RegexOption.IGNORE_CASE)
-    private val cardRx = Regex(
-        "^(?:(?:зараховано|переказ|поповнення|повернення)\\s+)?(з|із|зі|на|до)\\s+(.+?)\\s+(картк[аиуі]|рахунк[уа]|рахунок)(?:[\\s.,!].*)?$",
-        setOf(RegexOption.IGNORE_CASE),
+    private val mobileRx = Regex(
+        "$L(?:мобільн|мобильн|київстар|киевстар|kyivstar|vodafone|водафон|lifecell|лайфсел|телефон|mobile)|\\+?380\\d{9}",
+        I,
     )
-    private val jarRx = Regex("^(з|із|зі|на|до|у|в)\\s+банк[иуа]\\s*[«\"“]?(.+?)[»\"”]?\\s*$", RegexOption.IGNORE_CASE)
+    private val jarWords = Regex("$L(?:поповнення|пополнение|зняття|снятие|переказ|перевод|top-?up|withdrawal)$R", I)
+    private val cardRx = Regex(
+        "^(?:(?:зараховано|переказ|поповнення|повернення|зачислено|перевод|пополнение|возврат)\\s+)?" +
+            "(з|із|зі|на|до|с|from|to)\\s+(.+?)\\s+(картк[аиуі]|рахунк[уа]|рахунок|карт[аыуе]|сч[её]т[ау]?|card|account)(?:[\\s.,!].*)?$",
+        I,
+    )
+    private val maskedCardRx = Regex(
+        "$L(з|із|зі|на|до|с|from|to)\\s+(?:картк[иуі]|карт[уыи]|card)\\s*[•*·.хx]*\\s*(\\d{4})(?!\\d)",
+        I,
+    )
+    private const val JAR = "(?:банк(?:а|и|у|і|е|ою)|jar)"
+    private val jarRx = Regex("^(з|із|зі|на|до|у|в|с|from|to|into)\\s+$JAR\\s*[«\"“]?(.+?)[»\"”]?\\s*$", I)
     private val jarQuoted = Regex(
-        "(?:(з|із|зі|на|до|у|в)\\s+)?банк(?:а|и|у|і|ою)\\s*[«\"“„]([^»\"”“„]+)[»\"”“]",
-        RegexOption.IGNORE_CASE,
+        "(?:$L(з|із|зі|на|до|у|в|с|from|to|into)\\s+)?$L$JAR\\s*[«\"“„]([^»\"”“„]+)[»\"”“]",
+        I,
     )
     private val jarBalanceRx = Regex(
-        "(?:(?:у|в)\\s+банці(?:\\s*[«\"“][^»\"”]+[»\"”])?|накопичено|баланс банки)\\s*:?\\s*(?:вже\\s*)?([+\\-−–]?)\\s?$NUM\\s?$CUR?",
-        RegexOption.IGNORE_CASE,
+        "(?:$L(?:у|в)\\s+(?:банці|банке)(?:\\s*[«\"“][^»\"”]+[»\"”])?|${L}накопичено|${L}накоплено|${L}баланс банки)\\s*:?\\s*(?:вже\\s*|уже\\s*)?([+\\-−–]?)\\s?$NUM\\s?$CUR?",
+        I,
     )
-    private val jarInWords = Regex("(поповнен|поклали|відклад|переказ на банку)", RegexOption.IGNORE_CASE)
-    private val jarOutWords = Regex("(знят|вивели|переказ з банки)", RegexOption.IGNORE_CASE)
-    private val fromRx = Regex("^(від|from)(?:\\s*:\\s*|\\s+)(.+)$", RegexOption.IGNORE_CASE)
-    private val toRx = Regex("^(кому|отримувач|to(?=\\s*:))(?:\\s*:\\s*|\\s+)(.+)$", RegexOption.IGNORE_CASE)
-    private val noteRx = Regex("^(кредитний ліміт|кешбек|cashback|комісія|ліміт|бонус)", RegexOption.IGNORE_CASE)
+    private val jarInWords = Regex("$L(?:поповнен|пополнен|поклали|відклад|переказ на банку|top-?up)", I)
+    private val jarOutWords = Regex("$L(?:знят|сняти|снят|вивели|переказ з банки|withdraw)", I)
+    private val fromRx = Regex("^(від|от|from)(?:\\s*:\\s*|\\s+)(.+)$", I)
+    private val toRx = Regex("^(кому|отримувач|получатель|to(?=\\s*:))(?:\\s*:\\s*|\\s+)(.+)$", I)
+    private val noteRx = Regex(
+        "^(?:кредитний ліміт|кредитный лимит|credit limit|ліміт|лимит|кешбек|кешбэк|кэшбэк|кеш-бек|cashback|cash back|комісія|комиссия|fee|бонус)$R",
+        I,
+    )
     private val incomeWords = Regex(
-        "(поповнення|надходження|зарахування|повернення|відшкодування|зараховано|отримано|переказ від|від:|заробітна|зарплата)",
-        RegexOption.IGNORE_CASE,
+        L + "(?:поповнення|надходження|зарахування|повернення(?!\\s+(?:кредит|борг|позик))|відшкодування|компенсац|" +
+            "зараховано|надійшл|отримано|переказ від|від\\s*:|заробітн|зарплат|скасування|скасовано|" +
+            "кешбек|кеш-бек|cashback|cash back|пополнение|зачислен|возврат(?!\\s+(?:кредит|долг))|получено|перевод от|от\\s*:|" +
+            "отмена|кешбэк|кэшбэк|зарплата|refund|top-?up|received|transfer from|incoming|reversal)",
+        I,
+    )
+    private val ruCard = listOf(
+        "черн" to "Чорної", "бел" to "Білої", "железн" to "Залізної", "желт" to "Жовтої", "платин" to "Платинової",
+        "евро" to "Єврової", "доллар" to "Доларової", "детск" to "Дитячої", "кредитн" to "Кредитної",
+        "black" to "Чорної", "white" to "Білої", "iron" to "Залізної", "yellow" to "Жовтої", "platinum" to "Платинової",
+        "euro" to "Єврової", "eur" to "Єврової", "dollar" to "Доларової", "usd" to "Доларової",
     )
     private val junk = Regex("[\\p{So}\\p{Sk}\\p{Cs}\\p{Co}\\p{Cn}\\x{1F000}-\\x{1FFFF}\\x{2600}-\\x{27BF}\\uFE0F\\u200D\\u20E3]")
 
@@ -95,13 +120,13 @@ object NotificationParser {
         var jarIn = false
         var jarOut = false
         var counterpart: String? = null
+        var maskedPreposition: String? = null
         var amountLineRest: String? = null
         var incomeHint = false
         val descCandidates = mutableListOf<String>()
         val notes = mutableListOf<String>()
 
         for (raw in lines) {
-            if (incomeWords.containsMatchIn(raw) && !mobileRx.containsMatchIn(raw)) incomeHint = true
             var line = raw
 
             jarBalanceRx.find(line)?.let { b ->
@@ -110,7 +135,7 @@ object NotificationParser {
             }
             jarQuoted.find(line)?.let { j ->
                 jar = clean(j.groupValues[2])
-                if (j.groupValues[1].isNotEmpty()) jarPreposition = j.groupValues[1].lowercase()
+                if (j.groupValues[1].isNotEmpty()) jarPreposition = preposition(j.groupValues[1])
                 if (jarInWords.containsMatchIn(line)) jarIn = true
                 if (jarOutWords.containsMatchIn(line)) jarOut = true
                 line = line.replace(j.value, " ")
@@ -128,24 +153,38 @@ object NotificationParser {
                 notes += clean(line)
                 continue
             }
+            if (incomeWords.containsMatchIn(raw) && !mobileRx.containsMatchIn(raw)) incomeHint = true
 
             val jm = jarRx.find(line)
             if (jm != null) {
                 jar = clean(jm.groupValues[2])
-                jarPreposition = jm.groupValues[1].lowercase()
+                jarPreposition = preposition(jm.groupValues[1])
+                continue
+            }
+
+            val mm = maskedCardRx.find(line)
+            if (mm != null) {
+                // Own cards are named by colour; a masked number is someone else's card.
+                if (counterpart == null) counterpart = "•••• " + mm.groupValues[2]
+                maskedPreposition = preposition(mm.groupValues[1])
+                descCandidates += clean(line)
                 continue
             }
 
             val cm = cardRx.find(line)
             if (cm != null) {
-                cardPhrase = clean(cm.groupValues[2])
-                cardPreposition = cm.groupValues[1].lowercase()
+                val noun = cm.groupValues[3].lowercase()
+                val phrase = clean(cm.groupValues[2])
+                cardPhrase = if (noun.startsWith("картк") || noun.startsWith("рахун")) phrase
+                    else ruCard.firstOrNull { phrase.lowercase().startsWith(it.first) }?.second ?: phrase
+                cardPreposition = preposition(cm.groupValues[1])
                 continue
             }
 
             val fm = fromRx.find(line)
             if (fm != null) {
                 counterpart = clean(fm.groupValues[2])
+                maskedPreposition = null
                 incomeHint = true
                 continue
             }
@@ -212,6 +251,8 @@ object NotificationParser {
             sign == "-" || sign == "−" || sign == "–" -> Direction.OUT
             cardPreposition == "на" || cardPreposition == "до" -> Direction.IN
             cardPreposition != null -> Direction.OUT
+            maskedPreposition == "з" || maskedPreposition == "із" || maskedPreposition == "зі" -> Direction.IN
+            maskedPreposition != null -> Direction.OUT
             jarPreposition == "з" || jarPreposition == "із" || jarPreposition == "зі" -> Direction.IN
             jarPreposition != null -> Direction.OUT
             incomeHint -> Direction.IN
@@ -238,6 +279,12 @@ object NotificationParser {
             rate = rate,
             notes = notes,
         )
+    }
+
+    private fun preposition(p: String): String = when (val l = p.lowercase()) {
+        "с", "from" -> "з"
+        "to", "into" -> "на"
+        else -> l
     }
 
     private fun equivalentRate(amount: Long?, currency: Currency?, uah: Long?): Double? {

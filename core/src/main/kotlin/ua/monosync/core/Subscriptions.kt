@@ -1,8 +1,12 @@
 package ua.monosync.core
 
 import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 enum class Period(val days: Int, val title: String) {
     WEEKLY(7, "щотижня"),
@@ -18,11 +22,24 @@ enum class Period(val days: Int, val title: String) {
         }.toInstant().toEpochMilli()
     }
 
+    internal val unit: Double get() = when (this) {
+        WEEKLY -> 7.0
+        MONTHLY -> 30.44
+        YEARLY -> 365.25
+    }
+
+    internal val tolerance: Double get() = when (this) {
+        WEEKLY -> 1.5
+        MONTHLY -> 5.0
+        YEARLY -> 20.0
+    }
+
     companion object {
         fun byName(name: String?) = entries.firstOrNull { it.name == name } ?: MONTHLY
     }
 }
 
+/** A card charge; a negative [amountMinor] is a refund. */
 data class Charge(
     val name: String,
     val time: Long,
@@ -47,22 +64,20 @@ data class DetectedSubscription(
 object SubscriptionDetector {
     private const val DAY = 24 * 3600_000L
 
-    private val knownServices = listOf(
-        "netflix", "spotify", "youtube", "apple.com", "icloud", "itunes", "google one", "google storage",
-        "claude", "anthropic", "openai", "chatgpt", "discord", "render", "github", "notion", "adobe",
-        "megogo", "sweet.tv", "sweet tv", "kyivstar tv", "oll.tv", "takflix", "disney", "hbo", "amazon prime",
-        "playstation", "xbox", "nintendo", "steam", "twitch", "patreon", "boosty", "duolingo", "figma",
-        "canva", "dropbox", "microsoft", "office 365", "1password", "nordvpn", "expressvpn", "proton",
-        "telegram premium", "midjourney", "cursor", "jetbrains", "linkedin", "tinder", "bumble",
-    )
+    private val knownServices = Words.matcher(listOf(
+        "netflix*", "spotify*", "youtube*", "apple.com*", "icloud*", "itunes*", "google one", "google storage",
+        "claude", "anthropic", "openai", "chatgpt", "discord*", "render", "render.com", "github*", "notion", "notion.so",
+        "adobe*", "megogo*", "sweet.tv", "sweet tv", "kyivstar tv", "oll.tv", "takflix*", "disney*", "hbo", "hbomax*",
+        "hbo max", "amazon prime", "primevideo*", "playstation*", "xbox", "nintendo*", "steam", "steampowered*",
+        "steamgames*", "twitch*", "patreon*", "boosty*", "duolingo*", "figma", "canva", "dropbox*", "microsoft*",
+        "office 365", "1password*", "nordvpn*", "expressvpn*", "proton", "protonmail*", "protonvpn*", "telegram premium",
+        "midjourney*", "cursor", "jetbrains*", "linkedin*", "tinder*", "bumble",
+    ))
 
-    fun isKnownService(name: String): Boolean {
-        val n = name.lowercase()
-        return knownServices.any { n.contains(it) }
-    }
+    fun isKnownService(name: String): Boolean = knownServices(name)
 
     fun key(name: String): String =
-        name.lowercase()
+        Words.fold(name)
             .replace(Regex("https?://|www\\."), " ")
             .replace(Regex("\\.(com|net|org|io|ua|tv|app)\\b"), " ")
             .replace(Regex("\\d{3,}"), " ")
@@ -74,43 +89,95 @@ object SubscriptionDetector {
             .joinToString(" ")
 
     fun detect(charges: List<Charge>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<DetectedSubscription> =
-        charges.filter { it.amountMinor > 0 }
-            .groupBy { key(it.name) }
+        charges.groupBy { key(it.name) }
             .filterKeys { it.length >= 3 }
-            .mapNotNull { (k, list) -> detectOne(k, list.sortedBy { it.time }, now, zone) }
+            .flatMap { (k, list) -> detectMerchant(k, list, now, zone) }
 
-    private fun detectOne(key: String, list: List<Charge>, now: Long, zone: ZoneId): DetectedSubscription? {
+    private fun detectMerchant(key: String, all: List<Charge>, now: Long, zone: ZoneId): List<DetectedSubscription> {
+        val charges = withoutRefunded(all)
+        if (charges.isEmpty()) return emptyList()
+        val hint = all.any { it.subscriptionHint || isKnownService(it.name) }
+        val series = splitSeries(charges)
+        val allowSingle = hint && series.all { it.size == 1 }
+        val found = series.mapNotNull { s -> detectSeries(s, hint, allowSingle, now, zone)?.let { s to it } }
+            .sortedBy { it.first.first().time }
+        val used = mutableSetOf<String>()
+        return found.mapIndexed { i, (s, d) ->
+            var k = if (i == 0) key else "$key ${s.first().amountMinor / 100}"
+            var n = 2
+            while (!used.add(k)) k = "$key #${n++}"
+            d.copy(key = k)
+        }
+    }
+
+    /** Drops refunds together with the charge each one returned. */
+    private fun withoutRefunded(all: List<Charge>): List<Charge> {
+        val left = all.filter { it.amountMinor > 0 }.sortedBy { it.time }.toMutableList()
+        for (r in all.filter { it.amountMinor < 0 }.sortedBy { it.time }) {
+            val amount = -r.amountMinor
+            left.lastOrNull {
+                it.currencyIso == r.currencyIso && it.time <= r.time && r.time - it.time <= 60 * DAY &&
+                    abs(it.amountMinor - amount) <= amount / 100
+            }?.let { left.remove(it) }
+        }
+        return left
+    }
+
+    private fun near(a: Long, b: Long) = abs(a - b) <= max(max(a, b) / 10, 200)
+
+    /**
+     * Separates parallel subscriptions of one merchant by currency and price, then joins
+     * series where one stopped and another went on regularly (price change, switched card).
+     */
+    private fun splitSeries(charges: List<Charge>): List<List<Charge>> {
+        val clusters = mutableListOf<MutableList<Charge>>()
+        for (c in charges) {
+            clusters.firstOrNull { it.last().currencyIso == c.currencyIso && near(it.last().amountMinor, c.amountMinor) }
+                ?.add(c) ?: clusters.add(mutableListOf(c))
+        }
+        val series = clusters.map { it.toList() }.sortedBy { it.first().time }.toMutableList()
+        var merged = true
+        while (merged) {
+            merged = false
+            loop@ for (i in series.indices) for (j in i + 1 until series.size) {
+                val a = series[i]
+                val b = series[j]
+                if (a.last().time < b.first().time && periodOf(a + b) != null) {
+                    series[i] = a + b
+                    series.removeAt(j)
+                    merged = true
+                    break@loop
+                }
+            }
+        }
+        return series
+    }
+
+    private fun periodOf(list: List<Charge>): Period? {
+        val gaps = list.zipWithNext { a, b -> (b.time - a.time).toDouble() / DAY }.filter { it >= 3 }
+        if (gaps.isEmpty()) return null
+        val p = when (gaps.min()) {
+            in 5.5..8.5 -> Period.WEEKLY
+            in 24.0..37.0 -> Period.MONTHLY
+            in 330.0..400.0 -> Period.YEARLY
+            else -> return null
+        }
+        // A skipped period still counts: the gap is then a multiple of it.
+        val regular = gaps.all { g ->
+            val n = Math.round(g / p.unit).coerceAtLeast(1)
+            abs(g - n * p.unit) <= p.tolerance * n
+        }
+        return p.takeIf { regular }
+    }
+
+    private fun detectSeries(list: List<Charge>, hint: Boolean, allowSingle: Boolean, now: Long, zone: ZoneId): DetectedSubscription? {
         val last = list.last()
-        val hint = list.any { it.subscriptionHint || isKnownService(it.name) }
-        val amount = median(list.takeLast(4).map { it.amountMinor })
-
-        val period: Period = if (list.size == 1) {
-            if (!hint) return null
-            Period.MONTHLY
-        } else {
-            val gaps = list.zipWithNext { a, b -> (b.time - a.time).toDouble() / DAY }.filter { it >= 3 }
-            if (gaps.isEmpty()) {
-                if (!hint) return null
-                Period.MONTHLY
-            } else {
-                val base = gaps.min()
-                val p = when (base) {
-                    in 6.0..8.5 -> Period.WEEKLY
-                    in 25.0..36.0 -> Period.MONTHLY
-                    in 340.0..390.0 -> Period.YEARLY
-                    else -> return null
-                }
-                val (unit, tolerance) = when (p) {
-                    Period.WEEKLY -> 7.0 to 1.5
-                    Period.MONTHLY -> 30.44 to 5.0
-                    Period.YEARLY -> 365.25 to 20.0
-                }
-                // A skipped month still counts: the gap is then a multiple of the period.
-                val regular = gaps.all { g ->
-                    val n = Math.round(g / unit).coerceAtLeast(1)
-                    abs(g - n * unit) <= tolerance * n
-                }
-                if (!regular) return null
+        val hasGaps = list.zipWithNext().any { (a, b) -> b.time - a.time >= 3 * DAY }
+        val period = when {
+            list.size == 1 -> if (allowSingle) Period.MONTHLY else return null
+            !hasGaps -> if (hint) Period.MONTHLY else return null
+            else -> {
+                val p = periodOf(list) ?: return null
                 val needed = when {
                     hint -> 2
                     p == Period.WEEKLY -> 4
@@ -118,32 +185,55 @@ object SubscriptionDetector {
                     else -> 3
                 }
                 if (list.size < needed) return null
-                val similar = list.takeLast(4).all { abs(it.amountMinor - amount) <= maxOf(amount / 5, 200) }
-                if (!similar && !hint) return null
+                // Steady price, at most one change (a price rise).
+                val jumps = list.takeLast(4).zipWithNext().count { (a, b) -> !near(a.amountMinor, b.amountMinor) }
+                if (!hint && jumps > 1) return null
                 p
             }
         }
 
-        if (now - last.time > period.days * 2L * DAY + 10 * DAY) return null
-
-        var next = period.next(last.time, zone)
-        while (next < now - 5 * DAY) next = period.next(next, zone)
+        // No charge for more than one and a half periods: cancelled.
+        if (now - last.time > period.unit * 1.5 * DAY) return null
 
         return DetectedSubscription(
-            key = key,
+            key = "",
             name = last.name.trim(),
             period = period,
-            amountMinor = amount,
+            amountMinor = last.amountMinor,
             currencyIso = last.currencyIso,
             accountId = last.accountId,
             lastCharge = last.time,
-            nextCharge = next,
+            nextCharge = nextCharge(list, period, now, zone),
             charges = list.size,
         )
     }
 
-    private fun median(values: List<Long>): Long {
-        val s = values.sorted()
-        return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
+    /** Next charge in local time, keeping the billing day of month (31st stays 31st after February). */
+    internal fun nextCharge(list: List<Charge>, period: Period, now: Long, zone: ZoneId): Long {
+        val lastAt = Instant.ofEpochMilli(list.last().time).atZone(zone)
+        val lastDate = lastAt.toLocalDate()
+        val dates = list.takeLast(4).map { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
+        val day = billingDay(dates)
+        val candidates: Sequence<LocalDate> = when (period) {
+            Period.WEEKLY -> generateSequence(lastDate.plusWeeks(1)) { it.plusWeeks(1) }
+            Period.MONTHLY -> generateSequence(YearMonth.from(lastDate)) { it.plusMonths(1) }
+                .map { it.atDay(min(day, it.lengthOfMonth())) }
+                .filter { it.isAfter(lastDate.plusDays(14)) }
+            Period.YEARLY -> generateSequence(YearMonth.from(lastDate)) { it.plusYears(1) }
+                .map { it.atDay(min(day, it.lengthOfMonth())) }
+                .filter { it.isAfter(lastDate.plusDays(180)) }
+        }
+        val grace = if (period == Period.WEEKLY) 2 * DAY else 5 * DAY
+        return candidates
+            .map { it.atTime(lastAt.toLocalTime()).atZone(zone).toInstant().toEpochMilli() }
+            .first { it >= now - grace }
+    }
+
+    /** Charges on the last day of a short month may stand for the 29th–31st, so they only vote when nothing else does. */
+    private fun billingDay(dates: List<LocalDate>): Int {
+        val clamped = { d: LocalDate -> d.dayOfMonth == d.lengthOfMonth() && d.lengthOfMonth() < 31 }
+        val votes = dates.filterNot(clamped).map { it.dayOfMonth }.sorted()
+        if (votes.isEmpty()) return dates.maxOf { it.dayOfMonth }
+        return votes[(votes.size - 1) / 2]
     }
 }
