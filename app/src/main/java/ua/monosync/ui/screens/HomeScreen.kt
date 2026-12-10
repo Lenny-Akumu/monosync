@@ -1,5 +1,7 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.ui.components.UpdateBanner
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.Sync
@@ -61,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.monosync.core.CardKeys
@@ -98,6 +102,7 @@ fun HomeScreen(
     monoConnected: Boolean,
     monoRunning: Boolean,
     contentPadding: PaddingValues,
+    monoQueued: Boolean = false,
     onSync: () -> Unit,
     onGrantListener: () -> Unit,
     onConfirmAccount: (AccountEntity) -> Unit,
@@ -112,17 +117,20 @@ fun HomeScreen(
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     val catById = remember(categories) { categories.associateBy { it.id } }
-    val jars = accounts.filter { it.isJar && it.confirmed && !it.hidden }
-    val visible = accounts.filter { it.confirmed && !it.hidden && !it.isJar }
-        .sortedByDescending { it.id == settings.primaryAccountId }
-    val unconfirmed = accounts.filter { !it.confirmed && !it.hidden }
+    val jars = remember(accounts) { accounts.filter { it.isJar && it.confirmed && !it.hidden } }
+    val visible = remember(accounts, settings.primaryAccountId) {
+        accounts.filter { it.confirmed && !it.hidden && !it.isJar }.sortedByDescending { it.id == settings.primaryAccountId }
+    }
+    val unconfirmed = remember(accounts) { accounts.filter { !it.confirmed && !it.hidden } }
 
-    val zone = ZoneId.systemDefault()
-    val monthStart = remember { LocalDate.now().withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli() }
-    val month = transactions.filter { it.time >= monthStart && accById[it.accountId]?.confirmed == true }
     val mainCurrency = visible.firstOrNull()?.cur ?: Currency.UAH
-    val spent = month.filter { it.kind == Kind.EXPENSE && it.cur == mainCurrency }.sumOf { -it.amount }
-    val earned = month.filter { it.kind == Kind.INCOME && it.cur == mainCurrency }.sumOf { it.amount }
+    val (spent, earned) = remember(transactions, accById, mainCurrency) {
+        val monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val month = transactions.filter { it.time >= monthStart && accById[it.accountId]?.confirmed == true && it.cur == mainCurrency }
+        month.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount } to month.filter { it.kind == Kind.INCOME }.sumOf { it.amount }
+    }
+    val recent = remember(transactions, accById) { transactions.filter { !(accById[it.accountId]?.hidden ?: false) }.take(40) }
+    val recentByDay = remember(recent) { recent.groupBy { dayOf(it.time) } }
 
     Column(Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection)) {
         TopAppBar(
@@ -140,7 +148,13 @@ fun HomeScreen(
                         val t = rememberInfiniteTransition(label = "sync")
                         t.animateFloat(0f, -360f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "r").value
                     } else 0f
-                    IconButton(onClick = onSync) { Icon(Icons.Rounded.Sync, "Синхронізувати", Modifier.rotate(rotation)) }
+                    IconButton(onClick = onSync) {
+                        when {
+                            monoRunning -> Icon(Icons.Rounded.Sync, "Синхронізація триває", Modifier.rotate(rotation))
+                            monoQueued -> Icon(Icons.Rounded.Schedule, "Синхронізація в черзі, чекає на мережу")
+                            else -> Icon(Icons.Rounded.Sync, "Синхронізувати")
+                        }
+                    }
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -150,6 +164,8 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            item(key = "update") { UpdateBanner(Modifier.padding(bottom = 12.dp)) }
+
             if (!listenerEnabled && settings.monoEnabled) {
                 item {
                     ActionCard(
@@ -221,7 +237,6 @@ fun HomeScreen(
                 }
             }
 
-            val recent = transactions.filter { !(accById[it.accountId]?.hidden ?: false) }.take(40)
             if (recent.isEmpty()) {
                 item {
                     Text(
@@ -232,7 +247,7 @@ fun HomeScreen(
                     )
                 }
             }
-            recent.groupBy { dayOf(it.time) }.forEach { (day, list) ->
+            recentByDay.forEach { (day, list) ->
                 item(key = "h_$day") { SectionLabel(dayTitle(day)) }
                 items(list, key = { it.id }) { tx ->
                     val first = tx == list.first()
@@ -271,7 +286,7 @@ private fun BalanceCard(acc: AccountEntity, primary: Boolean, onClick: () -> Uni
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (primary) Icons.Rounded.Star else Icons.Rounded.CreditCard, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(acc.name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 1)
+                Text(acc.name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 acc.maskedPan?.let { Text("•• " + it.takeLast(4), style = MaterialTheme.typography.labelMedium) }
             }
             Text(
@@ -306,7 +321,7 @@ private fun UpcomingCard(subs: List<SubscriptionEntity>, onClick: () -> Unit) {
             subs.forEach { s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(s.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                        Text(s.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(dueText(s), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(
@@ -332,7 +347,7 @@ private fun JarCard(jar: AccountEntity, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Savings, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(jar.name.removePrefix("Банка ").trim('«', '»'), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                Text(jar.name.removePrefix("Банка ").trim('«', '»'), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
                 jar.balance?.let { Money.formatShort(it, jar.cur) } ?: "—",
@@ -372,7 +387,7 @@ private fun NotionChip(settings: AppSettings, pending: Int, onClick: () -> Unit)
     }
     AssistChip(
         onClick = onClick,
-        label = { Text(text, maxLines = 1) },
+        label = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(icon, null, Modifier.size(AssistChipDefaults.IconSize)) },
         shape = RoundedCornerShape(12.dp),
     )

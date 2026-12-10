@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,22 +96,22 @@ fun TransactionSheet(
     onCreateCategory: (String, Long?, String?, (String) -> Unit) -> Unit = { _, _, _, _ -> },
     onMarkSubscription: ((TransactionEntity) -> Unit)? = null,
 ) {
-    var newCategory by remember { mutableStateOf(false) }
+    var newCategory by rememberSaveable { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val usable = accounts.filter { !it.hidden }
-    var description by remember { mutableStateOf(initial.description) }
-    var amountText by remember { mutableStateOf(if (isNew) "" else Money.toDecimal(abs(initial.amount)).toPlainString()) }
-    var kind by remember { mutableStateOf(initial.kind) }
-    var accountId by remember { mutableStateOf(initial.accountId) }
-    var transferId by remember { mutableStateOf(initial.transferAccountId) }
-    var incoming by remember { mutableStateOf(initial.amount > 0) }
-    var categoryId by remember { mutableStateOf(initial.categoryId) }
-    var comment by remember { mutableStateOf(initial.comment ?: "") }
-    var time by remember { mutableStateOf(initial.time) }
-    var pickAccount by remember { mutableStateOf(false) }
-    var pickTransfer by remember { mutableStateOf(false) }
-    var pickDate by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var description by rememberSaveable { mutableStateOf(initial.description) }
+    var amountText by rememberSaveable { mutableStateOf(if (isNew) "" else Money.toDecimal(abs(initial.amount)).toPlainString()) }
+    var kind by rememberSaveable { mutableStateOf(initial.kind) }
+    var accountId by rememberSaveable { mutableStateOf(initial.accountId) }
+    var transferId by rememberSaveable { mutableStateOf(initial.transferAccountId) }
+    var incoming by rememberSaveable { mutableStateOf(initial.amount > 0) }
+    var categoryId by rememberSaveable { mutableStateOf(initial.categoryId) }
+    var comment by rememberSaveable { mutableStateOf(initial.comment ?: "") }
+    var time by rememberSaveable { mutableStateOf(initial.time) }
+    var pickAccount by rememberSaveable { mutableStateOf(false) }
+    var pickTransfer by rememberSaveable { mutableStateOf(false) }
+    var pickDate by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     val account = accounts.firstOrNull { it.id == accountId }
     val currency = account?.cur ?: initial.cur

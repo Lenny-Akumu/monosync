@@ -1,5 +1,7 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.ui.components.UpdateRow
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -37,9 +39,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import ua.monosync.core.Plural
 import ua.monosync.BuildConfig
 import ua.monosync.data.AppSettings
 import ua.monosync.ui.components.Group
@@ -68,6 +79,16 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val chevron: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }
+    // Re-read on resume: the user changes it in system settings and comes back.
+    var ignoring by remember { mutableStateOf(isIgnoringBattery(context)) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) ignoring = isIgnoringBattery(context)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
@@ -124,7 +145,9 @@ fun SettingsScreen(
             SettingRow(
                 Icons.Rounded.Subscriptions, "Підписки",
                 if (subscriptionsCount == 0) "Регулярні списання й нагадування" else "Знайдено: $subscriptionsCount · нагадування " +
-                    if (settings.subRemindersOn) "за ${settings.subRemindDays} дн." else "вимкнені",
+                    if (!settings.subRemindersOn) "вимкнені"
+                    else if (settings.subRemindDays == 0) "у день списання"
+                    else "за ${Plural.days(settings.subRemindDays)}",
                 trailing = chevron, onClick = onSubscriptions,
             )
             GroupDivider()
@@ -152,7 +175,6 @@ fun SettingsScreen(
 
         SectionLabel("Надійність")
         Group {
-            val ignoring = isIgnoringBattery(context)
             SettingRow(
                 Icons.Rounded.BatteryAlert,
                 "Оптимізація батареї",
@@ -167,6 +189,8 @@ fun SettingsScreen(
 
         SectionLabel("Про застосунок")
         Group {
+            UpdateRow()
+            GroupDivider()
             SettingRow(Icons.Rounded.Info, "MonoSync ${BuildConfig.VERSION_NAME}", "Дані зберігаються лише на телефоні та у твоєму Notion")
         }
         Spacer(Modifier.height(12.dp))

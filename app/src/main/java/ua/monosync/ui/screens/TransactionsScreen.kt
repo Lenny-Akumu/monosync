@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,8 +64,8 @@ fun TransactionsScreen(
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
     var accountId by rememberSaveable { mutableStateOf<String?>(null) }
     var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
-    var pickAccount by remember { mutableStateOf(false) }
-    var pickCategory by remember { mutableStateOf(false) }
+    var pickAccount by rememberSaveable { mutableStateOf(false) }
+    var pickCategory by rememberSaveable { mutableStateOf(false) }
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     val catById = remember(categories) { categories.associateBy { it.id } }
 
@@ -115,7 +116,7 @@ fun TransactionsScreen(
                 FilterChip(
                     selected = accountId != null,
                     onClick = { pickAccount = true },
-                    label = { Text(accountId?.let { accById[it]?.name } ?: "Картка") },
+                    label = { Text(accountId?.let { accById[it]?.name } ?: "Картка", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(Icons.Rounded.CreditCard, null) },
                 )
             }
@@ -123,12 +124,12 @@ fun TransactionsScreen(
                 FilterChip(
                     selected = categoryId != null,
                     onClick = { pickCategory = true },
-                    label = { Text(categoryId?.let { catById[it]?.name } ?: "Категорія") },
+                    label = { Text(categoryId?.let { catById[it]?.name } ?: "Категорія", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
         }
 
-        val grouped = filtered.groupBy { dayOf(it.time) }
+        val grouped = remember(filtered) { filtered.groupBy { dayOf(it.time) } }
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),

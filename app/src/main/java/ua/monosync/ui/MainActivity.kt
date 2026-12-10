@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         intent ?: return
+        // Reopened from recents: the old intent is redelivered, its deep link is stale.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         intent.getStringExtra("confirm_account")?.let { deepLink.value = DeepLink.Account(it) }
         intent.getStringExtra("transaction")?.toLongOrNull()?.let { deepLink.value = DeepLink.Transaction(it) }
         intent.getStringExtra("subscriptions")?.let { deepLink.value = DeepLink.Subscriptions }

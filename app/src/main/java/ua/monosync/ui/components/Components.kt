@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -69,6 +70,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,7 +149,13 @@ fun SyncGlyph(state: String, modifier: Modifier = Modifier) {
         SyncState.ERROR -> Icons.Rounded.ErrorOutline to MaterialTheme.colorScheme.error
         else -> Icons.Rounded.CloudOff to MaterialTheme.colorScheme.outlineVariant
     }
-    Icon(icon, null, tint = tint, modifier = modifier.size(14.dp))
+    val label = when (state) {
+        SyncState.SYNCED -> "Відправлено в Notion"
+        SyncState.PENDING -> "У черзі в Notion"
+        SyncState.ERROR -> "Помилка відправлення в Notion"
+        else -> "Не відправляється в Notion"
+    }
+    Icon(icon, label, tint = tint, modifier = modifier.size(14.dp))
 }
 
 @Composable
@@ -171,7 +179,7 @@ fun TxRow(
         if (tx.kind != Kind.TRANSFER && account != null) append(" · ").append(account.name)
     }
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = scheme.surfaceContainerLow),
         leadingContent = {
             IconBadge(
@@ -185,7 +193,7 @@ fun TxRow(
         trailingContent = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    Money.format(tx.amount, tx.cur, signed = tx.kind == Kind.INCOME),
+                    Money.format(tx.amount, tx.cur, signed = true),
                     style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum")),
                     color = amountColor(tx),
                     fontWeight = FontWeight.SemiBold,
@@ -204,8 +212,10 @@ fun TxRow(
     )
 }
 
-fun timeOf(time: Long): String =
-    DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
+private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
+private val dateTimeFmt = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Uk)
+
+fun timeOf(time: Long): String = timeFmt.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
 
 fun dayOf(time: Long): LocalDate = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate()
 
@@ -221,8 +231,7 @@ fun dayTitle(day: LocalDate): String {
     }
 }
 
-fun dateTimeOf(time: Long): String =
-    DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Uk).format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
+fun dateTimeOf(time: Long): String = dateTimeFmt.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
@@ -256,7 +265,7 @@ fun SettingRow(
     onClick: (() -> Unit)? = null,
 ) {
     ListItem(
-        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        modifier = if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = icon?.let { ic -> @Composable { Icon(ic, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) } },
         headlineContent = { Text(title) },
@@ -284,20 +293,24 @@ fun <T> SelectDialog(
                 if (noneLabel != null && onNone != null) {
                     item {
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onNone(); onDismiss() }.padding(vertical = 4.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .selectable(selected = selected == null, role = Role.RadioButton) { onNone(); onDismiss() }
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RadioButton(selected = selected == null, onClick = { onNone(); onDismiss() })
+                            RadioButton(selected = selected == null, onClick = null)
                             Text(noneLabel)
                         }
                     }
                 }
                 items(options) { o ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onSelect(o); onDismiss() }.padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .selectable(selected = o == selected, role = Role.RadioButton) { onSelect(o); onDismiss() }
+                            .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = o == selected, onClick = { onSelect(o); onDismiss() })
+                        RadioButton(selected = o == selected, onClick = null)
                         Text(label(o))
                     }
                 }

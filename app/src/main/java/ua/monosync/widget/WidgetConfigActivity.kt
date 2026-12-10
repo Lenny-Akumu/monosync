@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -73,21 +74,26 @@ class WidgetConfigActivity : ComponentActivity() {
         setResult(RESULT_CANCELED, result)
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
 
-        val glanceId = GlanceAppWidgetManager(this).getGlanceIdBy(widgetId)
+        val glanceId = runCatching { GlanceAppWidgetManager(this).getGlanceIdBy(widgetId) }.getOrNull() ?: return finish()
         setContent {
             val settings by app.repo.settings.flow.collectAsState(initial = null)
             MonoSyncTheme(dynamic = settings?.dynamicColor ?: true) {
                 val scope = rememberCoroutineScope()
-                var mode by remember { mutableStateOf(WidgetMode.BALANCE) }
-                var account by remember { mutableStateOf<String?>(null) }
-                var style by remember { mutableStateOf(WidgetStyle.COLOR) }
+                var mode by rememberSaveable { mutableStateOf(WidgetMode.BALANCE) }
+                var account by rememberSaveable { mutableStateOf<String?>(null) }
+                var style by rememberSaveable { mutableStateOf(WidgetStyle.COLOR) }
+                var loaded by rememberSaveable { mutableStateOf(false) }
+                var saving by remember { mutableStateOf(false) }
                 var accounts by remember { mutableStateOf(emptyList<AccountEntity>()) }
                 LaunchedEffect(Unit) {
                     accounts = app.repo.db.accounts().all().filter { it.confirmed && !it.hidden && !it.isJar }
-                    val p = getAppWidgetState(this@WidgetConfigActivity, PreferencesGlanceStateDefinition, glanceId)
-                    mode = WidgetMode.of(p[BalanceWidget.KEY_MODE])
-                    account = p[BalanceWidget.KEY_ACCOUNT]
-                    style = WidgetStyle.of(p[BalanceWidget.KEY_STYLE])
+                    if (!loaded) {
+                        val p = getAppWidgetState(this@WidgetConfigActivity, PreferencesGlanceStateDefinition, glanceId)
+                        mode = WidgetMode.of(p[BalanceWidget.KEY_MODE])
+                        account = p[BalanceWidget.KEY_ACCOUNT]
+                        style = WidgetStyle.of(p[BalanceWidget.KEY_STYLE])
+                        loaded = true
+                    }
                 }
                 ConfigScreen(
                     mode, account, style, accounts,
@@ -95,18 +101,21 @@ class WidgetConfigActivity : ComponentActivity() {
                     onAccount = { account = it },
                     onStyle = { style = it },
                     onDone = {
-                        scope.launch {
-                            updateAppWidgetState(this@WidgetConfigActivity, PreferencesGlanceStateDefinition, glanceId) {
-                                it.toMutablePreferences().apply {
-                                    this[BalanceWidget.KEY_MODE] = mode.name
-                                    this[BalanceWidget.KEY_STYLE] = style.name
-                                    this[BalanceWidget.KEY_TICK] = System.currentTimeMillis()
-                                    if (account == null) remove(BalanceWidget.KEY_ACCOUNT) else this[BalanceWidget.KEY_ACCOUNT] = account!!
+                        if (!saving) {
+                            saving = true
+                            scope.launch {
+                                updateAppWidgetState(this@WidgetConfigActivity, PreferencesGlanceStateDefinition, glanceId) {
+                                    it.toMutablePreferences().apply {
+                                        this[BalanceWidget.KEY_MODE] = mode.name
+                                        this[BalanceWidget.KEY_STYLE] = style.name
+                                        this[BalanceWidget.KEY_TICK] = System.currentTimeMillis()
+                                        if (account == null) remove(BalanceWidget.KEY_ACCOUNT) else this[BalanceWidget.KEY_ACCOUNT] = account!!
+                                    }
                                 }
+                                BalanceWidget().update(this@WidgetConfigActivity, glanceId)
+                                setResult(RESULT_OK, result)
+                                finish()
                             }
-                            BalanceWidget().update(this@WidgetConfigActivity, glanceId)
-                            setResult(RESULT_OK, result)
-                            finish()
                         }
                     },
                 )

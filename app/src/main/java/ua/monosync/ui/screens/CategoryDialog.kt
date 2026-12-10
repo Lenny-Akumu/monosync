@@ -1,7 +1,7 @@
 package ua.monosync.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,10 +22,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -45,10 +46,10 @@ fun CategoryDialog(
     onDelete: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(initial?.name ?: "") }
-    var budget by remember { mutableStateOf(initial?.budget?.let { Money.toDecimal(it).toPlainString() } ?: "") }
-    var group by remember { mutableStateOf(initial?.groupKey) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf(initial?.name ?: "") }
+    var budget by rememberSaveable { mutableStateOf(initial?.budget?.let { Money.toDecimal(it).toPlainString() } ?: "") }
+    var group by rememberSaveable { mutableStateOf(initial?.groupKey) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
 
     AlertDialog(
@@ -82,7 +83,7 @@ fun CategoryDialog(
                         Box(
                             Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
                                 .background(if (selected) scheme.primaryContainer else scheme.surfaceContainerHighest)
-                                .clickable { group = if (selected) null else g.key },
+                                .selectable(selected = selected, role = Role.RadioButton) { group = if (selected) null else g.key },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(

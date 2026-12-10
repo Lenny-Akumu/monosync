@@ -4,6 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,8 +129,8 @@ fun CategoriesScreen(
     onDelete: (CategoryEntity) -> Unit,
 ) {
     val catById = remember(categories) { categories.associateBy { it.id } }
-    var editing by remember { mutableStateOf<CategoryEntity?>(null) }
-    var creating by remember { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var creating by rememberSaveable { mutableStateOf(false) }
     SubScreen("Категорії та правила", onBack) {
         Hint(
             if (notionConnected) "Категорії беруться з твоєї бази в Notion разом з бюджетами. Нові категорії, створені тут, теж з'являться в Notion."
@@ -149,7 +157,7 @@ fun CategoriesScreen(
                         c.budget?.let { "бюджет ${Money.formatShort(it, currency)}" },
                     ).joinToString(" · "),
                     trailing = { Icon(Icons.Rounded.Edit, "Змінити", tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    onClick = { editing = c },
+                    onClick = { editingId = c.id },
                 )
             }
         }
@@ -176,72 +184,91 @@ fun CategoriesScreen(
             onDismiss = { creating = false },
         )
     }
-    editing?.let { c ->
+    editingId?.let { catById[it] }?.let { c ->
         CategoryDialog(
             initial = c,
             currency = currency,
             toNotion = notionConnected,
             onSave = { name, budget, group -> onUpdate(c.copy(name = name, budget = budget, groupKey = group)) },
             onDelete = if (c.fromNotion) null else ({ onDelete(c) }),
-            onDismiss = { editing = null },
+            onDismiss = { editingId = null },
         )
     }
 }
 
+private class LogEntry(val time: String, val body: String, val summary: String, val parsed: Boolean)
+
+private fun logEntry(raw: RawNotificationEntity): LogEntry {
+    val p = NotificationParser.parse(raw.title, raw.text)
+    val summary = p?.let {
+        buildString {
+            append(if (it.direction == ua.monosync.core.Direction.IN) "+" else "−")
+            append(Money.format(it.amountMinor, it.currency))
+            it.cardPhrase?.let { c -> append(" · картка «").append(c).append("»") }
+            it.balanceMinor?.let { b -> append(" · баланс ").append(Money.format(b, null)) }
+            it.rate?.let { r -> append(" · курс ").append(r) }
+            it.description?.let { d -> append(" · ").append(d) }
+        }
+    } ?: "Не операція, пропущено"
+    return LogEntry(dateTimeOf(raw.postedAt), listOfNotNull(raw.title, raw.text).joinToString("\n"), summary, p != null)
+}
+
 @Composable
-fun LogScreen(items: List<RawNotificationEntity>, onBack: () -> Unit, onClear: () -> Unit) {
+fun LogScreen(log: List<RawNotificationEntity>, onBack: () -> Unit, onClear: () -> Unit) {
     val context = LocalContext.current
-    SubScreen("Журнал сповіщень", onBack) {
-        Hint("Тут усе, що надіслав Monobank. Якщо якась операція не розпізналась, скопіюй журнал і надішли розробнику.")
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AssistChip(
-                onClick = { copy(context, items.joinToString("\n\n") { "${dateTimeOf(it.postedAt)}\n${it.title}\n${it.text}" }) },
-                label = { Text("Скопіювати все") },
-                leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
-            )
-            AssistChip(onClick = onClear, label = { Text("Очистити") }, leadingIcon = { Icon(Icons.Rounded.Close, null) })
-        }
-        Spacer(Modifier.height(8.dp))
-        if (items.isEmpty()) {
-            Text("Поки жодного сповіщення від Mono", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
-        }
-        items.forEach { raw ->
-            val parsed = remember(raw.id) { NotificationParser.parse(raw.title, raw.text) }
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(dateTimeOf(raw.postedAt), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (parsed != null) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+    Column(Modifier.fillMaxSize()) {
+        SubScreenBar("Журнал сповіщень", onBack)
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp, end = 16.dp,
+                bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            ),
+        ) {
+            item(key = "hint", contentType = "header") {
+                Column {
+                    Hint("Тут усе, що надіслав Monobank. Якщо якась операція не розпізналась, скопіюй журнал і надішли розробнику.")
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistChip(
+                            onClick = { copy(context, log.joinToString("\n\n") { "${dateTimeOf(it.postedAt)}\n${it.title}\n${it.text}" }) },
+                            label = { Text("Скопіювати все") },
+                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                        )
+                        AssistChip(onClick = onClear, label = { Text("Очистити") }, leadingIcon = { Icon(Icons.Rounded.Close, null) })
                     }
-                    Text(
-                        listOfNotNull(raw.title, raw.text).joinToString("\n"),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    )
-                    Text(
-                        parsed?.let { p ->
-                            buildString {
-                                append(if (p.direction == ua.monosync.core.Direction.IN) "+" else "−")
-                                append(Money.format(p.amountMinor, p.currency))
-                                p.cardPhrase?.let { append(" · картка «").append(it).append("»") }
-                                p.balanceMinor?.let { append(" · баланс ").append(Money.format(it, null)) }
-                                p.rate?.let { append(" · курс ").append(it) }
-                                p.description?.let { append(" · ").append(it) }
-                            }
-                        } ?: "Не операція, пропущено",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (parsed != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (log.isEmpty()) {
+                        Text("Поки жодного сповіщення від Mono", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+                    }
                 }
             }
-        }
-        if (items.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onClear, modifier = Modifier.fillMaxWidth()) { Text("Очистити журнал") }
+            items(log, key = { it.id }, contentType = { "log" }) { raw ->
+                val e = remember(raw) { logEntry(raw) }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(e.time, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (e.parsed) Icon(Icons.Rounded.CheckCircle, "Розпізнано", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        Text(e.body, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                        Text(
+                            e.summary,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (e.parsed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (log.isNotEmpty()) {
+                item(key = "clear", contentType = "footer") {
+                    OutlinedButton(onClick = onClear, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Очистити журнал") }
+                }
+            }
         }
     }
 }

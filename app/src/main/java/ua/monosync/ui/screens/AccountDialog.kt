@@ -24,7 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -50,14 +50,14 @@ fun AccountDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(account.name) }
-    var currency by remember { mutableStateOf(account.cur) }
-    var notionId by remember { mutableStateOf(account.notionAccountId ?: suggestedNotion?.id) }
-    var hidden by remember { mutableStateOf(account.hidden) }
-    var pickCurrency by remember { mutableStateOf(false) }
-    var pickNotion by remember { mutableStateOf(false) }
-    var pickMerge by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf(account.name) }
+    var currency by rememberSaveable { mutableStateOf(account.cur) }
+    var notionId by rememberSaveable { mutableStateOf(account.notionAccountId ?: suggestedNotion?.id) }
+    var hidden by rememberSaveable { mutableStateOf(account.hidden) }
+    var pickCurrency by rememberSaveable { mutableStateOf(false) }
+    var pickNotion by rememberSaveable { mutableStateOf(false) }
+    var pickMerge by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val confirming = !account.confirmed
 
     AlertDialog(
@@ -82,8 +82,8 @@ fun AccountDialog(
                 )
                 SettingRow(
                     Icons.Rounded.CurrencyExchange, "Валюта", "${currency.code} ${currency.symbol}",
-                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
-                    onClick = { if (!account.fromApi) pickCurrency = true },
+                    trailing = { if (!account.fromApi) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                    onClick = if (account.fromApi) null else ({ pickCurrency = true }),
                 )
                 if (notionAccounts.isNotEmpty()) {
                     SettingRow(
@@ -110,7 +110,7 @@ fun AccountDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                if (confirming) onConfirm(name, currency, notionId)
+                if (confirming) onConfirm(name.trim().ifBlank { account.name }, currency, notionId)
                 else onUpdate(account.copy(name = name.trim().ifBlank { account.name }, currency = currency.iso, notionAccountId = notionId, hidden = hidden))
                 onDismiss()
             }) { Text(if (confirming) "Підтвердити" else "Зберегти") }

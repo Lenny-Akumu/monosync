@@ -1,7 +1,9 @@
 package ua.monosync.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.imePadding
 import ua.monosync.core.Currency
+import ua.monosync.core.Plural
 import ua.monosync.data.remote.NotionPage
 import android.content.Intent
 import android.net.Uri
@@ -60,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ua.monosync.data.AppSettings
 import ua.monosync.data.NotionRole
@@ -78,15 +81,20 @@ import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun SubScreenBar(title: String, onBack: () -> Unit, busy: Busy = Busy.Idle) {
+    TopAppBar(
+        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") } },
+        actions = {
+            if (busy is Busy.Working) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(22.dp), strokeWidth = 2.5.dp)
+        },
+    )
+}
+
+@Composable
 fun SubScreen(title: String, onBack: () -> Unit, busy: Busy = Busy.Idle, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(title) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") } },
-            actions = {
-                if (busy is Busy.Working) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(22.dp), strokeWidth = 2.5.dp)
-            },
-        )
+        SubScreenBar(title, onBack, busy)
         Column(
             Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -104,7 +112,7 @@ fun Hint(text: String) {
 
 @Composable
 fun SecretField(value: String, onValue: (String) -> Unit, label: String) {
-    var show by remember { mutableStateOf(false) }
+    var show by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
         onValueChange = onValue,
@@ -112,7 +120,7 @@ fun SecretField(value: String, onValue: (String) -> Unit, label: String) {
         singleLine = true,
         leadingIcon = { Icon(Icons.Rounded.Lock, null) },
         trailingIcon = {
-            IconButton(onClick = { show = !show }) { Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Показати") }
+            IconButton(onClick = { show = !show }) { Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (show) "Сховати" else "Показати") }
         },
         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -129,6 +137,7 @@ fun MonoScreen(
     busy: Busy,
     onBack: () -> Unit,
     onConnect: (String) -> Unit,
+    queued: Boolean = false,
     onDisconnect: () -> Unit,
     onSync: (Boolean) -> Unit,
     onAutoSync: (Boolean) -> Unit,
@@ -136,7 +145,7 @@ fun MonoScreen(
 ) {
     val context = LocalContext.current
     var token by rememberSaveable { mutableStateOf("") }
-    var pickDays by remember { mutableStateOf(false) }
+    var pickDays by rememberSaveable { mutableStateOf(false) }
     SubScreen("Monobank API", onBack, busy) {
         if (!connected) {
             Hint(
@@ -179,15 +188,19 @@ fun MonoScreen(
                 GroupDivider()
                 SettingRow(
                     Icons.Rounded.Sync, "Синхронізувати зараз",
-                    if (running) "Триває… Банк дозволяє 1 запит на хвилину для кожної картки" else "Баланси та нові операції",
+                    when {
+                        running -> "Триває… Банк дозволяє 1 запит на хвилину для кожної картки"
+                        queued -> "У черзі: чекає на мережу або наступну спробу"
+                        else -> "Баланси та нові операції"
+                    },
                     trailing = { if (running) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp) },
                     onClick = { onSync(false) },
                 )
                 GroupDivider()
                 SettingRow(
                     Icons.Rounded.History, "Завантажити історію",
-                    "За останні ${settings.historyDays} дн. Старіші за дату старту Notion в Notion не підуть",
-                    trailing = { TextButton(onClick = { pickDays = true }) { Text("${settings.historyDays} дн.") } },
+                    "За ${Plural.days(settings.historyDays)}. Старіші за дату старту Notion в Notion не підуть",
+                    trailing = { TextButton(onClick = { pickDays = true }) { Text(Plural.days(settings.historyDays)) } },
                     onClick = { onSync(true) },
                 )
                 GroupDivider()
@@ -206,7 +219,7 @@ fun MonoScreen(
             title = "Скільки днів історії",
             options = listOf(1, 3, 7, 14, 31),
             selected = settings.historyDays,
-            label = { "$it дн." },
+            label = { Plural.days(it) },
             onSelect = onHistoryDays,
             onDismiss = { pickDays = false },
         )
@@ -243,10 +256,13 @@ fun NotionScreen(
     val context = LocalContext.current
     var token by rememberSaveable { mutableStateOf("") }
     var parent by remember { mutableStateOf<NotionPage?>(null) }
-    var pickRole by remember { mutableStateOf<NotionRole?>(null) }
-    var pickCurrency by remember { mutableStateOf(false) }
-    var pickStart by remember { mutableStateOf(false) }
+    var pickRole by rememberSaveable { mutableStateOf<NotionRole?>(null) }
+    var pickCurrency by rememberSaveable { mutableStateOf(false) }
+    var pickStart by rememberSaveable { mutableStateOf(false) }
     val config = settings.notionConfig
+
+    // System back closes the discovery results first instead of leaving them behind.
+    BackHandler { if (discovery != null) onCancelDiscovery() else onBack() }
 
     SubScreen("Notion", onBack, busy) {
         when {

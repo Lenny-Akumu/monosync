@@ -27,7 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
+import ua.monosync.core.Plural
 import ua.monosync.core.Period
 import ua.monosync.data.AppSettings
 import ua.monosync.data.db.SubscriptionEntity
@@ -60,7 +61,7 @@ fun dueText(sub: SubscriptionEntity): String {
         left < 0 -> "мало списатись $date"
         left == 0L -> "сьогодні"
         left == 1L -> "завтра, $date"
-        else -> "через $left дн., $date"
+        else -> "через ${Plural.uk(left, "день", "дні", "днів")}, $date"
     }
 }
 
@@ -83,8 +84,8 @@ fun SubscriptionsScreen(
     onUpdate: (SubscriptionEntity) -> Unit,
     onDismiss: (SubscriptionEntity) -> Unit,
 ) {
-    var pickDays by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<SubscriptionEntity?>(null) }
+    var pickDays by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     val scheme = MaterialTheme.colorScheme
 
     SubScreen("Підписки", onBack, busy) {
@@ -117,8 +118,7 @@ fun SubscriptionsScreen(
                 null, "За скільки днів",
                 when (settings.subRemindDays) {
                     0 -> "У день списання"
-                    1 -> "За 1 день"
-                    else -> "За ${settings.subRemindDays} дн."
+                    else -> "За ${Plural.days(settings.subRemindDays)}"
                 },
                 trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
                 onClick = { pickDays = true },
@@ -148,7 +148,7 @@ fun SubscriptionsScreen(
                                 style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum")),
                             )
                         },
-                        onClick = { editing = sub },
+                        onClick = { editingId = sub.id },
                     )
                 }
             }
@@ -164,13 +164,13 @@ fun SubscriptionsScreen(
             title = "Нагадувати за",
             options = listOf(0, 1, 2, 3, 5, 7),
             selected = settings.subRemindDays,
-            label = { if (it == 0) "У день списання" else "$it дн. до списання" },
+            label = { if (it == 0) "У день списання" else "За ${Plural.days(it)} до списання" },
             onSelect = onRemindDays,
             onDismiss = { pickDays = false },
         )
     }
-    editing?.let { sub ->
-        SubscriptionDialog(sub, onSave = onUpdate, onNotSubscription = { onDismiss(sub) }, onClose = { editing = null })
+    editingId?.let { id -> subscriptions.firstOrNull { it.id == id } }?.let { sub ->
+        SubscriptionDialog(sub, onSave = onUpdate, onNotSubscription = { onDismiss(sub) }, onClose = { editingId = null })
     }
 }
 
@@ -181,11 +181,11 @@ private fun SubscriptionDialog(
     onNotSubscription: () -> Unit,
     onClose: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(sub.name) }
-    var amount by remember { mutableStateOf(Money.toDecimal(sub.amount).toPlainString()) }
-    var period by remember { mutableStateOf(Period.byName(sub.period)) }
-    var remind by remember { mutableStateOf(sub.remind) }
-    var pickPeriod by remember { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf(sub.name) }
+    var amount by rememberSaveable { mutableStateOf(Money.toDecimal(sub.amount).toPlainString()) }
+    var period by rememberSaveable { mutableStateOf(Period.byName(sub.period)) }
+    var remind by rememberSaveable { mutableStateOf(sub.remind) }
+    var pickPeriod by rememberSaveable { mutableStateOf(false) }
     val currency = Currency.byIso(sub.currency)
 
     AlertDialog(

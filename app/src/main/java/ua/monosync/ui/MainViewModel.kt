@@ -4,7 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +15,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import ua.monosync.MonoSyncApp
 import ua.monosync.core.Currency
 import ua.monosync.data.AppSettings
@@ -64,8 +67,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.range(ym.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(), ym.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val monoRunning: StateFlow<Boolean> = SyncScheduler.observeMono(app)
-        .map { list -> list.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED } }
+    private val monoWork = SyncScheduler.observeMono(app).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val monoRunning: StateFlow<Boolean> = monoWork
+        .map { list -> list.any { it.state == WorkInfo.State.RUNNING } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Enqueued but not running: waiting for network, a delay or a retry backoff. */
+    val monoQueued: StateFlow<Boolean> = monoWork
+        .map { list -> list.none { it.state == WorkInfo.State.RUNNING } && list.any { it.state == WorkInfo.State.ENQUEUED } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val notionRunning: StateFlow<Boolean> = SyncScheduler.observeNotion(app)
         .map { list -> list.any { it.state == WorkInfo.State.RUNNING } }
@@ -93,18 +102,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setMonth(ym: YearMonth) { _month.value = ym }
 
-    private fun work(label: String, block: suspend () -> Unit) {
+    private fun work(label: String, block: suspend () -> Unit): Job =
         viewModelScope.launch {
             _busy.value = Busy.Working(label)
             try {
                 block()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = e.message ?: e.javaClass.simpleName
             } finally {
                 _busy.value = Busy.Idle
             }
         }
-    }
 
     // Monobank
 
@@ -139,9 +149,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Notion
 
-    fun discoverNotion(token: String) = work("Шукаю бази в Notion…") {
+    private var discoveryJob: Job? = null
+    private var parentsJob: Job? = null
+
+    fun discoverNotion(token: String) {
+        discoveryJob?.cancel()
+        discoveryJob = work("Шукаю бази в Notion…") { discover(token) }
+    }
+
+    private suspend fun discover(token: String) {
         if (token.isNotBlank()) repo.secrets.setNotionToken(token)
         val sources = notion.discover()
+        yield() // the user may have backed out while the request was in flight
         if (sources.isEmpty()) {
             _message.value = "Інтеграція не бачить жодної бази. Відкрий сторінку з фінансами в Notion → ••• → Connections і додай інтеграцію"
         }
@@ -171,20 +190,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onDone()
     }
 
-    fun cancelDiscovery() { _discovery.value = null }
+    fun cancelDiscovery() {
+        discoveryJob?.cancel()
+        discoveryJob = null
+        _discovery.value = null
+    }
 
     private val _notionParents = MutableStateFlow<List<NotionPage>?>(null)
     val notionParents: StateFlow<List<NotionPage>?> = _notionParents.asStateFlow()
 
-    fun findNotionParents(token: String) = work("Шукаю сторінки в Notion…") {
-        if (token.isNotBlank()) repo.secrets.setNotionToken(token)
-        val pages = notion.parentPages()
-        if (pages.isEmpty()) {
-            _message.value = "Інтеграція не бачить жодної сторінки. Відкрий у Notion сторінку, куди покласти monosync → ••• → Connections → додай інтеграцію"
-        } else _notionParents.value = pages
+    fun findNotionParents(token: String) {
+        parentsJob?.cancel()
+        parentsJob = work("Шукаю сторінки в Notion…") {
+            if (token.isNotBlank()) repo.secrets.setNotionToken(token)
+            val pages = notion.parentPages()
+            yield()
+            if (pages.isEmpty()) {
+                _message.value = "Інтеграція не бачить жодної сторінки. Відкрий у Notion сторінку, куди покласти monosync → ••• → Connections → додай інтеграцію"
+            } else _notionParents.value = pages
+        }
     }
 
-    fun cancelNotionParents() { _notionParents.value = null }
+    fun cancelNotionParents() {
+        parentsJob?.cancel()
+        parentsJob = null
+        _notionParents.value = null
+    }
 
     fun createNotionTemplate(parent: NotionPage, currency: Currency) = work("Створюю сторінку monosync в Notion…") {
         _notionParents.value = null
@@ -336,7 +367,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val ebKey = repo.secrets.ebKey
     val ebSession = repo.secrets.ebSession
     val ebRunning: StateFlow<Boolean> = SyncScheduler.observeEb(app)
-        .map { list -> list.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED } }
+        .map { list -> list.any { it.state == WorkInfo.State.RUNNING } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _aspsps = MutableStateFlow<List<ua.monosync.data.remote.EbAspsp>>(emptyList())

@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,7 +44,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import ua.monosync.core.Currency
-import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.cur
 import ua.monosync.data.db.Source
@@ -90,14 +90,18 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val monoToken by vm.monoToken.collectAsStateWithLifecycle()
     val notionToken by vm.notionToken.collectAsStateWithLifecycle()
     val monoRunning by vm.monoRunning.collectAsStateWithLifecycle()
+    val monoQueued by vm.monoQueued.collectAsStateWithLifecycle()
     val notionRunning by vm.notionRunning.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val subscriptions by vm.subscriptions.collectAsStateWithLifecycle()
 
-    var openTx by remember { mutableStateOf<TransactionEntity?>(null) }
-    var newTx by remember { mutableStateOf<TransactionEntity?>(null) }
-    var openAccount by remember { mutableStateOf<AccountEntity?>(null) }
+    // Ids (not entities) so open sheets and dialogs survive configuration changes.
+    var openTxId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var newTxAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    var openAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    val openTx = openTxId?.let { id -> recent.firstOrNull { it.id == id } }
+    val openAccount = openAccountId?.let { id -> accounts.firstOrNull { it.id == id } }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(message) {
@@ -111,8 +115,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     LaunchedEffect(deepLink, accounts, recent, navReady) {
         if (!navReady) return@LaunchedEffect
         when (deepLink) {
-            is DeepLink.Account -> accounts.firstOrNull { it.id == deepLink.id }?.let { openAccount = it; onDeepLinkHandled() }
-            is DeepLink.Transaction -> recent.firstOrNull { it.id == deepLink.id }?.let { openTx = it; onDeepLinkHandled() }
+            is DeepLink.Account -> accounts.firstOrNull { it.id == deepLink.id }?.let { openAccountId = it.id; onDeepLinkHandled() }
+            is DeepLink.Transaction -> recent.firstOrNull { it.id == deepLink.id }?.let { openTxId = it.id; onDeepLinkHandled() }
             DeepLink.Subscriptions -> { nav.navigate("subscriptions") { launchSingleTop = true }; onDeepLinkHandled() }
             null -> Unit
         }
@@ -154,19 +158,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
         floatingActionButton = {
             AnimatedVisibility(route == "home" || route == "transactions", enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
                 ExtendedFloatingActionButton(
-                    onClick = {
-                        val acc = accounts.firstOrNull { it.id == settings.primaryAccountId && !it.hidden }
-                            ?: accounts.firstOrNull { it.confirmed && !it.hidden }
-                        newTx = TransactionEntity(
-                            accountId = acc?.id ?: "",
-                            time = System.currentTimeMillis(),
-                            amount = 0,
-                            currency = acc?.currency ?: Currency.UAH.iso,
-                            description = "",
-                            kind = Kind.EXPENSE,
-                            source = Source.MANUAL,
-                        )
-                    },
+                    onClick = { newTxAt = System.currentTimeMillis() },
                     icon = { Icon(Icons.Rounded.Add, null) },
                     text = { Text("Додати") },
                 )
@@ -184,12 +176,13 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     listenerEnabled = listener,
                     monoConnected = monoToken != null,
                     monoRunning = monoRunning,
+                    monoQueued = monoQueued,
                     contentPadding = padding,
                     onSync = { vm.syncMono() },
                     onGrantListener = grantListener,
-                    onConfirmAccount = { openAccount = it },
-                    onOpenAccount = { openAccount = it },
-                    onOpenTx = { openTx = it },
+                    onConfirmAccount = { openAccountId = it.id },
+                    onOpenAccount = { openAccountId = it.id },
+                    onOpenTx = { openTxId = it.id },
                     onOpenNotion = { go("notion") },
                     onOpenMono = { go("banks") },
                     onSeeAll = { go("transactions") },
@@ -198,7 +191,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 )
             }
             composable("transactions") {
-                TransactionsScreen(accounts, categories, recent, settings.notionEnabled, padding) { openTx = it }
+                TransactionsScreen(accounts, categories, recent, settings.notionEnabled, padding) { openTxId = it.id }
             }
             composable("analytics") {
                 val month by vm.month.collectAsStateWithLifecycle()
@@ -234,6 +227,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     settings = settings,
                     connected = monoToken != null,
                     running = monoRunning,
+                    queued = monoQueued,
                     busy = busy,
                     onBack = { nav.popBackStack() },
                     onConnect = { vm.connectMono(it) },
@@ -253,7 +247,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     pendingCount = pending,
                     running = notionRunning,
                     busy = busy,
-                    onBack = { vm.cancelDiscovery(); nav.popBackStack() },
+                    onBack = { vm.cancelDiscovery(); vm.cancelNotionParents(); nav.popBackStack() },
                     onDiscover = { vm.discoverNotion(it) },
                     onRole = { role, ds -> vm.setRole(role, ds) },
                     onCurrency = { vm.setDiscoveryCurrency(it) },
@@ -274,7 +268,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 )
             }
             composable("accounts") {
-                AccountsScreen(settings, accounts, onBack = { nav.popBackStack() }, onOpen = { openAccount = it })
+                AccountsScreen(settings, accounts, onBack = { nav.popBackStack() }, onOpen = { openAccountId = it.id })
             }
             composable("categories") {
                 val rules by vm.rules.collectAsStateWithLifecycle()
@@ -368,10 +362,23 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             budgetCurrency = categoryCurrency,
             notionCategories = settings.notionConfig != null && settings.notionEnabled,
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
-            onDismiss = { openTx = null },
+            onDismiss = { openTxId = null },
         )
     } }
-    newTx?.let { draft ->
+    newTxAt?.let { at ->
+        val draft = remember(at) {
+            val acc = accounts.firstOrNull { it.id == settings.primaryAccountId && !it.hidden }
+                ?: accounts.firstOrNull { it.confirmed && !it.hidden }
+            TransactionEntity(
+                accountId = acc?.id ?: "",
+                time = at,
+                amount = 0,
+                currency = acc?.currency ?: Currency.UAH.iso,
+                description = "",
+                kind = Kind.EXPENSE,
+                source = Source.MANUAL,
+            )
+        }
         TransactionSheet(
             initial = draft,
             isNew = true,
@@ -384,11 +391,10 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             budgetCurrency = categoryCurrency,
             notionCategories = settings.notionConfig != null && settings.notionEnabled,
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
-            onDismiss = { newTx = null },
+            onDismiss = { newTxAt = null },
         )
     }
-    openAccount?.let { acc -> key(acc.id) {
-        val fresh = accounts.firstOrNull { it.id == acc.id } ?: acc
+    openAccount?.let { fresh -> key(fresh.id) {
         AccountDialog(
             account = fresh,
             allAccounts = accounts,
@@ -400,7 +406,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onSetPrimary = { vm.setPrimary(fresh.id) },
             onMerge = { vm.mergeAccounts(fresh, it) },
             onDelete = { vm.deleteAccount(fresh) },
-            onDismiss = { openAccount = null },
+            onDismiss = { openAccountId = null },
         )
     } }
 }
