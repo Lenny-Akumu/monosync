@@ -116,7 +116,7 @@ class Repository(
         )
         val id = db.transactions().insert(tx)
         db.raw().mark(rawId, true, id)
-        if (parsed.balanceMinor != null) db.accounts().setBalanceIfNewer(account.id, parsed.balanceMinor, postedAt)
+        parsed.balanceMinor?.let { db.accounts().setBalanceIfNewer(account.id, it, postedAt) }
         val saved = db.transactions().byId(id) ?: tx.copy(id = id)
         val merged = mergeOwnTransfer(saved)
         IngestResult.Recorded(merged, db.accounts().byId(account.id) ?: account, newAccount)
@@ -236,7 +236,7 @@ class Repository(
         val id = db.transactions().insert(tx)
         db.raw().mark(rawId, true, id)
         card?.first?.let { acc ->
-            if (parsed.cardKey != null && parsed.balanceMinor != null) db.accounts().setBalanceIfNewer(acc.id, parsed.balanceMinor, postedAt)
+            if (parsed.cardKey != null) parsed.balanceMinor?.let { db.accounts().setBalanceIfNewer(acc.id, it, postedAt) }
         }
         val newCard = card?.second == true
         val reported = when {
