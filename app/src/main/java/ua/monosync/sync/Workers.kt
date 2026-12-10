@@ -35,8 +35,13 @@ object SyncScheduler {
         )
         wm.enqueueUniquePeriodicWork(
             "eb_periodic",
+            ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<EbWorker>(6, TimeUnit.HOURS).setConstraints(network).build(),
+        )
+        wm.enqueueUniquePeriodicWork(
+            "notion_periodic",
             ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<EbWorker>(30, TimeUnit.MINUTES).setConstraints(network).build(),
+            PeriodicWorkRequestBuilder<NotionWorker>(1, TimeUnit.HOURS).setConstraints(network).build(),
         )
         wm.enqueueUniquePeriodicWork(
             "subscriptions_periodic",
@@ -95,9 +100,10 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val full = inputData.getBoolean("full", false)
             val accounts = repo.db.accounts().all()
                 .filter { it.fromApi && !it.hidden && !it.id.startsWith("eb:") && (only == null || it.id == only) }
+                .sortedBy { it.lastStatementAt }
+                .take(7)
             val historyStart = System.currentTimeMillis() - s.historyDays * 24 * 3600_000L
             accounts.forEachIndexed { i, acc ->
-                if (i > 0) delay(61_000)
                 val since = if (full || acc.lastStatementAt == 0L) historyStart else acc.lastStatementAt - 2 * 3600_000L
                 try {
                     repo.syncStatement(acc, since)
@@ -125,7 +131,8 @@ class NotionWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val app = applicationContext.app
         return try {
             val r = app.notion.pushPending()
-            if (r.failed > 0 && runAttemptCount < 4) Result.retry() else Result.success()
+            val fatal = r.lastError?.let { it.startsWith("HTTP 400") || it.startsWith("Невірний") } ?: false
+            if (r.failed > 0 && !fatal && runAttemptCount < 4) Result.retry() else Result.success()
         } catch (e: Exception) {
             app.repo.settings.setNotionStatus(e.message ?: e.javaClass.simpleName)
             if (runAttemptCount < 4) Result.retry() else Result.failure()
@@ -165,7 +172,7 @@ class EbWorker(context: Context, params: WorkerParameters) : CoroutineWorker(con
         } catch (e: ApiException) {
             val msg = if (e.code == 401 || e.code == 403) "Банк відхилив доступ. Увійди ще раз через BankID" else e.message
             repo.settings.updateEb { it.copy(lastError = msg) }
-            if (e.code == 429 && runAttemptCount < 3) Result.retry() else Result.failure()
+            Result.failure()
         } catch (e: Exception) {
             repo.settings.updateEb { it.copy(lastError = e.message ?: e.javaClass.simpleName) }
             if (runAttemptCount < 3) Result.retry() else Result.failure()

@@ -214,7 +214,7 @@ fun HomeScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 NotionChip(settings, pendingCount, onOpenNotion)
-                val soon = subscriptions.filter { it.nextCharge < System.currentTimeMillis() + 7 * 24 * 3600_000L }.take(3)
+                val soon = subscriptions.filter { it.nextCharge > System.currentTimeMillis() - 5 * 24 * 3600_000L && it.nextCharge < System.currentTimeMillis() + 7 * 24 * 3600_000L }.take(3)
                 if (soon.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     UpcomingCard(soon, onOpenSubscriptions)

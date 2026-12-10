@@ -1,5 +1,6 @@
 package ua.monosync.ui
 
+import androidx.compose.runtime.key
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
@@ -106,7 +107,9 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
         }
     }
 
-    LaunchedEffect(deepLink, accounts, recent) {
+    val navReady = nav.currentBackStackEntryAsState().value != null
+    LaunchedEffect(deepLink, accounts, recent, navReady) {
+        if (!navReady) return@LaunchedEffect
         when (deepLink) {
             is DeepLink.Account -> accounts.firstOrNull { it.id == deepLink.id }?.let { openAccount = it; onDeepLinkHandled() }
             is DeepLink.Transaction -> recent.firstOrNull { it.id == deepLink.id }?.let { openTx = it; onDeepLinkHandled() }
@@ -349,7 +352,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
         }
     }
 
-    openTx?.let { tx ->
+    openTx?.let { tx -> key(tx.id) {
         TransactionSheet(
             initial = tx,
             isNew = false,
@@ -367,7 +370,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
             onDismiss = { openTx = null },
         )
-    }
+    } }
     newTx?.let { draft ->
         TransactionSheet(
             initial = draft,
@@ -384,7 +387,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onDismiss = { newTx = null },
         )
     }
-    openAccount?.let { acc ->
+    openAccount?.let { acc -> key(acc.id) {
         val fresh = accounts.firstOrNull { it.id == acc.id } ?: acc
         AccountDialog(
             account = fresh,
@@ -399,5 +402,5 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onDelete = { vm.deleteAccount(fresh) },
             onDismiss = { openAccount = null },
         )
-    }
+    } }
 }

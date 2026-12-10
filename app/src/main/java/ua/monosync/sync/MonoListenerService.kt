@@ -31,7 +31,8 @@ class MonoListenerService : NotificationListenerService() {
 
         val app = applicationContext.app
         app.scope.launch {
-            val result = app.repo.ingestNotification(sbn.key ?: sbn.id.toString(), sbn.postTime, title, body)
+            val result = runCatching { app.repo.ingestNotification(sbn.key ?: sbn.id.toString(), sbn.postTime, title, body) }
+                .getOrElse { return@launch }
             if (result is Repository.IngestResult.Recorded) {
                 if (result.newAccount) Notifier.newAccount(applicationContext, result.account)
                 if (app.repo.settings.current().notifyOnRecord) {
