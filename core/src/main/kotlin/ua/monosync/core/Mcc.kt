@@ -26,7 +26,7 @@ object Mcc {
         MccGroup("utilities", "Комунальні", listOf("комунал", "оренд", "житло", "квартир", "utilit", "rent"), setOf(4900, 6513)),
         MccGroup("travel", "Подорожі", listOf("подорож", "туризм", "готел", "авіа", "travel"),
             r(3000, 3350) + r(3351, 3441) + r(3501, 3999) + setOf(4411, 4511, 4722, 7011, 7012)),
-        MccGroup("home", "Дім", listOf("дім", "дом", "ремонт", "господар", "home"),
+        MccGroup("home", "Дім", listOf("дім", "ремонт", "господар", "home"),
             setOf(5200, 5211, 5231, 5251, 5261, 5712, 5713, 5714, 5718, 5719, 5722, 5950)),
         MccGroup("electronics", "Техніка", listOf("технік", "електрон", "гаджет", "electron"), setOf(5045, 5732, 5946)),
         MccGroup("beauty", "Краса", listOf("крас", "косметик", "догляд", "beauty"), setOf(5977, 7230, 7297, 7298)),
@@ -39,33 +39,44 @@ object Mcc {
 
     fun group(mcc: Int?): MccGroup? = mcc?.let { c -> groups.firstOrNull { c in it.codes } }
 
-    private val merchantHints = mapOf(
-        "atb" to "groceries", "атб" to "groceries", "сільпо" to "groceries", "silpo" to "groceries",
-        "новус" to "groceries", "novus" to "groceries", "фора" to "groceries", "ашан" to "groceries",
-        "varus" to "groceries", "metro" to "groceries", "lidl" to "groceries", "biedronka" to "groceries",
-        "uklon" to "taxi", "uber" to "taxi", "bolt" to "taxi",
-        "netflix" to "digital", "spotify" to "digital", "youtube" to "digital", "apple.com" to "digital",
+    // First match wins, so the more specific names go first.
+    private val merchantHints = listOf(
+        "bolt food" to "cafe", "uber eats" to "cafe", "glovo" to "cafe",
+        "metro cash*" to "groceries", "metro c&c" to "groceries", "метро кеш*" to "groceries",
+        "метрополітен*" to "transport", "metropoliten*" to "transport", "kyiv metro" to "transport",
+        "atb" to "groceries", "атб" to "groceries", "сільпо*" to "groceries", "silpo*" to "groceries",
+        "новус" to "groceries", "novus" to "groceries", "фора" to "groceries", "fora" to "groceries",
+        "ашан" to "groceries", "auchan" to "groceries", "varus" to "groceries", "варус" to "groceries",
+        "lidl" to "groceries", "biedronka" to "groceries",
+        "uklon" to "taxi", "уклон" to "taxi", "uber" to "taxi", "bolt" to "taxi",
+        "netflix*" to "digital", "spotify*" to "digital", "youtube*" to "digital", "apple.com*" to "digital",
         "google" to "digital", "claude" to "digital", "anthropic" to "digital", "openai" to "digital",
-        "discord" to "digital", "steam" to "fun", "render" to "digital",
-        "glovo" to "cafe", "mcdonald" to "cafe", "kfc" to "cafe", "aroma" to "cafe", "starbucks" to "cafe",
-        "okko" to "fuel", "wog" to "fuel", "socar" to "fuel", "upg" to "fuel",
-        "rozetka" to "electronics", "comfy" to "electronics", "фокстрот" to "electronics",
-        "аптека" to "health", "apteka" to "health",
+        "discord*" to "digital", "steam" to "fun", "steampowered*" to "fun", "render" to "digital",
+        "mcdonald*" to "cafe", "макдональдз" to "cafe", "kfc" to "cafe", "aroma kava" to "cafe", "арома кава" to "cafe",
+        "starbucks" to "cafe",
+        "okko" to "fuel", "окко" to "fuel", "wog" to "fuel", "socar" to "fuel", "upg" to "fuel",
+        "rozetka" to "electronics", "розетка" to "electronics", "comfy" to "electronics", "фокстрот" to "electronics",
+        "foxtrot" to "electronics",
+        "аптек*" to "health", "аптеч*" to "health", "apteka*" to "health",
         "kyivstar" to "mobile", "київстар" to "mobile", "vodafone" to "mobile", "lifecell" to "mobile",
-    )
+    ).map { (k, v) -> Words.regex(k) to v }
 
     fun groupForMerchant(name: String?): MccGroup? {
-        val n = name?.lowercase() ?: return null
-        val key = merchantHints.entries.firstOrNull { n.contains(it.key) }?.value ?: return null
+        val n = name?.let { Words.fold(it) } ?: return null
+        val key = merchantHints.firstOrNull { it.first.containsMatchIn(n) }?.second ?: return null
         return groups.firstOrNull { it.key == key }
     }
 
     /** Picks the user's category whose name best fits the MCC group. */
     fun <T> matchCategory(group: MccGroup?, categories: List<T>, name: (T) -> String): T? {
         if (group == null) return null
-        return categories.firstOrNull { c ->
-            val n = name(c).lowercase()
-            n == group.title.lowercase() || group.keywords.any { n.contains(it) }
-        }
+        categories.firstOrNull { name(it).trim().equals(group.title, true) }?.let { return it }
+        val words = group.keywords.map { keywordRegex(it) }
+        return categories.firstOrNull { c -> Words.fold(name(c)).let { n -> words.any { it.containsMatchIn(n) } } }
     }
+
+    /** Cyrillic keywords are stems; short Latin ones ("car", "pet") must be whole words, optionally plural. */
+    private fun keywordRegex(k: String): Regex =
+        if (k.any { it in 'a'..'z' } && k.length <= 5) Regex("(?<![\\p{L}\\p{N}])${Regex.escape(k)}s?(?![\\p{L}\\p{N}])")
+        else Words.regex("$k*")
 }

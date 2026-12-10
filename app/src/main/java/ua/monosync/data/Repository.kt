@@ -751,12 +751,16 @@ class Repository(
                         amount = if (e.userEdited) e.amount else d.amountMinor,
                         period = period.name,
                         lastCharge = maxOf(e.lastCharge, d.lastCharge),
-                        nextCharge = rollForward(period.next(maxOf(e.lastCharge, d.lastCharge), zone), period, now),
+                        nextCharge = if (period == d.period && d.lastCharge >= e.lastCharge) d.nextCharge
+                        else rollForward(period.next(maxOf(e.lastCharge, d.lastCharge), zone), period, now),
                     )
                 )
             }
         }
-        db.subscriptions().all().filter { !it.dismissed && it.nextCharge < now - 5 * day }.forEach {
+        db.subscriptions().all().filter {
+            !it.dismissed && it.nextCharge < now - 5 * day &&
+                (it.userEdited || now - it.lastCharge < Period.byName(it.period).days * 3 * day / 2)
+        }.forEach {
             db.subscriptions().update(it.copy(nextCharge = rollForward(it.nextCharge, Period.byName(it.period), now)))
         }
     }
