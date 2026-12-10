@@ -388,7 +388,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ua.monosync.data.remote.EnableBankingApi.errorFrom(input)?.let { throw IllegalStateException("Банк повернув помилку: $it") }
         val expected = repo.settings.current().eb.pendingState
         val returned = Regex("[?&]state=([^&#]+)").find(input)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") }
-        if (returned != null && expected.isNotBlank() && returned != expected) throw IllegalStateException("Відповідь банку не від цього входу. Спробуй ще раз")
+        if (returned != null && !expected.isNullOrBlank() && returned != expected) throw IllegalStateException("Відповідь банку не від цього входу. Спробуй ще раз")
         val code = ua.monosync.data.remote.EnableBankingApi.codeFrom(input) ?: input.takeIf { !it.contains("://") && it.length > 10 }
             ?: throw IllegalStateException("У посиланні немає коду авторизації")
         val result = repo.ebConnect(code)
