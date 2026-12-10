@@ -70,6 +70,9 @@ interface TransactionDao {
     )
     suspend fun transfersTouching(accountId: String, from: Long, to: Long): List<TransactionEntity>
 
+    @Query("UPDATE transactions SET notionPageId = :pageId, notionDb = :dbId, syncState = :state, syncError = :error WHERE id = :id")
+    suspend fun setSync(id: Long, pageId: String?, dbId: String?, state: String, error: String?)
+
     @Query("SELECT * FROM transactions WHERE syncState IN ('PENDING','ERROR') ORDER BY time")
     suspend fun pendingSync(): List<TransactionEntity>
 
@@ -156,6 +159,9 @@ interface RawDao {
 
     @Query("UPDATE raw_notifications SET parsed = :parsed, transactionId = :txId WHERE id = :id")
     suspend fun mark(id: Long, parsed: Boolean, txId: Long?)
+
+    @Query("SELECT COUNT(*) FROM raw_notifications WHERE transactionId = :txId")
+    suspend fun countFor(txId: Long): Int
 
     @Query("DELETE FROM raw_notifications")
     suspend fun clear()

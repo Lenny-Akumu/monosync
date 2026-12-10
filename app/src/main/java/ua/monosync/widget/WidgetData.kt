@@ -125,7 +125,8 @@ object WidgetLoader {
                 val ex = month.filter { scope(it) && it.kind == Kind.EXPENSE }
                 val sums = sums(ex.map { it.cur to -it.amount })
                 val main = sums.firstOrNull() ?: ((picked?.cur ?: Currency.UAH) to 0L)
-                val budget = categories.mapNotNull { it.budget }.sum().takeIf { it > 0 }
+                val budgetCur = s.notionConfig?.currency?.let { Currency.byCode(it) } ?: Currency.UAH
+                val budget = categories.mapNotNull { it.budget }.sum().takeIf { it > 0 && main.first == budgetCur }
                 val weekStart = today.minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli()
                 val inMain = ex.filter { it.cur == main.first }
                 WidgetData(
@@ -260,7 +261,8 @@ object WidgetLoader {
     private fun daysLeft(at: Long, zone: ZoneId, today: LocalDate): String {
         val d = ChronoUnit.DAYS.between(today, Instant.ofEpochMilli(at).atZone(zone).toLocalDate())
         return when {
-            d <= 0 -> "Сьогодні"
+            d < 0 -> "Мало списатись"
+            d == 0L -> "Сьогодні"
             d == 1L -> "Завтра"
             else -> "Через $d дн."
         }

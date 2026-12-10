@@ -1,6 +1,7 @@
 package ua.monosync.data
 
 import android.content.Context
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,6 +49,7 @@ class Repository(
     val eb = EnableBankingApi({ ebAppId }, { secrets.ebKey.value })
     @Volatile var ebAppId: String? = null
     private val lock = Mutex()
+    private var lastStatementCall = 0L
 
     val accounts: Flow<List<AccountEntity>> = db.accounts().observeAll()
     val categories: Flow<List<CategoryEntity>> = db.categories().observeAll()
@@ -79,10 +81,13 @@ class Repository(
         if (parsed.jarName != null) return ingestJar(parsed, rawId, postedAt, title, text, settingsNow)
 
         val (account, newAccount) = resolveCard(parsed, settingsNow)
+        alreadyFromApi(account, parsed, postedAt)?.let {
+            db.raw().mark(rawId, true, it.id)
+            return IngestResult.Duplicate
+        }
 
-        val amountAbs = if (parsed.currency != null && parsed.currency != account.cur && (parsed.rate ?: 0.0) <= 0.0)
-            convert(parsed.amountMinor, parsed.currency, account.cur)
-        else parsed.accountAmountMinor(account.cur)
+        val amountAbs = parsed.accountAmountMinor(account.cur)
+            ?: convert(parsed.amountMinor, parsed.currency ?: account.cur, account.cur)
         val signed = if (parsed.direction == Direction.IN) amountAbs else -amountAbs
         val kind = if (signed > 0) Kind.INCOME else Kind.EXPENSE
         val description = parsed.description ?: if (signed > 0) "Поповнення" else "Переказ з картки"
@@ -113,6 +118,18 @@ class Repository(
         val saved = db.transactions().byId(id) ?: tx.copy(id = id)
         val merged = mergeOwnTransfer(saved)
         IngestResult.Recorded(merged, db.accounts().byId(account.id) ?: account, newAccount)
+    }
+
+    /** The statement sync got there first: same card, same sign and amount, close in time. */
+    private suspend fun alreadyFromApi(account: AccountEntity, parsed: ParsedNotification, postedAt: Long): TransactionEntity? {
+        val window = 30 * 60_000L
+        val incoming = parsed.direction == Direction.IN
+        return db.transactions().around(postedAt - window, postedAt + window).firstOrNull { t ->
+            t.accountId == account.id && t.source == Source.API && (t.amount > 0) == incoming &&
+                (abs(abs(t.amount) - parsed.amountMinor) <= maxOf(2L, parsed.amountMinor / 100) ||
+                    (t.operationAmount != null && abs(t.operationAmount) == parsed.amountMinor)) &&
+                db.raw().countFor(t.id) == 0
+        }
     }
 
     /** Finds the card a notification talks about, or creates a placeholder for a card we have not seen. */
@@ -436,7 +453,17 @@ class Repository(
     suspend fun syncStatement(account: AccountEntity, sinceMillis: Long): Int = lock.withLock {
         val now = System.currentTimeMillis()
         val from = maxOf(sinceMillis, now - 31L * 24 * 3600 * 1000 + 3600_000)
-        val items = mono.statement(account.id, from / 1000, now / 1000)
+        val items = mutableListOf<MonoStatementItem>()
+        var to = now / 1000
+        for (page in 0 until 3) {
+            val wait = lastStatementCall + 61_000 - System.currentTimeMillis()
+            if (wait > 0) delay(wait)
+            lastStatementCall = System.currentTimeMillis()
+            val chunk = mono.statement(account.id, from / 1000, to)
+            items += chunk
+            if (chunk.size < 500) break
+            to = chunk.minOf { it.time } - 1
+        }
         val s = settings.current()
         var created = 0
         for (item in items.sortedBy { it.time }) {
@@ -458,7 +485,7 @@ class Repository(
                     balanceAfter = balanceOwn ?: existing.balanceAfter,
                     amount = if (existing.kind == Kind.TRANSFER) existing.amount else item.amount,
                 )
-                if (upd != existing) db.transactions().update(upd)
+                if (upd != existing) db.transactions().update(if (upd.amount != existing.amount) upd.copy(syncState = resync(existing)) else upd)
             }
             return false
         }
@@ -486,18 +513,21 @@ class Repository(
             val newDesc = if (takeDescription) apiDescription!! else match.description
             val category = match.categoryId
                 ?: if (match.kind == Kind.EXPENSE) pickCategory(newDesc, item.mcc) else null
+            val newAmount = if (match.kind == Kind.TRANSFER) match.amount else item.amount
+            val newOp = if (opCurrency != null) item.operationAmount else match.operationAmount
+            val moneyChanged = newAmount != match.amount || newOp != match.operationAmount
             db.transactions().update(
                 match.copy(
                     monoId = item.id,
                     mcc = item.mcc,
-                    amount = if (match.kind == Kind.TRANSFER) match.amount else item.amount,
-                    operationAmount = if (opCurrency != null) item.operationAmount else match.operationAmount,
+                    amount = newAmount,
+                    operationAmount = newOp,
                     operationCurrency = opCurrency ?: match.operationCurrency,
                     description = newDesc,
                     genericDescription = if (takeDescription) false else match.genericDescription,
                     balanceAfter = balanceOwn ?: match.balanceAfter,
                     categoryId = category,
-                    syncState = if (takeDescription || category != match.categoryId) resync(match) else match.syncState,
+                    syncState = if (takeDescription || moneyChanged || category != match.categoryId) resync(match) else match.syncState,
                 )
             )
             return false
@@ -542,7 +572,7 @@ class Repository(
         val fresh = mutableListOf<AccountEntity>()
         session.accounts.forEachIndexed { i, a ->
             val id = "eb:" + a.uid
-            val currency = Currency.byCode(a.currency) ?: Currency.byCode("NOK") ?: Currency.EUR
+            val currency = Currency.byCode(a.currency) ?: Currency.EUR
             val existing = known[id]
             if (existing == null) {
                 val tail = a.iban?.takeLast(4)
@@ -739,7 +769,14 @@ class Repository(
             val fresh = mono.rates().map { Rate(it.currencyCodeA, it.currencyCodeB, it.rateBuy, it.rateSell, it.rateCross) }
             Rates(System.currentTimeMillis(), fresh).also { settings.setRates(it) }
         } catch (e: Exception) {
-            cached ?: Rates(0, listOf(Rate(978, 980, cross = 48.0), Rate(840, 980, cross = 41.5), Rate(578, 980, cross = 3.9)))
+            cached ?: Rates(
+                System.currentTimeMillis() - 5 * 3600_000L,
+                listOf(
+                    Rate(978, 980, cross = 48.0), Rate(840, 980, cross = 41.5), Rate(578, 980, cross = 3.9),
+                    Rate(985, 980, cross = 11.3), Rate(826, 980, cross = 55.0), Rate(756, 980, cross = 51.0),
+                    Rate(752, 980, cross = 4.4), Rate(208, 980, cross = 6.4),
+                ),
+            ).also { settings.setRates(it) }
         }
     }
 

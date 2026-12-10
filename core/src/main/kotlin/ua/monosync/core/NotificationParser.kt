@@ -22,24 +22,35 @@ data class ParsedNotification(
     /** Someone else put money into the jar, no own card involved. */
     val externalJarTopUp: Boolean get() = jarName != null && cardPhrase == null && counterpartPhrase != null && jarFlow == Direction.IN
 
-    /** Amount in the card's own currency, when the operation went through a conversion. */
-    fun accountAmountMinor(accountCurrency: Currency?): Long {
-        if (rate == null || rate <= 0.0 || accountCurrency == null || currency == null) return amountMinor
-        if (currency == accountCurrency) return amountMinor
-        return if (accountCurrency == Currency.UAH) Money.multiply(amountMinor, rate) else Money.convert(amountMinor, rate)
+    /** Amount in the card's own currency, or null when the push doesn't carry enough to convert it. */
+    fun accountAmountMinor(accountCurrency: Currency?): Long? {
+        if (accountCurrency == null || currency == null || currency == accountCurrency) return amountMinor
+        if (rate == null || rate <= 0.0) return null
+        return when {
+            accountCurrency == Currency.UAH -> Money.multiply(amountMinor, rate)
+            currency == Currency.UAH -> Money.convert(amountMinor, rate)
+            else -> null
+        }
     }
 }
 
 object NotificationParser {
-    private const val NUM = "(\\d{1,3}(?:[ \\u00A0\\u202F\\u2009]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)"
-    private const val CUR = "(₴|грн\\.?|UAH|€|EUR|\\$|USD|£|GBP|zł|PLN)"
+    private const val NUM = "(?<![\\d\\p{L}/.,])(\\d{1,3}(?:[ \\u00A0\\u202F\\u2009]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)"
+    private const val CUR = "(₴|грн\\.?|UAH|€|EUR|\\$|USD|£|GBP|zł|PLN|CHF|NOK|SEK|DKK)"
+    private const val SP = "[\\s\\u00A0\\u202F\\u2009]?"
 
-    private val amountSuffix = Regex("([+\\-−–]?)\\s?$NUM\\s?$CUR", RegexOption.IGNORE_CASE)
-    private val amountPrefix = Regex("([+\\-−–]?)\\s?$CUR\\s?$NUM", RegexOption.IGNORE_CASE)
+    private val amountSuffix = Regex("([+\\-−–]?)$NUM$SP$CUR", RegexOption.IGNORE_CASE)
+    private val amountPrefix = Regex("([+\\-−–]?)$CUR$SP$NUM", RegexOption.IGNORE_CASE)
+    private val bracketed = Regex("\\(\\s*[+\\-−–]?$NUM$SP$CUR\\s*\\)", RegexOption.IGNORE_CASE)
     private val balance = Regex("(?:Баланс|Залишок|Доступно)\\s*:?\\s*([+\\-−–]?)\\s?$NUM\\s?$CUR?", RegexOption.IGNORE_CASE)
-    private val rateRx = Regex("Курс\\s*:?\\s*(\\d+(?:[.,]\\d+)?)\\s*$CUR?", RegexOption.IGNORE_CASE)
+    private val rateRx = Regex(
+        "Курс\\s*:?\\s*(?:(\\d+(?:[.,]\\d+)?)\\s*$CUR?\\s*=\\s*)?(\\d+(?:[.,]\\d+)?)\\s*$CUR?",
+        RegexOption.IGNORE_CASE,
+    )
+    private val mobileRx = Regex("(мобільн|київстар|kyivstar|vodafone|lifecell|телефон)", RegexOption.IGNORE_CASE)
+    private val jarWords = Regex("(поповнення|зняття|переказ)", RegexOption.IGNORE_CASE)
     private val cardRx = Regex(
-        "^(з|із|зі|на|до)\\s+(.+?)\\s+(картк[аиуі]|рахунк[уа]|рахунок)(?:[\\s.,!].*)?$",
+        "^(?:(?:зараховано|переказ|поповнення|повернення)\\s+)?(з|із|зі|на|до)\\s+(.+?)\\s+(картк[аиуі]|рахунк[уа]|рахунок)(?:[\\s.,!].*)?$",
         setOf(RegexOption.IGNORE_CASE),
     )
     private val jarRx = Regex("^(з|із|зі|на|до|у|в)\\s+банк[иуа]\\s*[«\"“]?(.+?)[»\"”]?\\s*$", RegexOption.IGNORE_CASE)
@@ -53,8 +64,8 @@ object NotificationParser {
     )
     private val jarInWords = Regex("(поповнен|поклали|відклад|переказ на банку)", RegexOption.IGNORE_CASE)
     private val jarOutWords = Regex("(знят|вивели|переказ з банки)", RegexOption.IGNORE_CASE)
-    private val fromRx = Regex("^(від|from)\\s*:?\\s*(.+)$", RegexOption.IGNORE_CASE)
-    private val toRx = Regex("^(кому|отримувач|to)\\s*:?\\s*(.+)$", RegexOption.IGNORE_CASE)
+    private val fromRx = Regex("^(від|from)(?:\\s*:\\s*|\\s+)(.+)$", RegexOption.IGNORE_CASE)
+    private val toRx = Regex("^(кому|отримувач|to(?=\\s*:))(?:\\s*:\\s*|\\s+)(.+)$", RegexOption.IGNORE_CASE)
     private val noteRx = Regex("^(кредитний ліміт|кешбек|cashback|комісія|ліміт|бонус)", RegexOption.IGNORE_CASE)
     private val incomeWords = Regex(
         "(поповнення|надходження|зарахування|повернення|відшкодування|зараховано|отримано|переказ від|від:|заробітна|зарплата)",
@@ -70,6 +81,7 @@ object NotificationParser {
             .distinct()
         if (lines.isEmpty()) return null
 
+        val otherAmount = lines.any { !noteRx.containsMatchIn(it) && (amountSuffix.containsMatchIn(it.replace(balance, "")) || amountPrefix.containsMatchIn(it.replace(balance, ""))) }
         var amount: Long? = null
         var currency: Currency? = null
         var sign: String? = null
@@ -89,7 +101,7 @@ object NotificationParser {
         val notes = mutableListOf<String>()
 
         for (raw in lines) {
-            if (incomeWords.containsMatchIn(raw)) incomeHint = true
+            if (incomeWords.containsMatchIn(raw) && !mobileRx.containsMatchIn(raw)) incomeHint = true
             var line = raw
 
             jarBalanceRx.find(line)?.let { b ->
@@ -102,7 +114,7 @@ object NotificationParser {
                 if (jarInWords.containsMatchIn(line)) jarIn = true
                 if (jarOutWords.containsMatchIn(line)) jarOut = true
                 line = line.replace(j.value, " ")
-                    .replace(Regex("(?i)(поповнення|зняття|переказ)"), " ")
+                    .replace(jarWords, " ")
             }
             if (clean(line).isEmpty()) continue
 
@@ -112,7 +124,7 @@ object NotificationParser {
             }
             if (line.isBlank()) continue
 
-            if (noteRx.containsMatchIn(line)) {
+            if (noteRx.containsMatchIn(line) && (amount != null || otherAmount)) {
                 notes += clean(line)
                 continue
             }
@@ -145,8 +157,17 @@ object NotificationParser {
 
             val rm = rateRx.find(line)
             if (rm != null) {
-                rate = rm.groupValues[1].replace(',', '.').toDoubleOrNull()
+                val per = rm.groupValues[1].replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0
+                val r = rm.groupValues[3].replace(',', '.').toDoubleOrNull()?.div(per)
+                rate = r?.takeIf { it >= 1.5 }
                 line = line.replace(rm.value, " ")
+                if (clean(line).isEmpty()) continue
+            }
+
+            var uahEquivalent: Long? = null
+            bracketed.find(line)?.let { b ->
+                if (Currency.bySymbol(b.groupValues[2]) == Currency.UAH) uahEquivalent = Money.parseMinor(b.groupValues[1])
+                line = line.replace(b.value, " ")
             }
 
             if (amount == null) {
@@ -157,6 +178,7 @@ object NotificationParser {
                     amount = Money.parseMinor(m.groupValues[2])
                     currency = Currency.bySymbol(m.groupValues[3])
                     amountLineRest = clean(line.replaceFirst(m.value, " "))
+                    equivalentRate(amount, currency, uahEquivalent)?.let { if (rate == null) rate = it }
                     continue
                 }
                 if (p != null) {
@@ -164,6 +186,7 @@ object NotificationParser {
                     currency = Currency.bySymbol(p.groupValues[2])
                     amount = Money.parseMinor(p.groupValues[3])
                     amountLineRest = clean(line.replaceFirst(p.value, " "))
+                    equivalentRate(amount, currency, uahEquivalent)?.let { if (rate == null) rate = it }
                     continue
                 }
             }
@@ -215,6 +238,11 @@ object NotificationParser {
             rate = rate,
             notes = notes,
         )
+    }
+
+    private fun equivalentRate(amount: Long?, currency: Currency?, uah: Long?): Double? {
+        if (amount == null || amount == 0L || uah == null || currency == null || currency == Currency.UAH) return null
+        return uah.toDouble() / amount
     }
 
     fun clean(s: String): String =

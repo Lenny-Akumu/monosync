@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.foundation.layout.imePadding
 import ua.monosync.core.Currency
 import ua.monosync.data.remote.NotionPage
 import android.content.Intent
@@ -87,7 +88,7 @@ fun SubScreen(title: String, onBack: () -> Unit, busy: Busy = Busy.Idle, content
             },
         )
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             content = content,
         )
@@ -306,7 +307,7 @@ fun NotionScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = { onFindParents("") }, enabled = busy is Busy.Idle, modifier = Modifier.fillMaxWidth()) {
-                    Text("Створити нову сторінку monosync data")
+                    Text("Створити нову сторінку monosync")
                 }
             }
 
@@ -338,9 +339,13 @@ fun NotionScreen(
                     onClick = { onFindParents(token) },
                     enabled = token.length > 20 && busy is Busy.Idle,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) { Text("Створити сторінку monosync data") }
+                ) { Text("Створити сторінку автоматично") }
                 Spacer(Modifier.height(8.dp))
-                Hint("Немає своїх баз? monosync сам створить сторінку monosync data з рахунками, категоріями, витратами, доходами й переказами. Дай інтеграції доступ до будь-якої сторінки, всередині неї вона й з'явиться.")
+                TextButton(
+                    onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ua.monosync.data.NOTION_TEMPLATE_URL))) } },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Відкрити готовий шаблон monosync") }
+                Hint("Немає своїх баз? Два шляхи. «Створити сторінку автоматично»: monosync сам зробить сторінку monosync з рахунками, категоріями, витратами, доходами й переказами всередині будь-якої сторінки, до якої має доступ інтеграція. «Готовий шаблон»: повний дашборд з кнопками й графіками. Натисни Duplicate, дай копії доступ до інтеграції й тисни «Знайти мої бази».")
             }
 
             else -> {
@@ -422,7 +427,7 @@ fun NotionScreen(
     }
     parents?.let { list ->
         SelectDialog(
-            title = "Де створити monosync data",
+            title = "Де створити monosync",
             options = list,
             selected = null,
             label = { it.title },

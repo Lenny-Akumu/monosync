@@ -1,7 +1,7 @@
 package ua.monosync.core
 
 object CardKeys {
-    private val endings = listOf("ої", "ою", "ій", "ий", "ую", "ої", "ого", "ому", "а", "у", "і", "ї", "е", "я", "ю")
+    private val endings = listOf("ої", "ою", "ій", "ий", "ую", "ого", "ому", "а", "у", "і", "ї", "е", "я", "ю")
 
     fun normalize(phrase: String): String =
         phrase.lowercase()

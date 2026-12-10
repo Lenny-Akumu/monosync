@@ -180,17 +180,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (token.isNotBlank()) repo.secrets.setNotionToken(token)
         val pages = notion.parentPages()
         if (pages.isEmpty()) {
-            _message.value = "Інтеграція не бачить жодної сторінки. Відкрий у Notion сторінку, куди покласти monosync data → ••• → Connections → додай інтеграцію"
+            _message.value = "Інтеграція не бачить жодної сторінки. Відкрий у Notion сторінку, куди покласти monosync → ••• → Connections → додай інтеграцію"
         } else _notionParents.value = pages
     }
 
     fun cancelNotionParents() { _notionParents.value = null }
 
-    fun createNotionTemplate(parent: NotionPage, currency: Currency) = work("Створюю monosync data в Notion…") {
+    fun createNotionTemplate(parent: NotionPage, currency: Currency) = work("Створюю сторінку monosync в Notion…") {
         _notionParents.value = null
         notion.createTemplate(parent.id, currency)
         _discovery.value = null
-        _message.value = "Сторінку monosync data створено в «${parent.title}» і підключено"
+        _message.value = "Сторінку monosync створено в «${parent.title}» і підключено"
         SyncScheduler.notionNow(app)
     }
 
@@ -377,7 +377,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val max = runCatching { repo.eb.aspsps(cfg.aspspCountry).firstOrNull { it.name == cfg.aspspName }?.maxConsentSeconds }.getOrNull()
         val state = java.util.UUID.randomUUID().toString()
         repo.settings.updateEb { it.copy(pendingState = state) }
-        _ebAuthUrl.value = repo.eb.startAuth(cfg.aspspName, cfg.aspspCountry, cfg.redirectUrl, state, max)
+        _ebAuthUrl.value = repo.eb.startAuth(cfg.aspspName, cfg.aspspCountry, cfg.redirectUrl.ifBlank { ua.monosync.data.DEFAULT_EB_REDIRECT }, state, max)
     }
 
     fun closeEbAuth() { _ebAuthUrl.value = null }
@@ -386,6 +386,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _ebAuthUrl.value = null
         val input = urlOrCode.trim()
         ua.monosync.data.remote.EnableBankingApi.errorFrom(input)?.let { throw IllegalStateException("Банк повернув помилку: $it") }
+        val expected = repo.settings.current().eb.pendingState
+        val returned = Regex("[?&]state=([^&#]+)").find(input)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+        if (returned != null && expected.isNotBlank() && returned != expected) throw IllegalStateException("Відповідь банку не від цього входу. Спробуй ще раз")
         val code = ua.monosync.data.remote.EnableBankingApi.codeFrom(input) ?: input.takeIf { !it.contains("://") && it.length > 10 }
             ?: throw IllegalStateException("У посиланні немає коду авторизації")
         val result = repo.ebConnect(code)

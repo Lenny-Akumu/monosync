@@ -126,4 +126,84 @@ class NotificationParserTest {
         assertEquals("−1 004,46 ₴", Money.format(-100446, Currency.UAH))
         assertEquals("groceries", Mcc.group(5411)?.key)
     }
+
+    @Test
+    fun rateWithEquation() {
+        val p = NotificationParser.parse("👉💳 60.00₴", "Курс 1 EUR = 49.90 UAH\nЗ Єврової картки")!!
+        assertEquals(6000L, p.amountMinor)
+        assertEquals(49.9, p.rate!!, 0.0001)
+        assertEquals(120L, p.accountAmountMinor(Currency.EUR))
+        assertNull(p.description)
+    }
+
+    @Test
+    fun rateLineFirst() {
+        val p = NotificationParser.parse("Курс 1€ = 49.9₴", "−60.00₴\nЗ Єврової картки")!!
+        assertEquals(6000L, p.amountMinor)
+        assertEquals(Currency.UAH, p.currency)
+    }
+
+    @Test
+    fun crossCurrencyNeedsApp() {
+        val p = NotificationParser.parse("Netflix", "−9.99$\nКурс 41.29₴\nЗ Єврової картки")!!
+        assertNull(p.accountAmountMinor(Currency.EUR))
+        assertEquals(Currency.USD, p.currency)
+    }
+
+    @Test
+    fun hryvniaWithoutRateIsNotRelabelled() {
+        val p = NotificationParser.parse("👉💳 60.00₴", "Сільпо")!!
+        assertEquals(Currency.UAH, p.currency)
+        assertNull(p.accountAmountMinor(Currency.EUR))
+    }
+
+    @Test
+    fun digitsInMerchantNotGlued() {
+        val p = NotificationParser.parse("monobank", "Кафе 24/7 600.00₴, Баланс 1 000.00₴")!!
+        assertEquals(60000L, p.amountMinor)
+    }
+
+    @Test
+    fun merchantStartingWithVid() {
+        val p = NotificationParser.parse("👉💳 450.00₴", "Відродження аптека")!!
+        assertEquals(Direction.OUT, p.direction)
+        assertEquals("Відродження аптека", p.description)
+        val q = NotificationParser.parse("monobank", "Tokyo Sushi 450.00₴")!!
+        assertEquals(45000L, q.amountMinor)
+        assertEquals("Tokyo Sushi", q.description)
+    }
+
+    @Test
+    fun spacedDashIsNotMinus() {
+        val p = NotificationParser.parse("Повернення коштів - 60.00₴", "На Чорну картку")!!
+        assertEquals(Direction.IN, p.direction)
+    }
+
+    @Test
+    fun mobileTopUpIsExpense() {
+        val p = NotificationParser.parse("👉💳 100.00₴", "Поповнення Київстар")!!
+        assertEquals(Direction.OUT, p.direction)
+    }
+
+    @Test
+    fun cashbackCredit() {
+        val p = NotificationParser.parse("Кешбек 12.40₴", "Зараховано на Чорну картку")!!
+        assertEquals(1240L, p.amountMinor)
+        assertEquals(Direction.IN, p.direction)
+        assertEquals("чорн", p.cardKey)
+    }
+
+    @Test
+    fun bracketedHryvniaGivesRate() {
+        val p = NotificationParser.parse("Netflix", "−9.99$ (−412.50₴)\nЗ Чорної картки")!!
+        assertEquals(999L, p.amountMinor)
+        assertEquals("Netflix", p.description)
+        assertEquals(41250L, p.accountAmountMinor(Currency.UAH))
+    }
+
+    @Test
+    fun noBreakSpaceBeforeCurrency() {
+        val p = NotificationParser.parse("👉💳 1\u00A0500.00\u00A0₴", "Сільпо")!!
+        assertEquals(150000L, p.amountMinor)
+    }
 }

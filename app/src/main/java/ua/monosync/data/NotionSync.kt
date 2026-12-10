@@ -29,6 +29,8 @@ enum class NotionRole(val title: String, val hints: List<String>) {
     CATEGORIES("Категорії", listOf("categor", "катег")),
 }
 
+private const val COVER = "https://www.notion.so/images/page-cover/texturelabs_glass_124S.jpg"
+const val NOTION_TEMPLATE_URL = "https://twilight-divan-506.notion.site/monosync-d135febaabf18366a9e201eff2c1c84a"
 private const val APP_ICON = "https://raw.githubusercontent.com/Lenny-Akumu/monosync/HEAD/docs/icon.png"
 
 class NotionSync(private val repo: Repository) {
@@ -232,7 +234,7 @@ class NotionSync(private val repo: Repository) {
             } catch (e: Exception) {
                 failed++
                 lastError = (e as? ApiException)?.message ?: e.message ?: e.javaClass.simpleName
-                db.transactions().update(tx.copy(syncState = SyncState.ERROR, syncError = lastError))
+                finish(tx, tx.notionPageId, tx.notionDb, SyncState.ERROR, lastError)
                 if (e is ApiException && (e.code == 401 || e.code == 429)) break
             }
         }
@@ -248,12 +250,12 @@ class NotionSync(private val repo: Repository) {
         }
         if (tx.deleted || target == null) {
             tx.notionPageId?.let { api.trashPage(it) }
-            db.transactions().update(tx.copy(notionPageId = null, notionDb = null, syncState = SyncState.SKIPPED, syncError = if (target == null && !tx.deleted) "Немає бази для цього типу" else null))
+            finish(tx, null, null, SyncState.SKIPPED, if (target == null && !tx.deleted) "Немає бази для цього типу" else null)
             return tx.notionPageId != null
         }
         val account = db.accounts().byId(tx.accountId)
         if (account == null || !account.confirmed) {
-            db.transactions().update(tx.copy(syncState = SyncState.SKIPPED))
+            finish(tx, tx.notionPageId, tx.notionDb, SyncState.SKIPPED, null)
             return false
         }
         val toAccount = tx.transferAccountId?.let { db.accounts().byId(it) }
@@ -281,6 +283,10 @@ class NotionSync(private val repo: Repository) {
                 api.updatePage(tx.notionPageId, props)
                 tx.notionPageId
             } catch (e: ApiException) {
+                if (NotionApi.isArchived(e)) {
+                    finish(tx, null, null, SyncState.SKIPPED, "Видалено в Notion")
+                    return false
+                }
                 if (e.code != 404) throw e
                 api.createPage(target.dataSourceId, props, details(tx))
             }
@@ -288,8 +294,17 @@ class NotionSync(private val repo: Repository) {
             tx.notionPageId?.let { runCatching { api.trashPage(it) } }
             api.createPage(target.dataSourceId, props, details(tx))
         }
-        db.transactions().update(tx.copy(notionPageId = pageId, notionDb = target.dataSourceId, syncState = SyncState.SYNCED, syncError = null))
+        finish(tx, pageId, target.dataSourceId, SyncState.SYNCED, null)
         return true
+    }
+
+    /** Writes only the sync columns; if the row was edited while we talked to Notion it stays pending. */
+    private suspend fun finish(tx: TransactionEntity, pageId: String?, dbId: String?, state: String, error: String?) {
+        val now = db.transactions().byId(tx.id) ?: return
+        val changed = now.deleted != tx.deleted || now.amount != tx.amount || now.description != tx.description ||
+            now.categoryId != tx.categoryId || now.kind != tx.kind || now.accountId != tx.accountId ||
+            now.transferAccountId != tx.transferAccountId || now.time != tx.time
+        db.transactions().setSync(tx.id, pageId, dbId, if (changed) SyncState.PENDING else state, error)
     }
 
     private fun details(tx: TransactionEntity) = NotionApi.blocks(
@@ -329,16 +344,16 @@ class NotionSync(private val repo: Repository) {
 
     /** Builds the finance planner from scratch under a page the integration can see, then connects to it. */
     suspend fun createTemplate(parentPageId: String, currency: Currency) {
-        val fmt = when (currency) {
+        var fmt = when (currency) {
             Currency.UAH -> "hryvnia"
             Currency.EUR -> "euro"
             Currency.USD -> "dollar"
             Currency.GBP -> "pound"
             Currency.PLN -> "zloty"
             Currency.NOK -> "norwegian_krone"
-            Currency.SEK -> "swedish_krona"
+            Currency.SEK -> "krona"
             Currency.DKK -> "danish_krone"
-            Currency.CHF -> "swiss_franc"
+            Currency.CHF -> "franc"
         }
         fun icon(name: String) = NotionApi.externalIcon("https://www.notion.so/icons/${name}_gray.svg")
         fun money() = buildJsonObject { putJsonObject("number") { put("format", fmt) } }
@@ -357,12 +372,17 @@ class NotionSync(private val repo: Repository) {
         fun formula(expr: String) = buildJsonObject { putJsonObject("formula") { put("expression", expr) } }
 
         val page = api.createChildPage(
-            parentPageId, "monosync data", NotionApi.externalIcon(APP_ICON),
+            parentPageId, "monosync", NotionApi.externalIcon(APP_ICON),
             NotionApi.blocks(NotionApi.callout("Ці бази веде monosync: витрати, доходи й перекази з телефона з'являються тут самі. Назви колонок краще не змінювати.", "📲")),
+            cover = NotionApi.externalIcon(COVER),
         )
-        val accounts = api.createDatabase(page, "Accounts", icon("library"), buildJsonObject {
-            put("Account", title()); put("Початкова Сума", money())
-        })
+        val accounts = try {
+            api.createDatabase(page, "Accounts", icon("library"), buildJsonObject { put("Account", title()); put("Початкова Сума", money()) })
+        } catch (e: ApiException) {
+            if (e.code != 400) throw e
+            fmt = "number_with_commas"
+            api.createDatabase(page, "Accounts", icon("library"), buildJsonObject { put("Account", title()); put("Початкова Сума", money()) })
+        }
         val categories = api.createDatabase(page, "Categories", icon("grid"), buildJsonObject {
             put("Category", title()); put("Місячний бюджет", money())
         })
@@ -382,12 +402,19 @@ class NotionSync(private val repo: Repository) {
             put("На Рахунок", relation(accounts, "TransferToAccount"))
         })
 
+        val accProps = api.dataSource(accounts)?.properties.orEmpty()
+        val catProps = api.dataSource(categories)?.properties.orEmpty()
+        fun back(props: List<ua.monosync.data.remote.NotionProperty>, ds: String, name: String, hint: String? = null) =
+            props.filter { it.type == "relation" && it.relationDataSourceId?.let { id -> sameId(id, ds) } == true }
+                .let { rels -> rels.firstOrNull { it.name == name } ?: hint?.let { h -> rels.firstOrNull { it.name.contains(h) } } ?: rels.firstOrNull() }
+                ?.name ?: name
+
         runCatching {
             api.updateDataSource(accounts, buildJsonObject {
-                put("Total income", rollup("Incomes", "Сума"))
-                put("Total Expenses", rollup("Expenses", "Сума"))
-                put("Total TransferIn", rollup("TransferToAccount", "Сума"))
-                put("Total TransferOut", rollup("TransferOut", "Сума"))
+                put("Total income", rollup(back(accProps, incomes, "Incomes"), "Сума"))
+                put("Total Expenses", rollup(back(accProps, expenses, "Expenses"), "Сума"))
+                put("Total TransferIn", rollup(back(accProps, transfers, "TransferToAccount", "На Рахунок"), "Сума"))
+                put("Total TransferOut", rollup(back(accProps, transfers, "TransferOut", "З Рахунку"), "Сума"))
             })
             api.updateDataSource(accounts, buildJsonObject {
                 put("Баланс", formula(
@@ -396,7 +423,7 @@ class NotionSync(private val repo: Repository) {
             })
         }
         runCatching {
-            api.updateDataSource(categories, buildJsonObject { put("Витрати цього місяця", rollup("Expenses", "Expense This Month")) })
+            api.updateDataSource(categories, buildJsonObject { put("Витрати цього місяця", rollup(back(catProps, expenses, "Expenses"), "Expense This Month")) })
             api.updateDataSource(categories, buildJsonObject {
                 put("Використано", formula(
                     "if(prop(\"Місячний бюджет\") > 0, format(round(prop(\"Витрати цього місяця\") / prop(\"Місячний бюджет\") * 100)) + \"%\", \"\")"
@@ -427,7 +454,7 @@ class NotionSync(private val repo: Repository) {
             NotionRole.EXPENSES to expenses, NotionRole.INCOMES to incomes, NotionRole.TRANSFERS to transfers,
             NotionRole.ACCOUNTS to accounts, NotionRole.CATEGORIES to categories,
         ).mapNotNull { (role, id) -> api.dataSource(id)?.let { role to it } }.toMap()
-        if (settings.current().notionStartAt == 0L) settings.setNotionStartAt(System.currentTimeMillis())
+        settings.setNotionStartAt(System.currentTimeMillis())
         saveRoles(roles, currency.code)
     }
 

@@ -1,5 +1,6 @@
 package ua.monosync.widget
 
+import androidx.compose.foundation.layout.imePadding
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
@@ -145,7 +146,7 @@ private fun ConfigScreen(
         },
     ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             SectionLabel("Що показувати")

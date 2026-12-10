@@ -1,5 +1,6 @@
 package ua.monosync.data.remote
 
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -47,8 +48,17 @@ class NotionApi(private val tokenProvider: () -> String?) {
     }
 
     private suspend fun request(method: String, path: String, body: JsonElement? = null): JsonObject {
-        val text = Http.call(method, base + path, headers(), body?.toString())
-        return Http.json.parseToJsonElement(text).jsonObject
+        var attempt = 0
+        while (true) {
+            try {
+                val text = Http.call(method, base + path, headers(), body?.toString())
+                return Http.json.parseToJsonElement(text).jsonObject
+            } catch (e: ApiException) {
+                if (e.code !in setOf(429, 502, 503, 504) || attempt >= 3) throw e
+                delay(1500L * (attempt + 1))
+                attempt++
+            }
+        }
     }
 
     suspend fun me(): String {
@@ -96,10 +106,11 @@ class NotionApi(private val tokenProvider: () -> String?) {
         return result
     }
 
-    suspend fun createChildPage(parentPageId: String, title: String, icon: JsonObject, children: JsonArray): String {
+    suspend fun createChildPage(parentPageId: String, title: String, icon: JsonObject, children: JsonArray, cover: JsonObject? = null): String {
         val body = buildJsonObject {
             putJsonObject("parent") { put("type", "page_id"); put("page_id", parentPageId) }
             put("icon", icon)
+            cover?.let { put("cover", it) }
             putJsonObject("properties") { put("title", title(title)) }
             put("children", children)
         }
@@ -190,12 +201,15 @@ class NotionApi(private val tokenProvider: () -> String?) {
         try {
             request("PATCH", "/pages/$pageId", buildJsonObject { put("in_trash", true) })
         } catch (e: ApiException) {
-            if (e.code == 404) return
+            if (e.code == 404 || isArchived(e)) return
+            if (e.code != 400) throw e
             request("PATCH", "/pages/$pageId", buildJsonObject { put("archived", true) })
         }
     }
 
     companion object {
+        fun isArchived(e: ApiException) = e.code == 400 && (e.message ?: "").contains("archived", true)
+
         fun title(text: String) = buildJsonObject {
             putJsonArray("title") { add(buildJsonObject { putJsonObject("text") { put("content", text.take(1900)) } }) }
         }

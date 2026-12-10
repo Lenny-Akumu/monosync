@@ -346,7 +346,11 @@ private fun BankLoginDialog(url: String, redirect: String, onResult: (String) ->
                                 settings.domStorageEnabled = true
                                 webViewClient = object : WebViewClient() {
                                     private fun handle(view: WebView, link: String): Boolean {
-                                        if (link.trimEnd('/').startsWith(target) && (link.contains("code=") || link.contains("error="))) {
+                                        val u = Uri.parse(link)
+                                        val t = Uri.parse(target)
+                                        val sameTarget = target.isNotBlank() && u.scheme == t.scheme && u.host == t.host &&
+                                            (u.path ?: "").trimEnd('/') == (t.path ?: "").trimEnd('/')
+                                        if (sameTarget && (link.contains("code=") || link.contains("error="))) {
                                             deliver(link)
                                             return true
                                         }
@@ -354,6 +358,9 @@ private fun BankLoginDialog(url: String, redirect: String, onResult: (String) ->
                                         if (scheme != "http" && scheme != "https") {
                                             runCatching {
                                                 val intent = if (scheme == "intent") Intent.parseUri(link, Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                                                intent.addCategory(Intent.CATEGORY_BROWSABLE)
+                                                intent.component = null
+                                                intent.selector = null
                                                 view.context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                             }
                                             return true
