@@ -31,6 +31,25 @@ interface AccountDao {
     @Upsert
     suspend fun upsert(account: AccountEntity)
 
+    @Query("UPDATE accounts SET balance = :balance, updatedAt = :at WHERE id = :id")
+    suspend fun setBalance(id: String, balance: Long, at: Long)
+
+    /** Balance from a push; an older push never overwrites a newer balance. */
+    @Query("UPDATE accounts SET balance = :balance, updatedAt = :at WHERE id = :id AND (balance IS NULL OR updatedAt <= :at)")
+    suspend fun setBalanceIfNewer(id: String, balance: Long, at: Long)
+
+    @Query("UPDATE accounts SET lastStatementAt = :at WHERE id = :id")
+    suspend fun setLastStatementAt(id: String, at: Long)
+
+    @Query(
+        "UPDATE accounts SET balance = :balance, creditLimit = :creditLimit, maskedPan = :maskedPan, iban = :iban, " +
+            "updatedAt = :at WHERE id = :id"
+    )
+    suspend fun updateFromMono(id: String, balance: Long, creditLimit: Long, maskedPan: String?, iban: String?, at: Long)
+
+    @Query("UPDATE accounts SET balance = :balance, goal = :goal, cardKey = :cardKey, updatedAt = :at WHERE id = :id")
+    suspend fun updateJarFromMono(id: String, balance: Long, goal: Long?, cardKey: String, at: Long)
+
     @Query("DELETE FROM accounts WHERE id = :id")
     suspend fun delete(id: String)
 }
@@ -60,6 +79,9 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND kind = 'EXPENSE' AND time >= :from")
     suspend fun expensesSince(from: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE accountId = :accountId AND source = 'API' AND time BETWEEN :from AND :to")
+    suspend fun apiRowsAround(accountId: String, from: Long, to: Long): List<TransactionEntity>
 
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND time BETWEEN :from AND :to AND kind != 'TRANSFER'")
     suspend fun around(from: Long, to: Long): List<TransactionEntity>
@@ -105,6 +127,12 @@ interface TransactionDao {
             "syncState = CASE WHEN notionPageId IS NOT NULL THEN 'PENDING' ELSE syncState END WHERE categoryId = :from"
     )
     suspend fun remapCategory(from: String, to: String?)
+
+    @Query(
+        "UPDATE transactions SET categoryId = :categoryId, " +
+            "syncState = CASE WHEN notionPageId IS NOT NULL THEN 'PENDING' ELSE syncState END WHERE id = :id"
+    )
+    suspend fun recategorize(id: Long, categoryId: String?)
 
     @Query("UPDATE transactions SET syncState = 'PENDING', syncError = NULL WHERE syncState = 'ERROR'")
     suspend fun retryErrors()
@@ -190,7 +218,7 @@ interface SubscriptionDao {
         AccountEntity::class, TransactionEntity::class, CategoryEntity::class, RuleEntity::class,
         RawNotificationEntity::class, SubscriptionEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -204,7 +232,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "monosync.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigration()
                 .build()
     }
@@ -226,5 +254,23 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
                 "`userEdited` INTEGER NOT NULL, `notifiedFor` INTEGER NOT NULL)"
         )
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_subscriptions_key` ON `subscriptions` (`key`)")
+    }
+}
+
+/**
+ * Enable Banking ids become account-scoped ("eb:<uid>:<ref>"). The next sync re-reads about 85 days
+ * (inside the usual PSD2 limit) to restore rows lost to old cross-account collisions.
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "UPDATE transactions SET monoId = accountId || ':' || substr(monoId, 4) " +
+                "WHERE substr(monoId, 1, 3) = 'eb:' AND substr(accountId, 1, 3) = 'eb:'"
+        )
+        val rewind = System.currentTimeMillis() - 80L * 24 * 3600_000L
+        db.execSQL(
+            "UPDATE accounts SET lastStatementAt = ? WHERE substr(id, 1, 3) = 'eb:' AND lastStatementAt > ?",
+            arrayOf<Any>(rewind, rewind),
+        )
     }
 }

@@ -33,7 +33,9 @@ class MonoListenerService : NotificationListenerService() {
         app.scope.launch {
             val result = runCatching { app.repo.ingestNotification(sbn.key ?: sbn.id.toString(), sbn.postTime, title, body) }
                 .getOrElse { return@launch }
-            if (result is Repository.IngestResult.Recorded) {
+            if (result !is Repository.IngestResult.Recorded) return@launch
+            // The record is saved; a failure in the follow-ups must not take the app down.
+            runCatching {
                 if (result.newAccount) Notifier.newAccount(applicationContext, result.account)
                 if (app.repo.settings.current().notifyOnRecord) {
                     val cat = result.tx.categoryId?.let { id -> app.repo.db.categories().all().firstOrNull { it.id == id }?.name }

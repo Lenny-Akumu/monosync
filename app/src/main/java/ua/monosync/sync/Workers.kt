@@ -12,7 +12,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ua.monosync.app
 import ua.monosync.data.db.isJar
 import ua.monosync.data.remote.ApiException
@@ -23,6 +25,7 @@ object SyncScheduler {
     private const val MONO_PERIODIC = "mono_periodic"
     private const val MONO_NOW = "mono_now"
     private const val NOTION_NOW = "notion_now"
+    private const val MONO_AFTER_PUSH = "mono_after_push"
 
     private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -57,7 +60,12 @@ object SyncScheduler {
             .setInputData(workDataOf("full" to full, "manual" to true, "account" to accountId))
             .setBackoffCriteria(BackoffPolicy.LINEAR, 70, TimeUnit.SECONDS)
             .build()
-        val name = if (accountId == null) MONO_NOW else "mono_account_$accountId"
+        // A delayed check after a push must not cancel a manual (possibly full) sync.
+        val name = when {
+            accountId != null -> "mono_account_$accountId"
+            delaySeconds > 0 -> MONO_AFTER_PUSH
+            else -> MONO_NOW
+        }
         WorkManager.getInstance(context).enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, req)
     }
 
@@ -118,7 +126,9 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             Result.success()
         } catch (e: ApiException) {
             repo.settings.setMonoStatus(e.message)
-            if (e.code == 429 && runAttemptCount < 3) Result.retry() else Result.failure()
+            if ((e.code == 429 || e.code >= 500) && runAttemptCount < 3) Result.retry() else Result.failure()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             repo.settings.setMonoStatus(e.message ?: e.javaClass.simpleName)
             if (runAttemptCount < 3) Result.retry() else Result.failure()
@@ -126,13 +136,18 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 }
 
+// Periodic and on-demand pushes may run at once; two pushes of one row would create two pages.
+private val notionPush = Mutex()
+
 class NotionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext.app
         return try {
-            val r = app.notion.pushPending()
+            val r = notionPush.withLock { app.notion.pushPending() }
             val fatal = r.lastError?.let { it.startsWith("HTTP 400") || it.startsWith("Невірний") } ?: false
             if (r.failed > 0 && !fatal && runAttemptCount < 4) Result.retry() else Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             app.repo.settings.setNotionStatus(e.message ?: e.javaClass.simpleName)
             if (runAttemptCount < 4) Result.retry() else Result.failure()
@@ -172,7 +187,9 @@ class EbWorker(context: Context, params: WorkerParameters) : CoroutineWorker(con
         } catch (e: ApiException) {
             val msg = if (e.code == 401 || e.code == 403) "Банк відхилив доступ. Увійди ще раз через BankID" else e.message
             repo.settings.updateEb { it.copy(lastError = msg) }
-            Result.failure()
+            if ((e.code == 429 || e.code >= 500) && runAttemptCount < 3) Result.retry() else Result.failure()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             repo.settings.updateEb { it.copy(lastError = e.message ?: e.javaClass.simpleName) }
             if (runAttemptCount < 3) Result.retry() else Result.failure()
