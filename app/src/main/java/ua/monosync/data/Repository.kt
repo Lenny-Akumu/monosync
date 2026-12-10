@@ -28,6 +28,7 @@ import ua.monosync.data.db.JAR_TYPE
 import ua.monosync.data.db.cur
 import ua.monosync.data.db.isJar
 import ua.monosync.data.remote.MonoAccount
+import ua.monosync.data.remote.EbTransaction
 import ua.monosync.data.remote.EnableBankingApi
 import ua.monosync.data.remote.MonoApi
 import ua.monosync.data.remote.MonoJar
@@ -49,6 +50,8 @@ class Repository(
     val eb = EnableBankingApi({ ebAppId }, { secrets.ebKey.value })
     @Volatile var ebAppId: String? = null
     private val lock = Mutex()
+    private val fetchLock = Mutex()
+    private val subsLock = Mutex()
     private var lastStatementCall = 0L
 
     val accounts: Flow<List<AccountEntity>> = db.accounts().observeAll()
@@ -112,24 +115,25 @@ class Repository(
         )
         val id = db.transactions().insert(tx)
         db.raw().mark(rawId, true, id)
-        if (parsed.balanceMinor != null) {
-            db.accounts().upsert(account.copy(balance = parsed.balanceMinor, updatedAt = postedAt))
-        }
+        if (parsed.balanceMinor != null) db.accounts().setBalanceIfNewer(account.id, parsed.balanceMinor, postedAt)
         val saved = db.transactions().byId(id) ?: tx.copy(id = id)
         val merged = mergeOwnTransfer(saved)
         IngestResult.Recorded(merged, db.accounts().byId(account.id) ?: account, newAccount)
     }
 
-    /** The statement sync got there first: same card, same sign and amount, close in time. */
+    /** The statement sync got there first: same card, same sign and amount, close in time. Includes merged and deleted rows. */
     private suspend fun alreadyFromApi(account: AccountEntity, parsed: ParsedNotification, postedAt: Long): TransactionEntity? {
         val window = 30 * 60_000L
         val incoming = parsed.direction == Direction.IN
-        return db.transactions().around(postedAt - window, postedAt + window).firstOrNull { t ->
-            t.accountId == account.id && t.source == Source.API && (t.amount > 0) == incoming &&
-                (abs(abs(t.amount) - parsed.amountMinor) <= maxOf(2L, parsed.amountMinor / 100) ||
-                    (t.operationAmount != null && abs(t.operationAmount) == parsed.amountMinor)) &&
-                db.raw().countFor(t.id) == 0
-        }
+        val own = parsed.accountAmountMinor(account.cur)
+        return db.transactions().apiRowsAround(account.id, postedAt - window, postedAt + window)
+            .sortedBy { abs(it.time - postedAt) }
+            .firstOrNull { t ->
+                (t.amount > 0) == incoming &&
+                    ((own != null && abs(abs(t.amount) - own) <= maxOf(2L, own / 100)) ||
+                        (t.operationAmount != null && abs(t.operationAmount) == parsed.amountMinor)) &&
+                    db.raw().countFor(t.id) == 0
+            }
     }
 
     /** Finds the card a notification talks about, or creates a placeholder for a card we have not seen. */
@@ -194,7 +198,7 @@ class Repository(
 
         val jarBalance = parsed.jarBalanceMinor
             ?: jar.balance?.let { if (intoJar) it + amount else it - amount }
-        if (jarBalance != null) db.accounts().upsert(jar.copy(balance = jarBalance, updatedAt = postedAt))
+        if (jarBalance != null) db.accounts().setBalanceIfNewer(jar.id, jarBalance, postedAt)
 
         val card = if (parsed.externalJarTopUp) null else resolveCard(parsed, s)
         val raw = listOfNotNull(title, text).joinToString("\n")
@@ -231,7 +235,7 @@ class Repository(
         val id = db.transactions().insert(tx)
         db.raw().mark(rawId, true, id)
         card?.first?.let { acc ->
-            if (parsed.cardKey != null && parsed.balanceMinor != null) db.accounts().upsert(acc.copy(balance = parsed.balanceMinor, updatedAt = postedAt))
+            if (parsed.cardKey != null && parsed.balanceMinor != null) db.accounts().setBalanceIfNewer(acc.id, parsed.balanceMinor, postedAt)
         }
         val newCard = card?.second == true
         val reported = when {
@@ -367,19 +371,20 @@ class Repository(
     suspend fun syncClientInfo(): List<AccountEntity> {
         val info = mono.clientInfo()
         settings.setMonoStatus(null, info.name)
-        val known = db.accounts().all()
-        val newOnes = mutableListOf<AccountEntity>()
-        info.accounts.forEachIndexed { index, a -> upsertApiAccount(a, index, known)?.let(newOnes::add) }
-        info.jars.forEachIndexed { index, j -> upsertApiJar(j, 100 + index, known)?.let(newOnes::add) }
-        return newOnes
+        return lock.withLock {
+            val known = db.accounts().all().toMutableList()
+            val newOnes = mutableListOf<AccountEntity>()
+            info.accounts.forEachIndexed { index, a -> upsertApiAccount(a, index, known)?.let(newOnes::add) }
+            info.jars.forEachIndexed { index, j -> upsertApiJar(j, 100 + index, known)?.let(newOnes::add) }
+            newOnes
+        }
     }
 
-    private suspend fun upsertApiJar(j: MonoJar, index: Int, known: List<AccountEntity>): AccountEntity? {
+    private suspend fun upsertApiJar(j: MonoJar, index: Int, known: MutableList<AccountEntity>): AccountEntity? {
         val title = j.title?.trim().orEmpty().ifBlank { "Банка" }
         val key = CardKeys.jarKey(title)
-        val byId = known.firstOrNull { it.id == j.id }
-        if (byId != null) {
-            db.accounts().upsert(byId.copy(balance = j.balance, goal = j.goal, cardKey = key, updatedAt = System.currentTimeMillis()))
+        if (known.any { it.id == j.id }) {
+            db.accounts().updateJarFromMono(j.id, j.balance, j.goal, key, System.currentTimeMillis())
             return null
         }
         val placeholder = known.firstOrNull { !it.fromApi && it.cardKey == key }
@@ -398,7 +403,9 @@ class Repository(
             sortOrder = index,
         )
         db.accounts().upsert(entity)
+        known += entity
         if (placeholder != null) {
+            known.remove(placeholder)
             db.transactions().moveAccount(placeholder.id, entity.id)
             db.transactions().moveTransferAccount(placeholder.id, entity.id)
             db.accounts().delete(placeholder.id)
@@ -407,13 +414,12 @@ class Repository(
         return entity
     }
 
-    private suspend fun upsertApiAccount(a: MonoAccount, index: Int, known: List<AccountEntity>): AccountEntity? {
+    private suspend fun upsertApiAccount(a: MonoAccount, index: Int, known: MutableList<AccountEntity>): AccountEntity? {
         val currency = Currency.byIso(a.currencyCode)
         val key = CardKeys.keyForApi(a.type, currency)
         val own = a.balance - a.creditLimit
-        val byId = known.firstOrNull { it.id == a.id }
-        if (byId != null) {
-            db.accounts().upsert(byId.copy(balance = own, creditLimit = a.creditLimit, maskedPan = a.maskedPan.firstOrNull(), iban = a.iban, updatedAt = System.currentTimeMillis()))
+        if (known.any { it.id == a.id }) {
+            db.accounts().updateFromMono(a.id, own, a.creditLimit, a.maskedPan.firstOrNull(), a.iban, System.currentTimeMillis())
             return null
         }
         val placeholder = known.firstOrNull { !it.fromApi && it.cardKey == key && it.currency == a.currencyCode }
@@ -440,7 +446,9 @@ class Repository(
             sortOrder = index,
         )
         db.accounts().upsert(entity)
+        known += entity
         if (placeholder != null) {
+            known.remove(placeholder)
             db.transactions().moveAccount(placeholder.id, entity.id)
             db.transactions().moveTransferAccount(placeholder.id, entity.id)
             db.accounts().delete(placeholder.id)
@@ -450,27 +458,34 @@ class Repository(
     }
 
     /** Pulls one account's statement and lines it up with what notifications already recorded. */
-    suspend fun syncStatement(account: AccountEntity, sinceMillis: Long): Int = lock.withLock {
+    suspend fun syncStatement(account: AccountEntity, sinceMillis: Long): Int {
         val now = System.currentTimeMillis()
         val from = maxOf(sinceMillis, now - 31L * 24 * 3600 * 1000 + 3600_000)
-        val items = mutableListOf<MonoStatementItem>()
-        var to = now / 1000
-        for (page in 0 until 3) {
-            val wait = lastStatementCall + 61_000 - System.currentTimeMillis()
-            if (wait > 0) delay(wait)
-            lastStatementCall = System.currentTimeMillis()
-            val chunk = mono.statement(account.id, from / 1000, to)
-            items += chunk
-            if (chunk.size < 500) break
-            to = chunk.minOf { it.time } - 1
+        // Network and rate-limit waits stay outside the main lock so pushes are not held up.
+        val items = fetchLock.withLock {
+            val list = mutableListOf<MonoStatementItem>()
+            var to = now / 1000
+            for (page in 0 until 3) {
+                val wait = lastStatementCall + 61_000 - System.currentTimeMillis()
+                if (wait > 0) delay(wait)
+                lastStatementCall = System.currentTimeMillis()
+                val chunk = mono.statement(account.id, from / 1000, to)
+                list += chunk
+                if (chunk.size < 500) break
+                to = chunk.minOf { it.time } - 1
+            }
+            list
         }
-        val s = settings.current()
-        var created = 0
-        for (item in items.sortedBy { it.time }) {
-            if (applyStatementItem(account, item, s)) created++
+        return lock.withLock {
+            val fresh = db.accounts().byId(account.id) ?: return@withLock 0
+            val s = settings.current()
+            var created = 0
+            for (item in items.distinctBy { it.id }.sortedBy { it.time }) {
+                if (applyStatementItem(fresh, item, s)) created++
+            }
+            db.accounts().setLastStatementAt(account.id, now)
+            created
         }
-        db.accounts().byId(account.id)?.let { db.accounts().upsert(it.copy(lastStatementAt = now)) }
-        created
     }
 
     private suspend fun applyStatementItem(account: AccountEntity, item: MonoStatementItem, s: AppSettings): Boolean {
@@ -594,7 +609,7 @@ class Repository(
     }
 
     /** Pulls balances and booked transactions of every linked European account. */
-    suspend fun ebSync(full: Boolean = false): Int = lock.withLock {
+    suspend fun ebSync(full: Boolean = false): Int {
         val s = settings.current()
         ebAppId = s.eb.appId
         if (secrets.ebSession.value == null) return 0
@@ -607,44 +622,73 @@ class Repository(
         val accounts = db.accounts().all().filter { it.id.startsWith("eb:") && !it.hidden }
         for (acc in accounts) {
             val uid = acc.id.removePrefix("eb:")
-            eb.balance(uid)?.let { b -> db.accounts().upsert(acc.copy(balance = b.amountMinor, updatedAt = System.currentTimeMillis())) }
-            val since = if (full || acc.lastStatementAt == 0L) System.currentTimeMillis() - s.historyDays * day
+            val startedAt = System.currentTimeMillis()
+            val balance = eb.balance(uid)
+            val since = if (full || acc.lastStatementAt == 0L) startedAt - s.historyDays * day
             else acc.lastStatementAt - 5 * day
             val dateFrom = Instant.ofEpochMilli(since).atZone(zone).toLocalDate().toString()
-            for (t in eb.transactions(uid, dateFrom)) {
-                if (!t.booked) continue
-                val date = t.date?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: continue
-                val time = date.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
-                val description = (t.counterparty ?: t.remittance ?: if (t.credit) "Надходження" else "Списання").take(120)
-                val extId = "eb:" + (t.id ?: sha("$uid|${t.date}|${t.amountMinor}|${t.credit}|$description"))
-                val kind = if (t.credit) Kind.INCOME else Kind.EXPENSE
-                val fresh = db.accounts().byId(acc.id) ?: acc
-                val id = db.transactions().insert(
-                    TransactionEntity(
-                        monoId = extId,
-                        accountId = acc.id,
-                        time = time,
-                        amount = if (t.credit) t.amountMinor else -t.amountMinor,
-                        currency = acc.currency,
-                        description = description,
-                        mcc = t.mcc,
-                        categoryId = if (kind == Kind.EXPENSE) pickCategory(description, t.mcc) else null,
-                        kind = kind,
-                        balanceAfter = t.balanceAfterMinor,
-                        comment = t.remittance?.takeIf { it != description },
-                        source = Source.API,
-                        syncState = initialSyncState(fresh, time, s),
-                    )
-                )
-                if (id > 0) {
-                    created++
-                    db.transactions().byId(id)?.let { mergeOwnTransfer(it) }
-                }
-            }
-            db.accounts().byId(acc.id)?.let { db.accounts().upsert(it.copy(lastStatementAt = System.currentTimeMillis())) }
+            val txs = eb.transactions(uid, dateFrom)
+            created += lock.withLock { applyEb(acc.id, uid, balance?.amountMinor, txs, startedAt, s, zone) }
         }
         settings.updateEb { it.copy(lastSync = System.currentTimeMillis(), lastError = null) }
-        created
+        return created
+    }
+
+    private suspend fun applyEb(
+        accountId: String,
+        uid: String,
+        balance: Long?,
+        txs: List<EbTransaction>,
+        fetchedAt: Long,
+        s: AppSettings,
+        zone: ZoneId,
+    ): Int {
+        val acc = db.accounts().byId(accountId) ?: return 0
+        if (balance != null) db.accounts().setBalance(acc.id, balance, fetchedAt)
+        var created = 0
+        val seen = HashMap<String, Int>()
+        for (t in txs) {
+            if (!t.booked) continue
+            val date = t.date?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: continue
+            val time = date.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+            val description = (t.counterparty ?: t.remittance ?: if (t.credit) "Надходження" else "Списання").take(120)
+            // Without a bank reference identical same-day operations share a hash, so number the repeats.
+            val ref = t.id ?: sha("$uid|${t.date}|${t.amountMinor}|${t.credit}|$description").let { h ->
+                val n = seen.getOrDefault(h, 0)
+                seen[h] = n + 1
+                if (n == 0) h else "$h#$n"
+            }
+            val extId = "${acc.id}:$ref"
+            if (db.transactions().byMonoId(extId) != null) continue
+            val foreign = t.currency?.let { Currency.byCode(it) }?.takeIf { it != acc.cur }
+            val amountAbs = if (foreign != null) convert(t.amountMinor, foreign, acc.cur) else t.amountMinor
+            val kind = if (t.credit) Kind.INCOME else Kind.EXPENSE
+            val id = db.transactions().insert(
+                TransactionEntity(
+                    monoId = extId,
+                    accountId = acc.id,
+                    time = time,
+                    amount = if (t.credit) amountAbs else -amountAbs,
+                    currency = acc.currency,
+                    operationAmount = foreign?.let { if (t.credit) t.amountMinor else -t.amountMinor },
+                    operationCurrency = foreign?.iso,
+                    description = description,
+                    mcc = t.mcc,
+                    categoryId = if (kind == Kind.EXPENSE) pickCategory(description, t.mcc) else null,
+                    kind = kind,
+                    balanceAfter = t.balanceAfterMinor,
+                    comment = t.remittance?.takeIf { it != description },
+                    source = Source.API,
+                    syncState = initialSyncState(acc, time, s),
+                )
+            )
+            if (id > 0) {
+                created++
+                db.transactions().byId(id)?.let { mergeOwnTransfer(it) }
+            }
+        }
+        db.accounts().setLastStatementAt(acc.id, fetchedAt)
+        return created
     }
 
     suspend fun ebDisconnect() {
@@ -659,7 +703,7 @@ class Repository(
     private val day = 24 * 3600_000L
 
     /** Looks for regular charges in the last year and keeps the subscriptions table in step. */
-    suspend fun refreshSubscriptions() {
+    suspend fun refreshSubscriptions(): Unit = subsLock.withLock {
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
         val cats = db.categories().all().associateBy { it.id }
@@ -729,7 +773,7 @@ class Repository(
     }
 
     /** Subscriptions whose reminder is due now; marks them as reminded. */
-    suspend fun dueReminders(): List<Pair<SubscriptionEntity, Int>> {
+    suspend fun dueReminders(): List<Pair<SubscriptionEntity, Int>> = subsLock.withLock {
         val s = settings.current()
         if (!s.subRemindersOn) return emptyList()
         val now = System.currentTimeMillis()
