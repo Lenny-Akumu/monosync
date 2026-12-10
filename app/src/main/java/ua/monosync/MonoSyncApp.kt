@@ -13,6 +13,8 @@ import ua.monosync.data.Settings
 import ua.monosync.data.db.AppDatabase
 import ua.monosync.sync.Notifier
 import ua.monosync.sync.SyncScheduler
+import ua.monosync.update.UpdateWorker
+import ua.monosync.update.Updater
 
 class MonoSyncApp : Application() {
     lateinit var repo: Repository
@@ -30,6 +32,8 @@ class MonoSyncApp : Application() {
             repo.ensureLocalCategories()
             runCatching { repo.refreshSubscriptions() }
             SyncScheduler.schedulePeriodic(this@MonoSyncApp)
+            UpdateWorker.schedule(this@MonoSyncApp)
+            Updater.check(quiet = true)
         }
     }
 }
