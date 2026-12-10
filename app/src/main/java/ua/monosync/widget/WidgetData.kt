@@ -3,6 +3,7 @@ package ua.monosync.widget
 import kotlinx.coroutines.flow.first
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
+import ua.monosync.core.Plural
 import ua.monosync.data.Repository
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.TransactionEntity
@@ -97,7 +98,7 @@ object WidgetLoader {
                 val a = picked ?: return WidgetData("monosync", "—", empty = "Додай картку в застосунку")
                 val spent = month.filter { it.accountId == a.id && it.kind == Kind.EXPENSE }.sumOf { -it.amount }
                 val caption = if (a.creditLimit > 0) "Власні ${Money.formatShort(a.balance ?: 0, a.cur)} · ліміт ${Money.formatShort(a.creditLimit, a.cur)}"
-                else "За місяць −${Money.formatShort(spent, a.cur)}"
+                else "За місяць ${Money.formatShort(-spent, a.cur)}"
                 WidgetData(
                     label = a.name,
                     headline = a.balance?.let { Money.format(it + a.creditLimit, a.cur) } ?: "—",
@@ -114,7 +115,7 @@ object WidgetLoader {
                     label = "Усі рахунки",
                     headline = Money.format(main.second, main.first),
                     short = Money.formatShort(main.second, main.first),
-                    caption = sums.drop(1).joinToString(" · ") { Money.formatShort(it.second, it.first) }.ifBlank { "${cards.size} рах." },
+                    caption = sums.drop(1).joinToString(" · ") { Money.formatShort(it.second, it.first) }.ifBlank { Plural.uk(cards.size, "рахунок", "рахунки", "рахунків") },
                     rows = cards.sortedByDescending { it.balance ?: 0 }.map {
                         WidgetRow(it.name, it.balance?.let { b -> Money.formatShort(b + it.creditLimit, it.cur) } ?: "—")
                     },
@@ -133,7 +134,7 @@ object WidgetLoader {
                     label = "$scopeName · ${today.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, uk)}",
                     headline = Money.format(main.second, main.first),
                     short = Money.formatShort(main.second, main.first),
-                    caption = budget?.let { "з ${Money.formatShort(it, main.first)} бюджету" } ?: "${ex.size} покупок",
+                    caption = budget?.let { "з ${Money.formatShort(it, main.first)} бюджету" } ?: Plural.uk(ex.size, "покупка", "покупки", "покупок"),
                     progress = budget?.let { main.second.toFloat() / it },
                     rows = listOf(
                         WidgetRow("Сьогодні", Money.formatShort(inMain.filter { it.time >= dayStart }.sumOf { -it.amount }, main.first)),
@@ -155,7 +156,7 @@ object WidgetLoader {
                     label = "Сьогодні · $scopeName",
                     headline = Money.format(main.second, main.first),
                     short = Money.formatShort(main.second, main.first),
-                    caption = if (ex.isEmpty()) "Ще без витрат" else "${ex.size} покупок",
+                    caption = if (ex.isEmpty()) "Ще без витрат" else Plural.uk(ex.size, "покупка", "покупки", "покупок"),
                     rows = tx.map { txRow(it, catNames, zone, today) },
                 )
             }
@@ -206,7 +207,7 @@ object WidgetLoader {
                     label = "Банки",
                     headline = Money.format(main.second, main.first),
                     short = Money.formatShort(main.second, main.first),
-                    caption = if (jars.size == 1 && first?.goal != null) "${first.name} · ціль ${Money.formatShort(first.goal, first.cur)}" else "${jars.size} банок",
+                    caption = if (jars.size == 1 && first?.goal != null) "${first.name} · ціль ${Money.formatShort(first.goal, first.cur)}" else Plural.uk(jars.size, "банка", "банки", "банок"),
                     progress = first?.goal?.takeIf { jars.size == 1 && it > 0 }?.let { (first.balance ?: 0).toFloat() / it },
                     rows = jars.map { j ->
                         WidgetRow(
@@ -264,7 +265,7 @@ object WidgetLoader {
             d < 0 -> "Мало списатись"
             d == 0L -> "Сьогодні"
             d == 1L -> "Завтра"
-            else -> "Через $d дн."
+            else -> "Через ${Plural.uk(d, "день", "дні", "днів")}"
         }
     }
 }

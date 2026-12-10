@@ -9,7 +9,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
-class ApiException(val code: Int, message: String) : Exception(message)
+class ApiException(val code: Int, message: String, val retryAfterSec: Long? = null) : Exception(message)
 
 object Http {
     val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true; isLenient = true }
@@ -32,7 +32,9 @@ object Http {
         builder.method(method, body?.toRequestBody(jsonType))
         client.newCall(builder.build()).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw ApiException(resp.code, errorMessage(resp.code, text))
+            if (!resp.isSuccessful) {
+                throw ApiException(resp.code, errorMessage(resp.code, text), resp.header("Retry-After")?.trim()?.toLongOrNull())
+            }
             text
         }
     }
@@ -40,12 +42,13 @@ object Http {
     private fun errorMessage(code: Int, body: String): String {
         val msg = runCatching {
             val obj = json.parseToJsonElement(body) as? kotlinx.serialization.json.JsonObject
-            (obj?.get("errorDescription") ?: obj?.get("message"))?.toString()?.trim('"')
+            ((obj?.get("errorDescription") ?: obj?.get("message")) as? kotlinx.serialization.json.JsonPrimitive)?.content
         }.getOrNull()
         return when (code) {
             401, 403 -> "Невірний або відкликаний токен" + (msg?.let { ": $it" } ?: "")
             404 -> "Не знайдено" + (msg?.let { ": $it" } ?: "")
             429 -> "Забагато запитів, спробую пізніше"
+            500, 502, 503, 504 -> "Сервер тимчасово недоступний (HTTP $code), спробую пізніше"
             else -> "HTTP $code" + (msg?.let { ": $it" } ?: "")
         }
     }

@@ -168,8 +168,8 @@ fun EbScreen(
     var appId by rememberSaveable { mutableStateOf(eb.appId) }
     var redirect by rememberSaveable { mutableStateOf(eb.redirectUrl.ifBlank { DEFAULT_EB_REDIRECT }) }
     var manual by rememberSaveable { mutableStateOf("") }
-    var pickCountry by remember { mutableStateOf(false) }
-    var pickBank by remember { mutableStateOf(false) }
+    var pickCountry by rememberSaveable { mutableStateOf(false) }
+    var pickBank by rememberSaveable { mutableStateOf(false) }
     var country by rememberSaveable { mutableStateOf(preset?.country ?: eb.aspspCountry.ifBlank { "NO" }) }
 
     val pickKey = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->

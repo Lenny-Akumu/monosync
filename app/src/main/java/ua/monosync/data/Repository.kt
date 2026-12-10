@@ -2,6 +2,7 @@ package ua.monosync.data
 
 import android.content.Context
 import kotlinx.coroutines.delay
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -273,9 +274,9 @@ class Repository(
             categoryId = null,
             syncState = if (out.syncState == SyncState.SKIPPED && inc.syncState == SyncState.SKIPPED) SyncState.SKIPPED else SyncState.PENDING,
         )
-        db.transactions().update(transfer)
-        db.transactions().update(
-            inc.copy(deleted = true, syncState = if (inc.notionPageId != null) SyncState.PENDING else SyncState.SKIPPED)
+        write(transfer)
+        write(
+            inc.copy(deleted = true, syncState = if (inNotion(inc)) SyncState.PENDING else SyncState.SKIPPED)
         )
         return transfer
     }
@@ -309,25 +310,35 @@ class Repository(
     }
 
     suspend fun setCategory(tx: TransactionEntity, categoryId: String?, remember: Boolean) {
-        db.transactions().update(tx.copy(categoryId = categoryId, userEdited = true, syncState = resync(tx)))
+        write(tx.copy(categoryId = categoryId, userEdited = true, syncState = resync(tx)))
         if (remember && categoryId != null) {
             val pattern = tx.description.lowercase().trim()
             if (pattern.length >= 3 && !tx.genericDescription) {
                 db.rules().upsert(RuleEntity(pattern, categoryId))
                 db.transactions().uncategorizedByDescription(pattern).forEach {
-                    db.transactions().update(it.copy(categoryId = categoryId, syncState = resync(it)))
+                    write(it.copy(categoryId = categoryId, syncState = resync(it)))
                 }
             }
         }
     }
 
+    private suspend fun write(tx: TransactionEntity) = db.withTransaction {
+        val cur = db.transactions().byId(tx.id)
+        val pageId = if (cur != null) cur.notionPageId else tx.notionPageId
+        val dbId = if (cur != null) cur.notionDb else tx.notionDb
+        val state = if (tx.syncState == SyncState.SKIPPED && (pageId != null || dbId != null)) SyncState.PENDING else tx.syncState
+        db.transactions().update(tx.copy(notionPageId = pageId, notionDb = dbId, syncState = state))
+    }
+
+    private fun inNotion(tx: TransactionEntity) = tx.notionPageId != null || tx.notionDb != null
+
     fun resync(tx: TransactionEntity): String = when (tx.syncState) {
-        SyncState.SKIPPED -> if (tx.notionPageId != null) SyncState.PENDING else SyncState.SKIPPED
+        SyncState.SKIPPED -> if (inNotion(tx)) SyncState.PENDING else SyncState.SKIPPED
         else -> SyncState.PENDING
     }
 
     suspend fun saveTransaction(tx: TransactionEntity) {
-        db.transactions().update(tx.copy(userEdited = true, syncState = resync(tx)))
+        write(tx.copy(userEdited = true, syncState = resync(tx)))
     }
 
     suspend fun addManual(tx: TransactionEntity): Long {
@@ -338,13 +349,13 @@ class Repository(
     }
 
     suspend fun deleteTransaction(tx: TransactionEntity) {
-        db.transactions().update(
-            tx.copy(deleted = true, syncState = if (tx.notionPageId != null) SyncState.PENDING else SyncState.SKIPPED)
+        write(
+            tx.copy(deleted = true, syncState = if (inNotion(tx)) SyncState.PENDING else SyncState.SKIPPED)
         )
     }
 
     suspend fun pushToNotion(tx: TransactionEntity) {
-        db.transactions().update(tx.copy(syncState = SyncState.PENDING, syncError = null))
+        write(tx.copy(syncState = SyncState.PENDING, syncError = null))
     }
 
     // Accounts
@@ -500,7 +511,7 @@ class Repository(
                     balanceAfter = balanceOwn ?: existing.balanceAfter,
                     amount = if (existing.kind == Kind.TRANSFER) existing.amount else item.amount,
                 )
-                if (upd != existing) db.transactions().update(if (upd.amount != existing.amount) upd.copy(syncState = resync(existing)) else upd)
+                if (upd != existing) write(if (upd.amount != existing.amount) upd.copy(syncState = resync(existing)) else upd)
             }
             return false
         }
@@ -531,7 +542,7 @@ class Repository(
             val newAmount = if (match.kind == Kind.TRANSFER) match.amount else item.amount
             val newOp = if (opCurrency != null) item.operationAmount else match.operationAmount
             val moneyChanged = newAmount != match.amount || newOp != match.operationAmount
-            db.transactions().update(
+            write(
                 match.copy(
                     monoId = item.id,
                     mcc = item.mcc,

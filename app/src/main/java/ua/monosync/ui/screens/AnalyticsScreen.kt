@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,10 +105,10 @@ fun AnalyticsScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
-            FilledTonalIconButton(onClick = { onMonth(month.minusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Попередній") }
+            FilledTonalIconButton(onClick = { onMonth(month.minusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Попередній місяць") }
             Spacer(Modifier.width(4.dp))
             FilledTonalIconButton(onClick = { onMonth(month.plusMonths(1)) }, enabled = month < YearMonth.now()) {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Наступний")
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Наступний місяць")
             }
         }
 
@@ -157,7 +158,7 @@ fun AnalyticsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Dot(color)
                                 Spacer(Modifier.width(10.dp))
-                                Text(cat?.name ?: "Без категорії", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text(cat?.name ?: "Без категорії", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     Money.formatShort(value, currency) + (budget?.let { " / " + Money.formatShort(it, currency) } ?: ""),
                                     style = MaterialTheme.typography.labelLarge.merge(TextStyle(fontFeatureSettings = "tnum")),

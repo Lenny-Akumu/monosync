@@ -1,6 +1,8 @@
 package ua.monosync.data.remote
 
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -16,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import java.io.IOException
 
 data class NotionProperty(
     val name: String,
@@ -47,17 +50,24 @@ class NotionApi(private val tokenProvider: () -> String?) {
         )
     }
 
-    private suspend fun request(method: String, path: String, body: JsonElement? = null): JsonObject {
+    /** Creates are not retried on 5xx or network errors: Notion may have applied them. */
+    private suspend fun request(method: String, path: String, body: JsonElement? = null, idempotent: Boolean = true): JsonObject {
         var attempt = 0
         while (true) {
-            try {
+            throttle()
+            val wait = try {
                 val text = Http.call(method, base + path, headers(), body?.toString())
                 return Http.json.parseToJsonElement(text).jsonObject
             } catch (e: ApiException) {
-                if (e.code !in setOf(429, 502, 503, 504) || attempt >= 3) throw e
-                delay(1500L * (attempt + 1))
-                attempt++
+                val retryable = e.code == 429 || (idempotent && e.code in setOf(409, 500, 502, 503, 504))
+                if (!retryable || attempt >= 3) throw e
+                e.retryAfterSec?.let { it * 1000 } ?: (1500L * (attempt + 1))
+            } catch (e: IOException) {
+                if (!idempotent || attempt >= 3) throw e
+                1500L * (attempt + 1)
             }
+            delay(wait.coerceIn(500L, 60_000L))
+            attempt++
         }
     }
 
@@ -76,7 +86,9 @@ class NotionApi(private val tokenProvider: () -> String?) {
                 cursor?.let { put("start_cursor", it) }
             }
             val o = request("POST", "/search", body)
-            o["results"]?.jsonArray?.forEach { el -> parseDataSource(el.jsonObject)?.let(result::add) }
+            o["results"]?.jsonArray?.forEach { el ->
+                if (!el.jsonObject.trashed()) parseDataSource(el.jsonObject)?.let(result::add)
+            }
             cursor = if (o["has_more"]?.jsonPrimitive?.contentOrNull == "true") o.str("next_cursor") else null
         } while (cursor != null)
         return result
@@ -96,7 +108,7 @@ class NotionApi(private val tokenProvider: () -> String?) {
                 val page = el.jsonObject
                 val parentType = page["parent"]?.jsonObjectOrNull()?.str("type")
                 if (parentType == "database_id" || parentType == "data_source_id") return@forEach
-                if (page["in_trash"]?.jsonPrimitive?.contentOrNull == "true" || page["archived"]?.jsonPrimitive?.contentOrNull == "true") return@forEach
+                if (page.trashed()) return@forEach
                 val title = page["properties"]?.jsonObjectOrNull()?.values?.map { it.jsonObject }
                     ?.firstOrNull { it.str("type") == "title" }?.get("title").plainText()
                 page.str("id")?.let { result += NotionPage(it, title.ifBlank { "Без назви" }) }
@@ -114,7 +126,7 @@ class NotionApi(private val tokenProvider: () -> String?) {
             putJsonObject("properties") { put("title", title(title)) }
             put("children", children)
         }
-        return request("POST", "/pages", body).str("id") ?: throw ApiException(500, "Notion не повернув id сторінки")
+        return request("POST", "/pages", body, idempotent = false).str("id") ?: throw ApiException(500, "Notion не повернув id сторінки")
     }
 
     /** Creates an inline database under a page and returns the id of its data source. */
@@ -126,7 +138,7 @@ class NotionApi(private val tokenProvider: () -> String?) {
             put("icon", icon)
             putJsonObject("initial_data_source") { put("properties", properties) }
         }
-        val o = request("POST", "/databases", body)
+        val o = request("POST", "/databases", body, idempotent = false)
         return o["data_sources"]?.jsonArray?.firstOrNull()?.jsonObject?.str("id")
             ?: throw ApiException(500, "Notion не повернув базу «$name»")
     }
@@ -168,9 +180,7 @@ class NotionApi(private val tokenProvider: () -> String?) {
             val o = request("POST", "/data_sources/$dataSourceId/query", body)
             o["results"]?.jsonArray?.forEach { el ->
                 val page = el.jsonObject
-                if (page["in_trash"]?.jsonPrimitive?.contentOrNull == "true" ||
-                    page["archived"]?.jsonPrimitive?.contentOrNull == "true"
-                ) return@forEach
+                if (page.trashed()) return@forEach
                 val props = page["properties"]?.jsonObjectOrNull() ?: return@forEach
                 val title = props.values.map { it.jsonObject }.firstOrNull { it.str("type") == "title" }
                     ?.get("title").plainText()
@@ -190,7 +200,17 @@ class NotionApi(private val tokenProvider: () -> String?) {
             put("properties", properties)
             if (children != null) put("children", children)
         }
-        return request("POST", "/pages", body).str("id") ?: throw ApiException(500, "Notion не повернув id сторінки")
+        return request("POST", "/pages", body, idempotent = false).str("id") ?: throw ApiException(500, "Notion не повернув id сторінки")
+    }
+
+    /** First live page whose rich_text [property] equals [value]. */
+    suspend fun findPage(dataSourceId: String, property: String, value: String): String? {
+        val body = buildJsonObject {
+            putJsonObject("filter") { put("property", property); putJsonObject("rich_text") { put("equals", value) } }
+            put("page_size", 10)
+        }
+        return request("POST", "/data_sources/$dataSourceId/query", body)["results"]?.jsonArray
+            ?.map { it.jsonObject }?.firstOrNull { !it.trashed() }?.str("id")
     }
 
     suspend fun updatePage(pageId: String, properties: JsonObject) {
@@ -208,11 +228,45 @@ class NotionApi(private val tokenProvider: () -> String?) {
     }
 
     companion object {
-        fun isArchived(e: ApiException) = e.code == 400 && (e.message ?: "").contains("archived", true)
+        private val gate = Mutex()
+        private var nextAt = 0L
+
+        /** Notion allows about 3 requests per second per integration. */
+        private suspend fun throttle() = gate.withLock {
+            val now = System.currentTimeMillis()
+            if (nextAt > now) delay(nextAt - now)
+            nextAt = maxOf(now, nextAt) + 340
+        }
+
+        fun isArchived(e: ApiException) = e.code == 400 && (e.message ?: "").let { it.contains("archived", true) || it.contains("trash", true) }
+
+        private fun chunks(text: String): List<String> {
+            val out = mutableListOf<String>()
+            var i = 0
+            while (i < text.length && out.size < 100) {
+                var end = minOf(i + 2000, text.length)
+                if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
+                out += text.substring(i, end)
+                i = end
+            }
+            return out.ifEmpty { listOf("") }
+        }
+
+        private fun textItems(text: String, gray: Boolean = false) = buildJsonArray {
+            chunks(text).forEach { part ->
+                add(buildJsonObject {
+                    put("type", "text")
+                    putJsonObject("text") { put("content", part) }
+                    if (gray) putJsonObject("annotations") { put("color", "gray") }
+                })
+            }
+        }
 
         fun title(text: String) = buildJsonObject {
-            putJsonArray("title") { add(buildJsonObject { putJsonObject("text") { put("content", text.take(1900)) } }) }
+            putJsonArray("title") { add(buildJsonObject { putJsonObject("text") { put("content", chunks(text).first()) } }) }
         }
+
+        fun richText(text: String) = buildJsonObject { put("rich_text", textItems(text)) }
 
         fun number(v: Double) = buildJsonObject { put("number", v) }
 
@@ -227,15 +281,7 @@ class NotionApi(private val tokenProvider: () -> String?) {
         fun paragraph(text: String) = buildJsonObject {
             put("object", "block")
             put("type", "paragraph")
-            putJsonObject("paragraph") {
-                putJsonArray("rich_text") {
-                    add(buildJsonObject {
-                        put("type", "text")
-                        putJsonObject("text") { put("content", text) }
-                        putJsonObject("annotations") { put("color", "gray") }
-                    })
-                }
-            }
+            putJsonObject("paragraph") { put("rich_text", textItems(text, gray = true)) }
         }
 
         fun externalIcon(url: String) = buildJsonObject { put("type", "external"); putJsonObject("external") { put("url", url) } }
@@ -244,7 +290,7 @@ class NotionApi(private val tokenProvider: () -> String?) {
             put("object", "block")
             put("type", "callout")
             putJsonObject("callout") {
-                putJsonArray("rich_text") { add(buildJsonObject { put("type", "text"); putJsonObject("text") { put("content", text) } }) }
+                put("rich_text", textItems(text))
                 putJsonObject("icon") { put("type", "emoji"); put("emoji", emoji) }
                 put("color", "gray_background")
             }
@@ -255,6 +301,8 @@ class NotionApi(private val tokenProvider: () -> String?) {
 }
 
 private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+
+private fun JsonObject.trashed() = str("in_trash") == "true" || str("archived") == "true"
 
 private fun JsonElement.jsonObjectOrNull(): JsonObject? = this as? JsonObject
 
