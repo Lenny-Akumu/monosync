@@ -205,12 +205,12 @@ class Settings(private val context: Context) {
 }
 
 class Secrets(context: Context) {
-    private val prefs: SharedPreferences? = open(context)
+    private val prefs: SharedPreferences = open(context)
 
-    private fun get(k: String) = runCatching { prefs?.getString(k, null) }.getOrNull()
+    private fun get(k: String) = runCatching { prefs.getString(k, null) }.getOrNull()
 
     private fun put(k: String, v: String?) {
-        prefs?.edit()?.apply { if (v == null) remove(k) else putString(k, v) }?.apply()
+        prefs.edit().apply { if (v == null) remove(k) else putString(k, v) }.apply()
     }
 
     private val _monoToken = MutableStateFlow(get("mono"))
@@ -256,17 +256,27 @@ class Secrets(context: Context) {
             ).also { it.all }
         }
 
-        fun open(context: Context): SharedPreferences? {
-            val prefs = runCatching { create(context) }.getOrElse {
-                // ключ у Keystore втрачено: старі шифровані дані вже не прочитати
-                context.deleteSharedPreferences(FILE)
-                runCatching {
-                    java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-                        .deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
-                }
-                runCatching { create(context) }.getOrNull()
-            } ?: return null
+        private fun keyLost(e: Throwable): Boolean = generateSequence(e) { it.cause }.any {
+            it is javax.crypto.AEADBadTagException || it is java.security.InvalidKeyException ||
+                it is java.security.UnrecoverableKeyException || it is java.security.GeneralSecurityException &&
+                it.message.orEmpty().contains("key", ignoreCase = true)
+        }
+
+        fun open(context: Context): SharedPreferences {
             val legacy = context.getSharedPreferences(LEGACY, Context.MODE_PRIVATE)
+            val prefs = runCatching { create(context) }
+                .recoverCatching { create(context) }
+                .recoverCatching { e ->
+                    if (!keyLost(e)) throw e
+                    // ключ у Keystore втрачено: старі шифровані дані вже не прочитати
+                    context.deleteSharedPreferences(FILE)
+                    runCatching {
+                        java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                            .deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+                    }
+                    create(context)
+                }
+                .getOrNull() ?: return legacy
             if (legacy.all.isNotEmpty()) {
                 val e = prefs.edit()
                 legacy.all.forEach { (k, v) -> if (v is String && !prefs.contains(k)) e.putString(k, v) }

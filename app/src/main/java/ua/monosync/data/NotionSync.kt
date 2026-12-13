@@ -350,7 +350,10 @@ class NotionSync(private val repo: Repository) {
                 create()
             }
         } else {
-            oldId?.let { runCatching { api.trashPage(it) } }
+            if (oldId != null) runCatching { api.trashPage(oldId) }
+            else tx.notionDb?.takeIf { it != target.dataSourceId }?.let { ds ->
+                runCatching { findCreated(ds, tx)?.let { api.trashPage(it) } }
+            }
             create()
         }
         finish(tx, pageId, target.dataSourceId, SyncState.SYNCED, null)
@@ -375,8 +378,16 @@ class NotionSync(private val repo: Repository) {
     }
 
     /** A page an earlier create attempt may have made even though its response was lost. */
-    private suspend fun findCreated(dsId: String, tx: TransactionEntity): String? =
-        if (hasMarker(dsId)) api.findPage(dsId, MARKER, markerOf(tx)) else null
+    private suspend fun findCreated(dsId: String, tx: TransactionEntity): String? {
+        if (!hasMarker(dsId)) return null
+        return try {
+            api.findPage(dsId, MARKER, markerOf(tx))
+        } catch (e: ApiException) {
+            if (e.code != 400) throw e
+            markers.remove(dsId)
+            null
+        }
+    }
 
     /** Writes only the sync columns; if the row was edited while we talked to Notion it stays pending. */
     private suspend fun finish(tx: TransactionEntity, pageId: String?, dbId: String?, state: String, error: String?) {
@@ -548,7 +559,7 @@ class NotionSync(private val repo: Repository) {
     suspend fun saveRoles(roles: Map<NotionRole, NotionDataSource>, currencyOverride: String?) {
         settings.setNotionConfig(buildConfig(roles, currencyOverride))
         settings.setNotionEnabled(true)
-        refreshLookups()
+        runCatching { refreshLookups() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         val startAt = settings.current().notionStartAt
         db.accounts().all().filter { it.confirmed }.forEach { db.transactions().releaseForAccount(it.id, startAt) }
     }
