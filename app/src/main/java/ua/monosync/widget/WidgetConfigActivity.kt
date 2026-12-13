@@ -83,25 +83,28 @@ class WidgetConfigActivity : ComponentActivity() {
                 var account by rememberSaveable { mutableStateOf<String?>(null) }
                 var style by rememberSaveable { mutableStateOf(WidgetStyle.COLOR) }
                 var loaded by rememberSaveable { mutableStateOf(false) }
+                var touched by rememberSaveable { mutableStateOf(false) }
                 var saving by remember { mutableStateOf(false) }
                 var accounts by remember { mutableStateOf(emptyList<AccountEntity>()) }
                 LaunchedEffect(Unit) {
                     accounts = app.repo.db.accounts().all().filter { it.confirmed && !it.hidden && !it.isJar }
                     if (!loaded) {
                         val p = getAppWidgetState(this@WidgetConfigActivity, PreferencesGlanceStateDefinition, glanceId)
-                        mode = WidgetMode.of(p[BalanceWidget.KEY_MODE])
-                        account = p[BalanceWidget.KEY_ACCOUNT]
-                        style = WidgetStyle.of(p[BalanceWidget.KEY_STYLE])
+                        if (!touched) {
+                            mode = WidgetMode.of(p[BalanceWidget.KEY_MODE])
+                            account = p[BalanceWidget.KEY_ACCOUNT]
+                            style = WidgetStyle.of(p[BalanceWidget.KEY_STYLE])
+                        }
                         loaded = true
                     }
                 }
                 ConfigScreen(
                     mode, account, style, accounts,
-                    onMode = { mode = it; if (!it.allowsAll && account == ALL_ACCOUNTS) account = null },
-                    onAccount = { account = it },
-                    onStyle = { style = it },
+                    onMode = { touched = true; mode = it; if (!it.allowsAll && account == ALL_ACCOUNTS) account = null },
+                    onAccount = { touched = true; account = it },
+                    onStyle = { touched = true; style = it },
                     onDone = {
-                        if (!saving) {
+                        if (!saving && loaded) {
                             saving = true
                             scope.launch {
                                 updateAppWidgetState(this@WidgetConfigActivity, PreferencesGlanceStateDefinition, glanceId) {

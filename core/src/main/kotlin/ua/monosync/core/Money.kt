@@ -66,6 +66,11 @@ object Money {
         }.getOrNull()
     }
 
+    /** Machine amounts like "12.500" or "-3.4" from bank APIs: the dot is always decimal. */
+    fun parseDecimal(raw: String): Long? = runCatching {
+        BigDecimal(raw.trim()).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
+    }.getOrNull()
+
     fun toDecimal(minor: Long): BigDecimal = BigDecimal.valueOf(minor, 2)
 
     private fun symbols(decimal: Char) = DecimalFormatSymbols(Locale.US).apply {

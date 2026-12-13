@@ -14,10 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.app.NotificationManagerCompat
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import ua.monosync.ui.theme.MonoSyncTheme
-import ua.monosync.update.UpdateState
 import ua.monosync.update.UpdateWorker
 import ua.monosync.update.Updater
 
@@ -62,17 +59,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getStringExtra(UpdateWorker.EXTRA) == "start") {
             intent.removeExtra(UpdateWorker.EXTRA)
             NotificationManagerCompat.from(this).cancel("update".hashCode())
-            lifecycleScope.launch {
-                val r = when (val s = Updater.state.value) {
-                    is UpdateState.Available -> s.release
-                    is UpdateState.Failed -> s.release
-                    else -> null
-                } ?: Updater.check(quiet = true)
-                r ?: return@launch
-                Updater.download(applicationContext, r)
-                if (Updater.state.value is UpdateState.Ready && Updater.canInstall(this@MainActivity))
-                    Updater.install(applicationContext, r)
-            }
+            Updater.launchUpdate(applicationContext) { Updater.canInstall(this) }
         }
     }
 }

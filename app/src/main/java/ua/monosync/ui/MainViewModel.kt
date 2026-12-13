@@ -102,8 +102,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setMonth(ym: YearMonth) { _month.value = ym }
 
+    private var busyToken = 0
+
     private fun work(label: String, block: suspend () -> Unit): Job =
         viewModelScope.launch {
+            val token = ++busyToken
             _busy.value = Busy.Working(label)
             try {
                 block()
@@ -112,7 +115,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 _message.value = e.message ?: e.javaClass.simpleName
             } finally {
-                _busy.value = Busy.Idle
+                if (busyToken == token) _busy.value = Busy.Idle
             }
         }
 

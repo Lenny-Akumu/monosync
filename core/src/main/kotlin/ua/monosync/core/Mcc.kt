@@ -43,7 +43,7 @@ object Mcc {
     private val merchantHints = listOf(
         "bolt food" to "cafe", "uber eats" to "cafe", "glovo" to "cafe",
         "metro cash*" to "groceries", "metro c&c" to "groceries", "метро кеш*" to "groceries",
-        "метрополітен*" to "transport", "metropoliten*" to "transport", "kyiv metro" to "transport",
+        "метрополітен*" to "transport", "metropoliten*" to "transport", "kyiv metro" to "transport", "metro" to "groceries",
         "atb" to "groceries", "атб" to "groceries", "сільпо*" to "groceries", "silpo*" to "groceries",
         "новус" to "groceries", "novus" to "groceries", "фора" to "groceries", "fora" to "groceries",
         "ашан" to "groceries", "auchan" to "groceries", "varus" to "groceries", "варус" to "groceries",
