@@ -114,7 +114,7 @@ fun HomeScreen(
     subscriptions: List<SubscriptionEntity> = emptyList(),
     onOpenSubscriptions: () -> Unit = {},
 ) {
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     val catById = remember(categories) { categories.associateBy { it.id } }
     val jars = remember(accounts) { accounts.filter { it.isJar && it.confirmed && !it.hidden } }
@@ -158,9 +158,11 @@ fun HomeScreen(
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            scrollBehavior = scroll,
         )
 
         LazyColumn(
+            modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {

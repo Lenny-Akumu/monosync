@@ -24,50 +24,59 @@ import java.util.concurrent.TimeUnit
 
 class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val r = Updater.check(quiet = true) ?: return Result.success()
-        val prefs = applicationContext.getSharedPreferences("updates", Context.MODE_PRIVATE)
-        if (prefs.getInt("notified", 0) < r.code) {
-            notify(applicationContext, r)
-            prefs.edit().putInt("notified", r.code).apply()
-        }
+        Updater.check(quiet = true)?.let { notifyOnce(applicationContext, it) }
         return Result.success()
     }
 
     companion object {
-        private const val CHANNEL = "updates"
+        private const val CHANNEL = "updates_alert"
+        const val EXTRA = "update"
 
         fun schedule(context: Context) {
             Updater.cleanup(context)
             if (Build.VERSION.SDK_INT >= 26) {
-                context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                    NotificationChannel(CHANNEL, "Оновлення застосунку", NotificationManager.IMPORTANCE_LOW).apply {
+                val nm = context.getSystemService(NotificationManager::class.java)
+                nm.deleteNotificationChannel("updates")
+                nm.createNotificationChannel(
+                    NotificationChannel(CHANNEL, "Оновлення застосунку", NotificationManager.IMPORTANCE_HIGH).apply {
                         description = "Коли виходить нова версія MonoSync"
                     }
                 )
             }
-            val req = PeriodicWorkRequestBuilder<UpdateWorker>(1, TimeUnit.DAYS)
+            val req = PeriodicWorkRequestBuilder<UpdateWorker>(6, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork("update_check", ExistingPeriodicWorkPolicy.KEEP, req)
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork("update_check", ExistingPeriodicWorkPolicy.UPDATE, req)
         }
 
-        private fun notify(context: Context, r: Release) {
+        fun notifyOnce(context: Context, r: Release) {
+            val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+            if (prefs.getInt("notified", 0) >= r.code) return
+            if (notify(context, r)) prefs.edit().putInt("notified", r.code).apply()
+        }
+
+        private fun notify(context: Context, r: Release): Boolean {
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) return
-            val open = PendingIntent.getActivity(
-                context, "update".hashCode(),
-                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            ) return false
+            fun open(code: Int, start: Boolean) = PendingIntent.getActivity(
+                context, code,
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .apply { if (start) putExtra(EXTRA, "start") },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val n = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_mono)
                 .setContentTitle("Доступна версія ${r.name}")
-                .setContentText("Натисни, щоб оновити MonoSync")
+                .setContentText("Нова версія MonoSync готова до встановлення")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
                 .setAutoCancel(true)
-                .setContentIntent(open)
+                .setContentIntent(open("update".hashCode(), false))
+                .addAction(0, "Оновити", open("update_start".hashCode(), true))
                 .build()
-            runCatching { NotificationManagerCompat.from(context).notify("update".hashCode(), n) }
+            return runCatching { NotificationManagerCompat.from(context).notify("update".hashCode(), n) }.isSuccess
         }
     }
 }
