@@ -49,6 +49,25 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             WorkManager.getInstance(context).enqueueUniquePeriodicWork("update_check", ExistingPeriodicWorkPolicy.UPDATE, req)
         }
 
+        fun confirmNotification(context: Context, confirm: Intent) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) return
+            val pi = PendingIntent.getActivity(
+                context, "update_confirm".hashCode(), confirm,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val n = NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_mono)
+                .setContentTitle("Підтверди оновлення MonoSync")
+                .setContentText("Натисни, щоб завершити встановлення")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build()
+            runCatching { NotificationManagerCompat.from(context).notify("update".hashCode(), n) }
+        }
+
         fun notifyOnce(context: Context, r: Release) {
             val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
             if (prefs.getInt("notified", 0) >= r.code) return

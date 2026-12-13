@@ -25,7 +25,7 @@ import java.security.MessageDigest
 private data class GhAsset(val name: String, val size: Long = 0, val browser_download_url: String, val digest: String? = null)
 
 @Serializable
-private data class GhRelease(val tag_name: String, val draft: Boolean = false, val html_url: String = "", val assets: List<GhAsset> = emptyList())
+private data class GhRelease(val tag_name: String, val draft: Boolean = false, val prerelease: Boolean = false, val html_url: String = "", val assets: List<GhAsset> = emptyList())
 
 data class Release(val code: Int, val name: String, val url: String, val size: Long, val sha256: String?, val page: String)
 
@@ -52,7 +52,7 @@ object Updater {
         val body = Http.call("GET", API, mapOf("Accept" to "application/vnd.github+json"))
         val list = Http.json.decodeFromString(ListSerializer(GhRelease.serializer()), body)
         return list.asSequence()
-            .filter { !it.draft }
+            .filter { !it.draft && !it.prerelease }
             .mapNotNull { r ->
                 val code = tagRx.find(r.tag_name)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
                 val apk = r.assets.firstOrNull { it.name.endsWith(".apk") } ?: return@mapNotNull null
@@ -185,7 +185,13 @@ class InstallReceiver : BroadcastReceiver() {
                 val confirm = if (Build.VERSION.SDK_INT >= 33)
                     intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                 else intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                confirm?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                confirm ?: return
+                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val info = android.app.ActivityManager.RunningAppProcessInfo()
+                android.app.ActivityManager.getMyMemoryState(info)
+                if (info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+                    runCatching { context.startActivity(confirm) }
+                else UpdateWorker.confirmNotification(context, confirm)
             }
             PackageInstaller.STATUS_SUCCESS -> Unit
             PackageInstaller.STATUS_FAILURE_ABORTED -> Updater.installFailed("Встановлення скасовано")
