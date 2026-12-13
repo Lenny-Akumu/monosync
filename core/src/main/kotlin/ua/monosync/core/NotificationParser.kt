@@ -62,7 +62,7 @@ object NotificationParser {
         I,
     )
     private val maskedCardRx = Regex(
-        "$L(з|із|зі|на|до|с|from|to)\\s+(?:картк[иуі]|карт[уыи]|card)\\s*[•*·.хx]*\\s*(\\d{4})(?!\\d)",
+        "$L(з|із|зі|на|до|с|from|to)\\s+(?:картк[иуі]|карт[уыи]|card)\\s*(?:\\d{4,6}\\s*)?[•*·хx]+\\s*(\\d{4})(?![\\d.,])",
         I,
     )
     private const val JAR = "(?:банк(?:а|и|у|і|е|ою)|jar)"

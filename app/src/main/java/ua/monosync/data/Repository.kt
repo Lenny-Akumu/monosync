@@ -712,6 +712,7 @@ class Repository(
     // Subscriptions
 
     private val day = 24 * 3600_000L
+    private val suffixRx = Regex(" (\\d+|#\\d+)$")
 
     /** Looks for regular charges in the last year and keeps the subscriptions table in step. */
     suspend fun refreshSubscriptions(): Unit = subsLock.withLock {
@@ -733,13 +734,32 @@ class Repository(
                         Mcc.group(tx.mcc)?.key == "digital",
                 )
             }
-        val existing = db.subscriptions().all().associateBy { it.key }
-        for (d in SubscriptionDetector.detect(charges, now, zone)) {
-            val e = existing[d.key]
+        val stored = db.subscriptions().all()
+        val taken = stored.map { it.key }.toMutableSet()
+        val free = stored.toMutableList()
+        fun base(k: String) = SubscriptionDetector.key(k.replace(suffixRx, ""))
+        fun gap(a: Long, b: Long) = abs(a - b).toDouble() / maxOf(abs(a), abs(b), 1L)
+        val found = SubscriptionDetector.detect(charges, now, zone)
+        // same merchant and currency with the nearest price; the bare key can move between a merchant's series
+        val pairs = mutableMapOf<Int, SubscriptionEntity>()
+        found.forEachIndexed { i, d ->
+            val b = base(d.key)
+            val e = free.filter { it.currency == d.currencyIso && base(it.key) == b }
+                .minWithOrNull(compareBy<SubscriptionEntity>({ gap(it.amount, d.amountMinor) }, { if (it.key == d.key) 0 else 1 }))
+                ?: free.firstOrNull { it.key == d.key }
+            if (e != null) { pairs[i] = e; free.remove(e) }
+        }
+        found.forEachIndexed { i, d ->
+            val e = pairs[i]
             if (e == null) {
+                var key = d.key
+                if (key in taken) key = "${d.key} ${d.amountMinor / 100}"
+                var n = 2
+                while (key in taken) key = "${d.key} #${n++}"
+                taken += key
                 db.subscriptions().insert(
                     SubscriptionEntity(
-                        key = d.key, name = d.name, amount = d.amountMinor, currency = d.currencyIso,
+                        key = key, name = d.name, amount = d.amountMinor, currency = d.currencyIso,
                         accountId = d.accountId, period = d.period.name, lastCharge = d.lastCharge, nextCharge = d.nextCharge,
                     )
                 )

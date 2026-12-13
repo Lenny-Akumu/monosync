@@ -117,7 +117,7 @@ class EnableBankingApi(private val appId: () -> String?, private val pem: () -> 
         val order = listOf("ITAV", "CLAV", "XPCD", "ITBD", "CLBD", "OPAV", "OPBD")
         val best = list.minByOrNull { b -> order.indexOf(b.str("balance_type")).let { if (it < 0) 99 else it } } ?: return null
         val amount = best["balance_amount"] as? JsonObject ?: return null
-        return EbBalance(ua.monosync.core.Money.parseMinor(amount.str("amount") ?: return null) ?: return null, amount.str("currency"))
+        return EbBalance(ua.monosync.core.Money.parseDecimal(amount.str("amount") ?: return null) ?: return null, amount.str("currency"))
     }
 
     suspend fun transactions(uid: String, dateFrom: String): List<EbTransaction> {
@@ -136,13 +136,13 @@ class EnableBankingApi(private val appId: () -> String?, private val pem: () -> 
 
     private fun parseTx(t: JsonObject): EbTransaction? {
         val amount = t["transaction_amount"] as? JsonObject ?: return null
-        val minor = ua.monosync.core.Money.parseMinor(amount.str("amount") ?: return null) ?: return null
+        val minor = ua.monosync.core.Money.parseDecimal(amount.str("amount") ?: return null) ?: return null
         val credit = t.str("credit_debit_indicator") == "CRDT"
         val party = if (credit) (t["debtor"] as? JsonObject)?.str("name") else (t["creditor"] as? JsonObject)?.str("name")
         val remittance = (t["remittance_information"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             ?.joinToString(" ")?.trim()?.ifBlank { null }
         val balanceAfter = ((t["balance_after_transaction"] as? JsonObject)?.get("balance_amount") as? JsonObject)?.str("amount")
-            ?.let { ua.monosync.core.Money.parseMinor(it) }
+            ?.let { ua.monosync.core.Money.parseDecimal(it) }
         return EbTransaction(
             id = t.str("entry_reference") ?: t.str("transaction_id"),
             amountMinor = kotlin.math.abs(minor),

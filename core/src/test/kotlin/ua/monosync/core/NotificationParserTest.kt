@@ -265,6 +265,24 @@ class NotificationParserTest {
         assertEquals("•••• 5678", q.counterpartPhrase)
         val r = NotificationParser.parse("👉💳 700.00₴", "З картки *4321")!!
         assertEquals(Direction.IN, r.direction)
+        val full = NotificationParser.parse("Поповнення", "+300.00₴\nз картки 5168****1234")!!
+        assertEquals("•••• 1234", full.counterpartPhrase)
+    }
+
+    @Test
+    fun amountAfterCardWordIsNotMask() {
+        val a = NotificationParser.parse("Переказ на картку 1500.00₴", "")!!
+        assertEquals(150000L, a.amountMinor)
+        assertEquals(Direction.OUT, a.direction)
+        val b = NotificationParser.parse("З картки 1500₴", "")!!
+        assertEquals(150000L, b.amountMinor)
+    }
+
+    @Test
+    fun apiDecimals() {
+        assertEquals(1250L, Money.parseDecimal("12.500"))
+        assertEquals(-340L, Money.parseDecimal("-3.4"))
+        assertNull(Money.parseDecimal("12,5"))
     }
 
     @Test

@@ -8,7 +8,11 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +51,25 @@ object Updater {
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
     val current: Int get() = BuildConfig.VERSION_CODE
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun launchCheck() { scope.launch { check() } }
+    fun launchDownload(context: Context, r: Release) { scope.launch { download(context.applicationContext, r) } }
+    fun launchInstall(context: Context, r: Release) { scope.launch { install(context.applicationContext, r) } }
+
+    fun launchUpdate(context: Context, canInstall: () -> Boolean) {
+        scope.launch {
+            val r = when (val s = _state.value) {
+                is UpdateState.Available -> s.release
+                is UpdateState.Ready -> s.release
+                is UpdateState.Failed -> s.release
+                else -> null
+            } ?: check(quiet = true) ?: return@launch
+            if (_state.value !is UpdateState.Ready) download(context.applicationContext, r)
+            if (_state.value is UpdateState.Ready && canInstall()) install(context.applicationContext, r)
+        }
+    }
 
     suspend fun latest(): Release? {
         val body = Http.call("GET", API, mapOf("Accept" to "application/vnd.github+json"))
@@ -124,6 +147,7 @@ object Updater {
         }.onSuccess {
             _state.value = UpdateState.Ready(r)
         }.onFailure {
+            if (it is CancellationException) { _state.value = UpdateState.Available(r); throw it }
             _state.value = UpdateState.Failed(it.message ?: "Не вдалося завантажити", r)
         }
     }
@@ -157,7 +181,10 @@ object Updater {
                     session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
                 }
             }
-        }.onFailure { _state.value = UpdateState.Failed(it.message ?: "Не вдалося встановити", r) }
+        }.onFailure {
+            if (it is CancellationException) throw it
+            _state.value = UpdateState.Failed(it.message ?: "Не вдалося встановити", r)
+        }
     }
 
     internal fun installFailed(message: String) {

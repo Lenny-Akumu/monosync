@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,7 +34,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import ua.monosync.BuildConfig
 import ua.monosync.update.Release
 import ua.monosync.update.UpdateState
@@ -59,12 +57,11 @@ private fun rememberCanInstall(): Boolean {
 @Composable
 private fun rememberUpdateActions(): UpdateActions {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     return UpdateActions(
-        check = { scope.launch { Updater.check() } },
-        download = { r -> scope.launch { Updater.download(context.applicationContext, r) } },
+        check = { Updater.launchCheck() },
+        download = { r -> Updater.launchDownload(context, r) },
         install = { r ->
-            if (Updater.canInstall(context)) scope.launch { Updater.install(context.applicationContext, r) }
+            if (Updater.canInstall(context)) Updater.launchInstall(context, r)
             else runCatching { context.startActivity(Updater.permissionIntent(context)) }
         },
         page = { r -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.page))) } },
