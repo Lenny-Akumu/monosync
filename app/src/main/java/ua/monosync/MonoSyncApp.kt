@@ -33,7 +33,7 @@ class MonoSyncApp : Application() {
             runCatching { repo.refreshSubscriptions() }
             SyncScheduler.schedulePeriodic(this@MonoSyncApp)
             UpdateWorker.schedule(this@MonoSyncApp)
-            Updater.check(quiet = true)
+            Updater.check(quiet = true)?.let { UpdateWorker.notifyOnce(this@MonoSyncApp, it) }
         }
     }
 }
