@@ -51,6 +51,7 @@ import ua.monosync.data.db.cur
 import ua.monosync.data.db.Source
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.ui.components.FitText
+import ua.monosync.ui.components.UpdatePrompt
 import androidx.compose.material3.NavigationBarItemDefaults
 import kotlinx.coroutines.flow.flowOf
 import ua.monosync.ui.theme.LocalLook
@@ -242,11 +243,18 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             composable("analytics") {
                 val month by vm.month.collectAsStateWithLifecycle()
                 val monthTx by vm.monthTx.collectAsStateWithLifecycle()
+                val prevTx by vm.prevMonthTx.collectAsStateWithLifecycle()
                 AnalyticsScreen(
-                    month, monthTx, accounts, categories,
+                    month = month,
+                    transactions = monthTx,
+                    previous = prevTx,
+                    accounts = accounts,
+                    categories = categories,
                     budgetCurrency = settings.notionConfig?.currency?.let { Currency.byCode(it) },
+                    showSync = settings.notionEnabled,
                     contentPadding = padding,
                     onMonth = vm::setMonth,
+                    onOpenTx = { openTxId = it.id },
                 )
             }
             composable("settings") {
@@ -392,6 +400,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             }
         }
     }
+
+    UpdatePrompt()
 
     openTx?.let { tx -> key(tx.id) {
         TransactionSheet(

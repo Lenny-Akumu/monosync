@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,7 +24,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -141,4 +144,26 @@ fun UpdateBanner(modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+@Composable
+fun UpdatePrompt() {
+    val state by Updater.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var dismissed by rememberSaveable { mutableIntStateOf(0) }
+    val r = (state as? UpdateState.Available)?.release ?: return
+    if (r.code == dismissed) return
+    AlertDialog(
+        onDismissRequest = { dismissed = r.code },
+        icon = { Icon(Icons.Rounded.SystemUpdate, null) },
+        title = { Text("Доступна версія ${r.name}") },
+        text = { Text("Завантажу й встановлю поверх поточної, усі дані збережуться.") },
+        confirmButton = {
+            TextButton(onClick = {
+                dismissed = r.code
+                Updater.launchUpdate(context) { Updater.canInstall(context) }
+            }) { Text("Оновити") }
+        },
+        dismissButton = { TextButton(onClick = { dismissed = r.code }) { Text("Пізніше") } },
+    )
 }

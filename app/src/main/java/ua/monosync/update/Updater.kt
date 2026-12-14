@@ -55,6 +55,16 @@ object Updater {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun launchCheck() { scope.launch { check() } }
+
+    @Volatile private var lastAuto = 0L
+
+    fun launchAutoCheck(context: Context) {
+        val now = System.currentTimeMillis()
+        if (now - lastAuto < 10 * 60_000L) return
+        lastAuto = now
+        val app = context.applicationContext
+        scope.launch { check(quiet = true)?.let { UpdateWorker.notifyOnce(app, it) } }
+    }
     fun launchDownload(context: Context, r: Release) { scope.launch { download(context.applicationContext, r) } }
     fun launchInstall(context: Context, r: Release) { scope.launch { install(context.applicationContext, r) } }
 

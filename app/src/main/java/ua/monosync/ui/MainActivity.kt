@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.refreshPermissions()
+        Updater.launchAutoCheck(this)
     }
 
     private fun handle(intent: Intent?) {
