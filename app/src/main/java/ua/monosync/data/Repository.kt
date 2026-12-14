@@ -371,6 +371,10 @@ class Repository(
 
     suspend fun updateAccount(account: AccountEntity) = db.accounts().upsert(account)
 
+    suspend fun reorderAccounts(ids: List<String>) = db.withTransaction {
+        ids.forEachIndexed { i, id -> db.accounts().setOrder(id, i + 1) }
+    }
+
     suspend fun mergeAccounts(from: AccountEntity, into: AccountEntity) {
         db.transactions().moveAccount(from.id, into.id)
         db.transactions().moveTransferAccount(from.id, into.id)

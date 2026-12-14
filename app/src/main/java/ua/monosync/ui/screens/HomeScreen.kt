@@ -2,6 +2,27 @@ package ua.monosync.ui.screens
 
 import ua.monosync.ui.components.UpdateBanner
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.pager.HorizontalPager
@@ -103,7 +124,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 fun homeCards(accounts: List<AccountEntity>, primaryId: String?) =
-    accounts.filter { it.confirmed && !it.hidden && !it.isJar }.sortedByDescending { it.id == primaryId }
+    accounts.filter { it.confirmed && !it.hidden && !it.isJar }.sortedWith(compareBy<AccountEntity>({ it.sortOrder }, { it.id != primaryId }))
 
 @Composable
 fun accentFor(acc: AccountEntity, cards: List<AccountEntity>): Pair<Color, Color> {
@@ -142,6 +163,9 @@ fun HomeScreen(
     onGrantListener: () -> Unit,
     onConfirmAccount: (AccountEntity) -> Unit,
     onOpenCard: (AccountEntity, String) -> Unit,
+    onEditCard: (AccountEntity) -> Unit,
+    onSetPrimary: (AccountEntity) -> Unit,
+    onReorder: (List<String>) -> Unit,
     onOpenTx: (TransactionEntity) -> Unit,
     onOpenNotion: () -> Unit,
     onOpenMono: () -> Unit,
@@ -150,6 +174,8 @@ fun HomeScreen(
     onOpenSubscriptions: () -> Unit = {},
 ) {
     val look = LocalLook.current
+    var reorder by rememberSaveable { mutableStateOf(false) }
+    val actions = CardActions(onOpenCard, onEditCard, onSetPrimary, { reorder = true }, settings.primaryAccountId)
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     val catById = remember(categories) { categories.associateBy { it.id } }
@@ -257,10 +283,10 @@ fun HomeScreen(
             }
 
             if (look.bento) {
-                if (visible.isNotEmpty()) item(key = "bento") { BentoCards(visible, flows, onOpenCard) }
+                if (visible.isNotEmpty()) item(key = "bento") { BentoCards(visible, flows, actions) }
                 items(jars, key = { "jar_" + it.id }) { jar ->
                     Spacer(Modifier.height(10.dp))
-                    JarRow(jar, accentFor(jar, visible)) { onOpenCard(jar, Tabs.ALL) }
+                    JarRow(jar, accentFor(jar, visible), actions)
                 }
                 item(key = "totals") {
                     Spacer(Modifier.height(10.dp))
@@ -270,10 +296,10 @@ fun HomeScreen(
                     }
                 }
             } else {
-                if (visible.isNotEmpty()) item(key = "carousel") { CardCarousel(visible, flows, onOpenCard) }
+                if (visible.isNotEmpty()) item(key = "carousel") { CardCarousel(visible, flows, actions) }
                 items(jars, key = { "jar_" + it.id }) { jar ->
                     Spacer(Modifier.height(10.dp))
-                    JarRow(jar, MaterialTheme.colorScheme.surfaceContainerLowest to MaterialTheme.colorScheme.onSurface) { onOpenCard(jar, Tabs.ALL) }
+                    JarRow(jar, MaterialTheme.colorScheme.surfaceContainerLowest to MaterialTheme.colorScheme.onSurface, actions)
                 }
             }
 
@@ -317,6 +343,7 @@ fun HomeScreen(
             }
         }
     }
+    if (reorder) ReorderDialog(visible, jars, onSave = onReorder, onDismiss = { reorder = false })
 }
 
 fun groupShape(first: Boolean, last: Boolean) = RoundedCornerShape(
@@ -327,7 +354,8 @@ fun groupShape(first: Boolean, last: Boolean) = RoundedCornerShape(
 private fun maskOf(acc: AccountEntity) = acc.maskedPan?.let { "•••• " + it.takeLast(4) }
 
 @Composable
-private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, onOpen: (AccountEntity, String) -> Unit) {
+private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, actions: CardActions) {
+    val onOpen = actions.open
     val scheme = MaterialTheme.colorScheme
     val pager = rememberPagerState { cards.size }
     val monthName = monthTitle(YearMonth.now(), false).lowercase()
@@ -339,11 +367,11 @@ private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlo
     ) { page ->
         val acc = cards[page]
         val (bg, fg) = accentFor(acc, cards)
+        HoldBox(acc, actions, RoundedCornerShape(32.dp), Modifier.fillMaxWidth().height(196.dp)) {
         Card(
-            onClick = { onOpen(acc, Tabs.ALL) },
             shape = RoundedCornerShape(32.dp),
             colors = CardDefaults.cardColors(containerColor = bg, contentColor = fg),
-            modifier = Modifier.fillMaxWidth().height(196.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             Column(Modifier.fillMaxSize().padding(22.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -366,6 +394,7 @@ private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlo
                     maxLines = 1,
                 )
             }
+        }
         }
     }
     if (cards.size > 1) {
@@ -396,7 +425,7 @@ private fun PillButton(modifier: Modifier, label: String, bg: Color, fg: Color, 
 }
 
 @Composable
-private fun BentoCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, onOpen: (AccountEntity, String) -> Unit) {
+private fun BentoCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, onOpen: CardActions) {
     val gap = 10.dp
     val first = cards.first()
     val side = cards.drop(1).take(2)
@@ -428,14 +457,14 @@ private fun BentoCard(
     flows: Map<String, MonthFlow>,
     big: Boolean,
     modifier: Modifier,
-    onOpen: (AccountEntity, String) -> Unit,
+    actions: CardActions,
 ) {
     val (bg, fg) = accentFor(acc, cards)
+    HoldBox(acc, actions, RoundedCornerShape(28.dp), modifier) {
     Card(
-        onClick = { onOpen(acc, Tabs.ALL) },
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = bg, contentColor = fg),
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(Modifier.fillMaxSize().padding(18.dp)) {
             Text(acc.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -458,6 +487,7 @@ private fun BentoCard(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -471,11 +501,11 @@ private fun BentoStat(modifier: Modifier, label: String, value: String, valueCol
 }
 
 @Composable
-private fun JarRow(jar: AccountEntity, colors: Pair<Color, Color>, onClick: () -> Unit) {
+private fun JarRow(jar: AccountEntity, colors: Pair<Color, Color>, actions: CardActions) {
     val scheme = MaterialTheme.colorScheme
     val bento = LocalLook.current.bento
+    HoldBox(jar, actions, RoundedCornerShape(24.dp), Modifier.fillMaxWidth()) {
     Card(
-        onClick = onClick,
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = colors.first, contentColor = colors.second),
         modifier = Modifier.fillMaxWidth(),
@@ -502,6 +532,88 @@ private fun JarRow(jar: AccountEntity, colors: Pair<Color, Color>, onClick: () -
             )
         }
     }
+    }
+}
+
+class CardActions(
+    val open: (AccountEntity, String) -> Unit,
+    val edit: (AccountEntity) -> Unit,
+    val primary: (AccountEntity) -> Unit,
+    val reorder: () -> Unit,
+    val primaryId: String?,
+)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HoldBox(acc: AccountEntity, actions: CardActions, shape: Shape, modifier: Modifier, content: @Composable () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    Box(
+        modifier.clip(shape).combinedClickable(
+            onClickLabel = "Відкрити операції",
+            onLongClickLabel = "Дії з карткою",
+            onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
+            onClick = { actions.open(acc, Tabs.ALL) },
+        ),
+    ) {
+        content()
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            MenuItem("Операції картки", Icons.AutoMirrored.Rounded.ReceiptLong) { menu = false; actions.open(acc, Tabs.ALL) }
+            MenuItem("Лише витрати", Icons.Rounded.ArrowUpward) { menu = false; actions.open(acc, Tabs.OUT) }
+            MenuItem("Лише надходження", Icons.Rounded.ArrowDownward) { menu = false; actions.open(acc, Tabs.IN) }
+            if (!acc.isJar && acc.id != actions.primaryId) {
+                MenuItem("Зробити основною", Icons.Rounded.Star) { menu = false; actions.primary(acc) }
+            }
+            HorizontalDivider()
+            MenuItem("Змінити порядок карток", Icons.Rounded.SwapVert) { menu = false; actions.reorder() }
+            MenuItem("Налаштування картки", Icons.Rounded.Edit) { menu = false; actions.edit(acc) }
+        }
+    }
+}
+
+@Composable
+private fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(text) }, leadingIcon = { Icon(icon, null) }, onClick = onClick)
+}
+
+@Composable
+private fun ReorderDialog(cards: List<AccountEntity>, jars: List<AccountEntity>, onSave: (List<String>) -> Unit, onDismiss: () -> Unit) {
+    val order = remember { mutableStateListOf<AccountEntity>().apply { addAll(cards); addAll(jars) } }
+    fun move(from: Int, to: Int) {
+        if (to !in order.indices || order[to].isJar != order[from].isJar) return
+        order.add(to, order.removeAt(from))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Порядок карток") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                itemsIndexed(order, key = { _, a -> a.id }) { i, a ->
+                    Column(Modifier.animateItem()) {
+                        if (a.isJar && (i == 0 || !order[i - 1].isJar)) {
+                            Text("Банки", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    listOfNotNull(a.cur.code, a.maskedPan?.let { "•• " + it.takeLast(4) }).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            val canUp = i > 0 && order[i - 1].isJar == a.isJar
+                            val canDown = i < order.lastIndex && order[i + 1].isJar == a.isJar
+                            IconButton(onClick = { move(i, i - 1) }, enabled = canUp) { Icon(Icons.Rounded.KeyboardArrowUp, "Вище") }
+                            IconButton(onClick = { move(i, i + 1) }, enabled = canDown) { Icon(Icons.Rounded.KeyboardArrowDown, "Нижче") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(order.map { it.id }); onDismiss() }) { Text("Готово") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
+    )
 }
 
 @Composable
