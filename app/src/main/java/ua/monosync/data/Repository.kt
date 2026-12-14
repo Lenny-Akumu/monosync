@@ -60,6 +60,8 @@ class Repository(
 
     fun recent(limit: Int = 300) = db.transactions().observeRecent(limit)
     fun range(from: Long, to: Long) = db.transactions().observeRange(from, to)
+    fun forAccount(id: String) = db.transactions().observeForAccount(id)
+    fun observeTx(id: Long) = db.transactions().observe(id)
 
     sealed interface IngestResult {
         data class Recorded(val tx: TransactionEntity, val account: AccountEntity, val newAccount: Boolean) : IngestResult

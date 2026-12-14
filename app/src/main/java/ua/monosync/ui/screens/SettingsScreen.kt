@@ -34,7 +34,14 @@ import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import ua.monosync.data.HomeStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -59,6 +66,7 @@ import ua.monosync.ui.components.NotionLogo
 import ua.monosync.ui.components.SectionLabel
 import ua.monosync.ui.components.SettingRow
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -75,6 +83,7 @@ fun SettingsScreen(
     onSubscriptions: () -> Unit,
     subscriptionsCount: Int,
     onDynamicColor: (Boolean) -> Unit,
+    onHomeStyle: (String) -> Unit,
     onNotifyOnRecord: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
@@ -156,7 +165,22 @@ fun SettingsScreen(
 
         SectionLabel("Вигляд і сповіщення")
         Group {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val bento = settings.homeStyle == HomeStyle.BENTO
+            SettingRow(
+                Icons.Rounded.Dashboard, "Дизайн",
+                if (bento) "Бенто: темний графіт і яскраві плитки" else "Класичний: Material You і карусель карток",
+            )
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                listOf(HomeStyle.CLASSIC to "Класичний", HomeStyle.BENTO to "Бенто").forEachIndexed { i, (id, label) ->
+                    SegmentedButton(
+                        selected = settings.homeStyle == id,
+                        onClick = { onHomeStyle(id) },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    ) { Text(label) }
+                }
+            }
+            GroupDivider()
+            if (!bento && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 SettingRow(
                     Icons.Rounded.Palette, "Кольори зі шпалер", "Material You, як у системних застосунках Pixel",
                     trailing = { Switch(checked = settings.dynamicColor, onCheckedChange = onDynamicColor) },

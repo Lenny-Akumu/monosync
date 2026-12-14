@@ -45,3 +45,16 @@ fun FitText(text: String, style: TextStyle = MaterialTheme.typography.labelMediu
         onTextLayout = { if (it.hasVisualOverflow && scale > 0.55f) scale -= 0.07f },
     )
 }
+
+@Composable
+fun FitLine(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    var scale by remember(text) { mutableFloatStateOf(1f) }
+    Text(
+        text,
+        maxLines = 1,
+        softWrap = false,
+        style = style.copy(fontSize = style.fontSize * scale),
+        modifier = modifier,
+        onTextLayout = { if (it.hasVisualOverflow && scale > 0.5f) scale -= 0.06f },
+    )
+}

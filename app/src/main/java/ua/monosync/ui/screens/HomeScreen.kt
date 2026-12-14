@@ -2,6 +2,18 @@ package ua.monosync.ui.screens
 
 import ua.monosync.ui.components.UpdateBanner
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import ua.monosync.core.Plural
+import ua.monosync.ui.components.FitLine
+import ua.monosync.ui.theme.Bento
+import ua.monosync.ui.theme.LocalLook
+import java.time.YearMonth
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -90,6 +102,29 @@ import ua.monosync.ui.theme.MonoRounded
 import java.time.LocalDate
 import java.time.ZoneId
 
+fun homeCards(accounts: List<AccountEntity>, primaryId: String?) =
+    accounts.filter { it.confirmed && !it.hidden && !it.isJar }.sortedByDescending { it.id == primaryId }
+
+@Composable
+fun accentFor(acc: AccountEntity, cards: List<AccountEntity>): Pair<Color, Color> {
+    val s = MaterialTheme.colorScheme
+    val bento = LocalLook.current.bento
+    if (acc.isJar) return if (bento) Bento.Coral to Bento.Ink else s.tertiaryContainer to s.onTertiaryContainer
+    val i = cards.indexOfFirst { it.id == acc.id }.coerceAtLeast(0)
+    return if (bento) {
+        listOf(Bento.Lime to Bento.Ink, Bento.Sky to Bento.Ink, Bento.Graphite to Bento.Paper)[i % 3]
+    } else {
+        listOf(
+            s.inverseSurface to s.inverseOnSurface,
+            s.primaryContainer to s.onPrimaryContainer,
+            s.tertiaryContainer to s.onTertiaryContainer,
+            s.secondaryContainer to s.onSecondaryContainer,
+        )[i % 4]
+    }
+}
+
+private data class MonthFlow(val spent: Long, val earned: Long)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -106,7 +141,7 @@ fun HomeScreen(
     onSync: () -> Unit,
     onGrantListener: () -> Unit,
     onConfirmAccount: (AccountEntity) -> Unit,
-    onOpenAccount: (AccountEntity) -> Unit,
+    onOpenCard: (AccountEntity, String) -> Unit,
     onOpenTx: (TransactionEntity) -> Unit,
     onOpenNotion: () -> Unit,
     onOpenMono: () -> Unit,
@@ -114,20 +149,25 @@ fun HomeScreen(
     subscriptions: List<SubscriptionEntity> = emptyList(),
     onOpenSubscriptions: () -> Unit = {},
 ) {
+    val look = LocalLook.current
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     val catById = remember(categories) { categories.associateBy { it.id } }
     val jars = remember(accounts) { accounts.filter { it.isJar && it.confirmed && !it.hidden } }
-    val visible = remember(accounts, settings.primaryAccountId) {
-        accounts.filter { it.confirmed && !it.hidden && !it.isJar }.sortedByDescending { it.id == settings.primaryAccountId }
-    }
+    val visible = remember(accounts, settings.primaryAccountId) { homeCards(accounts, settings.primaryAccountId) }
     val unconfirmed = remember(accounts) { accounts.filter { !it.confirmed && !it.hidden } }
 
     val mainCurrency = visible.firstOrNull()?.cur ?: Currency.UAH
-    val (spent, earned) = remember(transactions, accById, mainCurrency) {
-        val monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val month = transactions.filter { it.time >= monthStart && accById[it.accountId]?.confirmed == true && it.cur == mainCurrency }
-        month.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount } to month.filter { it.kind == Kind.INCOME }.sumOf { it.amount }
+    val monthStart = remember { LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+    val month = remember(transactions, monthStart) { transactions.filter { it.time >= monthStart } }
+    val (spent, earned) = remember(month, accById, mainCurrency) {
+        val mine = month.filter { accById[it.accountId]?.confirmed == true && it.cur == mainCurrency }
+        mine.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount } to mine.filter { it.kind == Kind.INCOME }.sumOf { it.amount }
+    }
+    val flows = remember(month) {
+        month.groupBy { it.accountId }.mapValues { (_, l) ->
+            MonthFlow(l.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount }, l.filter { it.kind == Kind.INCOME }.sumOf { it.amount })
+        }
     }
     val recent = remember(transactions, accById) { transactions.filter { !(accById[it.accountId]?.hidden ?: false) }.take(40) }
     val recentByDay = remember(recent) { recent.groupBy { dayOf(it.time) } }
@@ -136,9 +176,17 @@ fun HomeScreen(
         TopAppBar(
             title = {
                 Column {
-                    Text("monosync", style = TextStyle(fontFamily = MonoRounded, fontWeight = FontWeight.Black, fontSize = 26.sp, letterSpacing = (-0.3).sp))
-                    settings.monoClientName?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "monosync",
+                        style = if (look.bento) TextStyle(fontFamily = look.display, fontSize = 22.sp, letterSpacing = (-0.3).sp)
+                        else TextStyle(fontFamily = MonoRounded, fontWeight = FontWeight.Black, fontSize = 26.sp, letterSpacing = (-0.3).sp),
+                    )
+                    if (!look.bento && visible.isNotEmpty()) {
+                        Text(
+                            monthTitle(YearMonth.now(), false) + " · " + Plural.uk(visible.size, "картка", "картки", "карток"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             },
@@ -148,7 +196,12 @@ fun HomeScreen(
                         val t = rememberInfiniteTransition(label = "sync")
                         t.animateFloat(0f, -360f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "r").value
                     } else 0f
-                    IconButton(onClick = onSync) {
+                    FilledTonalIconButton(
+                        onClick = onSync,
+                        shape = if (look.bento) CircleShape else RoundedCornerShape(14.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) {
                         when {
                             monoRunning -> Icon(Icons.Rounded.Sync, "Синхронізація триває", Modifier.rotate(rotation))
                             monoQueued -> Icon(Icons.Rounded.Schedule, "Синхронізація в черзі, чекає на мережу")
@@ -157,7 +210,10 @@ fun HomeScreen(
                     }
                 }
             },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                scrolledContainerColor = MaterialTheme.colorScheme.surface,
+            ),
             scrollBehavior = scroll,
         )
 
@@ -193,25 +249,6 @@ fun HomeScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
-            if (visible.isNotEmpty()) {
-                item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = 8.dp)) {
-                        items(visible, key = { it.id }) { acc ->
-                            BalanceCard(acc, primary = acc == visible.first(), onClick = { onOpenAccount(acc) })
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
-            if (jars.isNotEmpty()) {
-                item {
-                    SectionLabel("Банки")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = 8.dp)) {
-                        items(jars, key = { it.id }) { jar -> JarCard(jar, onClick = { onOpenAccount(jar) }) }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
             if (visible.isEmpty() && jars.isEmpty() && unconfirmed.isEmpty()) {
                 item {
                     EmptyHero(monoConnected && settings.monoEnabled, onOpenMono, settings.monoEnabled)
@@ -219,18 +256,29 @@ fun HomeScreen(
                 }
             }
 
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SummaryTile(
-                        Modifier.weight(1f), "Витрати за місяць", Money.formatShort(spent, mainCurrency),
-                        Icons.Rounded.ArrowUpward, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    SummaryTile(
-                        Modifier.weight(1f), "Надходження", Money.formatShort(earned, mainCurrency),
-                        Icons.Rounded.ArrowDownward, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
+            if (look.bento) {
+                if (visible.isNotEmpty()) item(key = "bento") { BentoCards(visible, flows, onOpenCard) }
+                items(jars, key = { "jar_" + it.id }) { jar ->
+                    Spacer(Modifier.height(10.dp))
+                    JarRow(jar, accentFor(jar, visible)) { onOpenCard(jar, Tabs.ALL) }
                 }
-                Spacer(Modifier.height(8.dp))
+                item(key = "totals") {
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BentoStat(Modifier.weight(1f), "Витрати, " + monthTitle(YearMonth.now(), false).lowercase(), Money.formatShort(spent, mainCurrency), MaterialTheme.colorScheme.onSurface)
+                        BentoStat(Modifier.weight(1f), "Надійшло", Money.formatShort(earned, mainCurrency), incomeColor())
+                    }
+                }
+            } else {
+                if (visible.isNotEmpty()) item(key = "carousel") { CardCarousel(visible, flows, onOpenCard) }
+                items(jars, key = { "jar_" + it.id }) { jar ->
+                    Spacer(Modifier.height(10.dp))
+                    JarRow(jar, MaterialTheme.colorScheme.surfaceContainerLowest to MaterialTheme.colorScheme.onSurface) { onOpenCard(jar, Tabs.ALL) }
+                }
+            }
+
+            item(key = "extras") {
+                Spacer(Modifier.height(10.dp))
                 NotionChip(settings, pendingCount, onOpenNotion)
                 val soon = subscriptions.filter { it.nextCharge > System.currentTimeMillis() - 5 * 24 * 3600_000L && it.nextCharge < System.currentTimeMillis() + 7 * 24 * 3600_000L }.take(3)
                 if (soon.isNotEmpty()) {
@@ -249,12 +297,15 @@ fun HomeScreen(
                     )
                 }
             }
-            recentByDay.forEach { (day, list) ->
-                item(key = "h_$day") { SectionLabel(dayTitle(day)) }
+            recentByDay.entries.forEachIndexed { i, (day, list) ->
+                item(key = "h_$day") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionLabel(dayTitle(day), Modifier.weight(1f))
+                        if (i == 0) TextButton(onClick = onSeeAll, modifier = Modifier.padding(top = 6.dp)) { Text("Усі") }
+                    }
+                }
                 items(list, key = { it.id }) { tx ->
-                    val first = tx == list.first()
-                    val last = tx == list.last()
-                    Box(Modifier.clip(groupShape(first, last))) {
+                    Box(Modifier.clip(groupShape(tx == list.first(), tx == list.last()))) {
                         TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], settings.notionEnabled) { onOpenTx(tx) }
                     }
                 }
@@ -273,35 +324,182 @@ fun groupShape(first: Boolean, last: Boolean) = RoundedCornerShape(
     bottomStart = if (last) 24.dp else 6.dp, bottomEnd = if (last) 24.dp else 6.dp,
 )
 
+private fun maskOf(acc: AccountEntity) = acc.maskedPan?.let { "•••• " + it.takeLast(4) }
+
 @Composable
-private fun BalanceCard(acc: AccountEntity, primary: Boolean, onClick: () -> Unit) {
+private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, onOpen: (AccountEntity, String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val container = if (primary) scheme.primaryContainer else scheme.surfaceContainerHigh
-    val content = if (primary) scheme.onPrimaryContainer else scheme.onSurface
+    val pager = rememberPagerState { cards.size }
+    val monthName = monthTitle(YearMonth.now(), false).lowercase()
+    HorizontalPager(
+        state = pager,
+        contentPadding = PaddingValues(end = if (cards.size > 1) 40.dp else 0.dp),
+        pageSpacing = 12.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) { page ->
+        val acc = cards[page]
+        val (bg, fg) = accentFor(acc, cards)
+        Card(
+            onClick = { onOpen(acc, Tabs.ALL) },
+            shape = RoundedCornerShape(32.dp),
+            colors = CardDefaults.cardColors(containerColor = bg, contentColor = fg),
+            modifier = Modifier.fillMaxWidth().height(196.dp),
+        ) {
+            Column(Modifier.fillMaxSize().padding(22.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(acc.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    maskOf(acc)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.75f)) }
+                }
+                Spacer(Modifier.weight(1f))
+                Text(if (acc.creditLimit > 0) "Власні кошти" else "Баланс", style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.75f))
+                FitLine(
+                    acc.balance?.let { Money.format(it, acc.cur) } ?: "—",
+                    TextStyle(fontFamily = MonoRounded, fontWeight = FontWeight.Black, fontSize = 38.sp, letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum"),
+                )
+                Spacer(Modifier.height(10.dp))
+                val f = flows[acc.id]
+                Text(
+                    if (f == null) "Цього місяця операцій ще не було"
+                    else "↓ ${Money.formatShort(f.earned, acc.cur)}    ↑ ${Money.formatShort(f.spent, acc.cur)} за $monthName",
+                    style = MaterialTheme.typography.labelMedium.merge(TextStyle(fontFeatureSettings = "tnum")),
+                    color = fg.copy(alpha = 0.8f),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+    if (cards.size > 1) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center) {
+            repeat(cards.size) { i ->
+                val on = i == pager.currentPage
+                Box(
+                    Modifier.padding(horizontal = 3.dp).height(6.dp).width(if (on) 18.dp else 6.dp)
+                        .clip(CircleShape).background(if (on) scheme.primary else scheme.outlineVariant),
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    val current = cards[pager.currentPage.coerceIn(0, cards.lastIndex)]
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillButton(Modifier.weight(1f), "Витрати", scheme.secondaryContainer, scheme.onSecondaryContainer) { onOpen(current, Tabs.OUT) }
+        PillButton(Modifier.weight(1f), "Надходження", scheme.tertiaryContainer, scheme.onTertiaryContainer) { onOpen(current, Tabs.IN) }
+        PillButton(Modifier.weight(1f), "Фільтри", scheme.surfaceContainerHigh, scheme.onSurface) { onOpen(current, Tabs.ALL) }
+    }
+}
+
+@Composable
+private fun PillButton(modifier: Modifier, label: String, bg: Color, fg: Color, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = bg, contentColor = fg, modifier = modifier.height(48.dp)) {
+        Box(contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+@Composable
+private fun BentoCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, onOpen: (AccountEntity, String) -> Unit) {
+    val gap = 10.dp
+    val first = cards.first()
+    val side = cards.drop(1).take(2)
+    val rest = cards.drop(3)
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        if (side.isEmpty()) {
+            BentoCard(first, cards, flows, big = true, Modifier.fillMaxWidth().height(200.dp), onOpen)
+        } else {
+            Row(Modifier.height(292.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                BentoCard(first, cards, flows, big = true, Modifier.weight(1.1f).fillMaxHeight(), onOpen)
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    side.forEach { BentoCard(it, cards, flows, big = false, Modifier.fillMaxWidth().weight(1f), onOpen) }
+                }
+            }
+        }
+        rest.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                pair.forEach { BentoCard(it, cards, flows, big = false, Modifier.weight(1f).height(140.dp), onOpen) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoCard(
+    acc: AccountEntity,
+    cards: List<AccountEntity>,
+    flows: Map<String, MonthFlow>,
+    big: Boolean,
+    modifier: Modifier,
+    onOpen: (AccountEntity, String) -> Unit,
+) {
+    val (bg, fg) = accentFor(acc, cards)
+    Card(
+        onClick = { onOpen(acc, Tabs.ALL) },
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = bg, contentColor = fg),
+        modifier = modifier,
+    ) {
+        Column(Modifier.fillMaxSize().padding(18.dp)) {
+            Text(acc.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (big) maskOf(acc)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.7f)) }
+            Spacer(Modifier.weight(1f))
+            FitLine(
+                acc.balance?.let { if (big) Money.formatShort(it, acc.cur) else Money.format(it, acc.cur) } ?: "—",
+                TextStyle(fontFamily = LocalLook.current.display, fontSize = if (big) 34.sp else 22.sp, letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum"),
+            )
+            if (big) {
+                flows[acc.id]?.let { f ->
+                    Text(
+                        "−${Money.formatShort(f.spent, acc.cur)} за ${monthTitle(YearMonth.now(), false).lowercase()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = fg.copy(alpha = 0.75f),
+                        modifier = Modifier.padding(top = 4.dp),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoStat(modifier: Modifier, label: String, value: String, valueColor: Color) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FitLine(value, TextStyle(fontFamily = LocalLook.current.display, fontSize = 20.sp, color = valueColor, fontFeatureSettings = "tnum"))
+        }
+    }
+}
+
+@Composable
+private fun JarRow(jar: AccountEntity, colors: Pair<Color, Color>, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val bento = LocalLook.current.bento
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
-        modifier = Modifier.width(if (primary) 300.dp else 240.dp),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.first, contentColor = colors.second),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (primary) Icons.Rounded.Star else Icons.Rounded.CreditCard, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(acc.name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                acc.maskedPan?.let { Text("•• " + it.takeLast(4), style = MaterialTheme.typography.labelMedium) }
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!bento) {
+                Surface(shape = RoundedCornerShape(14.dp), color = scheme.tertiaryContainer, contentColor = scheme.onTertiaryContainer) {
+                    Icon(Icons.Rounded.Savings, null, Modifier.padding(10.dp).size(20.dp))
+                }
+                Spacer(Modifier.width(14.dp))
             }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(jar.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val goal = jar.goal
+                if (goal != null && goal > 0) {
+                    ProgressLine((jar.balance ?: 0).toFloat() / goal, if (bento) Bento.Ink else scheme.tertiary)
+                }
+            }
+            Spacer(Modifier.width(14.dp))
             Text(
-                acc.balance?.let { Money.format(it, acc.cur) } ?: "—",
-                style = TextStyle(fontSize = if (primary) 34.sp else 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum"),
-                maxLines = 1,
+                jar.balance?.let { Money.formatShort(it, jar.cur) } ?: "—",
+                style = if (bento) TextStyle(fontFamily = LocalLook.current.display, fontSize = 18.sp, fontFeatureSettings = "tnum")
+                else MaterialTheme.typography.titleMedium.merge(TextStyle(fontFeatureSettings = "tnum")),
             )
-            val sub = when {
-                acc.creditLimit > 0 -> "Доступно ${Money.formatShort(acc.available ?: 0, acc.cur)} з кредитним лімітом"
-                acc.type != null -> CardKeys.typeTitle(acc.type)?.let { "$it · ${acc.cur.code}" } ?: acc.cur.code
-                else -> acc.cur.code
-            }
-            Text(sub, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.8f), maxLines = 1)
         }
     }
 }
@@ -332,48 +530,6 @@ private fun UpcomingCard(subs: List<SubscriptionEntity>, onClick: () -> Unit) {
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun JarCard(jar: AccountEntity, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = scheme.tertiaryContainer, contentColor = scheme.onTertiaryContainer),
-        modifier = Modifier.width(176.dp),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Savings, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(jar.name.removePrefix("Банка ").trim('«', '»'), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text(
-                jar.balance?.let { Money.formatShort(it, jar.cur) } ?: "—",
-                style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-                maxLines = 1,
-            )
-            val goal = jar.goal
-            if (goal != null && goal > 0) {
-                ProgressLine((jar.balance ?: 0).toFloat() / goal, scheme.tertiary)
-                Text("ціль ${Money.formatShort(goal, jar.cur)}", style = MaterialTheme.typography.labelSmall, color = scheme.onTertiaryContainer.copy(alpha = 0.8f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun SummaryTile(modifier: Modifier, label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, container: Color, content: Color) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(shape = RoundedCornerShape(12.dp), color = container, contentColor = content) {
-                Icon(icon, null, Modifier.padding(6.dp).size(18.dp))
-            }
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleLarge.merge(TextStyle(fontFeatureSettings = "tnum")))
         }
     }
 }
@@ -447,6 +603,3 @@ private fun EmptyHero(monoConnected: Boolean, onOpenBanks: () -> Unit, monoEnabl
 
 @Composable
 fun incomeColor() = LocalMoneyColors.current.income
-
-@Suppress("unused")
-private fun Modifier.clickableIf(enabled: Boolean, onClick: () -> Unit) = if (enabled) clickable(onClick = onClick) else this

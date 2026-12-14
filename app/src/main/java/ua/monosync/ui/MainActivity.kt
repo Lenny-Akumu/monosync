@@ -7,7 +7,11 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import ua.monosync.data.HomeStyle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
@@ -33,7 +37,14 @@ class MainActivity : ComponentActivity() {
         ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
-            MonoSyncTheme(dynamic = settings.dynamicColor) {
+            val bento = settings.homeStyle == HomeStyle.BENTO
+            val dark = bento || isSystemInDarkTheme()
+            DisposableEffect(dark) {
+                val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(style, style)
+                onDispose { }
+            }
+            MonoSyncTheme(dynamic = settings.dynamicColor, bento = bento) {
                 AppRoot(vm, deepLink.value, onDeepLinkHandled = { deepLink.value = null })
             }
         }

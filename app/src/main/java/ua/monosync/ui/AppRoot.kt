@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -49,7 +51,14 @@ import ua.monosync.data.db.cur
 import ua.monosync.data.db.Source
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.ui.components.FitText
+import androidx.compose.material3.NavigationBarItemDefaults
+import kotlinx.coroutines.flow.flowOf
+import ua.monosync.ui.theme.LocalLook
 import ua.monosync.ui.screens.AccountDialog
+import ua.monosync.ui.screens.AccountScreen
+import ua.monosync.ui.screens.Tabs
+import ua.monosync.ui.screens.accentFor
+import ua.monosync.ui.screens.homeCards
 import ua.monosync.ui.screens.BanksScreen
 import ua.monosync.ui.screens.EbScreen
 import ua.monosync.ui.screens.bankPresets
@@ -100,7 +109,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     var openTxId by rememberSaveable { mutableStateOf<Long?>(null) }
     var newTxAt by rememberSaveable { mutableStateOf<Long?>(null) }
     var openAccountId by rememberSaveable { mutableStateOf<String?>(null) }
-    val openTx = openTxId?.let { id -> recent.firstOrNull { it.id == id } }
+    val storedTx by remember(openTxId) { openTxId?.let { vm.observeTx(it) } ?: flowOf(null) }.collectAsStateWithLifecycle(null)
+    val openTx = openTxId?.let { id -> recent.firstOrNull { it.id == id } ?: storedTx?.takeIf { it.id == id && !it.deleted } }
     val openAccount = openAccountId?.let { id -> accounts.firstOrNull { it.id == id } }
     val snackbar = remember { SnackbarHostState() }
 
@@ -136,6 +146,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (isTab) {
+                val bento = LocalLook.current.bento
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     tabs.forEach { tab ->
                         val selected = route == tab.route
@@ -150,6 +161,10 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                             },
                             icon = { Icon(if (selected) tab.selectedIcon else tab.icon, null) },
                             label = { FitText(tab.label) },
+                            colors = if (bento) NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                                indicatorColor = MaterialTheme.colorScheme.primary,
+                            ) else NavigationBarItemDefaults.colors(),
                         )
                     }
                 }
@@ -181,7 +196,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onSync = { vm.syncMono() },
                     onGrantListener = grantListener,
                     onConfirmAccount = { openAccountId = it.id },
-                    onOpenAccount = { openAccountId = it.id },
+                    onOpenCard = { acc, tab -> go("account/${android.net.Uri.encode(acc.id)}?tab=$tab") },
                     onOpenTx = { openTxId = it.id },
                     onOpenNotion = { go("notion") },
                     onOpenMono = { go("banks") },
@@ -189,6 +204,34 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     subscriptions = subscriptions,
                     onOpenSubscriptions = { go("subscriptions") },
                 )
+            }
+            composable(
+                "account/{id}?tab={tab}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.StringType },
+                    navArgument("tab") { type = NavType.StringType; defaultValue = Tabs.ALL },
+                ),
+            ) { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                val acc = accounts.firstOrNull { it.id == id }
+                if (acc == null) {
+                    LaunchedEffect(accounts.isEmpty()) { if (accounts.isNotEmpty()) nav.popBackStack() }
+                } else {
+                    val txs by remember(id) { vm.accountTx(id) }.collectAsStateWithLifecycle(emptyList())
+                    AccountScreen(
+                        account = acc,
+                        accent = accentFor(acc, homeCards(accounts, settings.primaryAccountId)),
+                        transactions = txs,
+                        accounts = accounts,
+                        categories = categories,
+                        showSync = settings.notionEnabled,
+                        initialTab = entry.arguments?.getString("tab") ?: Tabs.ALL,
+                        contentPadding = padding,
+                        onBack = { nav.popBackStack() },
+                        onEdit = { openAccountId = acc.id },
+                        onOpenTx = { openTxId = it.id },
+                    )
+                }
             }
             composable("transactions") {
                 TransactionsScreen(accounts, categories, recent, settings.notionEnabled, padding) { openTxId = it.id }
@@ -219,6 +262,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onSubscriptions = { go("subscriptions") },
                     subscriptionsCount = subscriptions.size,
                     onDynamicColor = { vm.setDynamicColor(it) },
+                    onHomeStyle = { vm.setHomeStyle(it) },
                     onNotifyOnRecord = { vm.setNotifyOnRecord(it) },
                 )
             }

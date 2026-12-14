@@ -318,6 +318,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Misc
 
+    fun setHomeStyle(v: String) = viewModelScope.launch { repo.settings.setHomeStyle(v) }
+    fun accountTx(id: String) = repo.forAccount(id)
+    fun observeTx(id: Long) = repo.observeTx(id)
     fun setDynamicColor(v: Boolean) = viewModelScope.launch { repo.settings.setDynamicColor(v) }
     fun setNotifyOnRecord(v: Boolean) = viewModelScope.launch { repo.settings.setNotifyOnRecord(v) }
     fun createCategory(name: String, budget: Long?, groupKey: String?, onCreated: (String) -> Unit = {}) = work("Створюю категорію…") {
