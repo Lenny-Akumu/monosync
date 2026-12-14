@@ -14,7 +14,6 @@ import ua.monosync.data.db.AppDatabase
 import ua.monosync.sync.Notifier
 import ua.monosync.sync.SyncScheduler
 import ua.monosync.update.UpdateWorker
-import ua.monosync.update.Updater
 
 class MonoSyncApp : Application() {
     lateinit var repo: Repository
@@ -33,7 +32,6 @@ class MonoSyncApp : Application() {
             runCatching { repo.refreshSubscriptions() }
             SyncScheduler.schedulePeriodic(this@MonoSyncApp)
             UpdateWorker.schedule(this@MonoSyncApp)
-            Updater.check(quiet = true)?.let { UpdateWorker.notifyOnce(this@MonoSyncApp, it) }
         }
     }
 }

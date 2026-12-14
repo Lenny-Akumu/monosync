@@ -67,6 +67,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.range(ym.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(), ym.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    val prevMonthTx: StateFlow<List<TransactionEntity>> = _month.flatMapLatest { ym ->
+        val zone = ZoneId.systemDefault()
+        val prev = ym.minusMonths(1)
+        repo.range(prev.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(), ym.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     private val monoWork = SyncScheduler.observeMono(app).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val monoRunning: StateFlow<Boolean> = monoWork
         .map { list -> list.any { it.state == WorkInfo.State.RUNNING } }
