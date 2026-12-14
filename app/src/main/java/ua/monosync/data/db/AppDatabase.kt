@@ -50,6 +50,9 @@ interface AccountDao {
     @Query("UPDATE accounts SET balance = :balance, goal = :goal, cardKey = :cardKey, updatedAt = :at WHERE id = :id")
     suspend fun updateJarFromMono(id: String, balance: Long, goal: Long?, cardKey: String, at: Long)
 
+    @Query("UPDATE accounts SET sortOrder = :order WHERE id = :id")
+    suspend fun setOrder(id: String, order: Int)
+
     @Query("DELETE FROM accounts WHERE id = :id")
     suspend fun delete(id: String)
 }

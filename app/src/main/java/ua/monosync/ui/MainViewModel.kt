@@ -308,6 +308,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteAccount(account: AccountEntity) = viewModelScope.launch { repo.deleteAccount(account) }
 
+    fun reorderAccounts(ids: List<String>) = viewModelScope.launch {
+        repo.reorderAccounts(ids)
+        BalanceWidget.refresh(app)
+    }
+
     fun setPrimary(id: String) = viewModelScope.launch {
         repo.settings.setPrimaryAccount(id)
         BalanceWidget.refresh(app)
