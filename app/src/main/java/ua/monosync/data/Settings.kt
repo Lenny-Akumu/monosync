@@ -91,7 +91,13 @@ data class AppSettings(
     val subRemindDays: Int = 3,
     val monoEnabled: Boolean = true,
     val eb: EbConfig = EbConfig(),
+    val homeStyle: String = HomeStyle.CLASSIC,
 )
+
+object HomeStyle {
+    const val CLASSIC = "classic"
+    const val BENTO = "bento"
+}
 
 class Settings(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -117,6 +123,7 @@ class Settings(private val context: Context) {
         val subRemindDays = longPreferencesKey("sub_remind_days")
         val monoEnabled = booleanPreferencesKey("mono_enabled")
         val eb = stringPreferencesKey("eb_config")
+        val homeStyle = stringPreferencesKey("home_style")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data.map { p -> read(p) }
@@ -144,6 +151,7 @@ class Settings(private val context: Context) {
         subRemindDays = (p[K.subRemindDays] ?: 3L).toInt(),
         monoEnabled = p[K.monoEnabled] ?: true,
         eb = p[K.eb]?.let { runCatching { json.decodeFromString<EbConfig>(it) }.getOrNull() } ?: EbConfig(),
+        homeStyle = p[K.homeStyle] ?: HomeStyle.CLASSIC,
     )
 
     suspend fun setNotionEnabled(v: Boolean) = context.dataStore.edit {
@@ -187,6 +195,8 @@ class Settings(private val context: Context) {
     }
     suspend fun setNotifyOnRecord(v: Boolean) = context.dataStore.edit { it[K.notifyOnRecord] = v }
     suspend fun setHistoryDays(v: Int) = context.dataStore.edit { it[K.historyDays] = v.toLong() }
+
+    suspend fun setHomeStyle(v: String) = context.dataStore.edit { it[K.homeStyle] = v }
 
     suspend fun setMonoEnabled(v: Boolean) = context.dataStore.edit { it[K.monoEnabled] = v }
 

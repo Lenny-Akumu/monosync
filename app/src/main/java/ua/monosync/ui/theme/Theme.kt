@@ -46,6 +46,29 @@ private val DarkFallback = darkColorScheme(
     onSurface = Color(0xFFE2E3D8), onSurfaceVariant = Color(0xFFC5C8BA), outline = Color(0xFF8F9285), outlineVariant = Color(0xFF44483D),
 )
 
+private val BentoScheme = darkColorScheme(
+    primary = Color(0xFFC8F169), onPrimary = Color(0xFF111312),
+    primaryContainer = Color(0xFFC8F169), onPrimaryContainer = Color(0xFF111312),
+    secondary = Color(0xFF9CC9FF), onSecondary = Color(0xFF111312),
+    secondaryContainer = Color(0xFF2A2E2B), onSecondaryContainer = Color(0xFFF2F3EE),
+    tertiary = Color(0xFFFF9466), onTertiary = Color(0xFF111312),
+    tertiaryContainer = Color(0xFF2A3320), onTertiaryContainer = Color(0xFFC8F169),
+    background = Color(0xFF111312), surface = Color(0xFF111312),
+    surfaceContainerLowest = Color(0xFF0B0D0C), surfaceContainerLow = Color(0xFF1C1F1D), surfaceContainer = Color(0xFF1C1F1D),
+    surfaceContainerHigh = Color(0xFF242826), surfaceContainerHighest = Color(0xFF2A2E2B),
+    onSurface = Color(0xFFF2F3EE), onSurfaceVariant = Color(0xFFA9AEA6), outline = Color(0xFF6E736C), outlineVariant = Color(0xFF3A3F3B),
+    inverseSurface = Color(0xFFF2F3EE), inverseOnSurface = Color(0xFF111312),
+)
+
+object Bento {
+    val Lime = Color(0xFFC8F169)
+    val Sky = Color(0xFF9CC9FF)
+    val Coral = Color(0xFFFF9466)
+    val Graphite = Color(0xFF242826)
+    val Ink = Color(0xFF111312)
+    val Paper = Color(0xFFF2F3EE)
+}
+
 @Immutable
 data class MoneyColors(val income: Color, val expense: Color, val transfer: Color, val warning: Color)
 
@@ -80,22 +103,32 @@ val Numbers = TextStyle(fontFeatureSettings = "tnum")
 /** Rounded heavy face close to the mono wordmark (M PLUS Rounded 1c Black, OFL). */
 val MonoRounded = FontFamily(Font(R.font.mono_rounded, FontWeight.Black))
 
+val Unbounded = FontFamily(Font(R.font.unbounded_bold, FontWeight.Bold))
+
+@Immutable
+data class Look(val bento: Boolean, val display: FontFamily)
+
+val LocalLook = staticCompositionLocalOf { Look(false, MonoRounded) }
+
 @Composable
-fun MonoSyncTheme(dynamic: Boolean = true, content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, content: @Composable () -> Unit) {
+    val dark = bento || isSystemInDarkTheme()
     val context = LocalContext.current
     val scheme = when {
+        bento -> BentoScheme
         dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> DarkFallback
         else -> LightFallback
     }
-    val money = if (dark) {
+    val money = if (bento) {
+        MoneyColors(Bento.Lime, scheme.onSurface, Bento.Sky, Bento.Coral)
+    } else if (dark) {
         MoneyColors(Color(0xFF8FD89A), scheme.onSurface, Color(0xFFAAC7FF), Color(0xFFFFB4AB))
     } else {
         MoneyColors(Color(0xFF2E6B3A), scheme.onSurface, Color(0xFF415F91), Color(0xFFBA1A1A))
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalMoneyColors provides money) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalMoneyColors provides money, LocalLook provides Look(bento, if (bento) Unbounded else MonoRounded)) {
         MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, content = content)
     }
 }

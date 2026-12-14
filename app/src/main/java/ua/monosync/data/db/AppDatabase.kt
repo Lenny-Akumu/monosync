@@ -65,6 +65,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun byId(id: Long): TransactionEntity?
 
+    @Query("SELECT * FROM transactions WHERE deleted = 0 AND (accountId = :id OR transferAccountId = :id) ORDER BY time DESC")
+    fun observeForAccount(id: String): Flow<List<TransactionEntity>>
+
     @Query("SELECT * FROM transactions WHERE id = :id")
     fun observe(id: Long): Flow<TransactionEntity?>
 
