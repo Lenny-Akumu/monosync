@@ -39,6 +39,9 @@ private const val COVER = "https://www.notion.so/images/page-cover/texturelabs_g
 const val NOTION_TEMPLATE_URL = "https://twilight-divan-506.notion.site/monosync-d135febaabf18366a9e201eff2c1c84a"
 /** Hidden-ish text column holding a stable id of the transaction, so a lost create response can't duplicate a row. */
 private const val MARKER = "monosync id"
+private const val FILL_VERSION = 1L
+private const val OTHER = "Інше"
+private val OTHER_NAMES = listOf("інше", "різне", "other", "misc")
 private const val APP_ICON = "https://raw.githubusercontent.com/Lenny-Akumu/monosync/HEAD/docs/icon.png"
 
 class NotionSync(private val repo: Repository) {
@@ -210,6 +213,46 @@ class NotionSync(private val repo: Repository) {
         }
     }
 
+    /** A card with no row in the Notion accounts base gets one, so its operations show the account. */
+    private suspend fun linkAccount(acc: AccountEntity, config: NotionConfig): AccountEntity {
+        if (acc.notionAccountId != null || !acc.confirmed) return acc
+        val dsId = config.accountsDsId ?: return acc
+        val known = settings.current().notionAccounts.ifEmpty {
+            api.queryAll(dsId).map { NotionAccount(it.id, it.title) }.also { settings.setNotionAccounts(it) }
+        }
+        val id = known.firstOrNull { it.name.trim().equals(acc.name.trim(), true) }?.id
+            ?: guessNotionAccount(acc.name, acc.cur, known)?.id
+            ?: run {
+                val titleProp = api.dataSource(dsId)?.properties?.firstOrNull { it.type == "title" }?.name ?: return acc
+                api.createPage(dsId, buildJsonObject { put(titleProp, NotionApi.title(acc.name)) })
+                    .also { settings.setNotionAccounts(known + NotionAccount(it, acc.name)) }
+            }
+        db.accounts().setNotionAccount(acc.id, id)
+        return acc.copy(notionAccountId = id)
+    }
+
+    /** An expense without a Notion category gets the fitting one, made in Notion if it's missing. */
+    private suspend fun fillCategory(tx: TransactionEntity, config: NotionConfig): TransactionEntity {
+        if (tx.kind != Kind.EXPENSE || tx.deleted || config.categoriesDsId == null) return tx
+        if (tx.categoryId == null && tx.userEdited) return tx
+        val cats = db.categories().all().filter { it.fromNotion }
+        if (cats.isEmpty() || cats.any { it.id == tx.categoryId }) return tx
+        val localKey = tx.categoryId?.takeIf { it.startsWith("local:") }?.removePrefix("local:")
+        val group = Mcc.groups.firstOrNull { it.key == localKey }
+            ?: Mcc.groupForMerchant(tx.description.lowercase()) ?: Mcc.group(tx.mcc)
+        val title = group?.title ?: OTHER
+        val target = group?.let { g -> cats.firstOrNull { it.groupKey == g.key } ?: Mcc.matchCategory(g, cats) { it.name } }
+            ?: cats.firstOrNull { it.name.trim().equals(title, true) }
+            ?: (if (group == null) cats.firstOrNull { c -> OTHER_NAMES.any { c.name.lowercase().contains(it) } } else null)
+            ?: runCatching { createCategory(title, null) }.getOrNull()?.let { id ->
+                CategoryEntity(id = id, name = title, groupKey = group?.key, fromNotion = true, sortOrder = cats.size)
+                    .also { db.categories().upsert(listOf(it)) }
+            }
+            ?: return tx
+        db.transactions().recategorize(tx.id, target.id)
+        return tx.copy(categoryId = target.id)
+    }
+
     fun guessNotionAccount(name: String, currency: Currency, list: List<NotionAccount>): NotionAccount? {
         val n = name.lowercase()
         val monoLike = list.filter { it.name.lowercase().contains("mono") || it.name.lowercase().contains("моно") }
@@ -237,6 +280,10 @@ class NotionSync(private val repo: Repository) {
         var sent = 0
         var failed = 0
         var lastError: String? = null
+        if (settings.notionFillVersion() < FILL_VERSION) {
+            db.transactions().resyncIncomplete()
+            settings.setNotionFillVersion(FILL_VERSION)
+        }
         for (tx in db.transactions().pendingSync()) {
             try {
                 if (pushOne(tx, config, s)) sent++
@@ -271,12 +318,13 @@ class NotionSync(private val repo: Repository) {
             finish(tx, null, null, SyncState.SKIPPED, if (target == null && !tx.deleted) "Немає бази для цього типу" else null)
             return page != null
         }
-        val account = db.accounts().byId(tx.accountId)
+        val account = db.accounts().byId(tx.accountId)?.let { linkAccount(it, config) }
         if (account == null || !account.confirmed) {
             finish(tx, tx.notionPageId, tx.notionDb, SyncState.SKIPPED, null)
             return false
         }
-        val toAccount = tx.transferAccountId?.let { db.accounts().byId(it) }
+        val toAccount = tx.transferAccountId?.let { db.accounts().byId(it) }?.let { linkAccount(it, config) }
+        val tx = fillCategory(tx, config)
         val amount = notionAmount(tx, Currency.byCode(config.currency) ?: Currency.UAH)
         val gone = "База «${target.name}» недоступна в Notion: перевір, чи її не видалено і чи має інтеграція до неї доступ"
         val marked = try {
@@ -285,7 +333,7 @@ class NotionSync(private val repo: Repository) {
             throw if (e.code == 404) ApiException(404, gone) else e
         }
 
-        val knownAccounts = s.notionAccounts.map { it.id }
+        val knownAccounts = settings.current().notionAccounts.map { it.id }
         fun acc(id: String?) = id?.takeIf { knownAccounts.isEmpty() || knownAccounts.any { k -> sameId(k, it) } }
         val notionCats = db.categories().all().filter { it.fromNotion }.map { it.id }.toSet()
         val relations = mutableMapOf<String, String?>()
