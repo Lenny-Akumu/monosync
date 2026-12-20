@@ -38,6 +38,9 @@ interface AccountDao {
     @Query("UPDATE accounts SET balance = :balance, updatedAt = :at WHERE id = :id AND (balance IS NULL OR updatedAt <= :at)")
     suspend fun setBalanceIfNewer(id: String, balance: Long, at: Long)
 
+    @Query("UPDATE accounts SET notionAccountId = :notionId WHERE id = :id")
+    suspend fun setNotionAccount(id: String, notionId: String)
+
     @Query("UPDATE accounts SET lastStatementAt = :at WHERE id = :id")
     suspend fun setLastStatementAt(id: String, at: Long)
 
@@ -139,6 +142,14 @@ interface TransactionDao {
             "syncState = CASE WHEN notionPageId IS NOT NULL THEN 'PENDING' ELSE syncState END WHERE id = :id"
     )
     suspend fun recategorize(id: Long, categoryId: String?)
+
+    @Query(
+        "UPDATE transactions SET syncState = 'PENDING' WHERE deleted = 0 AND syncState = 'SYNCED' AND notionPageId IS NOT NULL " +
+            "AND ((kind = 'EXPENSE' AND userEdited = 0 AND (categoryId IS NULL OR categoryId NOT IN (SELECT id FROM categories WHERE fromNotion = 1))) " +
+            "OR accountId IN (SELECT id FROM accounts WHERE notionAccountId IS NULL) " +
+            "OR transferAccountId IN (SELECT id FROM accounts WHERE notionAccountId IS NULL))"
+    )
+    suspend fun resyncIncomplete()
 
     @Query("UPDATE transactions SET syncState = 'PENDING', syncError = NULL WHERE syncState = 'ERROR'")
     suspend fun retryErrors()

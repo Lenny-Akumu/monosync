@@ -124,6 +124,7 @@ class Settings(private val context: Context) {
         val monoEnabled = booleanPreferencesKey("mono_enabled")
         val eb = stringPreferencesKey("eb_config")
         val homeStyle = stringPreferencesKey("home_style")
+        val notionFill = longPreferencesKey("notion_fill")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data.map { p -> read(p) }
@@ -166,6 +167,9 @@ class Settings(private val context: Context) {
     suspend fun setNotionAccounts(list: List<NotionAccount>) = context.dataStore.edit {
         it[K.notionAccounts] = json.encodeToString(list)
     }
+
+    suspend fun notionFillVersion(): Long = context.dataStore.data.first()[K.notionFill] ?: 0
+    suspend fun setNotionFillVersion(v: Long) = context.dataStore.edit { it[K.notionFill] = v }
 
     suspend fun setNotionStartAt(v: Long) = context.dataStore.edit { it[K.notionStartAt] = v }
     suspend fun setNotionIncludeTime(v: Boolean) = context.dataStore.edit { it[K.notionIncludeTime] = v }
