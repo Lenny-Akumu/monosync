@@ -76,7 +76,7 @@ object L10n {
         for (p in patterns) {
             val m = p.rx.matchEntire(s) ?: continue
             var i = 0
-            return Regex("\\{}").replace(p.out) { _ -> tr(m.groupValues.getOrElse(++i) { "" }).replace("$", "\\$") }
+            return Regex("\\{}").replace(p.out) { _ -> tr(m.groupValues.getOrElse(++i) { "" }) }
         }
         var r = s
         for ((k, v) in fragments) if (k in r) r = r.replace(k, v)
