@@ -38,7 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import ua.monosync.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -99,7 +99,7 @@ fun BanksScreen(
     onOpenMono: () -> Unit,
     onOpenEb: (BankPreset?) -> Unit,
 ) {
-    SubScreen("Банки", onBack) {
+    SubScreen("Мої банки", onBack) {
         Hint("Вибери банки, з якими працюєш. Monobank читається зі сповіщень і через API, європейські банки підключаються через Enable Banking і BankID.")
         SectionLabel("Україна")
         Group {

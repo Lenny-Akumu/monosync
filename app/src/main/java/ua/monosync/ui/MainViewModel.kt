@@ -361,6 +361,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         repo.db.accounts().setSkin(account.id, path)
     }
+    fun setCardStyle(v: String) = viewModelScope.launch { repo.settings.setCardStyle(v) }
     fun setSnow(v: Boolean) = viewModelScope.launch { repo.settings.setSnow(v) }
     fun setWinterIcon(v: Boolean) = viewModelScope.launch {
         repo.settings.setWinterIcon(v)

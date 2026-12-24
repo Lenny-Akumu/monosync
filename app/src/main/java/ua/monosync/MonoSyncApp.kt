@@ -32,6 +32,7 @@ class MonoSyncApp : Application(), coil.ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        ua.monosync.i18n.L10n.init(this)
         repo = Repository(this, AppDatabase.create(this), Settings(this), Secrets(this))
         notion = NotionSync(repo)
         Notifier.createChannels(this)

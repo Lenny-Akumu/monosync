@@ -1,5 +1,24 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.data.CardStyle
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.shadow
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import ua.monosync.ui.components.UpdateBanner
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -90,7 +109,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import ua.monosync.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -306,8 +325,9 @@ fun HomeScreen(
                 }
             }
 
+            val cardStyle = CardStyle.resolve(settings.cardStyle, look.bento)
             if (look.bento) {
-                if (visible.isNotEmpty()) item(key = "bento") { BentoCards(visible, flows, actions) }
+                if (visible.isNotEmpty()) item(key = "bento") { HomeCards(cardStyle, visible, flows, actions) }
                 if (jars.isNotEmpty()) item(key = "jars") {
                     Spacer(Modifier.height(10.dp))
                     JarsDropdown(jars, actions)
@@ -315,12 +335,12 @@ fun HomeScreen(
                 item(key = "totals") {
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BentoStat(Modifier.weight(1f), "Витрати, " + monthTitle(YearMonth.now(), false).lowercase(), Money.formatShort(spent, mainCurrency), MaterialTheme.colorScheme.onSurface)
+                        BentoStat(Modifier.weight(1f), "Витрати, " + monthLower(YearMonth.now()), Money.formatShort(spent, mainCurrency), MaterialTheme.colorScheme.onSurface)
                         BentoStat(Modifier.weight(1f), "Надійшло", Money.formatShort(earned, mainCurrency), incomeColor())
                     }
                 }
             } else {
-                if (visible.isNotEmpty()) item(key = "carousel") { CardCarousel(visible, flows, actions) }
+                if (visible.isNotEmpty()) item(key = "carousel") { HomeCards(cardStyle, visible, flows, actions) }
                 if (jars.isNotEmpty()) item(key = "jars") {
                     Spacer(Modifier.height(10.dp))
                     JarsDropdown(jars, actions)
@@ -381,7 +401,7 @@ private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlo
     val onOpen = actions.open
     val scheme = MaterialTheme.colorScheme
     val pager = rememberPagerState { cards.size }
-    val monthName = monthTitle(YearMonth.now(), false).lowercase()
+    val monthName = monthLower(YearMonth.now())
     HorizontalPager(
         state = pager,
         contentPadding = PaddingValues(end = if (cards.size > 1) 40.dp else 0.dp),
@@ -507,7 +527,7 @@ private fun BentoCard(
             if (big) {
                 flows[acc.id]?.let { f ->
                     Text(
-                        "−${Money.formatShort(f.spent, acc.cur)} за ${monthTitle(YearMonth.now(), false).lowercase()}",
+                        "−${Money.formatShort(f.spent, acc.cur)} за ${monthLower(YearMonth.now())}",
                         style = MaterialTheme.typography.labelMedium,
                         color = fg.copy(alpha = 0.75f),
                         modifier = Modifier.padding(top = 4.dp),
@@ -783,3 +803,185 @@ private fun EmptyHero(monoConnected: Boolean, onOpenBanks: () -> Unit, monoEnabl
 
 @Composable
 fun incomeColor() = LocalMoneyColors.current.income
+
+@Composable
+private fun HomeCards(style: String, cards: List<AccountEntity>, flows: Map<String, MonthFlow>, actions: CardActions) {
+    when (style) {
+        CardStyle.BENTO -> BentoCards(cards, flows, actions)
+        CardStyle.STRIP -> StripCards(cards, flows, actions)
+        CardStyle.BANK -> BankCards(cards, flows, actions)
+        CardStyle.SQUARE -> SquareCards(cards, flows, actions)
+        CardStyle.RINGS -> RingCards(cards, flows, actions)
+        CardStyle.FAN -> FanCards(cards, flows, actions)
+        else -> CardCarousel(cards, flows, actions)
+    }
+}
+
+@Composable
+private fun skinFg(acc: AccountEntity, fg: Color) = if (acc.skin != null) Color.White else fg
+
+@Composable
+private fun CardFace(acc: AccountEntity, cards: List<AccountEntity>, shape: Shape, modifier: Modifier, content: @Composable BoxScope.(Color) -> Unit) {
+    val (bg, fg) = accentFor(acc, cards)
+    val ink = skinFg(acc, fg)
+    Box(modifier.clip(shape).background(bg)) {
+        CardSkin(acc.skin)
+        CompositionLocalProvider(LocalContentColor provides ink) { content(ink) }
+    }
+}
+
+private val numStyle get() = TextStyle(fontFamily = MonoRounded, fontWeight = FontWeight.Black, fontFeatureSettings = "tnum", letterSpacing = (-0.4).sp)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StripCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, actions: CardActions) {
+    val scheme = MaterialTheme.colorScheme
+    var sel by rememberSaveable { mutableStateOf(0) }
+    val i = sel.coerceIn(0, cards.lastIndex)
+    val shape = RoundedCornerShape(22.dp)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
+        itemsIndexed(cards, key = { _, a -> a.id }) { idx, acc ->
+            CardFace(
+                acc, cards, shape,
+                Modifier.width(140.dp).height(92.dp)
+                    .then(if (idx == i) Modifier.border(2.dp, scheme.primary, shape) else Modifier)
+                    .combinedClickable(onClick = { sel = idx }, onLongClick = { actions.edit(acc) }),
+            ) { fg ->
+                Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Row {
+                        Text(acc.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        acc.maskedPan?.let { Text("•• " + it.takeLast(4), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f)) }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    FitLine(acc.balance?.let { Money.formatShort(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 20.sp))
+                }
+            }
+        }
+    }
+    val acc = cards[i]
+    val f = flows[acc.id]
+    Spacer(Modifier.height(10.dp))
+    Surface(onClick = { actions.open(acc, Tabs.ALL) }, shape = RoundedCornerShape(26.dp), color = scheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp)) {
+            Text("${acc.name} · " + (if (acc.creditLimit > 0) "Власні кошти" else "Баланс"), style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+            FitLine(acc.balance?.let { Money.format(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 36.sp), Modifier.padding(top = 2.dp, bottom = 10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BentoStat(Modifier.weight(1f), "Витрачено", Money.formatShort(f?.spent ?: 0, acc.cur), scheme.onSurface)
+                BentoStat(Modifier.weight(1f), "Надійшло", Money.formatShort(f?.earned ?: 0, acc.cur), incomeColor())
+            }
+        }
+    }
+}
+
+@Composable
+private fun BankCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, actions: CardActions) {
+    val shape = RoundedCornerShape(18.dp)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+        items(cards, key = { it.id }) { acc ->
+            HoldBox(acc, actions, shape, Modifier.width(300.dp).aspectRatio(1.586f)) {
+                CardFace(acc, cards, shape, Modifier.fillMaxSize()) { fg ->
+                    Box(Modifier.size(200.dp).offset(x = 160.dp, y = (-70).dp).clip(CircleShape).background(fg.copy(alpha = 0.06f)))
+                    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(acc.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text("mono", style = TextStyle(fontFamily = MonoRounded, fontWeight = FontWeight.Black, fontSize = 13.sp), color = fg.copy(alpha = 0.8f))
+                        }
+                        Box(
+                            Modifier.padding(top = 14.dp).size(40.dp, 30.dp).clip(RoundedCornerShape(7.dp))
+                                .background(Brush.linearGradient(listOf(Color(0xFFE8D28A), Color(0xFFB8963E)))),
+                        )
+                        Spacer(Modifier.weight(1f))
+                        FitLine(acc.balance?.let { Money.format(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 28.sp))
+                        Row {
+                            Text(acc.maskedPan?.let { "•••• " + it.takeLast(4) } ?: "", style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 2.sp), color = fg.copy(alpha = 0.75f), modifier = Modifier.weight(1f))
+                            flows[acc.id]?.let { f ->
+                                Text("↓${Money.formatShort(f.earned, acc.cur)} ↑${Money.formatShort(f.spent, acc.cur)}", style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.75f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SquareCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, actions: CardActions) {
+    val shape = RoundedCornerShape(30.dp)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(cards, key = { it.id }) { acc ->
+            HoldBox(acc, actions, shape, Modifier.size(156.dp, 172.dp)) {
+                CardFace(acc, cards, shape, Modifier.fillMaxSize()) { fg ->
+                    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(fg.copy(alpha = 0.12f)))
+                        Text(acc.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                        acc.maskedPan?.let { Text("•• " + it.takeLast(4), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.65f)) }
+                        Spacer(Modifier.weight(1f))
+                        FitLine(acc.balance?.let { Money.formatShort(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 22.sp, textAlign = TextAlign.Center))
+                        flows[acc.id]?.let { Text("−" + Money.formatShort(it.spent, acc.cur), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RingCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, actions: CardActions) {
+    val scheme = MaterialTheme.colorScheme
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        items(cards, key = { it.id }) { acc ->
+            val f = flows[acc.id]
+            val part = if (f == null || f.earned <= 0) (if ((f?.spent ?: 0) > 0) 1f else 0f) else (f.spent.toFloat() / f.earned).coerceIn(0f, 1f)
+            val (bg, _) = accentFor(acc, cards)
+            val ring = if (bg == scheme.primary) scheme.onSurface else scheme.primary
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(150.dp)) {
+                HoldBox(acc, actions, CircleShape, Modifier.size(150.dp)) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val w = 9.dp.toPx()
+                        drawArc(scheme.surfaceContainerHighest, 0f, 360f, false, topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), style = Stroke(w))
+                        drawArc(ring, -90f, 360f * part, false, topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
+                    }
+                    CardFace(acc, cards, CircleShape, Modifier.fillMaxSize().padding(9.dp)) { fg ->
+                        Column(Modifier.fillMaxSize().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            acc.maskedPan?.let { Text("•• " + it.takeLast(4), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f)) }
+                            FitLine(acc.balance?.let { Money.formatShort(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 20.sp, textAlign = TextAlign.Center))
+                            f?.let { Text("−" + Money.formatShort(it.spent, acc.cur), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f)) }
+                        }
+                    }
+                }
+                Text(acc.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FanCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, actions: CardActions) {
+    val shape = RoundedCornerShape(30.dp)
+    val tilt = listOf(-4f, 3f, -2f, 4f, -3f)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 18.dp, end = 70.dp)) {
+        cards.forEachIndexed { idx, acc ->
+            Box(Modifier.zIndex((cards.size - idx).toFloat()).width(150.dp).wrapContentWidth(Alignment.Start, unbounded = true)) {
+                HoldBox(
+                    acc, actions, shape,
+                    Modifier.size(220.dp, 250.dp).graphicsLayer { rotationZ = tilt[idx % tilt.size] }
+                        .shadow(14.dp, shape),
+                ) {
+                    CardFace(acc, cards, shape, Modifier.fillMaxSize()) { fg ->
+                        Column(Modifier.fillMaxSize().padding(20.dp)) {
+                            Text(acc.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            acc.maskedPan?.let { Text("•• " + it.takeLast(4), style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.7f)) }
+                            Spacer(Modifier.weight(1f))
+                            Text(if (acc.creditLimit > 0) "Власні кошти" else "Баланс", style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.7f))
+                            FitLine(acc.balance?.let { Money.formatShort(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 30.sp))
+                            flows[acc.id]?.let { f ->
+                                Text("↓ ${Money.formatShort(f.earned, acc.cur)}   ↑ ${Money.formatShort(f.spent, acc.cur)}", style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.75f), modifier = Modifier.padding(top = 6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

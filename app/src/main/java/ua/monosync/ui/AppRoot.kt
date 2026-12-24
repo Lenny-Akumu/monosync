@@ -1,5 +1,6 @@
 package ua.monosync.ui
 
+import ua.monosync.ui.screens.AppearanceScreen
 import androidx.compose.runtime.key
 import android.content.Intent
 import android.provider.Settings
@@ -26,7 +27,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
+import ua.monosync.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -120,7 +121,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
 
     LaunchedEffect(message) {
         message?.let {
-            snackbar.showSnackbar(it)
+            snackbar.showSnackbar(ua.monosync.i18n.tr(it))
             vm.consumeMessage()
         }
     }
@@ -301,11 +302,23 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onCategories = { go("categories") },
                     onLog = { go("log") },
                     onErrors = { go("errors") },
+                    onAppearance = { go("appearance") },
                     onSubscriptions = { go("subscriptions") },
                     subscriptionsCount = subscriptions.size,
                     onDynamicColor = { vm.setDynamicColor(it) },
                     onHomeStyle = { vm.setHomeStyle(it) },
                     onNotifyOnRecord = { vm.setNotifyOnRecord(it) },
+                    onSnow = { vm.setSnow(it) },
+                    onWinterIcon = { vm.setWinterIcon(it) },
+                )
+            }
+            composable("appearance") {
+                AppearanceScreen(
+                    settings = settings,
+                    onBack = { nav.popBackStack() },
+                    onHomeStyle = { vm.setHomeStyle(it) },
+                    onCardStyle = { vm.setCardStyle(it) },
+                    onDynamicColor = { vm.setDynamicColor(it) },
                     onSnow = { vm.setSnow(it) },
                     onWinterIcon = { vm.setWinterIcon(it) },
                 )
