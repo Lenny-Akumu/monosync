@@ -211,7 +211,7 @@ fun SettingsScreen(
                                 Row(
                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
                                         pickLang = false
-                                        if (id != L10n.choice) { L10n.set(id); activity?.recreate() }
+                                        if (id != L10n.choice) { L10n.set(id); activity?.window?.decorView?.post { activity.recreate() } }
                                     }.padding(vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
