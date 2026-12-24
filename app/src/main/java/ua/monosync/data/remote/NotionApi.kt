@@ -270,6 +270,16 @@ class NotionApi(private val tokenProvider: () -> String?) {
 
         fun number(v: Double) = buildJsonObject { put("number", v) }
 
+        fun select(name: String) = buildJsonObject { putJsonObject("select") { put("name", name) } }
+
+        fun checkbox(v: Boolean) = buildJsonObject { put("checkbox", v) }
+
+        fun heading(text: String) = buildJsonObject {
+            put("object", "block")
+            put("type", "heading_2")
+            putJsonObject("heading_2") { put("rich_text", textItems(text)) }
+        }
+
         fun emptyNumber() = buildJsonObject { put("number", JsonNull) }
 
         fun date(start: String) = buildJsonObject { putJsonObject("date") { put("start", start) } }

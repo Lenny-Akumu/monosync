@@ -46,6 +46,7 @@ data class NotionConfig(
     val categoriesName: String? = null,
     val categoriesBudgetProp: String? = null,
     val categoriesTitleProp: String? = null,
+    val subscriptionsDsId: String? = null,
 )
 
 @Serializable

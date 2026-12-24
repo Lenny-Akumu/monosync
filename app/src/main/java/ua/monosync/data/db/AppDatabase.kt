@@ -232,6 +232,9 @@ interface SubscriptionDao {
     @Update
     suspend fun update(s: SubscriptionEntity)
 
+    @Query("UPDATE subscriptions SET notionPageId = :pageId, notionSig = :sig WHERE id = :id")
+    suspend fun setNotion(id: Long, pageId: String?, sig: String?)
+
     @Query("DELETE FROM subscriptions WHERE id = :id")
     suspend fun delete(id: Long)
 }
@@ -268,7 +271,7 @@ interface InboxDao {
         AccountEntity::class, TransactionEntity::class, CategoryEntity::class, RuleEntity::class,
         RawNotificationEntity::class, SubscriptionEntity::class, InboxEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -283,9 +286,16 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "monosync.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .fallbackToDestructiveMigration()
                 .build()
+    }
+}
+
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE subscriptions ADD COLUMN notionPageId TEXT")
+        db.execSQL("ALTER TABLE subscriptions ADD COLUMN notionSig TEXT")
     }
 }
 

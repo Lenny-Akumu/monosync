@@ -126,6 +126,8 @@ data class SubscriptionEntity(
     val userEdited: Boolean = false,
     val notifiedFor: Long = 0,
     @ColumnInfo(defaultValue = "0") val retryDays: Int = 0,
+    val notionPageId: String? = null,
+    val notionSig: String? = null,
 )
 
 @Entity(tableName = "rules")

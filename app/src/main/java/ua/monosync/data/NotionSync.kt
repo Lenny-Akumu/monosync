@@ -5,6 +5,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.putJsonArray
+import ua.monosync.core.Period
 import kotlinx.serialization.json.putJsonObject
 import ua.monosync.core.Currency
 import ua.monosync.core.Mcc
@@ -33,6 +36,7 @@ enum class NotionRole(val title: String, val hints: List<String>) {
     TRANSFERS("Перекази", listOf("transfer", "переказ")),
     ACCOUNTS("Рахунки", listOf("account", "рахун", "гаманц", "wallet")),
     CATEGORIES("Категорії", listOf("categor", "катег")),
+    SUBSCRIPTIONS("Підписки", listOf("subscr", "підпис")),
 }
 
 private const val COVER = "https://www.notion.so/images/page-cover/texturelabs_glass_124S.jpg"
@@ -64,6 +68,7 @@ class NotionSync(private val repo: Repository) {
 
     private fun fits(role: NotionRole, ds: NotionDataSource): Boolean = when (role) {
         NotionRole.ACCOUNTS, NotionRole.CATEGORIES -> true
+        NotionRole.SUBSCRIPTIONS -> ds.properties.any { it.type == "number" } && ds.properties.any { it.type == "date" }
         else -> ds.properties.any { it.type == "number" }
     }
 
@@ -115,6 +120,7 @@ class NotionSync(private val repo: Repository) {
             categoriesDsId = categories?.id,
             categoriesName = categories?.title,
             categoriesTitleProp = categories?.properties?.firstOrNull { it.type == "title" }?.name,
+            subscriptionsDsId = roles[NotionRole.SUBSCRIPTIONS]?.id,
             categoriesBudgetProp = categories?.properties?.filter { it.type == "number" }
                 ?.let { nums -> nums.firstOrNull { n -> listOf("бюджет", "budget", "ліміт", "limit").any { n.name.lowercase().contains(it) } } ?: nums.firstOrNull() }
                 ?.name,
@@ -295,6 +301,10 @@ class NotionSync(private val repo: Repository) {
                 if (e is IOException || (e is ApiException && (e.code == 401 || e.code == 429))) break
             }
         }
+        if (lastError == null) runCatching { pushSubscriptions(config) }.onFailure { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            repo.logError("Notion", "Підписки: " + (e.message ?: e.javaClass.simpleName))
+        }
         settings.setNotionStatus(lastError)
         repo.logError("Notion", lastError)
         return PushResult(sent, failed, lastError)
@@ -409,6 +419,53 @@ class NotionSync(private val repo: Repository) {
         return true
     }
 
+    /** Keeps the subscriptions base in step: one row per subscription, updated only when something changed. */
+    private suspend fun pushSubscriptions(config: NotionConfig) {
+        val dsId = config.subscriptionsDsId ?: return
+        val props = api.dataSource(dsId)?.properties ?: return
+        val titleProp = props.firstOrNull { it.type == "title" }?.name ?: return
+        val numbers = props.filter { it.type == "number" }
+        val amountProp = (numbers.firstOrNull { n -> listOf("сума", "amount", "ціна", "price").any { n.name.lowercase().contains(it) } } ?: numbers.firstOrNull())?.name
+        val dateProp = props.firstOrNull { it.type == "date" }?.name
+        val periodProp = props.firstOrNull { it.type == "select" }?.name
+        val activeProp = props.firstOrNull { it.type == "checkbox" }?.name
+        val accProp = props.firstOrNull { p -> p.type == "relation" && config.accountsDsId != null && p.relationDataSourceId?.let { sameId(it, config.accountsDsId) } == true }?.name
+        val marked = hasMarker(dsId)
+        val currency = Currency.byCode(config.currency) ?: Currency.UAH
+        val zone = ZoneId.systemDefault()
+        for (sub in db.subscriptions().all()) {
+            val amount = convert(sub.amount, Currency.byIso(sub.currency) ?: currency, currency) / 100.0
+            val period = Period.byName(sub.period)
+            val account = sub.accountId?.let { db.accounts().byId(it) }?.notionAccountId
+            val active = !sub.dismissed
+            val next = Instant.ofEpochMilli(sub.nextCharge).atZone(zone).toLocalDate().toString()
+            val sig = listOf(sub.name, amount, period.name, next, account, active).joinToString("|")
+            if (sig == sub.notionSig && sub.notionPageId != null) continue
+            if (sub.notionPageId == null && !active) continue
+            val body = buildJsonObject {
+                put(titleProp, NotionApi.title(sub.name))
+                amountProp?.let { put(it, NotionApi.number(amount)) }
+                dateProp?.let { put(it, NotionApi.date(next)) }
+                periodProp?.let { put(it, NotionApi.select(period.title)) }
+                activeProp?.let { put(it, NotionApi.checkbox(active)) }
+                if (accProp != null && account != null) put(accProp, NotionApi.relation(account))
+                if (marked) put(MARKER, NotionApi.richText("sub:${sub.id}"))
+            }
+            val pageId = sub.notionPageId?.let { id ->
+                try {
+                    api.updatePage(id, body)
+                    id
+                } catch (e: ApiException) {
+                    if (e.code != 404 && !NotionApi.isArchived(e)) throw e
+                    null
+                }
+            } ?: (if (marked) runCatching { api.findPage(dsId, MARKER, "sub:${sub.id}") }.getOrNull() else null)
+                ?.also { api.updatePage(it, body) }
+            ?: api.createPage(dsId, body)
+            db.subscriptions().setNotion(sub.id, pageId, sig)
+        }
+    }
+
     private fun markerOf(tx: TransactionEntity) = "${tx.id}-${tx.createdAt}"
 
     /** Adds the marker column to the data source if it's missing; false if Notion doesn't let us. */
@@ -520,26 +577,42 @@ class NotionSync(private val repo: Repository) {
         )
         val linked = mutableListOf<AccountEntity>()
         val roles = try {
-            val accounts = api.createDatabase(page, "Accounts", icon("library"), buildJsonObject { put("Account", title()); put("Початкова Сума", money()) })
-            val categories = api.createDatabase(page, "Categories", icon("grid"), buildJsonObject {
+            val accounts = api.createDatabase(page, "Рахунки", icon("library"), buildJsonObject { put("Account", title()); put("Початкова Сума", money()) })
+            val categories = api.createDatabase(page, "Категорії", icon("grid"), buildJsonObject {
                 put("Category", title()); put("Місячний бюджет", money())
             })
-            val expenses = api.createDatabase(page, "Expenses", icon("arrow-up-line"), buildJsonObject {
+            val expenses = api.createDatabase(page, "Витрати", icon("arrow-up-line"), buildJsonObject {
                 put("Витрати", title()); put("Сума", money()); put("Дата", date())
                 put("Рахунок", relation(accounts, "Expenses"))
                 put("Категорія", relation(categories, "Expenses"))
                 put("Expense This Month", formula("if(formatDate(prop(\"Дата\"), \"YYYY-MM\") == formatDate(now(), \"YYYY-MM\"), prop(\"Сума\"), 0)"))
                 put(MARKER, text())
             })
-            val incomes = api.createDatabase(page, "Incomes", icon("arrow-down-line"), buildJsonObject {
+            val incomes = api.createDatabase(page, "Доходи", icon("arrow-down-line"), buildJsonObject {
                 put("Дохід", title()); put("Сума", money()); put("Дата", date())
                 put("Рахунок", relation(accounts, "Incomes"))
                 put(MARKER, text())
             })
-            val transfers = api.createDatabase(page, "Transfers", icon("repeat"), buildJsonObject {
+            val transfers = api.createDatabase(page, "Перекази", icon("repeat"), buildJsonObject {
                 put("Перекази", title()); put("Сума", money()); put("Дата", date())
                 put("З Рахунку", relation(accounts, "TransferOut"))
                 put("На Рахунок", relation(accounts, "TransferToAccount"))
+                put(MARKER, text())
+            })
+            val subscriptions = api.createDatabase(page, "Підписки", icon("refresh"), buildJsonObject {
+                put("Підписка", title()); put("Сума", money()); put("Наступне списання", date())
+                put("Період", buildJsonObject {
+                    putJsonObject("select") {
+                        putJsonArray("options") {
+                            Period.entries.forEach { p -> add(buildJsonObject { put("name", p.title) }) }
+                        }
+                    }
+                })
+                put("Рахунок", relation(accounts, "Subscriptions"))
+                put("Активна", buildJsonObject { putJsonObject("checkbox") {} })
+                put("Щомісяця", formula(
+                    "if(prop(\"Активна\"), if(prop(\"Період\") == \"щотижня\", prop(\"Сума\") * 52 / 12, if(prop(\"Період\") == \"щороку\", prop(\"Сума\") / 12, prop(\"Сума\"))), 0)"
+                ))
                 put(MARKER, text())
             })
 
@@ -593,7 +666,7 @@ class NotionSync(private val repo: Repository) {
 
             mapOf(
                 NotionRole.EXPENSES to expenses, NotionRole.INCOMES to incomes, NotionRole.TRANSFERS to transfers,
-                NotionRole.ACCOUNTS to accounts, NotionRole.CATEGORIES to categories,
+                NotionRole.ACCOUNTS to accounts, NotionRole.CATEGORIES to categories, NotionRole.SUBSCRIPTIONS to subscriptions,
             ).mapValues { (_, id) -> api.dataSource(id) ?: throw ApiException(500, "Notion не повернув створену базу") }
         } catch (e: Exception) {
             // Don't leave a half-built page behind: a retry would add a second one.
