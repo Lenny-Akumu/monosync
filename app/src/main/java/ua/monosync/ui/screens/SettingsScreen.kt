@@ -186,7 +186,11 @@ fun SettingsScreen(
         Group {
             SettingRow(
                 Icons.Rounded.Dashboard, "Оформлення",
-                (if (settings.homeStyle == HomeStyle.BENTO) "Бенто" else "Класичний") + " · " + CardStyle.title(settings.cardStyle),
+                when (settings.homeStyle) {
+                    HomeStyle.BENTO -> "Бенто · " + CardStyle.title(settings.cardStyle)
+                    HomeStyle.PREMIUM -> "Преміум"
+                    else -> "Класичний · " + CardStyle.title(settings.cardStyle)
+                },
                 trailing = chevron, onClick = onAppearance,
             )
             GroupDivider()

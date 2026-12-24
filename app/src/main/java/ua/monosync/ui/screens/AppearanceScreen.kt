@@ -57,11 +57,17 @@ fun AppearanceScreen(
     SubScreen("Оформлення", onBack) {
         SectionLabel("Стиль")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(HomeStyle.CLASSIC to "Класичний", HomeStyle.BENTO to "Бенто").forEach { (id, label) ->
-                Choice(Modifier.weight(1f), label, settings.homeStyle == id, { onHomeStyle(id) }, 120) { stylePic(id == HomeStyle.BENTO) }
+            listOf(HomeStyle.CLASSIC to "Класичний", HomeStyle.BENTO to "Бенто", HomeStyle.PREMIUM to "Преміум").forEach { (id, label) ->
+                Choice(Modifier.weight(1f), label, settings.homeStyle == id, { onHomeStyle(id) }, 120) {
+                    if (id == HomeStyle.PREMIUM) premiumPic() else stylePic(id == HomeStyle.BENTO)
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
+        if (settings.homeStyle == HomeStyle.PREMIUM) {
+            Hint("У преміум-стилі картки гортаються в шапці головної, а баланс вибраної картки показується великими цифрами під нею.")
+            Spacer(Modifier.height(8.dp))
+        } else {
         SectionLabel("Картки на головній")
         val dark = bento
         CardStyle.all.chunked(2).forEach { pair ->
@@ -73,9 +79,10 @@ fun AppearanceScreen(
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+        }
         SectionLabel("Ефекти й іконка")
         Group {
-            if (!bento && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (settings.homeStyle == HomeStyle.CLASSIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 SettingRow(
                     Icons.Rounded.Palette, "Кольори зі шпалер", "Material You, як у системних застосунках Pixel",
                     trailing = { Switch(checked = settings.dynamicColor, onCheckedChange = onDynamicColor) },
@@ -135,6 +142,22 @@ private fun DrawScope.stylePic(bento: Boolean) {
         box(x0 + p + pw * 0.82f, p * 2, pw * 0.2f, size.height * 0.34f, Color(0xFF386663), 16f)
         repeat(3) { box(x0 + p, size.height * 0.5f + it * size.height * 0.13f, pw - 2 * p, size.height * 0.1f, Color(0xFFE2E3D8), 8f) }
     }
+}
+
+private fun DrawScope.premiumPic() {
+    val pw = size.height * 0.56f
+    val x0 = (size.width - pw) / 2
+    box(x0, 0f, pw, size.height, Color.White, 22f)
+    box(x0, 0f, pw, size.height * 0.42f, Color(0xFF3A1A12), 22f)
+    drawCircle(Color(0xFF8A4A2A).copy(alpha = 0.7f), pw * 0.25f, Offset(x0 + pw * 0.3f, size.height * 0.16f))
+    drawCircle(Color(0xFF6B2A1A).copy(alpha = 0.8f), pw * 0.2f, Offset(x0 + pw * 0.75f, size.height * 0.28f))
+    box(x0 + pw * 0.08f, size.height * 0.24f, pw * 0.84f, size.height * 0.14f, Color.Black.copy(alpha = 0.3f), 10f)
+    box(x0, size.height * 0.36f, pw, size.height * 0.64f, Color.White, 22f)
+    box(x0 + pw * 0.1f, size.height * 0.45f, pw * 0.7f, size.height * 0.1f, Color(0xFF111111), 6f)
+    box(x0 + pw * 0.1f, size.height * 0.6f, pw * 0.37f, size.height * 0.09f, Color(0xFFEFEFEC), 14f)
+    box(x0 + pw * 0.53f, size.height * 0.6f, pw * 0.37f, size.height * 0.09f, Color(0xFFEFEFEC), 14f)
+    box(x0 + pw * 0.1f, size.height * 0.74f, pw * 0.8f, size.height * 0.1f, Color(0xFFF6F6F4), 10f)
+    box(x0 + pw * 0.16f, size.height * 0.81f, pw * 0.4f, size.height * 0.015f, Color(0xFF18B04A), 3f)
 }
 
 private fun DrawScope.cardPic(style: String, dark: Boolean) {

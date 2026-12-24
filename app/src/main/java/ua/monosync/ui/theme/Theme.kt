@@ -46,6 +46,38 @@ private val DarkFallback = darkColorScheme(
     onSurface = Color(0xFFE2E3D8), onSurfaceVariant = Color(0xFFC5C8BA), outline = Color(0xFF8F9285), outlineVariant = Color(0xFF44483D),
 )
 
+private val PremiumLight = lightColorScheme(
+    primary = Color(0xFF111111), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE7F8EC), onPrimaryContainer = Color(0xFF0E5A27),
+    secondary = Color(0xFF3A3A38), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFF2F2F0), onSecondaryContainer = Color(0xFF111111),
+    tertiary = Color(0xFF18B04A), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE7F8EC), onTertiaryContainer = Color(0xFF0E5A27),
+    background = Color.White, onBackground = Color(0xFF111111),
+    surface = Color.White, onSurface = Color(0xFF111111),
+    surfaceVariant = Color(0xFFF2F2F0), onSurfaceVariant = Color(0xFF6B6B66),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF6F6F4),
+    surfaceContainer = Color(0xFFF2F2F0), surfaceContainerHigh = Color(0xFFEFEFEC), surfaceContainerHighest = Color(0xFFE6E6E2),
+    outline = Color(0xFFC9C9C4), outlineVariant = Color(0xFFE6E6E2),
+    error = Color(0xFFD92D20),
+)
+
+private val PremiumDark = darkColorScheme(
+    primary = Color.White, onPrimary = Color.Black,
+    primaryContainer = Color(0xFF123A22), onPrimaryContainer = Color(0xFFB8F5C9),
+    secondary = Color(0xFFD1D1D6), onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF2C2C2E), onSecondaryContainer = Color.White,
+    tertiary = Color(0xFF30D158), onTertiary = Color.Black,
+    tertiaryContainer = Color(0xFF123A22), onTertiaryContainer = Color(0xFFB8F5C9),
+    background = Color.Black, onBackground = Color.White,
+    surface = Color.Black, onSurface = Color.White,
+    surfaceVariant = Color(0xFF1C1C1E), onSurfaceVariant = Color(0xFF8E8E93),
+    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF1C1C1E),
+    surfaceContainer = Color(0xFF1C1C1E), surfaceContainerHigh = Color(0xFF2C2C2E), surfaceContainerHighest = Color(0xFF3A3A3C),
+    outline = Color(0xFF48484A), outlineVariant = Color(0xFF2C2C2E),
+    error = Color(0xFFFF453A),
+)
+
 private val BentoScheme = darkColorScheme(
     primary = Color(0xFFC8F169), onPrimary = Color(0xFF111312),
     primaryContainer = Color(0xFFC8F169), onPrimaryContainer = Color(0xFF111312),
@@ -106,29 +138,32 @@ val MonoRounded = FontFamily(Font(R.font.mono_rounded, FontWeight.Black))
 val Unbounded = FontFamily(Font(R.font.unbounded_bold, FontWeight.Bold))
 
 @Immutable
-data class Look(val bento: Boolean, val display: FontFamily)
+data class Look(val bento: Boolean, val display: FontFamily, val premium: Boolean = false)
 
 val LocalLook = staticCompositionLocalOf { Look(false, MonoRounded) }
 
 @Composable
-fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, content: @Composable () -> Unit) {
+fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, premium: Boolean = false, content: @Composable () -> Unit) {
     val dark = bento || isSystemInDarkTheme()
     val context = LocalContext.current
     val scheme = when {
         bento -> BentoScheme
+        premium -> if (dark) PremiumDark else PremiumLight
         dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> DarkFallback
         else -> LightFallback
     }
-    val money = if (bento) {
+    val money = if (premium) {
+        MoneyColors(if (dark) Color(0xFF30D158) else Color(0xFF18B04A), scheme.onSurface, Color(0xFF5E9CFF), if (dark) Color(0xFFFF453A) else Color(0xFFD92D20))
+    } else if (bento) {
         MoneyColors(Bento.Lime, scheme.onSurface, Bento.Sky, Bento.Coral)
     } else if (dark) {
         MoneyColors(Color(0xFF8FD89A), scheme.onSurface, Color(0xFFAAC7FF), Color(0xFFFFB4AB))
     } else {
         MoneyColors(Color(0xFF2E6B3A), scheme.onSurface, Color(0xFF415F91), Color(0xFFBA1A1A))
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalMoneyColors provides money, LocalLook provides Look(bento, if (bento) Unbounded else MonoRounded)) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalMoneyColors provides money, LocalLook provides Look(bento, if (bento) Unbounded else MonoRounded, premium)) {
         MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, content = content)
     }
 }

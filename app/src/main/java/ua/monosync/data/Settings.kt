@@ -101,6 +101,7 @@ data class AppSettings(
 object HomeStyle {
     const val CLASSIC = "classic"
     const val BENTO = "bento"
+    const val PREMIUM = "premium"
 }
 
 class Settings(private val context: Context) {
