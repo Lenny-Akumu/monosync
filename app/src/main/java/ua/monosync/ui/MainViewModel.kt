@@ -341,6 +341,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Misc
 
     fun setHomeStyle(v: String) = viewModelScope.launch { repo.settings.setHomeStyle(v) }
+    fun setSnow(v: Boolean) = viewModelScope.launch { repo.settings.setSnow(v) }
+    fun setWinterIcon(v: Boolean) = viewModelScope.launch {
+        repo.settings.setWinterIcon(v)
+        ua.monosync.ui.components.AppIcon.apply(app, v)
+    }
     fun accountTx(id: String) = repo.forAccount(id)
     fun observeTx(id: Long) = repo.observeTx(id)
     fun setDynamicColor(v: Boolean) = viewModelScope.launch { repo.settings.setDynamicColor(v) }

@@ -306,6 +306,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onDynamicColor = { vm.setDynamicColor(it) },
                     onHomeStyle = { vm.setHomeStyle(it) },
                     onNotifyOnRecord = { vm.setNotifyOnRecord(it) },
+                    onSnow = { vm.setSnow(it) },
+                    onWinterIcon = { vm.setWinterIcon(it) },
                 )
             }
             composable("mono") {
