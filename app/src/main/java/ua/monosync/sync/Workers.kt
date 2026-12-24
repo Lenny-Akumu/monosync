@@ -126,11 +126,13 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             Result.success()
         } catch (e: ApiException) {
             repo.settings.setMonoStatus(e.message)
+            repo.logError("Monobank", e.message)
             if ((e.code == 429 || e.code >= 500) && runAttemptCount < 3) Result.retry() else Result.failure()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             repo.settings.setMonoStatus(e.message ?: e.javaClass.simpleName)
+            repo.logError("Monobank", e.message ?: e.javaClass.simpleName)
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }
@@ -150,6 +152,7 @@ class NotionWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             throw e
         } catch (e: Exception) {
             app.repo.settings.setNotionStatus(e.message ?: e.javaClass.simpleName)
+            app.repo.logError("Notion", e.message ?: e.javaClass.simpleName)
             if (runAttemptCount < 4) Result.retry() else Result.failure()
         }
     }
@@ -187,11 +190,13 @@ class EbWorker(context: Context, params: WorkerParameters) : CoroutineWorker(con
         } catch (e: ApiException) {
             val msg = if (e.code == 401 || e.code == 403) "Банк відхилив доступ. Увійди ще раз через BankID" else e.message
             repo.settings.updateEb { it.copy(lastError = msg) }
+            repo.logError("Інші банки", msg)
             if ((e.code == 429 || e.code >= 500) && runAttemptCount < 3) Result.retry() else Result.failure()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             repo.settings.updateEb { it.copy(lastError = e.message ?: e.javaClass.simpleName) }
+            repo.logError("Інші банки", e.message ?: e.javaClass.simpleName)
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }

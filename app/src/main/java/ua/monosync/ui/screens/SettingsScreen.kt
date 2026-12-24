@@ -80,6 +80,7 @@ fun SettingsScreen(
     onAccounts: () -> Unit,
     onCategories: () -> Unit,
     onLog: () -> Unit,
+    onErrors: () -> Unit = {},
     onSubscriptions: () -> Unit,
     subscriptionsCount: Int,
     onDynamicColor: (Boolean) -> Unit,
@@ -161,6 +162,8 @@ fun SettingsScreen(
             )
             GroupDivider()
             SettingRow(Icons.AutoMirrored.Rounded.ReceiptLong, "Журнал сповіщень", "Сирі тексти від Mono, щоб перевірити розпізнавання", trailing = chevron, onClick = onLog)
+            GroupDivider()
+            SettingRow(Icons.Rounded.Warning, "Журнал помилок", "Що не дійшло в Notion і збої банків, з повтором", trailing = chevron, onClick = onErrors)
         }
 
         SectionLabel("Вигляд і сповіщення")

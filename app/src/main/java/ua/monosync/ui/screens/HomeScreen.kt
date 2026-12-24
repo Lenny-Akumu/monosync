@@ -29,6 +29,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.IconButtonDefaults
 import ua.monosync.core.Plural
 import ua.monosync.ui.components.FitLine
@@ -172,6 +175,8 @@ fun HomeScreen(
     onSeeAll: () -> Unit,
     subscriptions: List<SubscriptionEntity> = emptyList(),
     onOpenSubscriptions: () -> Unit = {},
+    unread: Int = 0,
+    onOpenInbox: () -> Unit = {},
 ) {
     val look = LocalLook.current
     var reorder by rememberSaveable { mutableStateOf(false) }
@@ -217,6 +222,18 @@ fun HomeScreen(
                 }
             },
             actions = {
+                BadgedBox(
+                    badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } },
+                    modifier = Modifier.padding(end = 8.dp),
+                ) {
+                    FilledTonalIconButton(
+                        onClick = onOpenInbox,
+                        shape = if (look.bento) CircleShape else RoundedCornerShape(14.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                    ) {
+                        Icon(if (unread > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, "Сповіщення")
+                    }
+                }
                 if (monoConnected) {
                     val rotation = if (monoRunning) {
                         val t = rememberInfiniteTransition(label = "sync")

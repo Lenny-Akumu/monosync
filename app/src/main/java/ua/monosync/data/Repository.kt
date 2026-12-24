@@ -14,6 +14,13 @@ import ua.monosync.core.Mcc
 import ua.monosync.core.Period
 import ua.monosync.core.SubscriptionDetector
 import ua.monosync.core.NotificationParser
+import java.util.Locale
+import java.time.format.DateTimeFormatter
+import ua.monosync.core.Money
+import ua.monosync.core.Plural
+import ua.monosync.sync.Notifier
+import ua.monosync.data.db.InboxKind
+import ua.monosync.data.db.InboxEntity
 import ua.monosync.core.ParsedNotification
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.AppDatabase
@@ -62,6 +69,60 @@ class Repository(
     fun range(from: Long, to: Long) = db.transactions().observeRange(from, to)
     fun forAccount(id: String) = db.transactions().observeForAccount(id)
     fun observeTx(id: Long) = db.transactions().observe(id)
+    val inbox = db.inbox().observe()
+    val unreadInbox = db.inbox().observeUnread()
+
+    /** Adds an entry to the in-app inbox once per key; [push] also shows a system notification. */
+    suspend fun notify(key: String, kind: String, title: String, text: String, target: String? = null, push: Boolean = true) {
+        val id = db.inbox().insert(InboxEntity(key = key, time = System.currentTimeMillis(), kind = kind, title = title, text = text, target = target))
+        if (id != -1L && push) Notifier.alert(context, id, title, text)
+    }
+
+    val errors = db.inbox().observeErrors()
+    val failedTx = db.transactions().observeFailed()
+
+    /** Keeps a failure in the error log; the same message from one source is kept once an hour. */
+    suspend fun logError(source: String, message: String?) {
+        val text = message?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val now = System.currentTimeMillis()
+        db.inbox().insert(
+            InboxEntity(key = "err:$source:${sha(text)}:${now / 3600_000L}", time = now, kind = InboxKind.ERROR, title = source, text = text, read = true)
+        )
+    }
+
+    suspend fun clearErrors() = db.inbox().clearErrors()
+    suspend fun retryFailed() = db.transactions().retryErrors()
+
+    suspend fun markInboxRead(id: Long) = db.inbox().markRead(id)
+    suspend fun markInboxAllRead() = db.inbox().markAllRead()
+
+    private fun sameService(sub: SubscriptionEntity, name: String): Boolean {
+        val k = SubscriptionDetector.root(SubscriptionDetector.key(name))
+        return k.length >= 3 && (SubscriptionDetector.root(SubscriptionDetector.key(sub.name)) == k ||
+            SubscriptionDetector.root(SubscriptionDetector.key(sub.key.replace(suffixRx, ""))) == k)
+    }
+
+    private fun retryHint(sub: SubscriptionEntity?): String = when {
+        sub == null -> ""
+        sub.retryDays > 0 -> " Повторна спроба зазвичай через ~${Plural.days(sub.retryDays)}, поповни картку до того часу."
+        else -> " Сервіс зазвичай пробує списати ще раз за кілька днів."
+    }
+
+    private suspend fun declined(title: String?, text: String?, postedAt: Long) {
+        val p = NotificationParser.parse(title, text, allowDeclined = true)
+        val name = p?.description ?: title?.takeUnless { NotificationParser.isDeclined(it) } ?: "Платіж"
+        val cur = p?.currency ?: Currency.UAH
+        val sub = db.subscriptions().all().firstOrNull { !it.dismissed && sameService(it, name) }
+        val body = listOfNotNull(
+            p?.let { "Сума ${Money.format(it.amountMinor, cur)}." },
+            p?.balanceMinor?.let { "На картці ${Money.format(it, cur)}." },
+        ).joinToString(" ") + retryHint(sub)
+        notify(
+            "failed:" + sha("$title|$text|${postedAt / 3600_000L}"), InboxKind.FAILED,
+            "Платіж не пройшов: $name", body.trim().ifBlank { "Банк відхилив платіж." },
+            target = if (sub != null) "subscriptions" else null,
+        )
+    }
 
     sealed interface IngestResult {
         data class Recorded(val tx: TransactionEntity, val account: AccountEntity, val newAccount: Boolean) : IngestResult
@@ -81,6 +142,10 @@ class Repository(
         val rawId = db.raw().insert(RawNotificationEntity(hash = hash, postedAt = postedAt, title = title, text = text, parsed = false))
         if (rawId == -1L) return IngestResult.Duplicate
 
+        if (NotificationParser.isDeclined(title) || NotificationParser.isDeclined(text)) {
+            runCatching { declined(title, text, postedAt) }
+            return IngestResult.Ignored
+        }
         val parsed = NotificationParser.parse(title, text) ?: return IngestResult.Ignored
         val settingsNow = settings.current()
 
@@ -759,6 +824,11 @@ class Repository(
                 ?: free.firstOrNull { it.key == d.key }
             if (e != null) { pairs[i] = e; free.remove(e) }
         }
+        // Found automatically but no longer backed by charges (they were declined payments or got removed).
+        free.filter { !it.manual && !it.userEdited }.forEach { e ->
+            val backed = charges.any { base(it.name) == base(e.key) && it.time >= e.lastCharge - day }
+            if (!backed || now - e.lastCharge > Period.byName(e.period).days * 3 * day / 2) db.subscriptions().delete(e.id)
+        }
         found.forEachIndexed { i, d ->
             val e = pairs[i]
             if (e == null) {
@@ -775,6 +845,14 @@ class Repository(
                     )
                 )
             } else if (d.lastCharge > e.lastCharge || (!e.userEdited && e.nextCharge != d.nextCharge) || d.retryDays != e.retryDays) {
+                if (d.lastCharge > e.lastCharge && d.currencyIso == e.currency && d.amountMinor > e.amount + maxOf(e.amount / 100, 1)) {
+                    val cur = Currency.byIso(e.currency)
+                    val pct = (d.amountMinor - e.amount) * 100 / maxOf(e.amount, 1)
+                    notify(
+                        "price:${e.id}:${d.amountMinor}", InboxKind.PRICE, "${e.name} подорожчала",
+                        "Було ${Money.format(e.amount, cur)}, тепер ${Money.format(d.amountMinor, cur)} (+$pct%).", "subscriptions",
+                    )
+                }
                 val period = if (e.userEdited) Period.byName(e.period) else d.period
                 db.subscriptions().update(
                     e.copy(
@@ -789,6 +867,17 @@ class Repository(
                 )
             }
         }
+        val fmt = DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("uk-UA"))
+        db.subscriptions().all().filter {
+            !it.dismissed && it.nextCharge in (now - (5 + it.retryDays) * day)..(now - day) && it.lastCharge < it.nextCharge - 3 * day
+        }.forEach {
+            val date = fmt.format(Instant.ofEpochMilli(it.nextCharge).atZone(zone))
+            notify(
+                "missed:${it.id}:${it.nextCharge}", InboxKind.MISSED, "${it.name} не списалась вчасно",
+                "Списання очікувалось $date. Якщо платіж не пройшов, перевір баланс картки." + retryHint(it), "subscriptions",
+            )
+        }
+        db.inbox().deleteOlder(now - 120 * day)
         // A missed charge waits for its usual retry before the date moves on.
         db.subscriptions().all().filter {
             !it.dismissed && it.nextCharge < now - (5 + it.retryDays) * day &&
@@ -858,6 +947,13 @@ class Repository(
                 val daysLeft = ChronoUnit.DAYS.between(today, dueDay).toInt()
                 if (daysLeft < 0 || daysLeft > s.subRemindDays || sub.nextCharge < now - day) return@mapNotNull null
                 db.subscriptions().update(sub.copy(notifiedFor = sub.nextCharge))
+                val cur = Currency.byIso(sub.currency)
+                notify(
+                    "due:${sub.id}:${sub.nextCharge}", InboxKind.DUE, "Скоро списання: ${sub.name}",
+                    (if (daysLeft == 0) "Сьогодні" else if (daysLeft == 1) "Завтра" else "Через ${Plural.days(daysLeft)}") +
+                        " · ${Money.format(sub.amount, cur)}",
+                    "subscriptions", push = false,
+                )
                 sub to daysLeft
             }
     }

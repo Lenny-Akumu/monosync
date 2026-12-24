@@ -110,6 +110,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE syncState IN ('PENDING','ERROR') ORDER BY time")
     suspend fun pendingSync(): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE syncState = 'ERROR' ORDER BY time DESC LIMIT 200")
+    fun observeFailed(): Flow<List<TransactionEntity>>
+
     @Query("SELECT COUNT(*) FROM transactions WHERE syncState IN ('PENDING','ERROR') AND deleted = 0")
     fun observePendingCount(): Flow<Int>
 
@@ -233,15 +236,43 @@ interface SubscriptionDao {
     suspend fun delete(id: Long)
 }
 
+@Dao
+interface InboxDao {
+    @Query("SELECT * FROM inbox WHERE kind != 'error' ORDER BY time DESC LIMIT 300")
+    fun observe(): Flow<List<InboxEntity>>
+
+    @Query("SELECT * FROM inbox WHERE kind = 'error' ORDER BY time DESC LIMIT 300")
+    fun observeErrors(): Flow<List<InboxEntity>>
+
+    @Query("DELETE FROM inbox WHERE kind = 'error'")
+    suspend fun clearErrors()
+
+    @Query("SELECT COUNT(*) FROM inbox WHERE read = 0 AND kind != 'error'")
+    fun observeUnread(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(item: InboxEntity): Long
+
+    @Query("UPDATE inbox SET read = 1 WHERE id = :id")
+    suspend fun markRead(id: Long)
+
+    @Query("UPDATE inbox SET read = 1 WHERE read = 0")
+    suspend fun markAllRead()
+
+    @Query("DELETE FROM inbox WHERE time < :before")
+    suspend fun deleteOlder(before: Long)
+}
+
 @Database(
     entities = [
         AccountEntity::class, TransactionEntity::class, CategoryEntity::class, RuleEntity::class,
-        RawNotificationEntity::class, SubscriptionEntity::class,
+        RawNotificationEntity::class, SubscriptionEntity::class, InboxEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
+    abstract fun inbox(): InboxDao
     abstract fun accounts(): AccountDao
     abstract fun transactions(): TransactionDao
     abstract fun categories(): CategoryDao
@@ -252,9 +283,20 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "monosync.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .fallbackToDestructiveMigration()
                 .build()
+    }
+}
+
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `inbox` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `key` TEXT NOT NULL, " +
+                "`time` INTEGER NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                "`read` INTEGER NOT NULL, `target` TEXT)"
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_inbox_key` ON `inbox` (`key`)")
     }
 }
 

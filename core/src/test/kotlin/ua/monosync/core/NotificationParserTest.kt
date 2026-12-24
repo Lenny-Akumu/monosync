@@ -364,5 +364,6 @@ class NotificationParserTest {
     fun declinedPaymentIsNotAnOperation() {
         assertNull(NotificationParser.parse("Netflix", "Відмова: недостатньо коштів\n−299 ₴"))
         assertNull(NotificationParser.parse("Spotify", "Payment declined 199 UAH"))
+        assertNull(NotificationParser.parse("Discord", "Потрібно поповнити картку\n279.99 ₴"))
     }
 }

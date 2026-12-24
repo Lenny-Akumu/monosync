@@ -25,6 +25,7 @@ object Notifier {
     private const val CH_ACCOUNTS = "accounts"
     private const val CH_RECORDS = "records"
     private const val CH_SUBS = "subscriptions"
+    private const val CH_ALERTS = "alerts"
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -37,6 +38,11 @@ object Notifier {
         nm.createNotificationChannel(
             NotificationChannel(CH_SUBS, "Нагадування про підписки", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "За кілька днів до списання за підпискою"
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_ALERTS, "Важливе про гроші", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Платіж не пройшов, підписка не списалась або подорожчала"
             }
         )
         nm.createNotificationChannel(
@@ -90,6 +96,20 @@ object Notifier {
             .setContentIntent(open(context, "subscriptions" to "open"))
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(("sub" + sub.id).hashCode(), n) }
+    }
+
+    fun alert(context: Context, id: Long, title: String, text: String) {
+        if (!allowed(context)) return
+        val n = NotificationCompat.Builder(context, CH_ALERTS)
+            .setSmallIcon(R.drawable.ic_stat_mono)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(open(context, "inbox" to id.toString()))
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(("inbox" + id).hashCode(), n) }
     }
 
     fun recorded(context: Context, tx: TransactionEntity, categoryName: String?) {
