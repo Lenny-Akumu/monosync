@@ -296,6 +296,7 @@ class NotionSync(private val repo: Repository) {
             }
         }
         settings.setNotionStatus(lastError)
+        repo.logError("Notion", lastError)
         return PushResult(sent, failed, lastError)
     }
 

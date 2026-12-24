@@ -100,20 +100,21 @@ object NotificationParser {
 
     private val declinedRx = Regex(
         "$L(?:відмов|отказ|відхилен|отклон|недостатньо (?:коштів|грошей)|недостаточно средств|не вдалося списати|" +
-            "не пройшл|не прошл|declined|insufficient funds|payment failed)",
+            "не пройшл|не прошл|потрібно поповнити|поповніть картку|пополните карту|необходимо пополнить|" +
+            "declined|insufficient funds|payment failed)",
         I,
     )
 
     /** A failed card payment: nothing was charged, so it isn't an operation. */
     fun isDeclined(text: String?): Boolean = text != null && declinedRx.containsMatchIn(text)
 
-    fun parse(title: String?, text: String?): ParsedNotification? {
+    fun parse(title: String?, text: String?, allowDeclined: Boolean = false): ParsedNotification? {
         val lines = listOfNotNull(title, text)
             .flatMap { it.split('\n') }
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
-        if (lines.isEmpty() || lines.any { isDeclined(it) }) return null
+        if (lines.isEmpty() || (!allowDeclined && lines.any { isDeclined(it) })) return null
 
         val otherAmount = lines.any { !noteRx.containsMatchIn(it) && (amountSuffix.containsMatchIn(it.replace(balance, "")) || amountPrefix.containsMatchIn(it.replace(balance, ""))) }
         var amount: Long? = null

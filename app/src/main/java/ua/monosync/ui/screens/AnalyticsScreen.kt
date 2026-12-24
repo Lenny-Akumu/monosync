@@ -129,6 +129,23 @@ private fun palette(): List<Color> {
     }
 }
 
+/** Spending at the current pace by the month's end; null outside the current month or in its first days. */
+private fun forecast(s: Stats): Long? {
+    val today = LocalDate.now()
+    if (s.month != YearMonth.from(today) || today.dayOfMonth < 3 || s.spent <= 0) return null
+    return s.spent * s.month.lengthOfMonth() / today.dayOfMonth
+}
+
+private fun forecastText(s: Stats): String? {
+    val f = forecast(s) ?: return null
+    val base = "За такого темпу до кінця місяця ~${Money.formatShort(f, s.currency)}"
+    return when {
+        s.budget > 0 && f > s.budget -> "$base, це на ${Money.formatShort(f - s.budget, s.currency)} більше за бюджет"
+        s.budget > 0 -> "$base, у бюджет вкладаєшся"
+        else -> base
+    }
+}
+
 private fun spentOf(list: List<TransactionEntity>) = list.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount }
 
 private fun perDay(month: YearMonth, list: List<TransactionEntity>): LongArray {
@@ -316,6 +333,7 @@ private fun Overview(s: Stats) {
             Text("Витрачено за місяць", style = MaterialTheme.typography.labelLarge, color = fg.copy(alpha = 0.7f))
             FitLine(Money.format(s.spent, s.currency), big(40))
             deltaText(s.spent, s.prevSpent)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.7f)) }
+            forecastText(s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.85f)) }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
@@ -407,6 +425,7 @@ private fun BudgetPane(s: Stats) {
                 "${s.spent * 100 / s.budget}%" to "бюджету",
                 if (daysLeft > 0 && left > 0) Money.formatShort(left / daysLeft, s.currency) to "на день" else null,
                 if (daysLeft > 0) "$daysLeft" to Plural.form(daysLeft.toLong(), "день лишився", "дні лишилось", "днів лишилось") else null,
+                forecast(s)?.let { Money.formatShort(it, s.currency) to "прогноз" },
             ).forEach { (v, l) ->
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(scheme.surfaceContainerHigh).padding(vertical = 10.dp),

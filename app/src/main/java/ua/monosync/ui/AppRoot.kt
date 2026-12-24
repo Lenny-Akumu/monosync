@@ -57,6 +57,8 @@ import kotlinx.coroutines.flow.flowOf
 import ua.monosync.ui.theme.LocalLook
 import ua.monosync.ui.screens.AccountDialog
 import ua.monosync.ui.screens.AccountScreen
+import ua.monosync.ui.screens.InboxScreen
+import ua.monosync.ui.screens.ErrorLogScreen
 import ua.monosync.ui.screens.Tabs
 import ua.monosync.ui.screens.accentFor
 import ua.monosync.ui.screens.homeCards
@@ -105,6 +107,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val subscriptions by vm.subscriptions.collectAsStateWithLifecycle()
+    val unreadInbox by vm.unreadInbox.collectAsStateWithLifecycle()
 
     // Ids (not entities) so open sheets and dialogs survive configuration changes.
     var openTxId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -129,6 +132,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             is DeepLink.Account -> accounts.firstOrNull { it.id == deepLink.id }?.let { openAccountId = it.id; onDeepLinkHandled() }
             is DeepLink.Transaction -> recent.firstOrNull { it.id == deepLink.id }?.let { openTxId = it.id; onDeepLinkHandled() }
             DeepLink.Subscriptions -> { nav.navigate("subscriptions") { launchSingleTop = true }; onDeepLinkHandled() }
+            is DeepLink.Inbox -> { vm.markInboxRead(deepLink.id); nav.navigate("inbox") { launchSingleTop = true }; onDeepLinkHandled() }
             null -> Unit
         }
     }
@@ -207,6 +211,32 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onSeeAll = { go("transactions") },
                     subscriptions = subscriptions,
                     onOpenSubscriptions = { go("subscriptions") },
+                    unread = unreadInbox,
+                    onOpenInbox = { go("inbox") },
+                )
+            }
+            composable("errors") {
+                val errors by vm.errors.collectAsStateWithLifecycle()
+                val failed by vm.failedTx.collectAsStateWithLifecycle()
+                ErrorLogScreen(
+                    errors = errors,
+                    failed = failed,
+                    onBack = { nav.popBackStack() },
+                    onRetry = { vm.retryFailed() },
+                    onClear = { vm.clearErrors() },
+                    onOpenTx = { openTxId = it.id },
+                )
+            }
+            composable("inbox") {
+                val items by vm.inbox.collectAsStateWithLifecycle()
+                InboxScreen(
+                    items = items,
+                    onBack = { nav.popBackStack() },
+                    onOpen = { item ->
+                        vm.markInboxRead(item.id)
+                        item.target?.let { go(it) }
+                    },
+                    onReadAll = { vm.markInboxAllRead() },
                 )
             }
             composable(
@@ -270,6 +300,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onAccounts = { go("accounts") },
                     onCategories = { go("categories") },
                     onLog = { go("log") },
+                    onErrors = { go("errors") },
                     onSubscriptions = { go("subscriptions") },
                     subscriptionsCount = subscriptions.size,
                     onDynamicColor = { vm.setDynamicColor(it) },

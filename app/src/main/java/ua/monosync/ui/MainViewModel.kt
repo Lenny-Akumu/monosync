@@ -56,6 +56,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val rawLog = repo.db.raw().observe().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val rules = repo.db.rules().observeAll().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val subscriptions = repo.db.subscriptions().observeActive().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val inbox = repo.inbox.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    val unreadInbox = repo.unreadInbox.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    fun markInboxRead(id: Long) = viewModelScope.launch { repo.markInboxRead(id) }
+    fun markInboxAllRead() = viewModelScope.launch { repo.markInboxAllRead() }
+    val errors = repo.errors.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    val failedTx = repo.failedTx.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    fun clearErrors() = viewModelScope.launch { repo.clearErrors() }
+    fun retryFailed() = viewModelScope.launch {
+        repo.retryFailed()
+        SyncScheduler.notionNow(app)
+    }
     val monoToken = repo.secrets.monoToken
     val notionToken = repo.secrets.notionToken
 

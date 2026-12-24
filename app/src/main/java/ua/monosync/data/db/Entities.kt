@@ -88,6 +88,27 @@ data class CategoryEntity(
     val sortOrder: Int = 0,
 )
 
+object InboxKind {
+    const val FAILED = "failed"
+    const val MISSED = "missed"
+    const val PRICE = "price"
+    const val DUE = "due"
+    const val INFO = "info"
+    const val ERROR = "error"
+}
+
+@Entity(tableName = "inbox", indices = [Index(value = ["key"], unique = true)])
+data class InboxEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val key: String,
+    val time: Long,
+    val kind: String,
+    val title: String,
+    val text: String,
+    val read: Boolean = false,
+    val target: String? = null,
+)
+
 @Entity(tableName = "subscriptions", indices = [Index(value = ["key"], unique = true)])
 data class SubscriptionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
