@@ -38,6 +38,9 @@ interface AccountDao {
     @Query("UPDATE accounts SET balance = :balance, updatedAt = :at WHERE id = :id AND (balance IS NULL OR updatedAt <= :at)")
     suspend fun setBalanceIfNewer(id: String, balance: Long, at: Long)
 
+    @Query("UPDATE accounts SET skin = :skin WHERE id = :id")
+    suspend fun setSkin(id: String, skin: String?)
+
     @Query("UPDATE accounts SET notionAccountId = :notionId WHERE id = :id")
     suspend fun setNotionAccount(id: String, notionId: String)
 
@@ -85,6 +88,12 @@ interface TransactionDao {
             "AND time BETWEEN :from AND :to"
     )
     suspend fun unmatched(accountId: String, from: Long, to: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE monoId IS NULL AND deleted = 0 AND source = 'NOTIFICATION' AND time BETWEEN :from AND :to")
+    suspend fun fromNotificationsBetween(from: Long, to: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE deleted = 0 AND source = 'API' AND time BETWEEN :from AND :to")
+    suspend fun apiRowsBetween(from: Long, to: Long): List<TransactionEntity>
 
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND rawText IS NOT NULL AND source = 'NOTIFICATION' AND time >= :from")
     suspend fun fromNotificationsSince(from: Long): List<TransactionEntity>
@@ -271,7 +280,7 @@ interface InboxDao {
         AccountEntity::class, TransactionEntity::class, CategoryEntity::class, RuleEntity::class,
         RawNotificationEntity::class, SubscriptionEntity::class, InboxEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -286,9 +295,15 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "monosync.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .fallbackToDestructiveMigration()
                 .build()
+    }
+}
+
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE accounts ADD COLUMN skin TEXT")
     }
 }
 

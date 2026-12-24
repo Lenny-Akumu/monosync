@@ -1,5 +1,7 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.ui.components.CardSkin
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -180,14 +182,17 @@ fun AccountScreen(
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") }
             Text(account.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, "Налаштування картки") }
+            IconButton(onClick = onEdit) { Icon(Icons.Rounded.Settings, "Налаштування картки") }
         }
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             item(key = "head") {
-                Surface(shape = RoundedCornerShape(32.dp), color = accent.first, contentColor = accent.second, modifier = Modifier.fillMaxWidth()) {
+                val headFg = if (account.skin != null) Color.White else accent.second
+                Surface(shape = RoundedCornerShape(32.dp), color = accent.first, contentColor = headFg, modifier = Modifier.fillMaxWidth()) {
+                    Box {
+                    Box(Modifier.matchParentSize()) { CardSkin(account.skin) }
                     Column(Modifier.padding(22.dp)) {
                         Row {
                             Text("Баланс", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
@@ -201,14 +206,15 @@ fun AccountScreen(
                         val goal = account.goal
                         if (goal != null && goal > 0) {
                             Spacer(Modifier.height(10.dp))
-                            ProgressLine((account.balance ?: 0).toFloat() / goal, accent.second)
+                            ProgressLine((account.balance ?: 0).toFloat() / goal, headFg)
                             Text("ціль ${Money.formatShort(goal, account.cur)}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
                         }
                         Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MiniStat(Modifier.weight(1f), "Витрачено", Money.formatShort(spent, account.cur), accent.second)
-                            MiniStat(Modifier.weight(1f), "Надійшло", Money.formatShort(earned, account.cur), accent.second)
+                            MiniStat(Modifier.weight(1f), "Витрачено", Money.formatShort(spent, account.cur), headFg)
+                            MiniStat(Modifier.weight(1f), "Надійшло", Money.formatShort(earned, account.cur), headFg)
                         }
+                    }
                     }
                 }
                 Spacer(Modifier.height(14.dp))

@@ -15,7 +15,15 @@ import ua.monosync.sync.Notifier
 import ua.monosync.sync.SyncScheduler
 import ua.monosync.update.UpdateWorker
 
-class MonoSyncApp : Application() {
+class MonoSyncApp : Application(), coil.ImageLoaderFactory {
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .components {
+            if (android.os.Build.VERSION.SDK_INT >= 28) add(coil.decode.ImageDecoderDecoder.Factory())
+            else add(coil.decode.GifDecoder.Factory())
+        }
+        .crossfade(true)
+        .build()
+
     lateinit var repo: Repository
         private set
     lateinit var notion: NotionSync

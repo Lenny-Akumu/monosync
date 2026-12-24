@@ -44,6 +44,7 @@ data class AccountEntity(
     val sortOrder: Int = 0,
     val updatedAt: Long = System.currentTimeMillis(),
     val goal: Long? = null,
+    val skin: String? = null,
 )
 
 @Entity(

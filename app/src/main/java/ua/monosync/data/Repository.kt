@@ -158,6 +158,7 @@ class Repository(
         }
 
         val amountAbs = parsed.accountAmountMinor(account.cur)
+            ?: byBalance(account, parsed)
             ?: convert(parsed.amountMinor, parsed.currency ?: account.cur, account.cur)
         val signed = if (parsed.direction == Direction.IN) amountAbs else -amountAbs
         val kind = if (signed > 0) Kind.INCOME else Kind.EXPENSE
@@ -187,6 +188,47 @@ class Repository(
         val saved = db.transactions().byId(id) ?: tx.copy(id = id)
         val merged = mergeOwnTransfer(saved)
         IngestResult.Recorded(merged, db.accounts().byId(account.id) ?: account, newAccount)
+    }
+
+    /** Paid in another currency without a rate: the card's balance before and after tells the real amount. */
+    private suspend fun byBalance(account: AccountEntity, parsed: ParsedNotification): Long? {
+        val cur = parsed.currency ?: return null
+        if (cur == account.cur) return null
+        val before = account.balance ?: return null
+        val after = parsed.balanceMinor ?: return null
+        val delta = abs(before - after)
+        if (delta == 0L) return null
+        val estimate = convert(parsed.amountMinor, cur, account.cur)
+        val ratio = delta.toDouble() / maxOf(estimate, 1L)
+        return delta.takeIf { estimate == parsed.amountMinor || ratio in 0.7..1.3 }
+    }
+
+    /** A statement row and a notification row describe one operation, possibly recorded in another currency. */
+    private fun sameOperation(c: TransactionEntity, amount: Long, operationAmount: Long?): Boolean {
+        if ((c.amount > 0) != (amount > 0)) return false
+        val tol = maxOf(2L, abs(amount) / 100)
+        val op = operationAmount?.let { abs(it) }
+        return abs(abs(c.amount) - abs(amount)) <= tol ||
+            (op != null && c.operationAmount != null && abs(c.operationAmount) == op) ||
+            (op != null && abs(c.amount) == op) ||
+            (c.operationAmount != null && abs(c.operationAmount) == abs(amount))
+    }
+
+    /**
+     * After a statement sync: a notification row that no statement row claimed while one of the synced
+     * cards has the same operation is a mis-recorded copy (wrong card or currency) and goes away.
+     */
+    private suspend fun reconcileNotifications(from: Long, to: Long) {
+        val api = db.transactions().apiRowsBetween(from - 20 * 60_000L, to + 20 * 60_000L)
+        if (api.isEmpty()) return
+        db.transactions().fromNotificationsBetween(from, to - 20 * 60_000L)
+            .filter { !it.userEdited && it.kind != Kind.TRANSFER }
+            .forEach { n ->
+                val twin = api.any { a ->
+                    abs(a.time - n.time) <= 15 * 60_000L && sameOperation(n, a.amount, a.operationAmount) && db.raw().countFor(a.id) == 0
+                }
+                if (twin) deleteTransaction(n)
+            }
     }
 
     /** The statement sync got there first: same card, same sign and amount, close in time. Includes merged and deleted rows. */
@@ -566,6 +608,7 @@ class Repository(
                 if (applyStatementItem(fresh, item, s)) created++
             }
             db.accounts().setLastStatementAt(account.id, now)
+            runCatching { reconcileNotifications(from, now) }
             created
         }
     }
@@ -588,14 +631,15 @@ class Repository(
         }
 
         val candidates = db.transactions().unmatched(account.id, time - 15 * 60_000L, time + 15 * 60_000L)
-            .filter { c ->
-                val tol = maxOf(2L, abs(item.amount) / 100)
-                (c.amount > 0) == (item.amount > 0) &&
-                    (abs(abs(c.amount) - abs(item.amount)) <= tol ||
-                        (item.operationAmount != null && c.operationAmount != null && abs(c.operationAmount) == abs(item.operationAmount)))
-            }
+            .filter { c -> sameOperation(c, item.amount, item.operationAmount) }
             .sortedBy { abs(it.time - time) }
-        val match = candidates.firstOrNull()
+        // A notification recorded on the wrong card (it named none, or a card of another currency).
+        val elsewhere = if (candidates.isEmpty()) {
+            db.transactions().fromNotificationsBetween(time - 15 * 60_000L, time + 15 * 60_000L)
+                .filter { c -> c.accountId != account.id && !c.userEdited && c.kind != Kind.TRANSFER && sameOperation(c, item.amount, item.operationAmount) }
+                .minByOrNull { abs(it.time - time) }
+        } else null
+        val match = candidates.firstOrNull() ?: elsewhere
         val apiDescription = item.description.trim().ifBlank { null }
 
         if (match == null) {
@@ -611,15 +655,19 @@ class Repository(
             val category = match.categoryId
                 ?: if (match.kind == Kind.EXPENSE) pickCategory(newDesc, item.mcc) else null
             val newAmount = if (match.kind == Kind.TRANSFER) match.amount else item.amount
-            val newOp = if (opCurrency != null) item.operationAmount else match.operationAmount
-            val moneyChanged = newAmount != match.amount || newOp != match.operationAmount
+            val moved = match.accountId != account.id
+            val newOp = if (opCurrency != null || moved) item.operationAmount.takeIf { opCurrency != null } else match.operationAmount
+            val moneyChanged = newAmount != match.amount || newOp != match.operationAmount ||
+                match.accountId != account.id || match.currency != account.currency
             write(
                 match.copy(
+                    accountId = account.id,
+                    currency = account.currency,
                     monoId = item.id,
                     mcc = item.mcc,
                     amount = newAmount,
                     operationAmount = newOp,
-                    operationCurrency = opCurrency ?: match.operationCurrency,
+                    operationCurrency = if (moved) opCurrency else opCurrency ?: match.operationCurrency,
                     description = newDesc,
                     genericDescription = if (takeDescription) false else match.genericDescription,
                     balanceAfter = balanceOwn ?: match.balanceAfter,

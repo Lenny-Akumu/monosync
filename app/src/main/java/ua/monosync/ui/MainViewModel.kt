@@ -341,6 +341,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Misc
 
     fun setHomeStyle(v: String) = viewModelScope.launch { repo.settings.setHomeStyle(v) }
+    fun setCardSkin(account: AccountEntity, uri: android.net.Uri?) = viewModelScope.launch {
+        val path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val dir = java.io.File(app.filesDir, "skins").apply { mkdirs() }
+            account.skin?.let { java.io.File(it).delete() }
+            uri ?: return@withContext null
+            val type = app.contentResolver.getType(uri).orEmpty()
+            val ext = when {
+                type.contains("gif") -> "gif"
+                type.contains("png") -> "png"
+                type.contains("webp") -> "webp"
+                else -> "jpg"
+            }
+            val file = java.io.File(dir, "${account.id.hashCode().toUInt()}-${System.currentTimeMillis()}.$ext")
+            runCatching {
+                app.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+                file.absolutePath
+            }.getOrNull()
+        }
+        repo.db.accounts().setSkin(account.id, path)
+    }
     fun setSnow(v: Boolean) = viewModelScope.launch { repo.settings.setSnow(v) }
     fun setWinterIcon(v: Boolean) = viewModelScope.launch {
         repo.settings.setWinterIcon(v)
