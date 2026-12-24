@@ -281,7 +281,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     previous = prevTx,
                     accounts = accounts,
                     categories = categories,
-                    budgetCurrency = settings.notionConfig?.currency?.let { Currency.byCode(it) },
+                    budgetCurrency = settings.notionConfig?.currency?.let { Currency.byCode(it) } ?: Currency.UAH,
                     showSync = settings.notionEnabled,
                     contentPadding = padding,
                     onMonth = vm::setMonth,

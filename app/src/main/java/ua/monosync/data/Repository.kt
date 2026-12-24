@@ -834,7 +834,42 @@ class Repository(
     private val suffixRx = Regex(" (\\d+|#\\d+)$")
 
     /** Looks for regular charges in the last year and keeps the subscriptions table in step. */
+    /**
+     * Notification rows kept in the card currency without a real conversion (a hryvnia amount written as
+     * euros): move them to the card the push really meant, or convert once rates are known.
+     */
+    suspend fun repairCurrencies() = lock.withLock {
+        val accounts = db.accounts().all()
+        val byId = accounts.associateBy { it.id }
+        val s = settings.current()
+        db.transactions().fromNotificationsSince(System.currentTimeMillis() - 420 * day)
+            .filter { !it.userEdited && it.kind != Kind.TRANSFER && it.monoId == null }
+            .forEach { tx ->
+                val acc = byId[tx.accountId] ?: return@forEach
+                val p = NotificationParser.parse(null, tx.rawText) ?: return@forEach
+                val pc = p.currency ?: return@forEach
+                if (pc == acc.cur || abs(tx.amount) != p.amountMinor) return@forEach
+                if (tx.operationCurrency != null && tx.operationAmount?.let { abs(it) } != abs(tx.amount)) return@forEach
+                val sign = if (tx.amount < 0) -1 else 1
+                val guessed = p.cardKey == null || p.cardKey != acc.cardKey
+                val target = if (!guessed) null else
+                    accounts.filter { !it.isJar && !it.hidden && it.cur == pc }.let { l ->
+                        l.firstOrNull { p.cardKey != null && it.cardKey == p.cardKey }
+                            ?: l.firstOrNull { it.id == s.primaryAccountId }
+                            ?: l.firstOrNull { it.confirmed }
+                    }
+                val fixed = if (target != null) {
+                    tx.copy(accountId = target.id, currency = target.currency, operationAmount = null, operationCurrency = null)
+                } else {
+                    val conv = convertOrNull(p.amountMinor, pc, acc.cur) ?: return@forEach
+                    tx.copy(amount = sign * conv, operationAmount = sign * p.amountMinor, operationCurrency = pc.iso)
+                }
+                write(fixed.copy(syncState = resync(tx)))
+            }
+    }
+
     suspend fun refreshSubscriptions(): Unit = subsLock.withLock {
+        runCatching { repairCurrencies() }
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
         db.transactions().fromNotificationsSince(now - 420 * day)
@@ -1008,6 +1043,19 @@ class Repository(
 
     private fun sha(s: String): String =
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    suspend fun convertOrNull(minor: Long, from: Currency, to: Currency): Long? {
+        if (from == to) return minor
+        val rates = runCatching { loadRates() }.getOrNull() ?: return null
+        fun uahPer(c: Currency): Double? {
+            if (c == Currency.UAH) return 1.0
+            val r = rates.items.firstOrNull { it.a == c.iso && it.b == Currency.UAH.iso } ?: return null
+            return r.cross ?: r.sell?.let { s -> r.buy?.let { b -> (s + b) / 2 } ?: s } ?: r.buy
+        }
+        val f = uahPer(from) ?: return null
+        val t = uahPer(to) ?: return null
+        return Math.round(minor * f / t)
+    }
 
     suspend fun convert(minor: Long, from: Currency, to: Currency): Long {
         if (from == to) return minor
