@@ -34,6 +34,13 @@ enum class Period(val days: Int, val title: String) {
         YEARLY -> 20.0
     }
 
+    /** How late a retried charge may come after a failed one. */
+    internal val retryWindow: Double get() = when (this) {
+        WEEKLY -> 1.5
+        MONTHLY -> 10.0
+        YEARLY -> 30.0
+    }
+
     companion object {
         fun byName(name: String?) = entries.firstOrNull { it.name == name } ?: MONTHLY
     }
@@ -59,6 +66,8 @@ data class DetectedSubscription(
     val lastCharge: Long,
     val nextCharge: Long,
     val charges: Int,
+    /** Typical delay of a retried charge after a failed one, 0 when never seen. */
+    val retryDays: Int = 0,
 )
 
 object SubscriptionDetector {
@@ -88,8 +97,20 @@ object SubscriptionDetector {
             .take(3)
             .joinToString(" ")
 
+    private val twoWordRoots = setOf(
+        "liqpay", "wayforpay", "portmone", "fondy", "paypal", "platon", "ipay", "easypay", "oplata", "оплата",
+        "payment", "pay", "google", "apple", "amazon", "microsoft", "the",
+    )
+
+    /** Merchant part of a key: a retried charge often carries a longer or different tail. */
+    fun root(key: String): String {
+        val t = key.split(" ").filter { it.isNotBlank() }
+        if (t.isEmpty()) return key
+        return if (t.size > 1 && t[0] in twoWordRoots) "${t[0]} ${t[1]}" else t[0]
+    }
+
     fun detect(charges: List<Charge>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<DetectedSubscription> =
-        charges.groupBy { key(it.name) }
+        charges.groupBy { root(key(it.name)) }
             .filterKeys { it.length >= 3 }
             .flatMap { (k, list) -> detectMerchant(k, list, now, zone) }
 
@@ -103,7 +124,8 @@ object SubscriptionDetector {
             .sortedBy { it.first.first().time }
         val used = mutableSetOf<String>()
         return found.mapIndexed { i, (s, d) ->
-            var k = if (i == 0) key else "$key ${s.first().amountMinor / 100}"
+            val base = key(s.first().name).takeIf { it.length >= 3 } ?: key
+            var k = if (i == 0) base else "$base ${s.first().amountMinor / 100}"
             var n = 2
             while (!used.add(k)) k = "$key #${n++}"
             d.copy(key = k)
@@ -142,7 +164,7 @@ object SubscriptionDetector {
             loop@ for (i in series.indices) for (j in i + 1 until series.size) {
                 val a = series[i]
                 val b = series[j]
-                if (a.last().time < b.first().time && periodOf(a + b) != null) {
+                if (a.last().time < b.first().time && fit(a + b, false, ZoneId.of("UTC")) != null) {
                     series[i] = a + b
                     series.removeAt(j)
                     merged = true
@@ -153,21 +175,50 @@ object SubscriptionDetector {
         return series
     }
 
-    private fun periodOf(list: List<Charge>): Period? {
-        val gaps = list.zipWithNext { a, b -> (b.time - a.time).toDouble() / DAY }.filter { it >= 3 }
-        if (gaps.isEmpty()) return null
-        val p = when (gaps.min()) {
+    private class Fit(val period: Period, val retryDays: Int, val lastLate: Boolean, val keepsDay: Boolean)
+
+    /**
+     * Period of a series. A failed charge retried a few days later counts too: that gap is late,
+     * and the next one is either a full period (billing moved) or shorter (billing day kept).
+     */
+    private fun fit(list: List<Charge>, hint: Boolean, zone: ZoneId): Fit? {
+        val pairs = list.zipWithNext().filter { (a, b) -> b.time - a.time >= 3 * DAY }
+        if (pairs.isEmpty()) return null
+        val gaps = pairs.map { (a, b) -> (b.time - a.time).toDouble() / DAY }
+        val p = when (gaps.sorted()[(gaps.size - 1) / 2]) {
             in 5.5..8.5 -> Period.WEEKLY
             in 24.0..37.0 -> Period.MONTHLY
             in 330.0..400.0 -> Period.YEARLY
             else -> return null
         }
-        // A skipped period still counts: the gap is then a multiple of it.
-        val regular = gaps.all { g ->
-            val n = Math.round(g / p.unit).coerceAtLeast(1)
-            abs(g - n * p.unit) <= p.tolerance * n
+        var off = 0
+        var lastLate = false
+        var keepsDay = false
+        val late = mutableListOf<Long>()
+        pairs.forEachIndexed { i, (a, b) ->
+            // A skipped period still counts: the gap is then a multiple of it.
+            val n = Math.round(gaps[i] / p.unit).coerceAtLeast(1)
+            val dev = gaps[i] - n * p.unit
+            val tol = p.tolerance * n
+            when {
+                abs(dev) <= tol -> lastLate = false
+                dev > 0 && dev <= tol + p.retryWindow -> {
+                    off++
+                    var expected = a.time
+                    repeat(n.toInt()) { expected = p.next(expected, zone) }
+                    late += Math.round((b.time - expected).toDouble() / DAY).coerceAtLeast(1)
+                    lastLate = true
+                }
+                dev < 0 && -dev <= tol + p.retryWindow -> {
+                    if (lastLate) keepsDay = true else off++
+                    lastLate = false
+                }
+                else -> return null
+            }
         }
-        return p.takeIf { regular }
+        if (off > if (hint) max(1, (gaps.size + 1) / 2) else gaps.size / 3) return null
+        val retry = late.sorted().getOrNull((late.size - 1) / 2)?.toInt() ?: 0
+        return Fit(p, retry, lastLate, keepsDay)
     }
 
     private fun detectSeries(list: List<Charge>, hint: Boolean, allowSingle: Boolean, now: Long, zone: ZoneId): DetectedSubscription? {
@@ -177,7 +228,7 @@ object SubscriptionDetector {
             list.size == 1 -> if (allowSingle) Period.MONTHLY else return null
             !hasGaps -> if (hint) Period.MONTHLY else return null
             else -> {
-                val p = periodOf(list) ?: return null
+                val p = (fit(list, hint, zone) ?: return null).period
                 val needed = when {
                     hint -> 2
                     p == Period.WEEKLY -> 4
@@ -194,6 +245,8 @@ object SubscriptionDetector {
 
         // No charge for more than one and a half periods: cancelled.
         if (now - last.time > period.unit * 1.5 * DAY) return null
+        val f = if (hasGaps && list.size > 1) fit(list, hint, zone) else null
+        val anchor = if (f != null && f.lastLate && !f.keepsDay) Instant.ofEpochMilli(last.time).atZone(zone).dayOfMonth else null
 
         return DetectedSubscription(
             key = "",
@@ -203,17 +256,18 @@ object SubscriptionDetector {
             currencyIso = last.currencyIso,
             accountId = last.accountId,
             lastCharge = last.time,
-            nextCharge = nextCharge(list, period, now, zone),
+            nextCharge = nextCharge(list, period, now, zone, anchor),
             charges = list.size,
+            retryDays = f?.retryDays ?: 0,
         )
     }
 
     /** Next charge in local time, keeping the billing day of month (31st stays 31st after February). */
-    internal fun nextCharge(list: List<Charge>, period: Period, now: Long, zone: ZoneId): Long {
+    internal fun nextCharge(list: List<Charge>, period: Period, now: Long, zone: ZoneId, anchorDay: Int? = null): Long {
         val lastAt = Instant.ofEpochMilli(list.last().time).atZone(zone)
         val lastDate = lastAt.toLocalDate()
         val dates = list.takeLast(4).map { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
-        val day = billingDay(dates)
+        val day = anchorDay ?: billingDay(dates)
         val candidates: Sequence<LocalDate> = when (period) {
             Period.WEEKLY -> generateSequence(lastDate.plusWeeks(1)) { it.plusWeeks(1) }
             Period.MONTHLY -> generateSequence(YearMonth.from(lastDate)) { it.plusMonths(1) }

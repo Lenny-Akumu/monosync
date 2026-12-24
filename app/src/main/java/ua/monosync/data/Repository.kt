@@ -724,6 +724,10 @@ class Repository(
     suspend fun refreshSubscriptions(): Unit = subsLock.withLock {
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
+        db.transactions().fromNotificationsSince(now - 420 * day)
+            .filter { !it.userEdited && NotificationParser.isDeclined(it.rawText) }
+            .forEach { deleteTransaction(it) }
+        mergeDuplicateSubscriptions()
         val cats = db.categories().all().associateBy { it.id }
         val charges = db.transactions().expensesSince(now - 420 * day)
             .filter { !it.genericDescription }
@@ -743,7 +747,7 @@ class Repository(
         val stored = db.subscriptions().all()
         val taken = stored.map { it.key }.toMutableSet()
         val free = stored.toMutableList()
-        fun base(k: String) = SubscriptionDetector.key(k.replace(suffixRx, ""))
+        fun base(k: String) = SubscriptionDetector.root(SubscriptionDetector.key(k.replace(suffixRx, "")))
         fun gap(a: Long, b: Long) = abs(a - b).toDouble() / maxOf(abs(a), abs(b), 1L)
         val found = SubscriptionDetector.detect(charges, now, zone)
         // same merchant and currency with the nearest price; the bare key can move between a merchant's series
@@ -767,9 +771,10 @@ class Repository(
                     SubscriptionEntity(
                         key = key, name = d.name, amount = d.amountMinor, currency = d.currencyIso,
                         accountId = d.accountId, period = d.period.name, lastCharge = d.lastCharge, nextCharge = d.nextCharge,
+                        retryDays = d.retryDays,
                     )
                 )
-            } else if (d.lastCharge > e.lastCharge || (!e.userEdited && e.nextCharge != d.nextCharge)) {
+            } else if (d.lastCharge > e.lastCharge || (!e.userEdited && e.nextCharge != d.nextCharge) || d.retryDays != e.retryDays) {
                 val period = if (e.userEdited) Period.byName(e.period) else d.period
                 db.subscriptions().update(
                     e.copy(
@@ -777,17 +782,43 @@ class Repository(
                         amount = if (e.userEdited) e.amount else d.amountMinor,
                         period = period.name,
                         lastCharge = maxOf(e.lastCharge, d.lastCharge),
+                        retryDays = if (d.retryDays > 0) d.retryDays else e.retryDays,
                         nextCharge = if (period == d.period && d.lastCharge >= e.lastCharge) d.nextCharge
                         else rollForward(period.next(maxOf(e.lastCharge, d.lastCharge), zone), period, now),
                     )
                 )
             }
         }
+        // A missed charge waits for its usual retry before the date moves on.
         db.subscriptions().all().filter {
-            !it.dismissed && it.nextCharge < now - 5 * day &&
+            !it.dismissed && it.nextCharge < now - (5 + it.retryDays) * day &&
                 (it.userEdited || now - it.lastCharge < Period.byName(it.period).days * 3 * day / 2)
         }.forEach {
             db.subscriptions().update(it.copy(nextCharge = rollForward(it.nextCharge, Period.byName(it.period), now)))
+        }
+    }
+
+    /** One service found twice (a retried charge with another description): keeps one, drops the rest. */
+    private suspend fun mergeDuplicateSubscriptions() {
+        fun near(a: Long, b: Long) = abs(a - b) <= maxOf(maxOf(a, b) / 10, 200)
+        val active = db.subscriptions().all().filter { !it.dismissed }
+        val groups = active.groupBy { SubscriptionDetector.root(SubscriptionDetector.key(it.key.replace(suffixRx, ""))) to it.currency }
+        for ((_, list) in groups) {
+            val left = list.sortedWith(compareBy<SubscriptionEntity>({ !it.userEdited }, { !it.manual }, { it.id })).toMutableList()
+            while (left.size > 1) {
+                val keep = left.removeAt(0)
+                val dupes = left.filter { near(it.amount, keep.amount) && Period.byName(it.period) == Period.byName(keep.period) }
+                if (dupes.isEmpty()) continue
+                val newest = (dupes + keep).maxBy { it.lastCharge }
+                db.subscriptions().update(
+                    keep.copy(
+                        lastCharge = newest.lastCharge,
+                        nextCharge = if (keep.userEdited) keep.nextCharge else newest.nextCharge,
+                        retryDays = maxOf(keep.retryDays, dupes.maxOf { it.retryDays }),
+                    )
+                )
+                dupes.forEach { db.subscriptions().delete(it.id); left.remove(it) }
+            }
         }
     }
 

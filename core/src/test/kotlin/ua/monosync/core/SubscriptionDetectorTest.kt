@@ -201,4 +201,36 @@ class SubscriptionDetectorTest {
         assertTrue(!SubscriptionDetector.isKnownService("Steamboat Pub"))
         assertTrue(!SubscriptionDetector.isKnownService("Rendering Studio"))
     }
+
+    @Test
+    fun retryWithOtherDescriptionIsSameSubscription() {
+        val list = listOf(
+            c("NETFLIX.COM", at(2026, 8, 2), 29900), c("NETFLIX.COM", at(2026, 9, 2), 29900),
+            c("NETFLIX.COM", at(2026, 10, 2), 29900), c("Netflix.com Amsterdam", at(2026, 11, 7), 29900),
+        )
+        val s = detect(list, at(2026, 11, 10)).single()
+        assertEquals(Period.MONTHLY, s.period)
+        assertEquals(5, s.retryDays)
+        assertEquals(at(2026, 12, 7), s.nextCharge)
+    }
+
+    @Test
+    fun retryThatKeepsBillingDay() {
+        val list = listOf(
+            c("Spotify", at(2026, 5, 1), 19900), c("Spotify", at(2026, 6, 1), 19900),
+            c("Spotify", at(2026, 7, 8), 19900), c("Spotify", at(2026, 8, 1), 19900),
+            c("Spotify", at(2026, 9, 1), 19900), c("Spotify", at(2026, 10, 8), 19900),
+        )
+        val s = detect(list, at(2026, 10, 9)).single()
+        assertEquals(Period.MONTHLY, s.period)
+        assertEquals(7, s.retryDays)
+        assertEquals(at(2026, 11, 1), s.nextCharge)
+    }
+
+    @Test
+    fun rootJoinsTails() {
+        assertEquals("netflix", SubscriptionDetector.root(SubscriptionDetector.key("Netflix.com Amsterdam")))
+        assertEquals("apple bill", SubscriptionDetector.root("apple bill itunes"))
+        assertEquals("liqpay megogo", SubscriptionDetector.root("liqpay megogo ua"))
+    }
 }

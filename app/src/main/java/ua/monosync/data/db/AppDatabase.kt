@@ -86,6 +86,9 @@ interface TransactionDao {
     )
     suspend fun unmatched(accountId: String, from: Long, to: Long): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE deleted = 0 AND rawText IS NOT NULL AND source = 'NOTIFICATION' AND time >= :from")
+    suspend fun fromNotificationsSince(from: Long): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND kind = 'EXPENSE' AND time >= :from")
     suspend fun expensesSince(from: Long): List<TransactionEntity>
 
@@ -235,7 +238,7 @@ interface SubscriptionDao {
         AccountEntity::class, TransactionEntity::class, CategoryEntity::class, RuleEntity::class,
         RawNotificationEntity::class, SubscriptionEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -249,9 +252,15 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "monosync.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .fallbackToDestructiveMigration()
                 .build()
+    }
+}
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE subscriptions ADD COLUMN retryDays INTEGER NOT NULL DEFAULT 0")
     }
 }
 
