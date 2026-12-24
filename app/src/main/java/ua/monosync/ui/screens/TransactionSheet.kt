@@ -1,5 +1,13 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -189,27 +197,56 @@ fun TransactionSheet(
             }
 
             if (kind == Kind.EXPENSE) {
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                val chosen = categories.firstOrNull { it.id == categoryId }
+                var catOpen by rememberSaveable { mutableStateOf(false) }
+                val turn by animateFloatAsState(if (catOpen) 180f else 0f, label = "cat")
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, if (catOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth().animateContentSize(),
                 ) {
-                    categories.forEach { c ->
-                        FilterChip(
-                            selected = c.id == categoryId,
-                            onClick = { categoryId = if (categoryId == c.id) null else c.id },
-                            label = { Text(c.name) },
-                            leadingIcon = {
-                                Icon(if (c.id == categoryId) Icons.Rounded.Check else iconForGroup(c.groupKey), null, Modifier.size(FilterChipDefaults.IconSize))
-                            },
-                        )
+                    Column {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { catOpen = !catOpen }.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(iconForGroup(chosen?.groupKey), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Категорія", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(chosen?.name ?: "Без категорії", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(Icons.Rounded.KeyboardArrowDown, if (catOpen) "Згорнути" else "Вибрати", Modifier.rotate(turn))
+                        }
+                        if (catOpen) {
+                            FlowRow(
+                                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(0.dp),
+                            ) {
+                                categories.forEach { c ->
+                                    FilterChip(
+                                        selected = c.id == categoryId,
+                                        onClick = {
+                                            categoryId = if (categoryId == c.id) null else c.id
+                                            catOpen = false
+                                        },
+                                        label = { Text(c.name) },
+                                        leadingIcon = {
+                                            Icon(if (c.id == categoryId) Icons.Rounded.Check else iconForGroup(c.groupKey), null, Modifier.size(FilterChipDefaults.IconSize))
+                                        },
+                                    )
+                                }
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { newCategory = true },
+                                    label = { Text("Нова") },
+                                    leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(FilterChipDefaults.IconSize)) },
+                                )
+                            }
+                        }
                     }
-                    FilterChip(
-                        selected = false,
-                        onClick = { newCategory = true },
-                        label = { Text("Нова") },
-                        leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(FilterChipDefaults.IconSize)) },
-                    )
                 }
             }
 

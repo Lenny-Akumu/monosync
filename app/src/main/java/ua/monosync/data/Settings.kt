@@ -92,6 +92,8 @@ data class AppSettings(
     val monoEnabled: Boolean = true,
     val eb: EbConfig = EbConfig(),
     val homeStyle: String = HomeStyle.CLASSIC,
+    val snow: Boolean = true,
+    val winterIcon: Boolean = false,
 )
 
 object HomeStyle {
@@ -125,6 +127,8 @@ class Settings(private val context: Context) {
         val eb = stringPreferencesKey("eb_config")
         val homeStyle = stringPreferencesKey("home_style")
         val notionFill = longPreferencesKey("notion_fill")
+        val snow = booleanPreferencesKey("snow")
+        val winterIcon = booleanPreferencesKey("winter_icon")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data.map { p -> read(p) }
@@ -153,6 +157,8 @@ class Settings(private val context: Context) {
         monoEnabled = p[K.monoEnabled] ?: true,
         eb = p[K.eb]?.let { runCatching { json.decodeFromString<EbConfig>(it) }.getOrNull() } ?: EbConfig(),
         homeStyle = p[K.homeStyle] ?: HomeStyle.CLASSIC,
+        snow = p[K.snow] ?: true,
+        winterIcon = p[K.winterIcon] ?: false,
     )
 
     suspend fun setNotionEnabled(v: Boolean) = context.dataStore.edit {
@@ -201,6 +207,8 @@ class Settings(private val context: Context) {
     suspend fun setHistoryDays(v: Int) = context.dataStore.edit { it[K.historyDays] = v.toLong() }
 
     suspend fun setHomeStyle(v: String) = context.dataStore.edit { it[K.homeStyle] = v }
+    suspend fun setSnow(v: Boolean) = context.dataStore.edit { it[K.snow] = v }
+    suspend fun setWinterIcon(v: Boolean) = context.dataStore.edit { it[K.winterIcon] = v }
 
     suspend fun setMonoEnabled(v: Boolean) = context.dataStore.edit { it[K.monoEnabled] = v }
 

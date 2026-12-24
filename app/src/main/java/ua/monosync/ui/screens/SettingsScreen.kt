@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -86,6 +87,8 @@ fun SettingsScreen(
     onDynamicColor: (Boolean) -> Unit,
     onHomeStyle: (String) -> Unit,
     onNotifyOnRecord: (Boolean) -> Unit,
+    onSnow: (Boolean) -> Unit = {},
+    onWinterIcon: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val chevron: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }
@@ -191,6 +194,18 @@ fun SettingsScreen(
                 )
                 GroupDivider()
             }
+            SettingRow(
+                Icons.Rounded.AcUnit, "Сніг", "Легкий сніг поверх застосунку",
+                trailing = { Switch(checked = settings.snow, onCheckedChange = onSnow) },
+                onClick = { onSnow(!settings.snow) },
+            )
+            GroupDivider()
+            SettingRow(
+                Icons.Rounded.AcUnit, "Зимова іконка", "Засніжена іконка на головному екрані телефона. Лаунчер може оновити її не одразу",
+                trailing = { Switch(checked = settings.winterIcon, onCheckedChange = onWinterIcon) },
+                onClick = { onWinterIcon(!settings.winterIcon) },
+            )
+            GroupDivider()
             SettingRow(
                 Icons.Rounded.NotificationsActive, "Підтверджувати записи", "Тихе сповіщення після кожної записаної операції",
                 trailing = { Switch(checked = settings.notifyOnRecord, onCheckedChange = onNotifyOnRecord) },

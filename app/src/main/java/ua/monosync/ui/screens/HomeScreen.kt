@@ -38,6 +38,11 @@ import ua.monosync.ui.components.FitLine
 import ua.monosync.ui.theme.Bento
 import ua.monosync.ui.theme.LocalLook
 import java.time.YearMonth
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -234,6 +239,7 @@ fun HomeScreen(
                         Icon(if (unread > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, "Сповіщення")
                     }
                 }
+                NotionStatus(settings, pendingCount, onOpenNotion)
                 if (monoConnected) {
                     val rotation = if (monoRunning) {
                         val t = rememberInfiniteTransition(label = "sync")
@@ -301,9 +307,9 @@ fun HomeScreen(
 
             if (look.bento) {
                 if (visible.isNotEmpty()) item(key = "bento") { BentoCards(visible, flows, actions) }
-                items(jars, key = { "jar_" + it.id }) { jar ->
+                if (jars.isNotEmpty()) item(key = "jars") {
                     Spacer(Modifier.height(10.dp))
-                    JarRow(jar, accentFor(jar, visible), actions)
+                    JarsDropdown(jars, actions)
                 }
                 item(key = "totals") {
                     Spacer(Modifier.height(10.dp))
@@ -314,15 +320,14 @@ fun HomeScreen(
                 }
             } else {
                 if (visible.isNotEmpty()) item(key = "carousel") { CardCarousel(visible, flows, actions) }
-                items(jars, key = { "jar_" + it.id }) { jar ->
+                if (jars.isNotEmpty()) item(key = "jars") {
                     Spacer(Modifier.height(10.dp))
-                    JarRow(jar, MaterialTheme.colorScheme.surfaceContainerLowest to MaterialTheme.colorScheme.onSurface, actions)
+                    JarsDropdown(jars, actions)
                 }
             }
 
             item(key = "extras") {
                 Spacer(Modifier.height(10.dp))
-                NotionChip(settings, pendingCount, onOpenNotion)
                 val soon = subscriptions.filter { it.nextCharge > System.currentTimeMillis() - 5 * 24 * 3600_000L && it.nextCharge < System.currentTimeMillis() + 7 * 24 * 3600_000L }.take(3)
                 if (soon.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
@@ -518,37 +523,60 @@ private fun BentoStat(modifier: Modifier, label: String, value: String, valueCol
 }
 
 @Composable
-private fun JarRow(jar: AccountEntity, colors: Pair<Color, Color>, actions: CardActions) {
+private fun JarsDropdown(jars: List<AccountEntity>, actions: CardActions) {
     val scheme = MaterialTheme.colorScheme
     val bento = LocalLook.current.bento
-    HoldBox(jar, actions, RoundedCornerShape(24.dp), Modifier.fillMaxWidth()) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
+    val totals = remember(jars) {
+        jars.groupBy { it.cur }.map { (c, l) -> Money.formatShort(l.sumOf { it.balance ?: 0 }, c) }.joinToString(" · ")
+    }
+    val tnum = if (bento) TextStyle(fontFamily = LocalLook.current.display, fontSize = 17.sp, fontFeatureSettings = "tnum")
+    else MaterialTheme.typography.titleMedium.merge(TextStyle(fontFeatureSettings = "tnum"))
     Card(
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = colors.first, contentColor = colors.second),
-        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (bento) scheme.surfaceContainerHigh else scheme.surfaceContainerLowest,
+            contentColor = scheme.onSurface,
+        ),
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!bento) {
-                Surface(shape = RoundedCornerShape(14.dp), color = scheme.tertiaryContainer, contentColor = scheme.onTertiaryContainer) {
-                    Icon(Icons.Rounded.Savings, null, Modifier.padding(10.dp).size(20.dp))
-                }
-                Spacer(Modifier.width(14.dp))
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(jar.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val goal = jar.goal
-                if (goal != null && goal > 0) {
-                    ProgressLine((jar.balance ?: 0).toFloat() / goal, if (bento) Bento.Ink else scheme.tertiary)
-                }
-            }
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (bento) Bento.Lime else scheme.tertiaryContainer,
+                contentColor = if (bento) Bento.Ink else scheme.onTertiaryContainer,
+            ) { Icon(Icons.Rounded.Savings, null, Modifier.padding(10.dp).size(20.dp)) }
             Spacer(Modifier.width(14.dp))
-            Text(
-                jar.balance?.let { Money.formatShort(it, jar.cur) } ?: "—",
-                style = if (bento) TextStyle(fontFamily = LocalLook.current.display, fontSize = 18.sp, fontFeatureSettings = "tnum")
-                else MaterialTheme.typography.titleMedium.merge(TextStyle(fontFeatureSettings = "tnum")),
-            )
+            Column(Modifier.weight(1f)) {
+                Text("Банки", style = MaterialTheme.typography.titleSmall)
+                Text(Plural.uk(jars.size, "банка", "банки", "банок"), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            }
+            Text(totals, style = tnum, maxLines = 1)
+            Icon(Icons.Rounded.KeyboardArrowDown, if (open) "Згорнути" else "Розгорнути", Modifier.padding(start = 6.dp).rotate(turn))
         }
-    }
+        if (open) {
+            jars.forEachIndexed { i, jar ->
+                if (i > 0) HorizontalDivider(Modifier.padding(start = 66.dp, end = 16.dp), color = scheme.outlineVariant.copy(alpha = 0.5f))
+                HoldBox(jar, actions, RoundedCornerShape(0.dp), Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(start = 66.dp, end = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(jar.name.removePrefix("Банка ").trim('«', '»', '"'), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val goal = jar.goal
+                            if (goal != null && goal > 0) {
+                                ProgressLine((jar.balance ?: 0).toFloat() / goal, if (bento) Bento.Lime else scheme.tertiary)
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(jar.balance?.let { Money.formatShort(it, jar.cur) } ?: "—", style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum")))
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
     }
 }
 
@@ -664,20 +692,34 @@ private fun UpcomingCard(subs: List<SubscriptionEntity>, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NotionChip(settings: AppSettings, pending: Int, onClick: () -> Unit) {
-    val (icon, text) = when {
-        settings.notionConfig == null -> NotionLogo to "Підключи Notion, щоб вести облік там"
-        !settings.notionEnabled -> NotionLogo to "Синхронізацію з Notion призупинено"
-        settings.notionLastError != null -> Icons.Rounded.ErrorOutline to "Notion: ${settings.notionLastError}"
-        pending > 0 -> NotionLogo to "Notion: у черзі $pending"
-        else -> NotionLogo to "Notion синхронізовано"
+private fun NotionStatus(settings: AppSettings, pending: Int, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val money = LocalMoneyColors.current
+    val look = LocalLook.current
+    val ok = settings.notionConfig != null && settings.notionEnabled && settings.notionLastError == null
+    val (mark, tint, label) = when {
+        settings.notionConfig == null -> Triple(Icons.Rounded.Close, scheme.error, "Notion не підключено")
+        !settings.notionEnabled -> Triple(Icons.Rounded.Close, scheme.onSurfaceVariant, "Синхронізацію з Notion призупинено")
+        settings.notionLastError != null -> Triple(Icons.Rounded.Close, scheme.error, "Notion: ${settings.notionLastError}")
+        pending > 0 -> Triple(Icons.Rounded.Schedule, scheme.tertiary, "Notion: у черзі $pending")
+        else -> Triple(Icons.Rounded.Check, money.income, "Notion синхронізовано")
     }
-    AssistChip(
-        onClick = onClick,
-        label = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = { Icon(icon, null, Modifier.size(AssistChipDefaults.IconSize)) },
-        shape = RoundedCornerShape(12.dp),
-    )
+    BadgedBox(
+        badge = {
+            Badge(containerColor = tint, contentColor = scheme.surface, modifier = Modifier.offset((-6).dp, 6.dp)) {
+                Icon(mark, null, Modifier.size(10.dp))
+            }
+        },
+        modifier = Modifier.padding(end = 8.dp),
+    ) {
+        FilledTonalIconButton(
+            onClick = onClick,
+            shape = if (look.bento) CircleShape else RoundedCornerShape(14.dp),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = scheme.surfaceContainerHigh),
+        ) {
+            Icon(NotionLogo, label, tint = if (ok || pending > 0) scheme.onSurface else scheme.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable

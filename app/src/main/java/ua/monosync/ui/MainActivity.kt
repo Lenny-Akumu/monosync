@@ -1,5 +1,9 @@
 package ua.monosync.ui
 
+import ua.monosync.ui.components.Snowfall
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -45,7 +49,10 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
             MonoSyncTheme(dynamic = settings.dynamicColor, bento = bento) {
-                AppRoot(vm, deepLink.value, onDeepLinkHandled = { deepLink.value = null })
+                Box(Modifier.fillMaxSize()) {
+                    AppRoot(vm, deepLink.value, onDeepLinkHandled = { deepLink.value = null })
+                    if (settings.snow) Snowfall(dark)
+                }
             }
         }
     }
