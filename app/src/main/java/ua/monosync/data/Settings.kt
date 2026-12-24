@@ -93,6 +93,7 @@ data class AppSettings(
     val monoEnabled: Boolean = true,
     val eb: EbConfig = EbConfig(),
     val homeStyle: String = HomeStyle.CLASSIC,
+    val cardStyle: String = CardStyle.AUTO,
     val snow: Boolean = true,
     val winterIcon: Boolean = false,
 )
@@ -127,6 +128,7 @@ class Settings(private val context: Context) {
         val monoEnabled = booleanPreferencesKey("mono_enabled")
         val eb = stringPreferencesKey("eb_config")
         val homeStyle = stringPreferencesKey("home_style")
+        val cardStyle = stringPreferencesKey("card_style")
         val notionFill = longPreferencesKey("notion_fill")
         val snow = booleanPreferencesKey("snow")
         val winterIcon = booleanPreferencesKey("winter_icon")
@@ -158,6 +160,7 @@ class Settings(private val context: Context) {
         monoEnabled = p[K.monoEnabled] ?: true,
         eb = p[K.eb]?.let { runCatching { json.decodeFromString<EbConfig>(it) }.getOrNull() } ?: EbConfig(),
         homeStyle = p[K.homeStyle] ?: HomeStyle.CLASSIC,
+        cardStyle = p[K.cardStyle] ?: CardStyle.AUTO,
         snow = p[K.snow] ?: true,
         winterIcon = p[K.winterIcon] ?: false,
     )
@@ -208,6 +211,7 @@ class Settings(private val context: Context) {
     suspend fun setHistoryDays(v: Int) = context.dataStore.edit { it[K.historyDays] = v.toLong() }
 
     suspend fun setHomeStyle(v: String) = context.dataStore.edit { it[K.homeStyle] = v }
+    suspend fun setCardStyle(v: String) = context.dataStore.edit { it[K.cardStyle] = v }
     suspend fun setSnow(v: Boolean) = context.dataStore.edit { it[K.snow] = v }
     suspend fun setWinterIcon(v: Boolean) = context.dataStore.edit { it[K.winterIcon] = v }
 
@@ -308,4 +312,27 @@ class Secrets(context: Context) {
             return prefs
         }
     }
+}
+
+object CardStyle {
+    const val AUTO = "auto"
+    const val CAROUSEL = "carousel"
+    const val BENTO = "bento"
+    const val STRIP = "strip"
+    const val BANK = "bank"
+    const val SQUARE = "square"
+    const val RINGS = "rings"
+    const val FAN = "fan"
+    val all = listOf(AUTO, CAROUSEL, BENTO, STRIP, BANK, SQUARE, RINGS, FAN)
+    fun title(id: String) = when (id) {
+        CAROUSEL -> "Велика карусель"
+        BENTO -> "Плитки бенто"
+        STRIP -> "Міні-стрічка"
+        BANK -> "Банківські картки"
+        SQUARE -> "Квадратні плитки"
+        RINGS -> "Кола з кільцем"
+        FAN -> "Віяло"
+        else -> "Як у стилі"
+    }
+    fun resolve(id: String, bento: Boolean) = if (id == AUTO) (if (bento) BENTO else CAROUSEL) else id
 }

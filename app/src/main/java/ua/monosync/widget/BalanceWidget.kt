@@ -214,7 +214,7 @@ class BalanceWidget : GlanceAppWidget() {
         align: TextAlign = TextAlign.Start, modifier: GlanceModifier = GlanceModifier,
     ) {
         Text(
-            text,
+            ua.monosync.i18n.tr(text),
             modifier = modifier,
             maxLines = 1,
             style = TextStyle(color = color, fontSize = size, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium, textAlign = align),

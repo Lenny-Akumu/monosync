@@ -29,7 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import ua.monosync.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -88,6 +88,8 @@ fun monthTitle(ym: YearMonth, withYear: Boolean = true): String {
     return if (withYear) "$name ${ym.year}" else name
 }
 
+fun monthLower(ym: YearMonth): String = monthTitle(ym, false).let { if (ua.monosync.i18n.L10n.en) it else it.lowercase(Uk) }
+
 private fun Period.label(): String = when (this) {
     Period.MONTH -> monthTitle(YearMonth.now())
     Period.LAST -> monthTitle(YearMonth.now().minusMonths(1))
@@ -97,8 +99,8 @@ private fun Period.label(): String = when (this) {
 }
 
 private fun Period.summary(): String = when (this) {
-    Period.MONTH -> "за " + monthTitle(YearMonth.now(), false).lowercase(Uk)
-    Period.LAST -> "за " + monthTitle(YearMonth.now().minusMonths(1), false).lowercase(Uk)
+    Period.MONTH -> "за " + monthLower(YearMonth.now())
+    Period.LAST -> "за " + monthLower(YearMonth.now().minusMonths(1))
     Period.QUARTER -> "за 3 місяці"
     Period.YEAR -> "за рік"
     Period.ALL -> "за весь час"

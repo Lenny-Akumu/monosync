@@ -1,5 +1,17 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.AlertDialog
+import ua.monosync.data.CardStyle
+import ua.monosync.i18n.L10n
+import androidx.compose.material.icons.rounded.Translate
 import ua.monosync.ui.components.UpdateRow
 
 import android.annotation.SuppressLint
@@ -45,7 +57,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import ua.monosync.data.HomeStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import ua.monosync.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -82,6 +94,7 @@ fun SettingsScreen(
     onCategories: () -> Unit,
     onLog: () -> Unit,
     onErrors: () -> Unit = {},
+    onAppearance: () -> Unit = {},
     onSubscriptions: () -> Unit,
     subscriptionsCount: Int,
     onDynamicColor: (Boolean) -> Unit,
@@ -126,7 +139,7 @@ fun SettingsScreen(
             GroupDivider()
             SettingRow(
                 Icons.Rounded.AccountBalance,
-                "Банки",
+                "Мої банки",
                 listOfNotNull(
                     if (settings.monoEnabled) "\uD83C\uDDFA\uD83C\uDDE6 Monobank" + (if (monoConnected) " · API" else "") else null,
                     settings.eb.aspspName.takeIf { it.isNotBlank() && settings.eb.lastSync > 0 }?.let { "${flag(settings.eb.aspspCountry)} $it" },
@@ -171,40 +184,43 @@ fun SettingsScreen(
 
         SectionLabel("Вигляд і сповіщення")
         Group {
-            val bento = settings.homeStyle == HomeStyle.BENTO
             SettingRow(
-                Icons.Rounded.Dashboard, "Дизайн",
-                if (bento) "Бенто: темний графіт і яскраві плитки" else "Класичний: Material You і карусель карток",
+                Icons.Rounded.Dashboard, "Оформлення",
+                (if (settings.homeStyle == HomeStyle.BENTO) "Бенто" else "Класичний") + " · " + CardStyle.title(settings.cardStyle),
+                trailing = chevron, onClick = onAppearance,
             )
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                listOf(HomeStyle.CLASSIC to "Класичний", HomeStyle.BENTO to "Бенто").forEachIndexed { i, (id, label) ->
-                    SegmentedButton(
-                        selected = settings.homeStyle == id,
-                        onClick = { onHomeStyle(id) },
-                        shape = SegmentedButtonDefaults.itemShape(i, 2),
-                    ) { Text(label) }
-                }
-            }
             GroupDivider()
-            if (!bento && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SettingRow(
-                    Icons.Rounded.Palette, "Кольори зі шпалер", "Material You, як у системних застосунках Pixel",
-                    trailing = { Switch(checked = settings.dynamicColor, onCheckedChange = onDynamicColor) },
-                    onClick = { onDynamicColor(!settings.dynamicColor) },
+            var pickLang by remember { mutableStateOf(false) }
+            SettingRow(
+                Icons.Rounded.Translate, "Мова",
+                when (L10n.choice) { L10n.UK -> "Українська"; L10n.EN -> "English"; else -> "Як у системі" },
+                trailing = chevron, onClick = { pickLang = true },
+            )
+            if (pickLang) {
+                val activity = LocalContext.current as? android.app.Activity
+                AlertDialog(
+                    onDismissRequest = { pickLang = false },
+                    title = { Text("Мова") },
+                    text = {
+                        Column {
+                            listOf(L10n.SYSTEM to "Як у системі", L10n.UK to "Українська", L10n.EN to "English").forEach { (id, label) ->
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                                        pickLang = false
+                                        if (id != L10n.choice) { L10n.set(id); activity?.recreate() }
+                                    }.padding(vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    RadioButton(selected = L10n.choice == id, onClick = null)
+                                    Spacer(Modifier.width(12.dp))
+                                    androidx.compose.material3.Text(if (id == L10n.SYSTEM) L10n.tr(label) else label)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { pickLang = false }) { Text("Закрити") } },
                 )
-                GroupDivider()
             }
-            SettingRow(
-                Icons.Rounded.AcUnit, "Сніг", "Легкий сніг поверх застосунку",
-                trailing = { Switch(checked = settings.snow, onCheckedChange = onSnow) },
-                onClick = { onSnow(!settings.snow) },
-            )
-            GroupDivider()
-            SettingRow(
-                Icons.Rounded.AcUnit, "Зимова іконка", "Засніжена іконка на головному екрані телефона. Лаунчер може оновити її не одразу",
-                trailing = { Switch(checked = settings.winterIcon, onCheckedChange = onWinterIcon) },
-                onClick = { onWinterIcon(!settings.winterIcon) },
-            )
             GroupDivider()
             SettingRow(
                 Icons.Rounded.NotificationsActive, "Підтверджувати записи", "Тихе сповіщення після кожної записаної операції",

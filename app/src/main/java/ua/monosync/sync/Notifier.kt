@@ -31,23 +31,23 @@ object Notifier {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CH_ACCOUNTS, "Нові картки", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Коли MonoSync бачить картку, якої ще немає в додатку"
+            NotificationChannel(CH_ACCOUNTS, ua.monosync.i18n.tr("Нові картки"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = ua.monosync.i18n.tr("Коли MonoSync бачить картку, якої ще немає в додатку")
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_SUBS, "Нагадування про підписки", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "За кілька днів до списання за підпискою"
+            NotificationChannel(CH_SUBS, ua.monosync.i18n.tr("Нагадування про підписки"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = ua.monosync.i18n.tr("За кілька днів до списання за підпискою")
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_ALERTS, "Важливе про гроші", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Платіж не пройшов, підписка не списалась або подорожчала"
+            NotificationChannel(CH_ALERTS, ua.monosync.i18n.tr("Важливе про гроші"), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = ua.monosync.i18n.tr("Платіж не пройшов, підписка не списалась або подорожчала")
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_RECORDS, "Записані операції", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Тихе підтвердження кожного запису"
+            NotificationChannel(CH_RECORDS, ua.monosync.i18n.tr("Записані операції"), NotificationManager.IMPORTANCE_LOW).apply {
+                description = ua.monosync.i18n.tr("Тихе підтвердження кожного запису")
             }
         )
     }
@@ -70,8 +70,8 @@ object Notifier {
         if (!allowed(context)) return
         val n = NotificationCompat.Builder(context, CH_ACCOUNTS)
             .setSmallIcon(R.drawable.ic_stat_mono)
-            .setContentTitle(if (account.isJar) "Знайдено нову банку" else "Знайдено нову картку")
-            .setContentText("${account.name} (${account.cur.code}). Натисни, щоб підтвердити.")
+            .setContentTitle(ua.monosync.i18n.tr(if (account.isJar) "Знайдено нову банку" else "Знайдено нову картку"))
+            .setContentText(ua.monosync.i18n.tr("${account.name} (${account.cur.code}). Натисни, щоб підтвердити."))
             .setAutoCancel(true)
             .setContentIntent(open(context, "confirm_account" to account.id))
             .build()
@@ -90,8 +90,8 @@ object Notifier {
             .format(java.time.Instant.ofEpochMilli(sub.nextCharge).atZone(java.time.ZoneId.systemDefault()))
         val n = NotificationCompat.Builder(context, CH_SUBS)
             .setSmallIcon(R.drawable.ic_stat_mono)
-            .setContentTitle("Скоро списання: ${sub.name}")
-            .setContentText("$whenText, $date · ${Money.format(sub.amount, cur)}")
+            .setContentTitle(ua.monosync.i18n.tr("Скоро списання: ${sub.name}"))
+            .setContentText(ua.monosync.i18n.tr("$whenText, $date · ${Money.format(sub.amount, cur)}"))
             .setAutoCancel(true)
             .setContentIntent(open(context, "subscriptions" to "open"))
             .build()
@@ -102,9 +102,9 @@ object Notifier {
         if (!allowed(context)) return
         val n = NotificationCompat.Builder(context, CH_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_mono)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentTitle(ua.monosync.i18n.tr(title))
+            .setContentText(ua.monosync.i18n.tr(text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(ua.monosync.i18n.tr(text)))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(open(context, "inbox" to id.toString()))
@@ -116,8 +116,8 @@ object Notifier {
         if (!allowed(context)) return
         val n = NotificationCompat.Builder(context, CH_RECORDS)
             .setSmallIcon(R.drawable.ic_stat_mono)
-            .setContentTitle("${Money.format(tx.amount, tx.cur, signed = true)} · ${tx.description}")
-            .setContentText(categoryName?.let { "Записано в «$it»" } ?: "Записано, категорію можна змінити")
+            .setContentTitle(ua.monosync.i18n.tr("${Money.format(tx.amount, tx.cur, signed = true)} · ${tx.description}"))
+            .setContentText(ua.monosync.i18n.tr(categoryName?.let { "Записано в «$it»" } ?: "Записано, категорію можна змінити"))
             .setAutoCancel(true)
             .setContentIntent(open(context, "transaction" to tx.id.toString()))
             .build()

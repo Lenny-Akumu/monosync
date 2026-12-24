@@ -58,7 +58,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import ua.monosync.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -92,7 +92,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-val Uk: Locale = Locale.forLanguageTag("uk-UA")
+val Uk: Locale get() = ua.monosync.i18n.L10n.locale
 
 fun iconForGroup(key: String?): ImageVector = when (key) {
     "groceries" -> Icons.Rounded.LocalGroceryStore
@@ -213,7 +213,7 @@ fun TxRow(
 }
 
 private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
-private val dateTimeFmt = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Uk)
+private val dateTimeFmt get() = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Uk)
 
 fun timeOf(time: Long): String = timeFmt.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
 

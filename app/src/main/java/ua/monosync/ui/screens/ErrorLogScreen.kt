@@ -12,7 +12,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import ua.monosync.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,7 +29,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private val stamp = DateTimeFormatter.ofPattern("d MMMM, HH:mm", Uk)
+private val stamp get() = DateTimeFormatter.ofPattern("d MMMM, HH:mm", Uk)
 
 @Composable
 fun ErrorLogScreen(
