@@ -1,5 +1,6 @@
 package ua.monosync.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -103,6 +104,7 @@ data class SubscriptionEntity(
     val manual: Boolean = false,
     val userEdited: Boolean = false,
     val notifiedFor: Long = 0,
+    @ColumnInfo(defaultValue = "0") val retryDays: Int = 0,
 )
 
 @Entity(tableName = "rules")

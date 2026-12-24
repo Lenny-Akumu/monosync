@@ -359,4 +359,10 @@ class NotificationParserTest {
         val all = Mcc.groups.flatMap { it.codes }
         assertEquals(all.size, all.toSet().size)
     }
+
+    @Test
+    fun declinedPaymentIsNotAnOperation() {
+        assertNull(NotificationParser.parse("Netflix", "Відмова: недостатньо коштів\n−299 ₴"))
+        assertNull(NotificationParser.parse("Spotify", "Payment declined 199 UAH"))
+    }
 }

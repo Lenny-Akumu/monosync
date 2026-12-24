@@ -58,6 +58,8 @@ fun dueText(sub: SubscriptionEntity): String {
     val left = ChronoUnit.DAYS.between(LocalDate.now(zone), day)
     val date = DateTimeFormatter.ofPattern("d MMMM", Uk).format(day)
     return when {
+        left < 0 && sub.retryDays > 0 ->
+            "не списалось, повтор ~${DateTimeFormatter.ofPattern("d MMMM", Uk).format(day.plusDays(sub.retryDays.toLong()))}"
         left < 0 -> "мало списатись $date"
         left == 0L -> "сьогодні"
         left == 1L -> "завтра, $date"
@@ -98,6 +100,9 @@ fun SubscriptionsScreen(
                     if (totals.isEmpty()) "0 ₴" else totals.joinToString(" + "),
                     style = MaterialTheme.typography.headlineMedium.merge(TextStyle(fontFeatureSettings = "tnum")),
                 )
+                val yearly = subscriptions.groupBy { it.currency }
+                    .map { (c, l) -> Money.formatShort(l.sumOf { monthlyCost(it) } * 12, Currency.byIso(c)) }
+                if (yearly.isNotEmpty()) Text("За рік: ${yearly.joinToString(" + ")}", style = MaterialTheme.typography.titleSmall)
                 Text(
                     "Знайдено: ${subscriptions.size}. Підписки визначаються за регулярними списаннями й відомими сервісами.",
                     style = MaterialTheme.typography.bodySmall,
