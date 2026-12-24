@@ -741,5 +741,13 @@
 "Ефекти й іконка": "Effects and icon",
 "Як у стилі": "Matches the style",
 "Мої банки": "My banks",
-"{} · {}": "{} · {}"
+"{} · {}": "{} · {}",
+"Преміум": "Premium",
+"Гроші": "Money",
+"Бюджет місяця": "Monthly budget",
+"{} лишилось": "{} left",
+"У преміум-стилі картки гортаються в шапці головної, а баланс вибраної картки показується великими цифрами під нею.": "In the Premium style cards swipe in the home header, and the selected card's balance shows in big numbers below it.",
+"Власні кошти •• {}": "Own funds •• {}",
+"Баланс картки •• {}": "Card balance •• {}",
+"−{} · +{}": "−{} · +{}"
 }
