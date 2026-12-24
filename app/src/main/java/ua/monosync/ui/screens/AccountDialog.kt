@@ -1,5 +1,9 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.material.icons.rounded.Image
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,7 +53,9 @@ fun AccountDialog(
     onMerge: (into: AccountEntity) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    onSkin: (android.net.Uri?) -> Unit = {},
 ) {
+    val pickSkin = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) onSkin(uri) }
     var name by rememberSaveable { mutableStateOf(account.name) }
     var currency by rememberSaveable { mutableStateOf(account.cur) }
     var notionId by rememberSaveable { mutableStateOf(account.notionAccountId ?: suggestedNotion?.id) }
@@ -98,6 +104,14 @@ fun AccountDialog(
                         Icons.Rounded.VisibilityOff, "Приховати", "Операції не рахуються й не йдуть у Notion",
                         trailing = { Switch(checked = hidden, onCheckedChange = { hidden = it }) },
                         onClick = { hidden = !hidden },
+                    )
+                    SettingRow(
+                        Icons.Rounded.Image, "Скін картки",
+                        if (account.skin != null) "Своє зображення на картці" else "Фото або GIF замість кольору",
+                        trailing = {
+                            if (account.skin != null) TextButton(onClick = { onSkin(null) }) { Text("Прибрати") }
+                        },
+                        onClick = { pickSkin.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     )
                     if (!isPrimary) SettingRow(Icons.Rounded.Star, "Зробити основною", "Перша на головному екрані й у віджеті", onClick = { onSetPrimary(); onDismiss() })
                 }

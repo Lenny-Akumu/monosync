@@ -123,6 +123,7 @@ import ua.monosync.data.db.isJar
 import ua.monosync.ui.components.ProgressLine
 import ua.monosync.ui.components.SectionLabel
 import ua.monosync.ui.components.NotionLogo
+import ua.monosync.ui.components.CardSkin
 import ua.monosync.ui.components.TxRow
 import ua.monosync.ui.components.dayOf
 import ua.monosync.ui.components.dayTitle
@@ -388,13 +389,16 @@ private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlo
         modifier = Modifier.fillMaxWidth(),
     ) { page ->
         val acc = cards[page]
-        val (bg, fg) = accentFor(acc, cards)
+        val (bg, fg0) = accentFor(acc, cards)
+        val fg = if (acc.skin != null) Color.White else fg0
         HoldBox(acc, actions, RoundedCornerShape(32.dp), Modifier.fillMaxWidth().height(196.dp)) {
         Card(
             shape = RoundedCornerShape(32.dp),
             colors = CardDefaults.cardColors(containerColor = bg, contentColor = fg),
             modifier = Modifier.fillMaxSize(),
         ) {
+            Box(Modifier.fillMaxSize()) {
+            CardSkin(acc.skin)
             Column(Modifier.fillMaxSize().padding(22.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(acc.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -415,6 +419,7 @@ private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlo
                     color = fg.copy(alpha = 0.8f),
                     maxLines = 1,
                 )
+            }
             }
         }
         }
@@ -481,13 +486,16 @@ private fun BentoCard(
     modifier: Modifier,
     actions: CardActions,
 ) {
-    val (bg, fg) = accentFor(acc, cards)
+    val (bg, fg0) = accentFor(acc, cards)
+    val fg = if (acc.skin != null) Color.White else fg0
     HoldBox(acc, actions, RoundedCornerShape(28.dp), modifier) {
     Card(
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = bg, contentColor = fg),
         modifier = Modifier.fillMaxSize(),
     ) {
+        Box(Modifier.fillMaxSize()) {
+        CardSkin(acc.skin)
         Column(Modifier.fillMaxSize().padding(18.dp)) {
             Text(acc.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (big) maskOf(acc)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.7f)) }
@@ -507,6 +515,7 @@ private fun BentoCard(
                     )
                 }
             }
+        }
         }
     }
     }

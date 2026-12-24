@@ -497,6 +497,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onMerge = { vm.mergeAccounts(fresh, it) },
             onDelete = { vm.deleteAccount(fresh) },
             onDismiss = { openAccountId = null },
+            onSkin = { vm.setCardSkin(fresh, it) },
         )
     } }
 }
