@@ -5,9 +5,6 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.util.Locale
 
 object L10n {
@@ -33,33 +30,59 @@ object L10n {
     }
 
     fun set(value: String) {
-        prefs?.edit()?.putString("lang", value)?.apply()
+        prefs?.edit()?.putString("lang", value)?.commit()
+        synchronized(cache) { cache.clear() }
         choice = value
-        cache.clear()
     }
 
-    private class Pattern(val rx: Regex, val out: String)
+    private class Pattern(val parts: List<String>, val out: String) {
+        fun match(s: String): List<String>? {
+            val first = parts.first()
+            val last = parts.last()
+            if (!s.startsWith(first) || s.length < first.length + last.length + parts.size - 1) return null
+            val end = s.length - last.length
+            if (!s.endsWith(last)) return null
+            val groups = ArrayList<String>(parts.size - 1)
+            var pos = first.length
+            for (i in 1 until parts.size - 1) {
+                val at = s.indexOf(parts[i], pos + 1)
+                if (at < 0 || at > end) return null
+                groups += s.substring(pos, at)
+                pos = at + parts[i].length
+            }
+            if (end <= pos) return null
+            groups += s.substring(pos, end)
+            return groups
+        }
+    }
 
     private val dict: Map<String, String> by lazy {
         runCatching {
             val text = app!!.assets.open("en.json").bufferedReader().use { it.readText() }
-            (Json.parseToJsonElement(text) as JsonObject).mapValues { it.value.jsonPrimitive.content }
+            val o = org.json.JSONObject(text)
+            o.keys().asSequence().associateWith { o.getString(it) }
         }.getOrDefault(emptyMap())
     }
     private val patterns: List<Pattern> by lazy {
         dict.filterKeys { "{}" in it && it != "{}" }.entries
             .sortedByDescending { it.key.replace("{}", "").length }
-            .map { (k, v) -> Pattern(Regex("^" + k.split("{}").joinToString("(.+?)") { Regex.escape(it) } + "$", RegexOption.DOT_MATCHES_ALL), v) }
+            .map { (k, v) -> Pattern(k.split("{}"), v) }
     }
     private val fragments: List<Pair<String, String>> by lazy {
         dict.filter { (k, _) -> "{}" !in k && (k.length >= 12 || (k.length >= 5 && (k.first().isWhitespace() || k.last().isWhitespace()))) }
             .entries.sortedByDescending { it.key.length }.map { it.key to it.value }
     }
     private val cache = HashMap<String, String>()
-    private val cyr = Regex("[А-Яа-яІіЇїЄєҐґ]")
+    private fun hasCyrillic(s: String) = s.any { it in '\u0400'..'\u04FF' }
 
-    fun tr(s: String): String {
-        if (!en || s.isEmpty() || !cyr.containsMatchIn(s)) return s
+    fun tr(s: String): String = try {
+        trOrThrow(s)
+    } catch (e: Throwable) {
+        s
+    }
+
+    private fun trOrThrow(s: String): String {
+        if (!en || s.isEmpty() || !hasCyrillic(s)) return s
         synchronized(cache) { cache[s]?.let { return it } }
         val out = translate(s)
         synchronized(cache) {
@@ -74,9 +97,14 @@ object L10n {
         val trimmed = s.trim()
         if (trimmed != s) dict[trimmed]?.let { return s.replace(trimmed, it) }
         for (p in patterns) {
-            val m = p.rx.matchEntire(s) ?: continue
-            var i = 0
-            return Regex("\\{}").replace(p.out) { _ -> tr(m.groupValues.getOrElse(++i) { "" }) }
+            val g = p.match(s) ?: continue
+            val sb = StringBuilder()
+            val outParts = p.out.split("{}")
+            outParts.forEachIndexed { i, part ->
+                sb.append(part)
+                if (i < outParts.size - 1) sb.append(tr(g.getOrElse(i) { "" }))
+            }
+            return sb.toString()
         }
         var r = s
         for ((k, v) in fragments) if (k in r) r = r.replace(k, v)
