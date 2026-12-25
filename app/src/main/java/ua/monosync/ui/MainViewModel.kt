@@ -341,10 +341,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Misc
 
     fun setHomeStyle(v: String) = viewModelScope.launch { repo.settings.setHomeStyle(v) }
+    fun setCardPreset(account: AccountEntity, skin: String?) = viewModelScope.launch {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            account.skin?.takeIf { ua.monosync.ui.components.Skins.isFile(it) }?.let { java.io.File(it).delete() }
+        }
+        repo.db.accounts().setSkin(account.id, skin)
+    }
     fun setCardSkin(account: AccountEntity, uri: android.net.Uri?) = viewModelScope.launch {
         val path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val dir = java.io.File(app.filesDir, "skins").apply { mkdirs() }
-            account.skin?.let { java.io.File(it).delete() }
+            account.skin?.takeIf { ua.monosync.ui.components.Skins.isFile(it) }?.let { java.io.File(it).delete() }
             uri ?: return@withContext null
             val type = app.contentResolver.getType(uri).orEmpty()
             val ext = when {
