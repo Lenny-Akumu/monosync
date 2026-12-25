@@ -54,8 +54,16 @@ fun AccountDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     onSkin: (android.net.Uri?) -> Unit = {},
+    onPreset: (String?) -> Unit = {},
 ) {
     val pickSkin = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) onSkin(uri) }
+    var skinMenu by rememberSaveable { mutableStateOf(false) }
+    if (skinMenu) ua.monosync.ui.components.SkinPicker(
+        current = account.skin,
+        onPick = { onPreset(it) },
+        onPhoto = { skinMenu = false; pickSkin.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onDismiss = { skinMenu = false },
+    )
     var name by rememberSaveable { mutableStateOf(account.name) }
     var currency by rememberSaveable { mutableStateOf(account.cur) }
     var notionId by rememberSaveable { mutableStateOf(account.notionAccountId ?: suggestedNotion?.id) }
@@ -107,11 +115,13 @@ fun AccountDialog(
                     )
                     SettingRow(
                         Icons.Rounded.Image, "Скін картки",
-                        if (account.skin != null) "Своє зображення на картці" else "Фото або GIF замість кольору",
+                        ua.monosync.ui.components.Skins.preset(account.skin)?.title
+                            ?: ua.monosync.ui.components.Skins.flow(account.skin)?.title
+                            ?: if (account.skin != null) "Своє зображення на картці" else "Кольори, анімація або своє фото",
                         trailing = {
-                            if (account.skin != null) TextButton(onClick = { onSkin(null) }) { Text("Прибрати") }
+                            if (account.skin != null) TextButton(onClick = { onPreset(null) }) { Text("Прибрати") }
                         },
-                        onClick = { pickSkin.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onClick = { skinMenu = true },
                     )
                     if (!isPrimary) SettingRow(Icons.Rounded.Star, "Зробити основною", "Перша на головному екрані й у віджеті", onClick = { onSetPrimary(); onDismiss() })
                 }

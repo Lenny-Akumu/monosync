@@ -152,6 +152,7 @@ import ua.monosync.ui.components.ProgressLine
 import ua.monosync.ui.components.SectionLabel
 import ua.monosync.ui.components.NotionLogo
 import ua.monosync.ui.components.CardSkin
+import ua.monosync.ui.components.Skins
 import ua.monosync.ui.components.TxRow
 import ua.monosync.ui.components.dayOf
 import ua.monosync.ui.components.dayTitle
@@ -429,7 +430,7 @@ private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlo
     ) { page ->
         val acc = cards[page]
         val (bg, fg0) = accentFor(acc, cards)
-        val fg = if (acc.skin != null) Color.White else fg0
+        val fg = Skins.ink(acc.skin) ?: fg0
         HoldBox(acc, actions, RoundedCornerShape(32.dp), Modifier.fillMaxWidth().height(196.dp)) {
         Card(
             shape = RoundedCornerShape(32.dp),
@@ -526,7 +527,7 @@ private fun BentoCard(
     actions: CardActions,
 ) {
     val (bg, fg0) = accentFor(acc, cards)
-    val fg = if (acc.skin != null) Color.White else fg0
+    val fg = Skins.ink(acc.skin) ?: fg0
     HoldBox(acc, actions, RoundedCornerShape(28.dp), modifier) {
     Card(
         shape = RoundedCornerShape(28.dp),
@@ -839,7 +840,7 @@ private fun HomeCards(style: String, cards: List<AccountEntity>, flows: Map<Stri
 }
 
 @Composable
-private fun skinFg(acc: AccountEntity, fg: Color) = if (acc.skin != null) Color.White else fg
+private fun skinFg(acc: AccountEntity, fg: Color) = Skins.ink(acc.skin) ?: fg
 
 @Composable
 private fun CardFace(acc: AccountEntity, cards: List<AccountEntity>, shape: Shape, modifier: Modifier, content: @Composable BoxScope.(Color) -> Unit) {
