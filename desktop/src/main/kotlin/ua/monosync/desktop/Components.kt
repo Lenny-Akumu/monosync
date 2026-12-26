@@ -233,19 +233,23 @@ fun ReorderRow(state: AppState, cards: List<Account>, width: Dp, height: Dp, gap
     var dragging by remember { mutableStateOf<String?>(null) }
     var offset by remember { mutableStateOf(0f) }
     val step = with(LocalDensity.current) { (width + gap).toPx() }
+    val current by rememberUpdatedState(cards)
     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
         cards.forEachIndexed { i, a ->
             val me = dragging == a.id
             CardView(
-                state, a, state.cards.indexOf(a), compact = compact,
+                state, a, state.cards.indexOfFirst { it.id == a.id }, compact = compact,
                 modifier = Modifier.size(width, height).zIndex(if (me) 1f else 0f)
                     .offset { IntOffset(if (me) offset.roundToInt() else 0, 0) }
-                    .pointerInput(a.id, cards.size) {
+                    .pointerInput(a.id) {
                         detectDragGestures(
                             onDragStart = { dragging = a.id; offset = 0f },
                             onDragEnd = {
-                                val target = (i + (offset / step).roundToInt()).coerceIn(0, cards.size - 1)
-                                if (target != i) state.moveCardTo(a.id, state.cards.indexOf(cards[target]))
+                                // index and list read at drop time: the row may have been reordered since
+                                val list = current
+                                val from = list.indexOfFirst { it.id == a.id }
+                                val target = (from + (offset / step).roundToInt()).coerceIn(0, list.size - 1)
+                                if (from >= 0 && target != from) state.moveCardTo(a.id, state.cards.indexOfFirst { it.id == list[target].id })
                                 dragging = null; offset = 0f
                             },
                             onDragCancel = { dragging = null; offset = 0f },

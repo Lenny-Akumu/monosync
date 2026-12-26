@@ -207,6 +207,7 @@ fun CardsScreen(state: AppState) {
         var dy by remember { mutableStateOf(0f) }
         val rowH = 112.dp
         val step = with(LocalDensity.current) { (rowH + 12.dp).toPx() }
+        val primary = state.homeCards.firstOrNull()?.id
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             cards.forEachIndexed { i, a ->
                 val me = dragging == a.id
@@ -217,10 +218,15 @@ fun CardsScreen(state: AppState) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Icon(
                             Icons.Rounded.DragIndicator, tr("Перетягнути"), tint = p.sub,
-                            modifier = Modifier.pointerInput(a.id, cards.size) {
+                            modifier = Modifier.pointerInput(a.id) {
                                 detectDragGestures(
                                     onDragStart = { dragging = a.id; dy = 0f },
-                                    onDragEnd = { state.moveCardTo(a.id, (i + (dy / step).roundToInt()).coerceIn(0, cards.size - 1)); dragging = null; dy = 0f },
+                                    onDragEnd = {
+                                        val list = state.cards
+                                        val from = list.indexOfFirst { it.id == a.id }
+                                        if (from >= 0) state.moveCardTo(a.id, (from + (dy / step).roundToInt()).coerceIn(0, list.size - 1))
+                                        dragging = null; dy = 0f
+                                    },
                                     onDragCancel = { dragging = null; dy = 0f },
                                 ) { c, d -> c.consume(); dy += d.y }
                             },
@@ -231,7 +237,7 @@ fun CardsScreen(state: AppState) {
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 T(a.name, size = 17.sp, weight = FontWeight.Bold)
-                                if (i == 0) Tag("Основна")
+                                if (a.id == primary) Tag("Основна")
                                 if (a.hidden) Tag("Схована")
                             }
                             T(Money.format(a.available(), state.cur(a)) + (a.maskedPan?.let { "  ·  •••• " + it.takeLast(4) } ?: ""), color = p.sub, size = 13.sp)
@@ -294,8 +300,7 @@ fun CardEditor(state: AppState, a: Account) {
                 Spacer(Modifier.weight(1f))
                 Btn("Скасувати", { state.editing = null })
                 Btn("Зберегти", {
-                    val n = name.trim()
-                    state.saveCard(state.account(a.id)!!.copy(name = n.ifBlank { a.name }, renamed = n.isNotBlank() && n != cardName(a.type, a.currency) || a.renamed && n.isNotBlank(), color = look))
+                    state.editCard(a.id, name, look)
                     state.editing = null
                 }, primary = true)
             }

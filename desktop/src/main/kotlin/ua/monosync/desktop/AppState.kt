@@ -49,17 +49,38 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         Store.save(prefs)
     }
 
-    private fun updateDb(f: (Db) -> Db) {
+    private val lock = Any()
+
+    private fun updateDb(f: (Db) -> Db) = synchronized(lock) {
         db = f(db)
         val snapshot = db
         scope.launch(io) { Store.save(snapshot) }
     }
 
-    fun setStyle(s: Style) = updatePrefs { it.copy(style = s.id) }
+    /** Waits for queued saves and writes the latest data, e.g. before the window closes. */
+    fun flush() = kotlinx.coroutines.runBlocking(io) { Store.save(db) }
+
+    fun setStyle(s: Style) {
+        updatePrefs { it.copy(style = s.id) }
+        if (s == Style.PANES && screen == Screen.HOME) screen = Screen.OPS
+    }
     fun setLang(l: String) { updatePrefs { it.copy(lang = l) }; I18n.apply(l) }
 
     // cards
     fun saveCard(a: Account) = updateDb { d -> d.copy(accounts = d.accounts.map { if (it.id == a.id) a else it }) }
+
+    /** Editor save: blank name keeps the old one; a default name lets sync rename the card again. */
+    fun editCard(id: String, name: String, color: Int) = updateDb { d ->
+        d.copy(accounts = d.accounts.map { a ->
+            val n = name.trim()
+            when {
+                a.id != id -> a
+                n.isEmpty() -> a.copy(color = color)
+                a.isJar -> a.copy(name = n, color = color, renamed = a.renamed || n != a.name)
+                else -> a.copy(name = n, color = color, renamed = n != cardName(a.type, a.currency))
+            }
+        })
+    }
 
     fun moveCard(id: String, delta: Int) {
         val list = cards.toMutableList()
@@ -128,10 +149,10 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 val client = withContext(Dispatchers.IO) { api.client() }
                 mergeClient(client)
                 val now = System.currentTimeMillis() / 1000
-                val from = if (prefs.lastSync > 0) prefs.lastSync / 1000 - 86400 else now - 31 * 86400
+                val from = syncFrom(prefs.lastSync, now)
                 val targets = cards
                 targets.forEachIndexed { i, acc ->
-                    for (s in 60 downTo 1) { syncStatus = "Ліміт Monobank: ще $s с"; delay(1000) }
+                    if (i > 0) for (s in 60 downTo 1) { syncStatus = "Ліміт Monobank: ще $s с"; delay(1000) }
                     syncStatus = "Виписка ${acc.name} (${i + 1}/${targets.size})"
                     val items = withContext(Dispatchers.IO) { api.statement(acc.id, from, now) }
                     mergeItems(acc, items)
@@ -148,7 +169,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         }
     }
 
-    private fun mergeClient(c: MonoClient) = updateDb { d ->
+    internal fun mergeClient(c: MonoClient) = updateDb { d ->
         val old = d.accounts.associateBy { it.id }
         val fresh = c.accounts.mapIndexed { i, m ->
             val prev = old[m.id]
@@ -211,3 +232,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 }
 
 fun Account.available() = balance + creditLimit
+
+/** Statement start in seconds: a day before the last sync, never past Monobank's 31-day limit. */
+fun syncFrom(lastSyncMs: Long, nowSec: Long): Long {
+    val oldest = nowSec - 31 * 86400
+    return if (lastSyncMs > 0) (lastSyncMs / 1000 - 86400).coerceIn(oldest, nowSec) else oldest
+}

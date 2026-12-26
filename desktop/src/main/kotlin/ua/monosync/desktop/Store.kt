@@ -70,20 +70,35 @@ object Store {
     fun save(p: Prefs) = write("prefs.json", json.encodeToString(p), secret = true)
     fun save(d: Db) = write("data.json", json.encodeToString(d))
 
-    private inline fun <reified T> read(name: String): T? = runCatching {
+    private inline fun <reified T> read(name: String): T? {
         val f = file(name)
-        if (f.exists()) json.decodeFromString<T>(f.readText()) else null
-    }.getOrNull()
+        if (!f.exists()) return null
+        return runCatching { json.decodeFromString<T>(f.readText()) }.getOrElse {
+            // keep a broken file instead of overwriting it on the next save
+            runCatching { Files.copy(f.toPath(), file("$name.bad").toPath(), StandardCopyOption.REPLACE_EXISTING) }
+            null
+        }
+    }
 
     @Synchronized
     private fun write(name: String, text: String, secret: Boolean = false) {
-        dir.mkdirs()
-        val tmp = file("$name.tmp")
-        tmp.writeText(text)
-        if (secret) {
-            tmp.setReadable(false, false); tmp.setReadable(true, true)
-            tmp.setWritable(false, false); tmp.setWritable(true, true)
+        try {
+            dir.mkdirs()
+            val tmp = file("$name.tmp")
+            tmp.delete()
+            tmp.createNewFile()
+            if (secret) {
+                tmp.setReadable(false, false); tmp.setReadable(true, true)
+                tmp.setWritable(false, false); tmp.setWritable(true, true)
+            }
+            tmp.writeText(text)
+            try {
+                Files.move(tmp.toPath(), file(name).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), file(name).toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (e: java.io.IOException) {
+            System.err.println("monosync: cannot save $name: ${e.message}")
         }
-        Files.move(tmp.toPath(), file(name).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 }
