@@ -16,6 +16,7 @@ object Source {
     const val NOTIFICATION = "NOTIFICATION"
     const val API = "API"
     const val MANUAL = "MANUAL"
+    const val IMPORT = "IMPORT"
 }
 
 object SyncState {
@@ -146,6 +147,8 @@ data class RawNotificationEntity(
     val text: String?,
     val parsed: Boolean,
     val transactionId: Long? = null,
+    /** "mono", a Ukrainian bank key or "app:<package>". */
+    val source: String? = null,
 )
 
 val AccountEntity.cur: Currency get() = Currency.byIso(currency) ?: Currency.UAH

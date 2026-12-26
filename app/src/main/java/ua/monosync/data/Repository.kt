@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ua.monosync.core.CardKeys
+import ua.monosync.core.BankPush
 import ua.monosync.core.Currency
+import ua.monosync.core.StatementRow
 import ua.monosync.core.Direction
 import ua.monosync.core.Charge
 import ua.monosync.core.Mcc
@@ -191,6 +193,108 @@ class Repository(
         val saved = db.transactions().byId(id) ?: tx.copy(id = id)
         val merged = mergeOwnTransfer(saved)
         IngestResult.Recorded(merged, db.accounts().byId(account.id) ?: account, newAccount)
+    }
+
+    /** Push from another Ukrainian bank app (or an app the user picked as a bank). */
+    suspend fun ingestBankNotification(source: String, bankName: String, key: String, postedAt: Long, title: String?, text: String?): IngestResult = lock.withLock {
+        val hash = sha("$source|$title|$text|${postedAt / (6 * 3600_000L)}")
+        val rawId = db.raw().insert(RawNotificationEntity(hash = hash, postedAt = postedAt, title = title, text = text, parsed = false, source = source))
+        if (rawId == -1L) return IngestResult.Duplicate
+        val parsed = BankPush.parse(title, text) ?: return IngestResult.Ignored
+        val s = settings.current()
+        val (account, newAccount) = bankAccount(source, bankName, parsed.cardKey, parsed.currency)
+        val amountAbs = parsed.accountAmountMinor(account.cur) ?: convert(parsed.amountMinor, parsed.currency ?: account.cur, account.cur)
+        val signed = if (parsed.direction == Direction.IN) amountAbs else -amountAbs
+        val kind = if (signed > 0) Kind.INCOME else Kind.EXPENSE
+        val description = parsed.description ?: if (signed > 0) "Поповнення" else "Витрата"
+        val operation = parsed.currency?.takeIf { it != account.cur }
+        val tx = TransactionEntity(
+            accountId = account.id,
+            time = postedAt,
+            amount = signed,
+            currency = account.currency,
+            operationAmount = operation?.let { if (signed > 0) parsed.amountMinor else -parsed.amountMinor },
+            operationCurrency = operation?.iso,
+            description = description,
+            genericDescription = parsed.description == null,
+            categoryId = if (kind == Kind.EXPENSE) pickCategory(description, null) else null,
+            kind = kind,
+            balanceAfter = parsed.balanceMinor,
+            source = Source.NOTIFICATION,
+            rawText = listOfNotNull(title, text).joinToString("\n"),
+            syncState = initialSyncState(account, postedAt, s),
+        )
+        val id = db.transactions().insert(tx)
+        db.raw().mark(rawId, true, id)
+        parsed.balanceMinor?.let { db.accounts().setBalanceIfNewer(account.id, it, postedAt) }
+        val saved = db.transactions().byId(id) ?: tx.copy(id = id)
+        IngestResult.Recorded(mergeOwnTransfer(saved), db.accounts().byId(account.id) ?: account, newAccount)
+    }
+
+    private suspend fun bankAccount(source: String, bankName: String, card: String?, cur: Currency?): Pair<AccountEntity, Boolean> {
+        val key = "$source:${card ?: "main"}"
+        val existing = db.accounts().byKey(key)
+        (existing.firstOrNull { cur == null || it.cur == cur } ?: existing.firstOrNull())?.let { return it to false }
+        // A push without a card number goes to the only card of that bank, when there is one.
+        if (card == null) db.accounts().all().filter { it.cardKey.startsWith("$source:") && !it.hidden }.singleOrNull()?.let { return it to false }
+        val currency = cur ?: Currency.UAH
+        val created = AccountEntity(
+            id = "ua:$key:${currency.code}",
+            name = if (card != null) "$bankName •$card" else bankName,
+            cardKey = key,
+            type = "bank",
+            currency = currency.iso,
+            confirmed = true,
+            sortOrder = 100 + db.accounts().all().size,
+        )
+        db.accounts().upsert(created)
+        return created to true
+    }
+
+    data class ImportSummary(val added: Int, val linked: Int, val skipped: Int, val accounts: Int)
+
+    /** Rows from a statement file: new ones are added, ones already recorded from pushes get linked, repeats are skipped. */
+    suspend fun importStatement(source: String, bankName: String, rows: List<StatementRow>): ImportSummary = lock.withLock {
+        val s = settings.current()
+        var added = 0; var linked = 0; var skipped = 0
+        val touched = HashSet<String>()
+        for (r in rows.sortedBy { it.time }) {
+            val importId = "imp:" + sha("$source|${r.card}|${r.time}|${r.amountMinor}|${r.description}")
+            if (db.transactions().byMonoId(importId) != null) { skipped++; continue }
+            val (account, _) = bankAccount(source, bankName, r.card, r.currency)
+            touched += account.id
+            val window = if (r.hasTime) 15 * 60_000L else 18 * 3600_000L
+            val twin = db.transactions().unmatched(account.id, r.time - window, r.time + window)
+                .filter { sameOperation(it, r.amountMinor, r.operationMinor) }
+                .minByOrNull { abs(it.time - r.time) }
+            if (twin != null) {
+                write(twin.copy(monoId = importId, balanceAfter = r.balanceMinor ?: twin.balanceAfter, mcc = r.mcc ?: twin.mcc))
+                linked++
+                continue
+            }
+            val kind = if (r.amountMinor > 0) Kind.INCOME else Kind.EXPENSE
+            db.transactions().insert(
+                TransactionEntity(
+                    monoId = importId,
+                    accountId = account.id,
+                    time = r.time,
+                    amount = r.amountMinor,
+                    currency = account.currency,
+                    operationAmount = r.operationMinor,
+                    operationCurrency = r.operationCurrency?.iso,
+                    description = r.description,
+                    mcc = r.mcc,
+                    categoryId = if (kind == Kind.EXPENSE) pickCategory(r.description, r.mcc) else null,
+                    kind = kind,
+                    balanceAfter = r.balanceMinor,
+                    source = Source.IMPORT,
+                    syncState = initialSyncState(account, r.time, s),
+                ),
+            )
+            added++
+            r.balanceMinor?.let { db.accounts().setBalanceIfNewer(account.id, it, r.time) }
+        }
+        ImportSummary(added, linked, skipped, touched.size)
     }
 
     /** Paid in another currency without a rate: the card's balance before and after tells the real amount. */

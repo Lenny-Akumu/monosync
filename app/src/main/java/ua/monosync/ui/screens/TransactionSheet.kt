@@ -293,8 +293,13 @@ fun TransactionSheet(
                 Surface(shape = RoundedCornerShape(20.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         InfoLine("Джерело", when (initial.source) {
-                            Source.NOTIFICATION -> if (initial.monoId != null) "Сповіщення, звірено з API" else "Сповіщення"
+                            Source.NOTIFICATION -> when {
+                                initial.monoId?.startsWith("imp:") == true -> "Сповіщення, звірено з випискою"
+                                initial.monoId != null -> "Сповіщення, звірено з API"
+                                else -> "Сповіщення"
+                            }
                             Source.API -> "Monobank API"
+                            Source.IMPORT -> "Виписка з файлу"
                             else -> "Вручну"
                         })
                         initial.mcc?.let { InfoLine("MCC", it.toString()) }

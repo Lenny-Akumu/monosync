@@ -91,6 +91,9 @@ data class AppSettings(
     val subRemindersOn: Boolean = true,
     val subRemindDays: Int = 3,
     val monoEnabled: Boolean = true,
+    val uaBanks: Set<String> = emptySet(),
+    /** Banks added by the app that posts their notifications: package to display name. */
+    val customBanks: Map<String, String> = emptyMap(),
     val eb: EbConfig = EbConfig(),
     val homeStyle: String = HomeStyle.CLASSIC,
     val cardStyle: String = CardStyle.AUTO,
@@ -129,6 +132,8 @@ class Settings(private val context: Context) {
         val subRemindersOn = booleanPreferencesKey("sub_reminders_on")
         val subRemindDays = longPreferencesKey("sub_remind_days")
         val monoEnabled = booleanPreferencesKey("mono_enabled")
+        val uaBanks = stringPreferencesKey("ua_banks")
+        val customBanks = stringPreferencesKey("custom_banks")
         val eb = stringPreferencesKey("eb_config")
         val homeStyle = stringPreferencesKey("home_style")
         val cardStyle = stringPreferencesKey("card_style")
@@ -161,6 +166,8 @@ class Settings(private val context: Context) {
         subRemindersOn = p[K.subRemindersOn] ?: true,
         subRemindDays = (p[K.subRemindDays] ?: 3L).toInt(),
         monoEnabled = p[K.monoEnabled] ?: true,
+        uaBanks = p[K.uaBanks]?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty(),
+        customBanks = p[K.customBanks]?.split('\n')?.mapNotNull { l -> l.split('|', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }?.toMap().orEmpty(),
         eb = p[K.eb]?.let { runCatching { json.decodeFromString<EbConfig>(it) }.getOrNull() } ?: EbConfig(),
         homeStyle = (p[K.homeStyle] ?: HomeStyle.CLASSIC).let { if (it == HomeStyle.GLASS && !HomeStyle.glassReady) HomeStyle.CLASSIC else it },
         cardStyle = p[K.cardStyle] ?: CardStyle.AUTO,
@@ -219,6 +226,16 @@ class Settings(private val context: Context) {
     suspend fun setWinterIcon(v: Boolean) = context.dataStore.edit { it[K.winterIcon] = v }
 
     suspend fun setMonoEnabled(v: Boolean) = context.dataStore.edit { it[K.monoEnabled] = v }
+    suspend fun setUaBank(key: String, on: Boolean) = context.dataStore.edit { p ->
+        val cur = p[K.uaBanks]?.split(',')?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+        if (on) cur += key else cur -= key
+        p[K.uaBanks] = cur.joinToString(",")
+    }
+    suspend fun setCustomBank(pkg: String, name: String?) = context.dataStore.edit { p ->
+        val cur = p[K.customBanks]?.split('\n')?.mapNotNull { l -> l.split('|', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }?.toMap()?.toMutableMap() ?: mutableMapOf()
+        if (name == null) cur.remove(pkg) else cur[pkg] = name.replace('\n', ' ').replace('|', ' ')
+        p[K.customBanks] = cur.entries.joinToString("\n") { "${it.key}|${it.value}" }
+    }
 
     suspend fun updateEb(change: (EbConfig) -> EbConfig) = context.dataStore.edit { p ->
         val cur = p[K.eb]?.let { runCatching { json.decodeFromString<EbConfig>(it) }.getOrNull() } ?: EbConfig()

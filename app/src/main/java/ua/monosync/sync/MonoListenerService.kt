@@ -10,6 +10,8 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.launch
 import ua.monosync.app
+import ua.monosync.core.BankPush
+import ua.monosync.core.UaBanks
 import ua.monosync.data.Repository
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.SyncState
@@ -18,7 +20,7 @@ import ua.monosync.widget.BalanceWidget
 class MonoListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName !in MONO_PACKAGES) return
+        if (sbn.packageName !in MONO_PACKAGES) { otherApp(sbn); return }
         val n = sbn.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val extras = n.extras ?: return
@@ -54,6 +56,52 @@ class MonoListenerService : NotificationListenerService() {
             }
         }
     }
+
+    private fun texts(sbn: StatusBarNotification): Pair<String?, String?>? {
+        val n = sbn.notification ?: return null
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
+        val extras = n.extras ?: return null
+        val title = extras.text(Notification.EXTRA_TITLE_BIG) ?: extras.text(Notification.EXTRA_TITLE)
+        val text = extras.text(Notification.EXTRA_BIG_TEXT) ?: extras.text(Notification.EXTRA_TEXT)
+            ?: extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n")
+        if (title == null && text == null) return null
+        return title to text
+    }
+
+    /** Other bank apps, plus remembering which apps post money amounts so one can be added as a bank. */
+    private fun otherApp(sbn: StatusBarNotification) {
+        val pkg = sbn.packageName ?: return
+        if (pkg == packageName || pkg == "android" || pkg.startsWith("com.android.")) return
+        val (title, text) = texts(sbn) ?: return
+        val app = applicationContext.app
+        app.scope.launch {
+            runCatching {
+                val s = app.repo.settings.current()
+                val known = UaBanks.byPackage(pkg)
+                val (source, name) = when {
+                    known != null && known.key in s.uaBanks -> known.key to known.name
+                    pkg in s.customBanks -> "app:$pkg" to s.customBanks.getValue(pkg)
+                    else -> {
+                        if (BankPush.parse(title, text) != null) MoneyApps.remember(applicationContext, pkg, appLabel(sbn))
+                        return@launch
+                    }
+                }
+                val result = app.repo.ingestBankNotification(source, name, sbn.key ?: sbn.id.toString(), sbn.postTime, title, text)
+                if (result !is Repository.IngestResult.Recorded) return@launch
+                if (app.repo.settings.current().notifyOnRecord) Notifier.recorded(applicationContext, result.tx, null)
+                BalanceWidget.refresh(applicationContext)
+                if (result.tx.kind == Kind.EXPENSE) afterNewCharges(applicationContext)
+                if (result.tx.syncState == SyncState.PENDING) SyncScheduler.notionNow(applicationContext, 5)
+            }
+        }
+    }
+
+    private fun appLabel(sbn: StatusBarNotification): String = runCatching {
+        @Suppress("DEPRECATION")
+        val info = sbn.notification.extras.getParcelable<android.content.pm.ApplicationInfo>("android.appInfo")
+        info?.loadLabel(packageManager)?.toString()
+    }.getOrNull() ?: runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString() }.getOrNull()
+        ?: sbn.packageName
 
     override fun onListenerConnected() {
         super.onListenerConnected()

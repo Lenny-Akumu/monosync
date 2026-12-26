@@ -220,6 +220,9 @@ interface RawDao {
     @Query("UPDATE raw_notifications SET parsed = :parsed, transactionId = :txId WHERE id = :id")
     suspend fun mark(id: Long, parsed: Boolean, txId: Long?)
 
+    @Query("SELECT * FROM raw_notifications WHERE source = :source ORDER BY postedAt DESC LIMIT 50")
+    fun observeBySource(source: String): Flow<List<RawNotificationEntity>>
+
     @Query("SELECT COUNT(*) FROM raw_notifications WHERE transactionId = :txId")
     suspend fun countFor(txId: Long): Int
 
@@ -280,7 +283,7 @@ interface InboxDao {
         AccountEntity::class, TransactionEntity::class, CategoryEntity::class, RuleEntity::class,
         RawNotificationEntity::class, SubscriptionEntity::class, InboxEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -295,9 +298,15 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "monosync.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .fallbackToDestructiveMigration()
                 .build()
+    }
+}
+
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE raw_notifications ADD COLUMN source TEXT")
     }
 }
 

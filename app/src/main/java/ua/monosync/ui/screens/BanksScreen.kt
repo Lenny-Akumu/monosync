@@ -24,6 +24,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
+import ua.monosync.core.UaBanks
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
@@ -98,9 +105,13 @@ fun BanksScreen(
     onMonoEnabled: (Boolean) -> Unit,
     onOpenMono: () -> Unit,
     onOpenEb: (BankPreset?) -> Unit,
+    onOpenUa: (String) -> Unit,
+    onUaBank: (String, Boolean) -> Unit,
+    onAddApp: () -> Unit,
 ) {
+    var europe by rememberSaveable { mutableStateOf(ebConnected) }
     SubScreen("Мої банки", onBack) {
-        Hint("Вибери банки, з якими працюєш. Monobank читається зі сповіщень і через API, європейські банки підключаються через Enable Banking і BankID.")
+        Hint("Увімкни банки, якими користуєшся. Операції записуються зі сповіщень їхніх застосунків, а історію можна підтягнути з файлу виписки.")
         SectionLabel("Україна")
         Group {
             SettingRow(
@@ -113,32 +124,142 @@ fun BanksScreen(
                 trailing = { Switch(checked = settings.monoEnabled, onCheckedChange = onMonoEnabled) },
                 onClick = { if (settings.monoEnabled) onOpenMono() else onMonoEnabled(true) },
             )
-        }
-        SectionLabel("Європа")
-        Group {
-            val connectedName = settings.eb.aspspName.takeIf { ebConnected }
-            bankPresets.filter { it.aspsp != null }.forEachIndexed { i, b ->
-                if (i > 0) GroupDivider()
+            UaBanks.all.forEach { b ->
+                GroupDivider()
+                val on = b.key in settings.uaBanks
                 SettingRow(
-                    null, "${flag(b.country)}  ${b.name}",
-                    if (connectedName == b.aspsp) "Підключено" else b.note,
-                    trailing = {
-                        if (connectedName == b.aspsp) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
-                        else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
-                    },
-                    onClick = { onOpenEb(b) },
+                    null, "${flag("UA")}  ${b.name}",
+                    if (on) "Сповіщення й імпорт виписки" else "Вимкнено",
+                    trailing = { Switch(checked = on, onCheckedChange = { onUaBank(b.key, it) }) },
+                    onClick = { if (on) onOpenUa(b.key) else onUaBank(b.key, true) },
+                )
+            }
+            settings.customBanks.forEach { (pkg, name) ->
+                GroupDivider()
+                SettingRow(
+                    Icons.Rounded.Apps, name, "Сповіщення застосунку",
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                    onClick = { onOpenUa("app:$pkg") },
                 )
             }
             GroupDivider()
-            val other = connectedName != null && bankPresets.none { it.aspsp == connectedName }
             SettingRow(
-                Icons.Rounded.Public, if (other) "${flag(settings.eb.aspspCountry)}  $connectedName" else "Інший банк Європи",
-                if (other) "Підключено" else "Будь-який банк з каталогу Enable Banking",
+                Icons.Rounded.Add, "Інший банк", "Вибери застосунок, який надсилає сповіщення про операції",
                 trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
-                onClick = { onOpenEb(null) },
+                onClick = onAddApp,
             )
         }
+        Spacer(Modifier.height(16.dp))
+        Group {
+            SettingRow(
+                Icons.Rounded.Public, "Європейські банки",
+                if (ebConnected) "${settings.eb.aspspName} підключено" else "Через Enable Banking і BankID",
+                trailing = { Icon(if (europe) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null) },
+                onClick = { europe = !europe },
+            )
+            if (europe) {
+                val connectedName = settings.eb.aspspName.takeIf { ebConnected }
+                bankPresets.filter { it.aspsp != null }.forEach { b ->
+                    GroupDivider()
+                    SettingRow(
+                        null, "${flag(b.country)}  ${b.name}",
+                        if (connectedName == b.aspsp) "Підключено" else b.note,
+                        trailing = {
+                            if (connectedName == b.aspsp) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                            else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+                        },
+                        onClick = { onOpenEb(b) },
+                    )
+                }
+                GroupDivider()
+                val other = connectedName != null && bankPresets.none { it.aspsp == connectedName }
+                SettingRow(
+                    null, if (other) "${flag(settings.eb.aspspCountry)}  $connectedName" else "Інший банк Європи",
+                    if (other) "Підключено" else "Будь-який банк з каталогу Enable Banking",
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                    onClick = { onOpenEb(null) },
+                )
+            }
+        }
     }
+}
+
+/** One Ukrainian bank: how it works, statement import, recent pushes to check what got recognised. */
+@Composable
+fun UaBankScreen(
+    source: String,
+    name: String,
+    pushes: List<ua.monosync.data.db.RawNotificationEntity>,
+    listenerEnabled: Boolean,
+    busy: Busy,
+    onBack: () -> Unit,
+    onGrantListener: () -> Unit,
+    onImport: (Uri) -> Unit,
+    onRemove: (() -> Unit)?,
+) {
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onImport) }
+    SubScreen(name, onBack, busy) {
+        Hint("Покупки й поповнення записуються, щойно застосунок банку покаже сповіщення. Стару історію додай файлом: у застосунку банку вивантаж виписку в Excel (XLSX) або CSV і вибери її тут. Те, що вже прийшло сповіщеннями, не задвоїться.")
+        if (!listenerEnabled) {
+            Group { SettingRow(Icons.Rounded.Key, "Дозволити доступ до сповіщень", "Без нього операції не записуються", onClick = onGrantListener) }
+            Spacer(Modifier.height(16.dp))
+        }
+        Group {
+            SettingRow(
+                Icons.Rounded.UploadFile, "Імпорт виписки", "XLSX або CSV з застосунку чи сайту банку",
+                trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                onClick = { picker.launch(arrayOf("text/*", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "application/octet-stream")) },
+            )
+        }
+        SectionLabel("Останні сповіщення")
+        if (pushes.isEmpty()) {
+            Hint("Тут з'являться сповіщення застосунку банку. Якщо якесь не розпізналось, натисни на нього, щоб скопіювати текст.")
+        } else {
+            Group {
+                pushes.take(20).forEachIndexed { i, r ->
+                    if (i > 0) GroupDivider()
+                    val text = listOfNotNull(r.title, r.text).joinToString(" · ")
+                    SettingRow(
+                        if (r.transactionId != null) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.HelpOutline,
+                        text.take(140),
+                        (if (r.transactionId != null) "Записано" else "Не розпізнано, натисни, щоб скопіювати") + " · " + dateTimeOf(r.postedAt),
+                        onClick = {
+                            val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                            cm?.setPrimaryClip(android.content.ClipData.newPlainText("monosync", text))
+                        },
+                    )
+                }
+            }
+        }
+        onRemove?.let {
+            Spacer(Modifier.height(16.dp))
+            OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("Прибрати банк") }
+        }
+    }
+}
+
+/** Apps that recently showed money amounts in notifications; one tap adds it as a bank. */
+@Composable
+fun AddBankAppDialog(apps: List<Pair<String, String>>, onPick: (String, String) -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Інший банк") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (apps.isEmpty()) Text("Поки жоден застосунок не надсилав сповіщень із сумами. Зроби покупку чи переказ у своєму банку й відкрий цей список знову.")
+                else {
+                    Text("Застосунки, що нещодавно показували суми в сповіщеннях:", style = MaterialTheme.typography.bodySmall)
+                    apps.forEach { (pkg, label) ->
+                        TextButton(onClick = { onPick(pkg, label) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(label, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрити") } },
+    )
 }
 
 @Composable
