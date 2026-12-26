@@ -1,0 +1,271 @@
+package ua.monosync.desktop
+
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import ua.monosync.core.Money
+import kotlin.math.roundToInt
+
+@Composable
+fun T(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    size: TextUnit = 14.sp,
+    weight: FontWeight = FontWeight.Normal,
+    maxLines: Int = 1,
+    style: TextStyle = LocalTextStyle.current,
+) {
+    I18n.lang
+    Text(
+        tr(text), modifier, color = if (color == Color.Unspecified) LocalPal.current.ink else color, fontSize = size, fontWeight = weight,
+        maxLines = maxLines, overflow = TextOverflow.Ellipsis, style = style.copy(fontFeatureSettings = "tnum"),
+    )
+}
+
+@Composable
+fun Panel(modifier: Modifier = Modifier, padding: Dp = 20.dp, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPal.current
+    val shape = RoundedCornerShape(p.radius.dp)
+    Column(
+        modifier.clip(shape).background(p.panel)
+            .then(if (p.glass) Modifier.border(1.dp, Color.White.copy(alpha = 0.7f), shape) else Modifier)
+            .padding(padding),
+        content = content,
+    )
+}
+
+@Composable
+fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, primary: Boolean = false) {
+    val p = LocalPal.current
+    Row(
+        modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (primary) p.accent else p.panel2).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        icon?.let { Icon(it, null, tint = if (primary) p.onAccent else p.ink, modifier = Modifier.size(18.dp)) }
+        T(text, color = if (primary) p.onAccent else p.ink, weight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun IconBtn(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = LocalPal.current.ink) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(LocalPal.current.panel2).clickable(onClickLabel = tr(label), onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, tr(label), tint = tint, modifier = Modifier.size(20.dp)) }
+}
+
+fun screenIcon(s: Screen): ImageVector = when (s) {
+    Screen.HOME -> Icons.Rounded.Home
+    Screen.OPS -> Icons.Rounded.ReceiptLong
+    Screen.ANALYTICS -> Icons.Rounded.PieChart
+    Screen.SUBS -> Icons.Rounded.EventRepeat
+    Screen.CARDS -> Icons.Rounded.CreditCard
+    Screen.JARS -> Icons.Rounded.Savings
+    Screen.SETTINGS -> Icons.Rounded.Settings
+}
+
+@Composable
+fun Sidebar(state: AppState) {
+    val p = LocalPal.current
+    val screens = if (state.style == Style.PANES) Screen.entries.filter { it != Screen.HOME } else Screen.entries
+    if (p.rail) {
+        Column(
+            Modifier.width(88.dp).fillMaxHeight().background(p.side).padding(vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            T("ms", color = p.accent, size = 18.sp, weight = FontWeight.Black, modifier = Modifier.padding(bottom = 14.dp))
+            screens.forEach { s ->
+                val on = state.screen == s
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(if (on) p.sideOn else Color.Transparent).clickable(onClickLabel = tr(s.title)) { state.screen = s },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(screenIcon(s), tr(s.title), tint = if (on) p.sideOnInk else p.sideSub) }
+            }
+            Spacer(Modifier.weight(1f))
+            SyncDot(state)
+        }
+        return
+    }
+    val shape = RoundedCornerShape(if (p.glass) 28.dp else 0.dp)
+    Column(
+        Modifier.width(252.dp).fillMaxHeight()
+            .then(if (p.glass) Modifier.padding(16.dp).clip(shape).background(p.side).border(1.dp, Color.White.copy(alpha = 0.7f), shape) else Modifier.background(p.side))
+            .padding(horizontal = 14.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(Modifier.padding(start = 12.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(if (state.style == Style.PREMIUM || state.style == Style.GLASS) "Гроші" else "monosync", color = p.sideInk, size = 22.sp, weight = FontWeight.Black, modifier = Modifier.weight(1f))
+        }
+        screens.forEach { s ->
+            val on = state.screen == s
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) p.sideOn else Color.Transparent)
+                    .clickable { state.screen = s }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(screenIcon(s), null, tint = if (on) p.sideOnInk else p.sideSub, modifier = Modifier.size(20.dp))
+                T(s.title, color = if (on) p.sideOnInk else p.sideSub, weight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+            }
+        }
+        if (state.style == Style.PANES) {
+            T("РАХУНКИ", color = p.sideSub, size = 12.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 6.dp))
+            AccountRow(state, null, "Усі рахунки", null, state.accountFilter == null)
+            (state.cards + state.jars).forEachIndexed { i, a ->
+                AccountRow(state, a, a.name, Money.formatShort(a.available(), state.cur(a)), state.accountFilter == a.id, i)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        SyncDot(state)
+    }
+}
+
+@Composable
+private fun AccountRow(state: AppState, a: Account?, title: String, amount: String?, on: Boolean, index: Int = 0) {
+    val p = LocalPal.current
+    val row = @Composable {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) p.sideOn else Color.Transparent)
+                .clickable { state.accountFilter = a?.id; state.screen = Screen.OPS }.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(Modifier.size(30.dp, 20.dp).clip(RoundedCornerShape(5.dp)).background(if (a == null) cardBrushPlain(p) else cardBrush(a, index)))
+            T(title, color = p.sideInk, weight = if (on) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.weight(1f))
+            amount?.let { T(it, color = p.sideSub, size = 13.sp) }
+        }
+    }
+    if (a != null && !a.isJar) CardMenu(state, a) { row() } else row()
+}
+
+private fun cardBrushPlain(p: Pal) = androidx.compose.ui.graphics.SolidColor(p.line)
+
+@Composable
+fun SyncDot(state: AppState) {
+    val p = LocalPal.current
+    val text = state.syncStatus ?: if (state.prefs.demo) "Демо-дані" else if (state.prefs.lastSync > 0) "Оновлено ${timeOf(state.prefs.lastSync)}" else "Ще не синхронізовано"
+    if (p.rail) {
+        IconBtn(Icons.Rounded.Sync, "Синхронізувати", { state.sync() }, tint = p.sideInk)
+        return
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { state.sync() }.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Rounded.Sync, tr("Синхронізувати"), tint = p.sideSub, modifier = Modifier.size(18.dp))
+        T(text, color = p.sideSub, size = 12.sp, maxLines = 2)
+    }
+}
+
+/** Right-click menu for a card: edit, move, hide, make primary. */
+@Composable
+fun CardMenu(state: AppState, a: Account, content: @Composable () -> Unit) {
+    ContextMenuArea(items = {
+        listOf(
+            ContextMenuItem(tr("Редагувати картку")) { state.editing = a },
+            ContextMenuItem(tr("Перемістити ліворуч")) { state.moveCard(a.id, -1) },
+            ContextMenuItem(tr("Перемістити праворуч")) { state.moveCard(a.id, 1) },
+            ContextMenuItem(tr("Зробити основною")) { state.makePrimary(a.id) },
+            ContextMenuItem(tr(if (a.hidden) "Показувати на головній" else "Сховати з головної")) { state.toggleHidden(a.id) },
+        )
+    }) { content() }
+}
+
+@Composable
+fun CardView(state: AppState, a: Account, index: Int, modifier: Modifier = Modifier, compact: Boolean = false) {
+    val shape = RoundedCornerShape(if (compact) 18.dp else 24.dp)
+    CardMenu(state, a) {
+        Column(
+            modifier.shadow(10.dp, shape).clip(shape).background(cardBrush(a, index))
+                .clickable { state.accountFilter = a.id; state.screen = Screen.OPS }.padding(if (compact) 16.dp else 22.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T(a.name, color = Color.White, weight = FontWeight.SemiBold, size = 15.sp, modifier = Modifier.weight(1f))
+                T(state.cur(a).code, color = Color.White.copy(alpha = 0.8f), size = 13.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            T("Баланс", color = Color.White.copy(alpha = 0.8f), size = 12.sp)
+            T(Money.format(a.available(), state.cur(a)), color = Color.White, size = if (compact) 22.sp else 30.sp, weight = FontWeight.Bold)
+            creditSplit(state, a)?.let { T(it, color = Color.White.copy(alpha = 0.85f), size = 12.sp) }
+            a.maskedPan?.let { T("•••• " + it.takeLast(4), color = Color.White.copy(alpha = 0.85f), size = 12.sp, modifier = Modifier.padding(top = 2.dp)) }
+        }
+    }
+}
+
+fun creditSplit(state: AppState, a: Account): String? {
+    if (a.creditLimit <= 0) return null
+    val f = { v: Long -> Money.formatShort(v, state.cur(a)) }
+    return if (a.balance >= 0) "${f(a.creditLimit)} кредитних | ${f(a.balance)} власних"
+    else "${f((a.creditLimit + a.balance).coerceAtLeast(0))} кредитних | борг ${f(-a.balance)}"
+}
+
+/** A row of cards that can be dragged to new places. */
+@Composable
+fun ReorderRow(state: AppState, cards: List<Account>, width: Dp, height: Dp, gap: Dp = 16.dp, compact: Boolean = false) {
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var offset by remember { mutableStateOf(0f) }
+    val step = with(LocalDensity.current) { (width + gap).toPx() }
+    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+        cards.forEachIndexed { i, a ->
+            val me = dragging == a.id
+            CardView(
+                state, a, state.cards.indexOf(a), compact = compact,
+                modifier = Modifier.size(width, height).zIndex(if (me) 1f else 0f)
+                    .offset { IntOffset(if (me) offset.roundToInt() else 0, 0) }
+                    .pointerInput(a.id, cards.size) {
+                        detectDragGestures(
+                            onDragStart = { dragging = a.id; offset = 0f },
+                            onDragEnd = {
+                                val target = (i + (offset / step).roundToInt()).coerceIn(0, cards.size - 1)
+                                if (target != i) state.moveCardTo(a.id, state.cards.indexOf(cards[target]))
+                                dragging = null; offset = 0f
+                            },
+                            onDragCancel = { dragging = null; offset = 0f },
+                        ) { c, d -> c.consume(); offset += d.x }
+                    },
+            )
+        }
+    }
+}
+
+fun timeOf(ms: Long): String = java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", I18n.locale)
+    .format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()))
+
+fun dayTitle(d: java.time.LocalDate): String {
+    val today = java.time.LocalDate.now()
+    return when (d) {
+        today -> "Сьогодні"
+        today.minusDays(1) -> "Вчора"
+        else -> java.time.format.DateTimeFormatter.ofPattern(if (d.year == today.year) "d MMMM" else "d MMMM yyyy", I18n.locale).format(d)
+    }
+}
+
+fun hm(ms: Long): String = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()))

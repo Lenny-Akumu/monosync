@@ -1,0 +1,26 @@
+pkgname=monosync
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="MonoSync: облік операцій Monobank"
+arch=('x86_64')
+license=('custom')
+depends=('libxext' 'libxrender' 'libxtst' 'libxi' 'freetype2' 'alsa-lib' 'fontconfig')
+options=('!strip' '!debug')
+source=("MonoSync-linux-x64.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    install -d "$pkgdir/opt/monosync" "$pkgdir/usr/bin"
+    cp -a MonoSync/. "$pkgdir/opt/monosync/"
+    ln -s /opt/monosync/bin/MonoSync "$pkgdir/usr/bin/monosync"
+    install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/monosync.desktop" <<DESK
+[Desktop Entry]
+Name=MonoSync
+Comment=Облік операцій Monobank
+Exec=monosync
+Icon=/opt/monosync/lib/MonoSync.png
+Terminal=false
+Type=Application
+Categories=Office;Finance;
+DESK
+}

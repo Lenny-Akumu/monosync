@@ -1,0 +1,213 @@
+package ua.monosync.desktop
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import ua.monosync.core.Currency
+import ua.monosync.core.Mcc
+import java.time.LocalDate
+import java.time.ZoneId
+
+enum class Screen(val title: String) { HOME("Головна"), OPS("Операції"), ANALYTICS("Аналітика"), SUBS("Підписки"), CARDS("Картки"), JARS("Банки"), SETTINGS("Налаштування") }
+
+class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
+    var prefs by mutableStateOf(Store.loadPrefs())
+        private set
+    var db by mutableStateOf(Store.loadDb())
+        private set
+    var screen by mutableStateOf(Screen.HOME)
+    var selectedTx by mutableStateOf<String?>(null)
+    var accountFilter by mutableStateOf<String?>(null)
+    var editing by mutableStateOf<Account?>(null)
+    var syncStatus by mutableStateOf<String?>(null)
+    var message by mutableStateOf<String?>(null)
+    private var syncJob: Job? = null
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val io = Dispatchers.IO.limitedParallelism(1)
+
+    val style: Style get() = Style.byId(prefs.style)
+    val cards: List<Account> get() = db.accounts.filter { !it.isJar }.sortedBy { it.order }
+    val homeCards: List<Account> get() = cards.filter { !it.hidden }
+    val jars: List<Account> get() = db.accounts.filter { it.isJar }.sortedBy { it.order }
+    fun account(id: String?) = db.accounts.firstOrNull { it.id == id }
+    val syncing get() = syncJob?.isActive == true
+
+    init {
+        I18n.apply(prefs.lang)
+        if (prefs.style == Style.PANES.id && screen == Screen.HOME) screen = Screen.OPS
+    }
+
+    fun updatePrefs(f: (Prefs) -> Prefs) {
+        prefs = f(prefs)
+        Store.save(prefs)
+    }
+
+    private fun updateDb(f: (Db) -> Db) {
+        db = f(db)
+        val snapshot = db
+        scope.launch(io) { Store.save(snapshot) }
+    }
+
+    fun setStyle(s: Style) = updatePrefs { it.copy(style = s.id) }
+    fun setLang(l: String) { updatePrefs { it.copy(lang = l) }; I18n.apply(l) }
+
+    // cards
+    fun saveCard(a: Account) = updateDb { d -> d.copy(accounts = d.accounts.map { if (it.id == a.id) a else it }) }
+
+    fun moveCard(id: String, delta: Int) {
+        val list = cards.toMutableList()
+        val i = list.indexOfFirst { it.id == id }
+        val j = i + delta
+        if (i < 0 || j !in list.indices) return
+        list.add(j, list.removeAt(i))
+        reorder(list.map { it.id })
+    }
+
+    fun moveCardTo(id: String, target: Int) {
+        val list = cards.toMutableList()
+        val i = list.indexOfFirst { it.id == id }
+        if (i < 0) return
+        list.add(target.coerceIn(0, list.size - 1), list.removeAt(i))
+        reorder(list.map { it.id })
+    }
+
+    fun swapCards(a: String, b: String) {
+        val ids = cards.map { it.id }.toMutableList()
+        val i = ids.indexOf(a); val j = ids.indexOf(b)
+        if (i < 0 || j < 0) return
+        ids[i] = b; ids[j] = a
+        reorder(ids)
+    }
+
+    fun makePrimary(id: String) = moveCardTo(id, 0)
+
+    private fun reorder(ids: List<String>) = updateDb { d ->
+        d.copy(accounts = d.accounts.map { a -> ids.indexOf(a.id).let { if (it >= 0) a.copy(order = it) else a } })
+    }
+
+    fun toggleHidden(id: String) = updateDb { d -> d.copy(accounts = d.accounts.map { if (it.id == id) it.copy(hidden = !it.hidden) else it }) }
+
+    // operations
+    fun setNote(txId: String, note: String) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(note = note.ifBlank { null }) else it }) }
+    fun setCategory(txId: String, cat: String?) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(category = cat) else it }) }
+
+    fun category(t: Tx): String = when {
+        t.category != null -> t.category
+        t.amount > 0 -> "Надходження"
+        else -> Mcc.group(t.mcc)?.title ?: Mcc.groupForMerchant(t.description)?.title ?: "Інше"
+    }
+
+    val categories: List<String> get() = (Mcc.groups.map { it.title } + "Інше").distinct()
+
+    fun resetData() { updateDb { Db() }; updatePrefs { it.copy(lastSync = 0, demo = false) } }
+
+    fun loadDemo() {
+        updateDb { Demo.db() }
+        updatePrefs { it.copy(demo = true) }
+        message = "Завантажено демо-дані"
+    }
+
+    // sync
+    fun saveToken(t: String) = updatePrefs { it.copy(token = t.trim().ifBlank { null }) }
+
+    fun sync() {
+        val token = prefs.token ?: run { message = "Спершу встав токен Monobank у налаштуваннях"; return }
+        if (syncing) return
+        syncJob = scope.launch {
+            try {
+                if (prefs.demo) { updateDb { Db() }; updatePrefs { it.copy(demo = false, lastSync = 0) } }
+                val api = MonoApi(token)
+                syncStatus = "Отримую рахунки"
+                val client = withContext(Dispatchers.IO) { api.client() }
+                mergeClient(client)
+                val now = System.currentTimeMillis() / 1000
+                val from = if (prefs.lastSync > 0) prefs.lastSync / 1000 - 86400 else now - 31 * 86400
+                val targets = cards
+                targets.forEachIndexed { i, acc ->
+                    for (s in 60 downTo 1) { syncStatus = "Ліміт Monobank: ще $s с"; delay(1000) }
+                    syncStatus = "Виписка ${acc.name} (${i + 1}/${targets.size})"
+                    val items = withContext(Dispatchers.IO) { api.statement(acc.id, from, now) }
+                    mergeItems(acc, items)
+                }
+                updatePrefs { it.copy(lastSync = now * 1000) }
+                message = "Синхронізовано"
+            } catch (e: MonoError) {
+                message = e.message
+            } catch (e: Exception) {
+                message = "Немає зв'язку з Monobank"
+            } finally {
+                syncStatus = null
+            }
+        }
+    }
+
+    private fun mergeClient(c: MonoClient) = updateDb { d ->
+        val old = d.accounts.associateBy { it.id }
+        val fresh = c.accounts.mapIndexed { i, m ->
+            val prev = old[m.id]
+            Account(
+                id = m.id, name = prev?.takeIf { it.renamed }?.name ?: cardName(m.type, m.currencyCode), currency = m.currencyCode,
+                balance = m.balance - m.creditLimit, creditLimit = m.creditLimit, maskedPan = m.maskedPan.firstOrNull(), type = m.type,
+                color = prev?.color ?: -1, hidden = prev?.hidden ?: false, order = prev?.order ?: (100 + i), renamed = prev?.renamed ?: false,
+            )
+        } + c.jars.mapIndexed { i, j ->
+            val prev = old[j.id]
+            Account(id = j.id, name = prev?.takeIf { it.renamed }?.name ?: j.title, currency = j.currencyCode, balance = j.balance, isJar = true, goal = j.goal,
+                color = prev?.color ?: -1, order = prev?.order ?: (100 + i), renamed = prev?.renamed ?: false)
+        }
+        d.copy(accounts = fresh)
+    }
+
+    private fun mergeItems(acc: Account, items: List<MonoItem>) = updateDb { d ->
+        val known = d.txs.associateBy { it.id }
+        val added = items.map { m ->
+            val prev = known[m.id]
+            Tx(m.id, acc.id, m.time * 1000, m.description, m.mcc, m.amount, m.currencyCode, m.balance, m.comment, prev?.note, prev?.category)
+        }
+        val ids = added.map { it.id }.toSet()
+        d.copy(txs = (d.txs.filter { it.id !in ids } + added).sortedByDescending { it.time })
+    }
+
+    // derived
+    fun cur(a: Account) = Currency.byIso(a.currency) ?: Currency.UAH
+    fun cur(t: Tx) = Currency.byIso(t.currency) ?: Currency.UAH
+
+    fun txs(filter: String = "all", query: String = "", account: String? = accountFilter): List<Tx> {
+        val q = query.trim().lowercase()
+        return db.txs.filter { t ->
+            (account == null || t.accountId == account) &&
+                when (filter) { "out" -> t.amount < 0; "in" -> t.amount > 0; else -> true } &&
+                (q.isEmpty() || t.description.lowercase().contains(q) || category(t).lowercase().contains(q) || (t.note?.lowercase()?.contains(q) == true) ||
+                    ua.monosync.core.Money.format(kotlin.math.abs(t.amount), cur(t)).contains(q))
+        }
+    }
+
+    fun monthStart(ym: java.time.YearMonth = java.time.YearMonth.now()) = ym.atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    fun spentIn(ym: java.time.YearMonth, currency: Int = 980): Long {
+        val a = monthStart(ym); val b = monthStart(ym.plusMonths(1))
+        return db.txs.filter { it.time in a until b && it.amount < 0 && it.currency == currency }.sumOf { -it.amount }
+    }
+
+    fun earnedIn(ym: java.time.YearMonth, currency: Int = 980): Long {
+        val a = monthStart(ym); val b = monthStart(ym.plusMonths(1))
+        return db.txs.filter { it.time in a until b && it.amount > 0 && it.currency == currency }.sumOf { it.amount }
+    }
+
+    fun byCategory(ym: java.time.YearMonth, currency: Int = 980): List<Pair<String, Long>> {
+        val a = monthStart(ym); val b = monthStart(ym.plusMonths(1))
+        return db.txs.filter { it.time in a until b && it.amount < 0 && it.currency == currency }
+            .groupBy { category(it) }.map { (k, v) -> k to v.sumOf { -it.amount } }.sortedByDescending { it.second }
+    }
+
+    fun day(t: Tx): LocalDate = java.time.Instant.ofEpochMilli(t.time).atZone(ZoneId.systemDefault()).toLocalDate()
+}
+
+fun Account.available() = balance + creditLimit
