@@ -26,6 +26,8 @@ object Notifier {
     private const val CH_RECORDS = "records"
     private const val CH_SUBS = "subscriptions"
     private const val CH_ALERTS = "alerts"
+    private const val CH_SYNC = "history"
+    private const val ID_HISTORY = 7301
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -46,6 +48,9 @@ object Notifier {
             }
         )
         nm.createNotificationChannel(
+            NotificationChannel(CH_SYNC, ua.monosync.i18n.tr("Завантаження історії"), NotificationManager.IMPORTANCE_LOW)
+        )
+        nm.createNotificationChannel(
             NotificationChannel(CH_RECORDS, ua.monosync.i18n.tr("Записані операції"), NotificationManager.IMPORTANCE_LOW).apply {
                 description = ua.monosync.i18n.tr("Тихе підтвердження кожного запису")
             }
@@ -64,6 +69,22 @@ object Notifier {
             context, (extra?.second ?: "main").hashCode(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    fun historyProgress(context: Context, card: Int, cards: Int, name: String?, done: Int, total: Int): androidx.work.ForegroundInfo {
+        createChannels(context)
+        val tr = ua.monosync.i18n::tr
+        val text = if (name == null) tr("Підготовка") else tr("$name: місяць ${done + 1} з $total")
+        val n = NotificationCompat.Builder(context, CH_SYNC)
+            .setSmallIcon(R.drawable.ic_stat_mono)
+            .setContentTitle(tr("Завантажую історію Monobank (${card + 1}/$cards)"))
+            .setContentText(text)
+            .setOngoing(true)
+            .setSilent(true)
+            .setProgress(cards * total.coerceAtLeast(1), card * total + done, false)
+            .build()
+        return if (Build.VERSION.SDK_INT >= 29) androidx.work.ForegroundInfo(ID_HISTORY, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else androidx.work.ForegroundInfo(ID_HISTORY, n)
     }
 
     fun newAccount(context: Context, account: AccountEntity) {

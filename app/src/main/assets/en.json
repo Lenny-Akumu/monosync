@@ -847,5 +847,14 @@
 "Українська": "Українська",
 "Фіолет": "Violet",
 "Як було": "Reset",
-"Баланс картки{}": "Card balance{}"
+"Баланс картки{}": "Card balance{}",
+"Скільки історії завантажити": "How much history to load",
+"3 місяці": "3 months",
+"6 місяців": "6 months",
+"рік": "a year",
+"За {}. Monobank віддає місяць за хвилину на кожну картку, прогрес видно у сповіщенні": "For {}. Monobank gives one month per minute for each card, progress is shown in a notification",
+"Завантаження історії": "History download",
+"Підготовка": "Preparing",
+"{}: місяць {} з {}": "{}: month {} of {}",
+"Завантажую історію Monobank ({}/{})": "Loading Monobank history ({}/{})"
 }

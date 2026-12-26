@@ -48,6 +48,9 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
+/** Monobank keeps statements for about a year; deeper history is fetched in 31-day windows. */
+const val MAX_HISTORY_DAYS = 366
+
 class Repository(
     private val context: Context,
     val db: AppDatabase,
@@ -582,21 +585,31 @@ class Repository(
     }
 
     /** Pulls one account's statement and lines it up with what notifications already recorded. */
-    suspend fun syncStatement(account: AccountEntity, sinceMillis: Long): Int {
+    suspend fun syncStatement(account: AccountEntity, sinceMillis: Long, onWindow: suspend (done: Int, total: Int) -> Unit = { _, _ -> }): Int {
         val now = System.currentTimeMillis()
-        val from = maxOf(sinceMillis, now - 31L * 24 * 3600 * 1000 + 3600_000)
+        val window = 31L * 24 * 3600 * 1000 - 3600_000
+        val from = maxOf(sinceMillis, now - MAX_HISTORY_DAYS * 24 * 3600_000L)
+        val total = ((now - from + window - 1) / window).toInt().coerceAtLeast(1)
         // Network and rate-limit waits stay outside the main lock so pushes are not held up.
         val items = fetchLock.withLock {
             val list = mutableListOf<MonoStatementItem>()
-            var to = now / 1000
-            for (page in 0 until 3) {
-                val wait = lastStatementCall + 61_000 - System.currentTimeMillis()
-                if (wait > 0) delay(wait)
-                lastStatementCall = System.currentTimeMillis()
-                val chunk = mono.statement(account.id, from / 1000, to)
-                list += chunk
-                if (chunk.size < 500) break
-                to = chunk.minOf { it.time } - 1
+            var end = now
+            var done = 0
+            while (end > from) {
+                val start = maxOf(from, end - window)
+                onWindow(done, total)
+                var to = end / 1000
+                for (page in 0 until 3) {
+                    val wait = lastStatementCall + 61_000 - System.currentTimeMillis()
+                    if (wait > 0) delay(wait)
+                    lastStatementCall = System.currentTimeMillis()
+                    val chunk = mono.statement(account.id, start / 1000, to)
+                    list += chunk
+                    if (chunk.size < 500) break
+                    to = chunk.minOf { it.time } - 1
+                }
+                end = start
+                done++
             }
             list
         }
