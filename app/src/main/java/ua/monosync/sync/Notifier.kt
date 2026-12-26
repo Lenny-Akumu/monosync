@@ -73,7 +73,7 @@ object Notifier {
 
     fun historyProgress(context: Context, card: Int, cards: Int, name: String?, done: Int, total: Int): androidx.work.ForegroundInfo {
         createChannels(context)
-        val tr = ua.monosync.i18n::tr
+        val tr = { s: String -> ua.monosync.i18n.tr(s) }
         val text = if (name == null) tr("Підготовка") else tr("$name: місяць ${done + 1} з $total")
         val n = NotificationCompat.Builder(context, CH_SYNC)
             .setSmallIcon(R.drawable.ic_stat_mono)
