@@ -770,5 +770,8 @@
 "Північне сяйво": "Northern lights",
 "Захід сонця": "Sunset",
 "Скло": "Glass",
-"Скло в стилі iPhone: картки гаманцем, плаваюча скляна панель вкладок і кнопки, що заломлюють усе під собою. Повний ефект заломлення працює на Android 13 і новіших, на старіших скло просто розмите.": "iPhone-style glass: wallet cards, a floating glass tab bar and buttons that refract everything beneath them. Full refraction works on Android 13 and newer; on older versions the glass is simply blurred."
+"Скло в стилі iPhone: картки гаманцем, плаваюча скляна панель вкладок і кнопки, що заломлюють усе під собою. Повний ефект заломлення працює на Android 13 і новіших, на старіших скло просто розмите.": "iPhone-style glass: wallet cards, a floating glass tab bar and buttons that refract everything beneath them. Full refraction works on Android 13 and newer; on older versions the glass is simply blurred.",
+"{} кредитних | {} власних": "{} credit | {} own",
+"{} кредитних | борг {}": "{} credit | {} owed",
+"{} · Баланс": "{} · Balance"
 }

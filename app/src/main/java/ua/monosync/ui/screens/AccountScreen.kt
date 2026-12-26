@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.data.db.available
 import ua.monosync.ui.components.CardSkin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.foundation.background
@@ -201,10 +202,11 @@ fun AccountScreen(
                             account.maskedPan?.let { Text("•• " + it.takeLast(4), style = MaterialTheme.typography.labelLarge) }
                         }
                         FitLine(
-                            account.balance?.let { Money.format(it, account.cur) } ?: "—",
+                            account.available?.let { Money.format(it, account.cur) } ?: "—",
                             TextStyle(fontFamily = look.display, fontWeight = if (look.bento) FontWeight.Bold else FontWeight.Black, fontSize = 34.sp, letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum"),
                             Modifier.padding(top = 6.dp),
                         )
+                        creditSplit(account)?.let { Text(it, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 2.dp)) }
                         val goal = account.goal
                         if (goal != null && goal > 0) {
                             Spacer(Modifier.height(10.dp))
