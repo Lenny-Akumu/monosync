@@ -1,0 +1,89 @@
+package ua.monosync.desktop
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+@Serializable
+data class Account(
+    val id: String,
+    val name: String,
+    val currency: Int = 980,
+    val balance: Long = 0,
+    val creditLimit: Long = 0,
+    val maskedPan: String? = null,
+    val type: String = "black",
+    val isJar: Boolean = false,
+    val goal: Long? = null,
+    val color: Int = -1,
+    val hidden: Boolean = false,
+    val order: Int = 0,
+    val renamed: Boolean = false,
+)
+
+@Serializable
+data class Tx(
+    val id: String,
+    val accountId: String,
+    val time: Long,
+    val description: String,
+    val mcc: Int = 0,
+    val amount: Long,
+    val currency: Int = 980,
+    val balance: Long? = null,
+    val comment: String? = null,
+    val note: String? = null,
+    val category: String? = null,
+)
+
+@Serializable
+data class Prefs(
+    val token: String? = null,
+    val style: String = Style.PANES.id,
+    val lang: String = "system",
+    val lastSync: Long = 0,
+    val demo: Boolean = false,
+)
+
+@Serializable
+data class Db(val accounts: List<Account> = emptyList(), val txs: List<Tx> = emptyList())
+
+object Store {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
+
+    val dir: File by lazy {
+        val os = System.getProperty("os.name").lowercase()
+        val base = when {
+            os.contains("win") -> System.getenv("APPDATA")?.let { File(it, "MonoSync") }
+            else -> (System.getenv("XDG_CONFIG_HOME")?.let(::File) ?: File(System.getProperty("user.home"), ".config")).let { File(it, "monosync") }
+        } ?: File(System.getProperty("user.home"), ".monosync")
+        System.getProperty("monosync.dir")?.let(::File) ?: base
+    }
+
+    private fun file(name: String) = File(dir, name)
+
+    fun loadPrefs(): Prefs = read("prefs.json") ?: Prefs()
+    fun loadDb(): Db = read("data.json") ?: Db()
+    fun save(p: Prefs) = write("prefs.json", json.encodeToString(p), secret = true)
+    fun save(d: Db) = write("data.json", json.encodeToString(d))
+
+    private inline fun <reified T> read(name: String): T? = runCatching {
+        val f = file(name)
+        if (f.exists()) json.decodeFromString<T>(f.readText()) else null
+    }.getOrNull()
+
+    @Synchronized
+    private fun write(name: String, text: String, secret: Boolean = false) {
+        dir.mkdirs()
+        val tmp = file("$name.tmp")
+        tmp.writeText(text)
+        if (secret) {
+            tmp.setReadable(false, false); tmp.setReadable(true, true)
+            tmp.setWritable(false, false); tmp.setWritable(true, true)
+        }
+        Files.move(tmp.toPath(), file(name).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }
+}

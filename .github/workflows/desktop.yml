@@ -1,0 +1,103 @@
+name: Desktop
+
+on:
+  push:
+    branches: [ main, master, 'claude/**' ]
+    paths: [ 'desktop/**', 'core/**', 'app/src/main/assets/en.json', '.github/workflows/desktop.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_VERSION: 1.0.${{ github.run_number }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test, render screens, package
+        working-directory: desktop
+        run: ./gradlew --no-daemon test shots packageDeb createDistributable -PappVersion=$APP_VERSION
+
+      - name: Print screenshots
+        if: always()
+        working-directory: desktop/build/shots
+        run: |
+          for f in *.png; do
+            echo "PNGB64-BEGIN $f"; gzip -9c "$f" | base64 -w 0; echo; echo "PNGB64-END"
+          done
+
+      - name: Portable archive
+        run: |
+          mkdir -p out
+          tar -C desktop/build/compose/binaries/main/app -czf out/MonoSync-linux-x64.tar.gz MonoSync
+          cp desktop/build/compose/binaries/main/deb/*.deb "out/monosync_${APP_VERSION}_amd64.deb"
+
+      - name: Arch Linux package
+        run: |
+          mkdir -p arch && cp desktop/arch/PKGBUILD out/MonoSync-linux-x64.tar.gz arch/
+          sed -i "s/^pkgver=.*/pkgver=$APP_VERSION/" arch/PKGBUILD
+          docker run --rm -v "$PWD/arch:/pkg" archlinux:latest bash -c '
+            pacman -Syu --noconfirm --needed base-devel >/dev/null &&
+            useradd -m b && chown -R b /pkg &&
+            su b -c "cd /pkg && makepkg --nodeps --noconfirm"'
+          cp arch/*.pkg.tar.zst out/
+
+      - uses: actions/upload-artifact@v4
+        with: { name: desktop-linux, path: out/* }
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Package
+        working-directory: desktop
+        shell: bash
+        run: ./gradlew --no-daemon packageMsi packageExe createDistributable -PappVersion=$APP_VERSION
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item desktop/build/compose/binaries/main/msi/*.msi "out/MonoSync-$env:APP_VERSION.msi"
+          Copy-Item desktop/build/compose/binaries/main/exe/*.exe "out/MonoSync-$env:APP_VERSION-setup.exe"
+          Compress-Archive -Path desktop/build/compose/binaries/main/app/MonoSync -DestinationPath out/MonoSync-windows-portable.zip
+
+      - uses: actions/upload-artifact@v4
+        with: { name: desktop-windows, path: out/* }
+
+  release:
+    needs: [ linux, windows ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-v${{ env.APP_VERSION }}
+          name: MonoSync для ПК ${{ env.APP_VERSION }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref_name != github.event.repository.default_branch }}
+          make_latest: false
+          files: out/*
+          body: |
+            Збірка з гілки `${{ github.ref_name }}`, коміт ${{ github.sha }}.
+            Windows: `MonoSync-…-setup.exe` або `.msi`, без встановлення: `MonoSync-windows-portable.zip`.
+            Arch Linux: `sudo pacman -U monosync-…-x86_64.pkg.tar.zst`.
+            Debian/Ubuntu: `.deb`. Будь-який Linux: `MonoSync-linux-x64.tar.gz`, запуск `MonoSync/bin/MonoSync`.

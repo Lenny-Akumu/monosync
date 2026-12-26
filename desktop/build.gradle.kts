@@ -1,0 +1,70 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    kotlin("jvm") version "2.1.0"
+    kotlin("plugin.serialization") version "2.1.0"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.1.0"
+    id("org.jetbrains.compose") version "1.7.3"
+}
+
+val appVersion = (findProperty("appVersion") as String?) ?: "1.0.0"
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+}
+
+sourceSets.main {
+    kotlin.srcDir("../core/src/main/kotlin")
+}
+
+dependencies {
+    testImplementation(kotlin("test"))
+    testImplementation("junit:junit:4.13.2")
+    implementation(compose.desktop.currentOs)
+    implementation(compose.material3)
+    implementation(compose.materialIconsExtended)
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+}
+
+tasks.processResources {
+    from("../app/src/main/assets/en.json") { into("i18n") }
+}
+
+compose.desktop {
+    application {
+        mainClass = "ua.monosync.desktop.MainKt"
+        nativeDistributions {
+            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
+            packageName = "MonoSync"
+            packageVersion = appVersion
+            description = "Облік операцій Monobank"
+            vendor = "MonoSync"
+            modules("java.net.http", "jdk.crypto.ec")
+            windows {
+                menu = true
+                shortcut = true
+                perUserInstall = true
+                upgradeUuid = "6b4f3e2a-9c1d-4b7e-8a55-2f0c1d9e7a31"
+            }
+            linux {
+                packageName = "monosync"
+                shortcut = true
+                iconFile.set(project.file("src/main/resources/icon.png"))
+            }
+        }
+    }
+}
+
+tasks.register<JavaExec>("shots") {
+    dependsOn("classes")
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("ua.monosync.desktop.MainKt")
+    args("--shots", layout.buildDirectory.dir("shots").get().asFile.absolutePath)
+    systemProperty("java.awt.headless", "true")
+}
