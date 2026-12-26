@@ -22,6 +22,10 @@ run() {
   adb logcat -b crash -d > $OUT/$name-crash.txt || true
   echo "===== $name: pid ====="; cat $OUT/$name-pid.txt; cat $OUT/$name-top.txt
   echo "===== $name: crash buffer ====="; cat $OUT/$name-crash.txt
+  echo "===== $name: png gzip base64 ====="
+  { set +x; } 2>/dev/null
+  echo "PNGB64-BEGIN $name"; gzip -c $OUT/$name.png | base64 -w0; echo; echo "PNGB64-END $name"
+  set -x
   echo "===== $name: AndroidRuntime ====="
   grep -E "AndroidRuntime|FATAL|monosync" $OUT/$name-logcat.txt | grep -v -E "^\s*$" | head -300
 }
