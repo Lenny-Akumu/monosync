@@ -75,6 +75,8 @@ import ua.monosync.ui.screens.Tabs
 import ua.monosync.ui.screens.accentFor
 import ua.monosync.ui.screens.homeCards
 import ua.monosync.ui.screens.BanksScreen
+import ua.monosync.ui.screens.UaBankScreen
+import ua.monosync.ui.screens.AddBankAppDialog
 import ua.monosync.ui.screens.EbScreen
 import ua.monosync.ui.screens.bankPresets
 import ua.monosync.ui.screens.AccountsScreen
