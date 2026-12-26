@@ -214,7 +214,7 @@ fun CardView(state: AppState, a: Account, index: Int, modifier: Modifier = Modif
             Spacer(Modifier.weight(1f))
             T("Баланс", color = Color.White.copy(alpha = 0.8f), size = 12.sp)
             T(Money.format(a.available(), state.cur(a)), color = Color.White, size = if (compact) 22.sp else 30.sp, weight = FontWeight.Bold)
-            creditSplit(state, a)?.let { T(it, color = Color.White.copy(alpha = 0.85f), size = 12.sp, maxLines = 2) }
+            creditSplit(state, a)?.let { T(it, color = Color.White.copy(alpha = 0.85f), size = 12.sp) }
             a.maskedPan?.let { T("•••• " + it.takeLast(4), color = Color.White.copy(alpha = 0.85f), size = 12.sp, modifier = Modifier.padding(top = 2.dp)) }
         }
     }
