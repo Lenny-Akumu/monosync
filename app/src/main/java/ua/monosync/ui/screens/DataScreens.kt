@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.data.db.available
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -99,7 +100,7 @@ fun AccountsScreen(
                         acc.name,
                         listOfNotNull(
                             acc.cur.code,
-                            acc.balance?.let { Money.format(it, acc.cur) },
+                            acc.available?.let { Money.format(it, acc.cur) },
                             acc.maskedPan?.let { "•• " + it.takeLast(4) },
                             if (acc.fromApi) "API" else "сповіщення",
                             notionName?.let { "Notion: $it" },
