@@ -16,6 +16,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import ua.monosync.data.HomeStyle
+import ua.monosync.data.Settings
+import ua.monosync.BuildConfig
+import kotlinx.coroutines.runBlocking
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
@@ -35,6 +38,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (BuildConfig.DEBUG) {
+            // Debug: glass is selectable; emulator tests force a style via an extra.
+            HomeStyle.glassReady = true
+            intent?.getStringExtra("monosync.style")?.let { style ->
+                runBlocking { Settings(applicationContext).setHomeStyle(style) }
+            }
+        }
         if (savedInstanceState == null) handle(intent)
         if (Build.VERSION.SDK_INT >= 33 && savedInstanceState == null &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
