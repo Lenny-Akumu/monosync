@@ -1,5 +1,16 @@
 package ua.monosync.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import ua.monosync.ui.components.GlassTab
+import ua.monosync.ui.components.GlassTabBar
 import ua.monosync.ui.screens.AppearanceScreen
 import androidx.compose.runtime.key
 import android.content.Intent
@@ -148,10 +159,21 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val isTab = tabs.any { it.route == route }
     val categoryCurrency = settings.notionConfig?.currency?.let { Currency.byCode(it) } ?: Currency.UAH
 
+    val glass = LocalLook.current.glass
+    val glassBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
+    val tabIndex = androidx.compose.runtime.rememberUpdatedState(tabs.indexOfFirst { it.route == route }.coerceAtLeast(0))
+    val selectedTab = remember { { tabIndex.value } }
+
+    fun openTab(r: String) = nav.navigate(r) {
+        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (isTab) {
+            if (isTab && !glass) {
                 val bento = LocalLook.current.bento
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     tabs.forEach { tab ->
@@ -177,7 +199,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             }
         },
         floatingActionButton = {
-            AnimatedVisibility(route == "home" || route == "transactions", enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+            AnimatedVisibility(!glass && (route == "home" || route == "transactions"), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
                 ExtendedFloatingActionButton(
                     onClick = { newTxAt = System.currentTimeMillis() },
                     icon = { Icon(Icons.Rounded.Add, null) },
@@ -185,7 +207,14 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 )
             }
         },
-    ) { padding ->
+    ) { outer ->
+        val padding = if (glass && isTab) PaddingValues(top = outer.calculateTopPadding(), bottom = outer.calculateBottomPadding() + 92.dp) else outer
+        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().then(
+                if (glass) Modifier.layerBackdrop(glassBackdrop).background(MaterialTheme.colorScheme.background) else Modifier,
+            ),
+        ) {
         NavHost(nav, startDestination = "home") {
             composable("home") {
                 HomeScreen(
@@ -444,6 +473,25 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 val log by vm.rawLog.collectAsStateWithLifecycle()
                 LogScreen(log, onBack = { nav.popBackStack() }, onClear = { vm.clearLog() })
             }
+        }
+        }
+        if (glass) AnimatedVisibility(
+            isTab,
+            enter = fadeIn() + androidx.compose.animation.slideInVertically { it },
+            exit = fadeOut() + androidx.compose.animation.slideOutVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            GlassTabBar(
+                backdrop = glassBackdrop,
+                tabs = tabs.map { GlassTab(it.label, it.selectedIcon) },
+                selected = selectedTab,
+                onSelect = { i -> tabs.getOrNull(i)?.let { if (it.route != route) openTab(it.route) } },
+                action = if (route == "home" || route == "transactions") Icons.Rounded.Add else null,
+                actionLabel = "Додати",
+                onAction = { newTxAt = System.currentTimeMillis() },
+                modifier = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            )
+        }
         }
     }
 

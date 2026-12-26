@@ -189,6 +189,7 @@ fun SettingsScreen(
                 when (settings.homeStyle) {
                     HomeStyle.BENTO -> "Бенто · " + CardStyle.title(settings.cardStyle)
                     HomeStyle.PREMIUM -> "Преміум"
+                    HomeStyle.GLASS -> "Скло"
                     else -> "Класичний · " + CardStyle.title(settings.cardStyle)
                 },
                 trailing = chevron, onClick = onAppearance,

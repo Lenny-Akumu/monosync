@@ -56,15 +56,27 @@ fun AppearanceScreen(
     val bento = settings.homeStyle == HomeStyle.BENTO
     SubScreen("Оформлення", onBack) {
         SectionLabel("Стиль")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(HomeStyle.CLASSIC to "Класичний", HomeStyle.BENTO to "Бенто", HomeStyle.PREMIUM to "Преміум").forEach { (id, label) ->
-                Choice(Modifier.weight(1f), label, settings.homeStyle == id, { onHomeStyle(id) }, 120) {
-                    if (id == HomeStyle.PREMIUM) premiumPic() else stylePic(id == HomeStyle.BENTO)
+        listOf(
+            HomeStyle.CLASSIC to "Класичний", HomeStyle.BENTO to "Бенто",
+            HomeStyle.PREMIUM to "Преміум", HomeStyle.GLASS to "Скло",
+        ).chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+                pair.forEach { (id, label) ->
+                    Choice(Modifier.weight(1f), label, settings.homeStyle == id, { onHomeStyle(id) }, 120) {
+                        when (id) {
+                            HomeStyle.PREMIUM -> premiumPic()
+                            HomeStyle.GLASS -> glassPic()
+                            else -> stylePic(id == HomeStyle.BENTO)
+                        }
+                    }
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
-        if (settings.homeStyle == HomeStyle.PREMIUM) {
+        if (settings.homeStyle == HomeStyle.GLASS) {
+            Hint("Скло в стилі iPhone: картки гаманцем, плаваюча скляна панель вкладок і кнопки, що заломлюють усе під собою. Повний ефект заломлення працює на Android 13 і новіших, на старіших скло просто розмите.")
+            Spacer(Modifier.height(8.dp))
+        } else if (settings.homeStyle == HomeStyle.PREMIUM) {
             Hint("У преміум-стилі картки гортаються в шапці головної, а баланс вибраної картки показується великими цифрами під нею.")
             Spacer(Modifier.height(8.dp))
         } else {
@@ -158,6 +170,24 @@ private fun DrawScope.premiumPic() {
     box(x0 + pw * 0.53f, size.height * 0.6f, pw * 0.37f, size.height * 0.09f, Color(0xFFEFEFEC), 14f)
     box(x0 + pw * 0.1f, size.height * 0.74f, pw * 0.8f, size.height * 0.1f, Color(0xFFF6F6F4), 10f)
     box(x0 + pw * 0.16f, size.height * 0.81f, pw * 0.4f, size.height * 0.015f, Color(0xFF18B04A), 3f)
+}
+
+private fun DrawScope.glassPic() {
+    val pw = size.height * 0.56f
+    val x0 = (size.width - pw) / 2
+    val h = size.height
+    box(x0, 0f, pw, h, Color(0xFFF2F2F7), 22f)
+    drawCircle(Color(0xFF5AC8FA).copy(alpha = 0.55f), pw * 0.45f, Offset(x0 + pw * 0.2f, h * 0.1f))
+    drawCircle(Color(0xFFAF52DE).copy(alpha = 0.4f), pw * 0.4f, Offset(x0 + pw * 0.85f, h * 0.18f))
+    box(x0 + pw * 0.62f, h * 0.05f, pw * 0.3f, h * 0.07f, Color.White.copy(alpha = 0.7f), 20f)
+    box(x0 + pw * 0.08f, h * 0.16f, pw * 0.84f, h * 0.27f, Color(0xFF0B3BD6), 12f)
+    drawCircle(Color(0xFFFFE600).copy(alpha = 0.8f), pw * 0.18f, Offset(x0 + pw * 0.3f, h * 0.27f))
+    drawCircle(Color(0xFF00E0A8).copy(alpha = 0.7f), pw * 0.16f, Offset(x0 + pw * 0.7f, h * 0.36f))
+    box(x0 + pw * 0.08f, h * 0.48f, pw * 0.84f, h * 0.16f, Color.White, 12f)
+    box(x0 + pw * 0.08f, h * 0.67f, pw * 0.84f, h * 0.12f, Color.White, 12f)
+    box(x0 + pw * 0.06f, h * 0.85f, pw * 0.64f, h * 0.1f, Color.White.copy(alpha = 0.75f), 30f)
+    box(x0 + pw * 0.1f, h * 0.865f, pw * 0.18f, h * 0.07f, Color(0xFF007AFF).copy(alpha = 0.25f), 30f)
+    box(x0 + pw * 0.75f, h * 0.85f, pw * 0.19f, h * 0.1f, Color.White.copy(alpha = 0.75f), 30f)
 }
 
 private fun DrawScope.cardPic(style: String, dark: Boolean) {
