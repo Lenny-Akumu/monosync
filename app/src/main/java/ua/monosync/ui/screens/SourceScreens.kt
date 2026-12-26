@@ -199,8 +199,9 @@ fun MonoScreen(
                 GroupDivider()
                 SettingRow(
                     Icons.Rounded.History, "Завантажити історію",
-                    "За ${Plural.days(settings.historyDays)}. Старіші за дату старту Notion в Notion не підуть",
-                    trailing = { TextButton(onClick = { pickDays = true }) { Text(Plural.days(settings.historyDays)) } },
+                    if (settings.historyDays > 31) "За ${historyLabel(settings.historyDays)}. Monobank віддає місяць за хвилину на кожну картку, прогрес видно у сповіщенні"
+                    else "За ${historyLabel(settings.historyDays)}. Старіші за дату старту Notion в Notion не підуть",
+                    trailing = { TextButton(onClick = { pickDays = true }) { Text(historyLabel(settings.historyDays)) } },
                     onClick = { onSync(true) },
                 )
                 GroupDivider()
@@ -216,14 +217,21 @@ fun MonoScreen(
     }
     if (pickDays) {
         SelectDialog(
-            title = "Скільки днів історії",
-            options = listOf(1, 3, 7, 14, 31),
+            title = "Скільки історії завантажити",
+            options = listOf(1, 3, 7, 14, 31, 92, 183, 366),
             selected = settings.historyDays,
-            label = { Plural.days(it) },
+            label = { historyLabel(it) },
             onSelect = onHistoryDays,
             onDismiss = { pickDays = false },
         )
     }
+}
+
+fun historyLabel(days: Int): String = when (days) {
+    92 -> "3 місяці"
+    183 -> "6 місяців"
+    366 -> "рік"
+    else -> Plural.days(days)
 }
 
 @Composable
