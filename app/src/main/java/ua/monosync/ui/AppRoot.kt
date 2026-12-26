@@ -74,7 +74,9 @@ import ua.monosync.ui.screens.ErrorLogScreen
 import ua.monosync.ui.screens.Tabs
 import ua.monosync.ui.screens.accentFor
 import ua.monosync.ui.screens.homeCards
+import ua.monosync.ui.screens.AiScreen
 import ua.monosync.ui.screens.BanksScreen
+import ua.monosync.ui.screens.ChatScreen
 import ua.monosync.ui.screens.UaBankScreen
 import ua.monosync.ui.screens.AddBankAppDialog
 import ua.monosync.ui.screens.EbScreen
@@ -119,6 +121,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val monoQueued by vm.monoQueued.collectAsStateWithLifecycle()
     val notionRunning by vm.notionRunning.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val aiKey by vm.aiKey.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val subscriptions by vm.subscriptions.collectAsStateWithLifecycle()
     val unreadInbox by vm.unreadInbox.collectAsStateWithLifecycle()
@@ -147,6 +150,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             is DeepLink.Transaction -> recent.firstOrNull { it.id == deepLink.id }?.let { openTxId = it.id; onDeepLinkHandled() }
             DeepLink.Subscriptions -> { nav.navigate("subscriptions") { launchSingleTop = true }; onDeepLinkHandled() }
             is DeepLink.Inbox -> { vm.markInboxRead(deepLink.id); nav.navigate("inbox") { launchSingleTop = true }; onDeepLinkHandled() }
+            is DeepLink.Ask -> { vm.setAiKey("smoke"); vm.askAi(deepLink.question); nav.navigate("chat") { launchSingleTop = true }; onDeepLinkHandled() }
             null -> Unit
         }
     }
@@ -334,6 +338,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onGrantListener = grantListener,
                     onMono = { go("banks") },
                     onNotion = { go("notion") },
+                    onAi = { go("ai") },
+                    aiConnected = aiKey != null,
                     onAccounts = { go("accounts") },
                     onCategories = { go("categories") },
                     onLog = { go("log") },
@@ -420,6 +426,22 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onUpdate = { vm.updateCategory(it) },
                     onDelete = { vm.deleteCategory(it) },
                 )
+            }
+            composable("ai") {
+                AiScreen(
+                    settings = settings,
+                    connected = aiKey != null,
+                    onBack = { nav.popBackStack() },
+                    onKey = { vm.setAiKey(it) },
+                    onModel = { vm.setAiModel(it) },
+                    onParse = { vm.setAiParse(it) },
+                    onChat = { go("chat") },
+                )
+            }
+            composable("chat") {
+                val lines by vm.chatLines.collectAsStateWithLifecycle()
+                val chatBusy by vm.chatBusy.collectAsStateWithLifecycle()
+                ChatScreen(lines, chatBusy, onBack = { nav.popBackStack() }, onSend = { vm.askAi(it) }, onReset = { vm.resetChat() })
             }
             composable("banks") {
                 val ebSession by vm.ebSession.collectAsStateWithLifecycle()

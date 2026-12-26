@@ -9,3 +9,11 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 -dontwarn com.google.errorprone.annotations.**
+-dontwarn java.beans.**
+-dontwarn java.lang.management.**
+-dontwarn java.lang.reflect.Annotated*
+-dontwarn javax.**
+-dontwarn org.slf4j.**
+-dontwarn com.google.auto.value.**
+-dontwarn io.opentelemetry.**
+-dontwarn io.swagger.**
