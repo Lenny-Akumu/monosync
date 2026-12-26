@@ -205,7 +205,7 @@ fun CardsScreen(state: AppState) {
         if (cards.isEmpty()) { Empty(state); return }
         var dragging by remember { mutableStateOf<String?>(null) }
         var dy by remember { mutableStateOf(0f) }
-        val rowH = 96.dp
+        val rowH = 112.dp
         val step = with(LocalDensity.current) { (rowH + 12.dp).toPx() }
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             cards.forEachIndexed { i, a ->

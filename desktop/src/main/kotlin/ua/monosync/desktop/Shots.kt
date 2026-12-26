@@ -12,6 +12,7 @@ object Shots {
         val out = File(dir).apply { mkdirs() }
         System.setProperty("monosync.dir", File(out, "data").absolutePath)
         val state = AppState()
+        state.setLang("uk")
         state.loadDemo()
         val plan = Style.entries.flatMap { s -> listOf(Screen.HOME, Screen.OPS, Screen.CARDS, Screen.ANALYTICS, Screen.SETTINGS).map { s to it } }
         for ((style, screen) in plan) {

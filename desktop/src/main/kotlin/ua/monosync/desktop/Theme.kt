@@ -83,7 +83,7 @@ val cardLooks: List<Pair<String, List<Color>>> = listOf(
 fun lookOf(a: Account, index: Int): List<Color> =
     cardLooks[(if (a.color in cardLooks.indices) a.color else defaultLook(a, index)) % cardLooks.size].second
 
-private fun defaultLook(a: Account, index: Int) = when (a.type) {
+private fun defaultLook(a: Account, index: Int) = if (a.isJar) (3 + index) % cardLooks.size else when (a.type) {
     "black" -> if (a.currency == 980) 0 else 2
     "white" -> 1
     "platinum" -> 7
