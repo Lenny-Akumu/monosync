@@ -24,7 +24,7 @@ internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeSh
 
     override var density: Float = 1f
     override var fontScale: Float = 1f
-    override var size: Size = Size.Unspecified
+    override var size: Size = Size.Zero
     override var layoutDirection: LayoutDirection = LayoutDirection.Ltr
     override var padding: Float = 0f
     override var renderEffect: RenderEffect? = null
@@ -65,7 +65,7 @@ internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeSh
     fun reset() {
         density = 1f
         fontScale = 1f
-        size = Size.Unspecified
+        size = Size.Zero
         layoutDirection = LayoutDirection.Ltr
         padding = 0f
         renderEffect = null
