@@ -102,6 +102,7 @@ object HomeStyle {
     const val CLASSIC = "classic"
     const val BENTO = "bento"
     const val PREMIUM = "premium"
+    const val GLASS = "glass"
 }
 
 class Settings(private val context: Context) {

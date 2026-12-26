@@ -1,5 +1,15 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import ua.monosync.ui.components.GlassGroup
+import ua.monosync.ui.components.GlassPill
+import ua.monosync.ui.components.glass
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalView
@@ -237,6 +247,16 @@ fun HomeScreen(
     }
     val recent = remember(transactions, accById) { transactions.filter { !(accById[it.accountId]?.hidden ?: false) }.take(40) }
     val recentByDay = remember(recent) { recent.groupBy { dayOf(it.time) } }
+
+    if (look.glass) {
+        GlassHome(
+            settings, visible, jars, unconfirmed, categories, spent, earned, mainCurrency, recent, recentByDay, accById, catById,
+            pendingCount, unread, subscriptions, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
+            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onSeeAll, onOpenSubscriptions, onOpenInbox,
+        )
+        if (reorder) ReorderDialog(visible, jars, onSave = onReorder, onDismiss = { reorder = false })
+        return
+    }
 
     if (look.premium) {
         PremiumHome(
@@ -1256,5 +1276,294 @@ private fun PremiumTexture() {
         blob(0.85f, 0.15f, 0.3f, Color(0xFF8A4A2A))
         blob(0.4f, 0.95f, 0.45f, Color(0xFF2A0F0C))
         blob(0.55f, 0.35f, 0.22f, Color(0xFF5A2418))
+    }
+}
+
+private val glassCards = listOf(
+    listOf(Color(0xFF2C2C2E), Color(0xFF0B0B0C)),
+    listOf(Color(0xFF0A84FF), Color(0xFF5E5CE6)),
+    listOf(Color(0xFFFF9F0A), Color(0xFFFF375F)),
+    listOf(Color(0xFF30D158), Color(0xFF0A84FF)),
+    listOf(Color(0xFFBF5AF2), Color(0xFFFF375F)),
+)
+
+@Composable
+private fun GlassHome(
+    settings: AppSettings,
+    visible: List<AccountEntity>,
+    jars: List<AccountEntity>,
+    unconfirmed: List<AccountEntity>,
+    categories: List<CategoryEntity>,
+    spent: Long,
+    earned: Long,
+    mainCurrency: Currency,
+    recent: List<TransactionEntity>,
+    recentByDay: Map<LocalDate, List<TransactionEntity>>,
+    accById: Map<String, AccountEntity>,
+    catById: Map<String, CategoryEntity>,
+    pendingCount: Int,
+    unread: Int,
+    subscriptions: List<SubscriptionEntity>,
+    listenerEnabled: Boolean,
+    monoConnected: Boolean,
+    monoRunning: Boolean,
+    monoQueued: Boolean,
+    contentPadding: PaddingValues,
+    actions: CardActions,
+    onSync: () -> Unit,
+    onGrantListener: () -> Unit,
+    onConfirmAccount: (AccountEntity) -> Unit,
+    onOpenTx: (TransactionEntity) -> Unit,
+    onOpenNotion: () -> Unit,
+    onOpenMono: () -> Unit,
+    onSeeAll: () -> Unit,
+    onOpenSubscriptions: () -> Unit,
+    onOpenInbox: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val list = rememberLazyListState()
+    val pager = rememberPagerState { visible.size.coerceAtLeast(1) }
+    val current = visible.getOrNull(pager.currentPage.coerceIn(0, (visible.size - 1).coerceAtLeast(0)))
+    val density = LocalDensity.current
+    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 110.dp.toPx() } } }
+    val back = rememberLayerBackdrop()
+    val headBack = rememberLayerBackdrop()
+    val title = TextStyle(fontWeight = FontWeight.Bold, fontSize = 34.sp, letterSpacing = (-0.6).sp)
+    val group = RoundedCornerShape(26.dp)
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = list,
+            modifier = Modifier.fillMaxSize().layerBackdrop(back).background(scheme.background),
+            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
+        ) {
+            item(key = "head") {
+                Box(Modifier.fillMaxWidth()) {
+                    Box(Modifier.matchParentSize().layerBackdrop(headBack)) {
+                        GlassWallpaper(current?.let { glassCards[visible.indexOf(it).coerceAtLeast(0) % glassCards.size] })
+                    }
+                    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+                        Spacer(Modifier.height(64.dp))
+                        Text("Гроші", style = title, modifier = Modifier.padding(horizontal = 20.dp))
+                        if (visible.isNotEmpty()) Text(
+                            monthTitle(YearMonth.now(), false) + " · " + Plural.uk(visible.size, "картка", "картки", "карток"),
+                            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        if (visible.isNotEmpty()) {
+                            HorizontalPager(
+                                state = pager,
+                                contentPadding = PaddingValues(horizontal = 24.dp),
+                                pageSpacing = 12.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { page -> WalletCard(visible[page], page, actions) }
+                            if (visible.size > 1) Row(
+                                Modifier.fillMaxWidth().padding(top = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            ) {
+                                repeat(visible.size) {
+                                    Box(
+                                        Modifier.size(if (it == pager.currentPage) 18.dp else 6.dp, 6.dp).clip(CircleShape)
+                                            .background(if (it == pager.currentPage) scheme.onSurface else scheme.onSurface.copy(alpha = 0.25f)),
+                                    )
+                                }
+                            }
+                        }
+                        if (current != null) Row(
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            GlassPill(headBack, "Витрати", Modifier.weight(1f)) { actions.open(current, Tabs.OUT) }
+                            GlassPill(headBack, "Надходження", Modifier.weight(1f)) { actions.open(current, Tabs.IN) }
+                        }
+                        Spacer(Modifier.height(22.dp))
+                    }
+                }
+            }
+
+            item(key = "update") { UpdateBanner(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) }
+            if (!listenerEnabled && settings.monoEnabled) item(key = "listener") {
+                ActionCard(
+                    icon = Icons.Rounded.NotificationsActive,
+                    title = "Дай доступ до сповіщень",
+                    text = "Без цього MonoSync не бачить пушів Monobank, а читає він лише сповіщення Mono. Якщо перемикач сірий: Налаштування → Додатки → MonoSync → ⋮ → «Дозволити обмежені налаштування», і спробуй ще раз.",
+                    action = "Відкрити налаштування",
+                    onAction = onGrantListener,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
+            items(unconfirmed, key = { "new_" + it.id }) { acc ->
+                ActionCard(
+                    icon = Icons.Rounded.NewReleases,
+                    title = if (acc.isJar) "Нова банка: ${acc.name}" else "Нова картка: ${acc.name}",
+                    text = "${acc.cur.code}${acc.maskedPan?.let { " · ${it.takeLast(4)}" } ?: ""}. Підтверди її, і операції почнуть потрапляти в облік та Notion.",
+                    action = "Підтвердити",
+                    onAction = { onConfirmAccount(acc) },
+                    tertiary = true,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
+            if (visible.isEmpty() && jars.isEmpty() && unconfirmed.isEmpty()) item(key = "empty") {
+                Box(Modifier.padding(horizontal = 16.dp)) { EmptyHero(monoConnected && settings.monoEnabled, onOpenMono, settings.monoEnabled) }
+            }
+
+            item(key = "status") {
+                val budget = remember(categories) { categories.sumOf { it.budget ?: 0L } }
+                val green = LocalMoneyColors.current.income
+                val red = LocalMoneyColors.current.warning
+                val (label, right, part, color) = if (budget > 0) {
+                    val left = budget - spent
+                    Quad("Бюджет місяця", if (left >= 0) "${Money.formatShort(left, mainCurrency)} лишилось" else "понад на ${Money.formatShort(-left, mainCurrency)}", spent.toFloat() / budget, if (left >= 0) green else red)
+                } else {
+                    Quad("Цього місяця", "−${Money.formatShort(spent, mainCurrency)} · +${Money.formatShort(earned, mainCurrency)}", if (earned > 0) spent.toFloat() / earned else if (spent > 0) 1f else 0f, if (spent <= earned) green else red)
+                }
+                Surface(shape = group, color = scheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp)) {
+                    Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
+                            Text(right, style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum")), color = scheme.onSurfaceVariant, maxLines = 1)
+                        }
+                        Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(8.dp).clip(CircleShape).background(scheme.surfaceContainerHigh)) {
+                            Box(Modifier.fillMaxWidth(part.coerceIn(0.02f, 1f)).fillMaxHeight().clip(CircleShape).background(color))
+                        }
+                    }
+                }
+            }
+
+            if (jars.isNotEmpty()) item(key = "jars") {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { JarsDropdown(jars, actions) }
+            }
+            item(key = "soon") {
+                val soon = subscriptions.filter { it.nextCharge > System.currentTimeMillis() - 5 * 24 * 3600_000L && it.nextCharge < System.currentTimeMillis() + 7 * 24 * 3600_000L }.take(3)
+                if (soon.isNotEmpty()) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { UpcomingCard(soon, onOpenSubscriptions) }
+            }
+
+            if (recent.isEmpty()) item(key = "noops") {
+                Text(
+                    "Тут з'являться операції, щойно Monobank надішле сповіщення",
+                    style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(24.dp),
+                )
+            }
+            recentByDay.entries.forEachIndexed { i, (day, dayList) ->
+                item(key = "h_$day") {
+                    Row(Modifier.padding(start = 20.dp, end = 8.dp, top = if (i == 0) 20.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(dayTitle(day), style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = (-0.3).sp), modifier = Modifier.weight(1f))
+                        if (i == 0) TextButton(onClick = onSeeAll) { Text("Усі") }
+                    }
+                }
+                items(dayList, key = { it.id }) { tx ->
+                    val first = tx == dayList.first()
+                    val last = tx == dayList.last()
+                    Box(
+                        Modifier.padding(horizontal = 16.dp).clip(
+                            RoundedCornerShape(
+                                topStart = if (first) 26.dp else 0.dp, topEnd = if (first) 26.dp else 0.dp,
+                                bottomStart = if (last) 26.dp else 0.dp, bottomEnd = if (last) 26.dp else 0.dp,
+                            ),
+                        ),
+                    ) {
+                        Column {
+                            TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], settings.notionEnabled) { onOpenTx(tx) }
+                            if (!last) Box(Modifier.fillMaxWidth().background(scheme.surfaceContainer).padding(start = 72.dp).height(0.5.dp).background(scheme.outlineVariant))
+                        }
+                    }
+                }
+            }
+            if (recent.size >= 40) item(key = "all") {
+                TextButton(onClick = onSeeAll, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Усі операції") }
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnimatedVisibility(scrolled, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
+                Box(Modifier.glass(back).height(48.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                    Text("Гроші", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            GlassGroup(back) {
+                IconButton(onClick = onOpenInbox) {
+                    BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } }) {
+                        Icon(if (unread > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, "Сповіщення")
+                    }
+                }
+                GlassNotion(settings, pendingCount, onOpenNotion)
+                if (monoConnected) IconButton(onClick = onSync) {
+                    val rotation = if (monoRunning) {
+                        val t = rememberInfiniteTransition(label = "sync")
+                        t.animateFloat(0f, -360f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "r").value
+                    } else 0f
+                    Icon(if (monoQueued && !monoRunning) Icons.Rounded.Schedule else Icons.Rounded.Sync, "Синхронізувати", modifier = Modifier.rotate(rotation))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassNotion(settings: AppSettings, pending: Int, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val money = LocalMoneyColors.current
+    val (mark, tint, label) = when {
+        settings.notionConfig == null -> Triple(Icons.Rounded.Close, scheme.error, "Notion не підключено")
+        !settings.notionEnabled -> Triple(Icons.Rounded.Close, scheme.onSurfaceVariant, "Синхронізацію з Notion призупинено")
+        settings.notionLastError != null -> Triple(Icons.Rounded.Close, scheme.error, "Notion: ${settings.notionLastError}")
+        pending > 0 -> Triple(Icons.Rounded.Schedule, scheme.tertiary, "Notion: у черзі $pending")
+        else -> Triple(Icons.Rounded.Check, money.income, "Notion синхронізовано")
+    }
+    IconButton(onClick = onClick) {
+        BadgedBox(badge = {
+            Badge(containerColor = tint, contentColor = Color.White, modifier = Modifier.offset((-4).dp, 4.dp)) { Icon(mark, null, Modifier.size(9.dp)) }
+        }) { Icon(NotionLogo, label) }
+    }
+}
+
+@Composable
+private fun WalletCard(acc: AccountEntity, index: Int, actions: CardActions) {
+    val shape = RoundedCornerShape(22.dp)
+    val ink = Skins.ink(acc.skin) ?: Color.White
+    HoldBox(acc, actions, shape, Modifier.fillMaxWidth().aspectRatio(1.586f)) {
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(glassCards[index % glassCards.size]))) {
+            CardSkin(acc.skin)
+            Column(Modifier.fillMaxSize().padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(acc.name, color = ink, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(acc.cur.code, color = ink.copy(alpha = 0.75f), style = MaterialTheme.typography.labelLarge)
+                }
+                Spacer(Modifier.weight(1f))
+                Text(if (acc.creditLimit > 0) "Власні кошти" else "Баланс", color = ink.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium)
+                FitLine(acc.balance?.let { Money.format(it, acc.cur) } ?: "—", TextStyle(color = ink, fontWeight = FontWeight.Bold, fontSize = 34.sp, letterSpacing = (-0.8).sp, fontFeatureSettings = "tnum"))
+                acc.maskedPan?.let { Text("•••• " + it.takeLast(4), color = ink.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.5.sp), modifier = Modifier.padding(top = 4.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassWallpaper(colors: List<Color>?) {
+    val bg = MaterialTheme.colorScheme.background
+    val light = bg.luminance() > 0.5f
+    val a = colors?.getOrNull(0)?.takeIf { it.luminance() > 0.08f } ?: Color(0xFF0A84FF)
+    val b = colors?.getOrNull(1)?.takeIf { it.luminance() > 0.08f } ?: Color(0xFFBF5AF2)
+    val t by rememberInfiniteTransition(label = "wall").animateFloat(
+        0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(20000, easing = LinearEasing), RepeatMode.Restart), label = "t",
+    )
+    val k = if (light) 0.45f else 0.55f
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(bg)
+        val w = size.width
+        val h = size.height
+        fun blob(c: Color, x: Float, y: Float, r: Float) = drawCircle(
+            Brush.radialGradient(listOf(c.copy(alpha = k), c.copy(alpha = 0f)), center = Offset(x, y), radius = r),
+            radius = r, center = Offset(x, y),
+        )
+        blob(a, w * (0.2f + 0.12f * kotlin.math.sin(t)), h * (0.18f + 0.06f * kotlin.math.cos(t)), w * 0.75f)
+        blob(b, w * (0.85f + 0.1f * kotlin.math.cos(t * 2)), h * (0.3f + 0.08f * kotlin.math.sin(t)), w * 0.7f)
+        blob(Color(0xFF64D2FF), w * (0.5f + 0.25f * kotlin.math.sin(t + 2f)), h * (0.62f + 0.05f * kotlin.math.cos(t * 2)), w * 0.6f)
+        drawRect(Brush.verticalGradient(0.6f to bg.copy(alpha = 0f), 1f to bg))
     }
 }
