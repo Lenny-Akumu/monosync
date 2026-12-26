@@ -13,7 +13,7 @@ object Shots {
         System.setProperty("monosync.dir", File(out, "data").absolutePath)
         val state = AppState()
         state.setLang("uk")
-        state.loadDemo()
+        state.loadDemo(); state.message = null
         val plan = Style.entries.flatMap { s -> listOf(Screen.HOME, Screen.OPS, Screen.CARDS, Screen.ANALYTICS, Screen.SETTINGS).map { s to it } }
         for ((style, screen) in plan) {
             state.setStyle(style); state.screen = screen; state.editing = null
