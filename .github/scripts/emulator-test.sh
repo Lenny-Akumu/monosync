@@ -46,7 +46,16 @@ PKG=ua.monosync.app.smoke
 ACT=$PKG/ua.monosync.ui.MainActivity
 adb install -r -g app/build/outputs/apk/smoke/app-smoke.apk || exit 1
 adb reverse tcp:8791 tcp:8791
-run ai --es monosync.ai test
+adb shell am force-stop ua.monosync.app.debug
+run ai
+# Sent to the running activity: a fresh install may recreate it and lose the first intent.
+adb shell am start -W -n $ACT --es monosync.ai test
+sleep 12
+adb exec-out screencap -p > $OUT/ai-chat.png
+{ set +x; } 2>/dev/null
+echo "PNGB64-BEGIN ai-chat"; gzip -c $OUT/ai-chat.png | base64 -w0; echo; echo "PNGB64-END ai-chat"
+set -x
+adb logcat -b crash -d | tail -60
 adb shell uiautomator dump /sdcard/ai.xml && adb pull /sdcard/ai.xml $OUT/ai.xml
 kill $FAKE
 cat $OUT/fake-ai.txt
