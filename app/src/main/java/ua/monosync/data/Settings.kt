@@ -103,7 +103,7 @@ object HomeStyle {
     const val BENTO = "bento"
     const val PREMIUM = "premium"
     const val GLASS = "glass"
-    var glassReady = false
+    var glassReady = true
 }
 
 class Settings(private val context: Context) {

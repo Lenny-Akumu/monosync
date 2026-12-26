@@ -89,7 +89,7 @@ fun GlassTabBar(
             tabs.forEach { tab ->
                 LiquidBottomTab(onClick = { onSelect(tabs.indexOf(tab)) }) {
                     Icon(tab.icon, null, tint = fg, modifier = Modifier.size(24.dp))
-                    Text(tab.label, color = fg, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Clip)
+                    FitText(tab.label, MaterialTheme.typography.labelSmall.copy(color = fg, fontSize = 10.sp), Modifier.padding(horizontal = 2.dp))
                 }
             }
         }
