@@ -22,7 +22,7 @@ import kotlin.math.sin
 
 internal class InverseLayerScope : GraphicsLayerScope {
 
-    override var size: Size = Size.Unspecified
+    override var size: Size = Size.Zero
     override var density: Float = 1f
     override var fontScale: Float = 1f
 
@@ -66,7 +66,7 @@ internal class InverseLayerScope : GraphicsLayerScope {
     }
 
     fun reset() {
-        size = Size.Unspecified
+        size = Size.Zero
         density = 1f
         fontScale = 1f
 
