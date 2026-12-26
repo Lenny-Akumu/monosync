@@ -50,7 +50,7 @@ object Updater {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
-    val current: Int get() = BuildConfig.VERSION_CODE
+    val current: Int get() = if (BuildConfig.SMOKE) Int.MAX_VALUE else BuildConfig.VERSION_CODE
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

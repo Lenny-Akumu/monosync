@@ -446,12 +446,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     val aiKey = repo.secrets.aiKey
-    fun setAiKey(v: String?) { repo.secrets.setAiKey(v); chat?.let { it.first.close() }; chat = null; _chatLines.value = emptyList() }
-    fun setAiModel(v: String) = viewModelScope.launch { repo.settings.setAiModel(v); chat?.first?.close(); chat = null; _chatLines.value = emptyList() }
+    fun setAiKey(v: String?) { repo.secrets.setAiKey(v); dropChat() }
+    fun setAiModel(v: String) = viewModelScope.launch { repo.settings.setAiModel(v); dropChat() }
     fun setAiParse(v: Boolean) = viewModelScope.launch { repo.settings.setAiParse(v) }
 
     data class ChatLine(val mine: Boolean, val text: String, val error: Boolean = false)
     private var chat: Pair<ua.monosync.ai.Claude, ua.monosync.ai.FinanceChat>? = null
+    private var chatJob: Job? = null
     private val _chatLines = MutableStateFlow<List<ChatLine>>(emptyList())
     val chatLines: StateFlow<List<ChatLine>> = _chatLines.asStateFlow()
     private val _chatBusy = MutableStateFlow(false)
@@ -463,9 +464,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val key = repo.secrets.aiKey.value ?: run { _message.value = "Спершу додай ключ ШІ в налаштуваннях"; return }
         _chatLines.value = _chatLines.value + ChatLine(true, q)
         _chatBusy.value = true
-        viewModelScope.launch {
+        chatJob = viewModelScope.launch {
             try {
-                val c = chat ?: ua.monosync.ai.Claude(key, repo.settings.current().aiModel).let { it to ua.monosync.ai.FinanceChat(it, repo.db) }.also { chat = it }
+                val model = repo.settings.current().aiModel
+                val c = chat ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    ua.monosync.ai.Claude(key, model).let { it to ua.monosync.ai.FinanceChat(it, repo.db) }
+                }.also { chat = it }
                 val answer = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.second.ask(q) }
                 _chatLines.value = _chatLines.value + ChatLine(false, answer)
             } catch (e: CancellationException) {
@@ -480,7 +484,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetChat() { chat?.second?.reset(); _chatLines.value = emptyList() }
 
-    override fun onCleared() { chat?.first?.close(); super.onCleared() }
+    private fun dropChat() {
+        chatJob?.cancel()
+        val old = chat?.first
+        chat = null
+        _chatLines.value = emptyList()
+        // Closing sockets is network work, so not on the main thread.
+        if (old != null) app.scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { old.close() } }
+    }
+
+    override fun onCleared() { dropChat(); super.onCleared() }
 
     fun setUaBank(key: String, on: Boolean) = viewModelScope.launch { repo.settings.setUaBank(key, on) }
     fun setCustomBank(pkg: String, name: String?) = viewModelScope.launch { repo.settings.setCustomBank(pkg, name) }
