@@ -49,7 +49,7 @@ object I18n {
         var pos = first.length
         for (i in 1 until p.parts.size - 1) {
             val at = s.indexOf(p.parts[i], pos + 1)
-            if (at < 0 || at > end) return null
+            if (at < 0 || at + p.parts[i].length > end) return null
             out += s.substring(pos, at)
             pos = at + p.parts[i].length
         }

@@ -47,7 +47,7 @@ fun App(state: AppState) {
                         }
                     }
                 }
-                state.editing?.let { CardEditor(state, it) }
+                state.editing?.let { e -> state.account(e.id)?.let { CardEditor(state, it) } }
                 state.message?.let { msg ->
                     LaunchedEffect(msg) { delay(3500); if (state.message == msg) state.message = null }
                     Box(Modifier.align(Alignment.BottomCenter).padding(24.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xEE16181D)).padding(horizontal = 20.dp, vertical = 12.dp)) {
@@ -64,7 +64,7 @@ fun main(args: Array<String>) {
     val state = AppState()
     application {
         Window(
-            onCloseRequest = ::exitApplication, title = "MonoSync",
+            onCloseRequest = { state.flush(); exitApplication() }, title = "MonoSync",
             state = rememberWindowState(size = DpSize(1360.dp, 860.dp)),
             icon = androidx.compose.ui.res.painterResource("icon.png"),
         ) {
