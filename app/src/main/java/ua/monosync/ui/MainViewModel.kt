@@ -445,6 +445,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.settings.updateEb { it.copy(aspspName = name, aspspCountry = country) }
     }
 
+    fun setUaBank(key: String, on: Boolean) = viewModelScope.launch { repo.settings.setUaBank(key, on) }
+    fun setCustomBank(pkg: String, name: String?) = viewModelScope.launch { repo.settings.setCustomBank(pkg, name) }
+    fun moneyApps(): List<Pair<String, String>> = ua.monosync.sync.MoneyApps.list(app)
+    fun bankPushes(source: String) = repo.db.raw().observeBySource(source)
+
+    fun importStatement(uri: android.net.Uri, source: String, bankName: String) = work("Читаю виписку…") {
+        val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        } ?: throw IllegalStateException(ua.monosync.i18n.tr("Не вдалося відкрити файл"))
+        val rows = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ua.monosync.core.StatementImport.read(bytes) }
+        val r = repo.importStatement(source, bankName, rows)
+        _message.value = "Додано ${r.added}, звірено зі сповіщеннями ${r.linked}, вже були ${r.skipped}"
+        if (r.added > 0) ua.monosync.sync.SyncScheduler.notionNow(app, 5)
+    }
+
     fun importEbKey(pem: String) {
         try {
             ua.monosync.data.remote.EnableBankingApi.privateKey(pem)

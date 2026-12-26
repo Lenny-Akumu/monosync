@@ -155,13 +155,18 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     }
 
     fun go(r: String) = nav.navigate(r) { launchSingleTop = true }
+    var bankApps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
 
     val isTab = tabs.any { it.route == route }
     val categoryCurrency = settings.notionConfig?.currency?.let { Currency.byCode(it) } ?: Currency.UAH
 
     val glass = LocalLook.current.glass
     val glassBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
-    val tabIndex = androidx.compose.runtime.rememberUpdatedState(tabs.indexOfFirst { it.route == route }.coerceAtLeast(0))
+    // Sub-screens keep their parent tab selected: the glass bar reports index changes as taps.
+    val routeTab = tabs.indexOfFirst { it.route == route }
+    val lastTab = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    if (routeTab >= 0) lastTab.intValue = routeTab
+    val tabIndex = androidx.compose.runtime.rememberUpdatedState(if (routeTab >= 0) routeTab else lastTab.intValue)
     val selectedTab = remember { { tabIndex.value } }
 
     fun openTab(r: String) = nav.navigate(r) {
@@ -424,6 +429,36 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onMonoEnabled = { vm.setMonoEnabled(it) },
                     onOpenMono = { go("mono") },
                     onOpenEb = { go("eb/" + (it?.key ?: "other")) },
+                    onOpenUa = { go("ua/" + android.net.Uri.encode(it)) },
+                    onUaBank = { key, on -> vm.setUaBank(key, on); if (on) go("ua/$key") },
+                    onAddApp = { bankApps = vm.moneyApps() },
+                )
+                bankApps?.let { apps ->
+                    AddBankAppDialog(
+                        apps = apps.filter { (pkg, _) -> pkg !in settings.customBanks && ua.monosync.core.UaBanks.byPackage(pkg) == null },
+                        onPick = { pkg, label -> vm.setCustomBank(pkg, label); bankApps = null; go("ua/" + android.net.Uri.encode("app:$pkg")) },
+                        onDismiss = { bankApps = null },
+                    )
+                }
+            }
+            composable("ua/{source}") { entry ->
+                val source = entry.arguments?.getString("source")?.let { android.net.Uri.decode(it) } ?: return@composable
+                val pkg = source.removePrefix("app:").takeIf { source.startsWith("app:") }
+                val name = pkg?.let { settings.customBanks[it] } ?: ua.monosync.core.UaBanks.byKey(source)?.name ?: source
+                val pushes by remember(source) { vm.bankPushes(source) }.collectAsStateWithLifecycle(emptyList())
+                UaBankScreen(
+                    source = source,
+                    name = name,
+                    pushes = pushes,
+                    listenerEnabled = listener,
+                    busy = busy,
+                    onBack = { nav.popBackStack() },
+                    onGrantListener = grantListener,
+                    onImport = { vm.importStatement(it, source, name) },
+                    onRemove = {
+                        if (pkg != null) vm.setCustomBank(pkg, null) else vm.setUaBank(source, false)
+                        nav.popBackStack()
+                    },
                 )
             }
             composable("eb/{bank}") { entry ->
@@ -485,7 +520,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 backdrop = glassBackdrop,
                 tabs = tabs.map { GlassTab(it.label, it.selectedIcon) },
                 selected = selectedTab,
-                onSelect = { i -> tabs.getOrNull(i)?.let { if (it.route != route) openTab(it.route) } },
+                onSelect = { i -> if (isTab) tabs.getOrNull(i)?.let { if (it.route != route) openTab(it.route) } },
                 action = if (route == "home" || route == "transactions") Icons.Rounded.Add else null,
                 actionLabel = "Додати",
                 onAction = { newTxAt = System.currentTimeMillis() },
