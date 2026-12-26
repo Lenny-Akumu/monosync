@@ -23,7 +23,7 @@ class AppStateTest {
         s.moveCard(s.ids()[0], -1)
         assertEquals(listOf(start[1], start[0]) + start.drop(2), s.ids())
         s.swapCards(start[0], start[3])
-        assertEquals(start[3], s.ids()[0])
+        assertEquals(listOf(start[1], start[3], start[2], start[0]), s.ids())
         s.makePrimary(start[2])
         assertEquals(start[2], s.ids()[0])
         s.moveCardTo(start[2], 99)
