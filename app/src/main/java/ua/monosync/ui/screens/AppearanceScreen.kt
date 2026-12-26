@@ -59,7 +59,7 @@ fun AppearanceScreen(
         listOf(
             HomeStyle.CLASSIC to "Класичний", HomeStyle.BENTO to "Бенто",
             HomeStyle.PREMIUM to "Преміум", HomeStyle.GLASS to "Скло",
-        ).chunked(2).forEach { pair ->
+        ).filter { it.first != HomeStyle.GLASS || HomeStyle.glassReady }.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                 pair.forEach { (id, label) ->
                     Choice(Modifier.weight(1f), label, settings.homeStyle == id, { onHomeStyle(id) }, 120) {

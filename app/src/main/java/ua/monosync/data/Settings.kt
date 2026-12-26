@@ -103,6 +103,7 @@ object HomeStyle {
     const val BENTO = "bento"
     const val PREMIUM = "premium"
     const val GLASS = "glass"
+    var glassReady = false
 }
 
 class Settings(private val context: Context) {
@@ -161,7 +162,7 @@ class Settings(private val context: Context) {
         subRemindDays = (p[K.subRemindDays] ?: 3L).toInt(),
         monoEnabled = p[K.monoEnabled] ?: true,
         eb = p[K.eb]?.let { runCatching { json.decodeFromString<EbConfig>(it) }.getOrNull() } ?: EbConfig(),
-        homeStyle = p[K.homeStyle] ?: HomeStyle.CLASSIC,
+        homeStyle = (p[K.homeStyle] ?: HomeStyle.CLASSIC).let { if (it == HomeStyle.GLASS && !HomeStyle.glassReady) HomeStyle.CLASSIC else it },
         cardStyle = p[K.cardStyle] ?: CardStyle.AUTO,
         snow = p[K.snow] ?: true,
         winterIcon = p[K.winterIcon] ?: false,
