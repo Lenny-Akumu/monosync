@@ -22,6 +22,7 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
+        buildConfigField("boolean", "SMOKE", "false")
     }
 
     val keystore = System.getenv("MONOSYNC_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
@@ -48,6 +49,14 @@ android {
             applicationIdSuffix = ".debug"
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
+        // Minified like release, talks to a fake AI server; only for the emulator test.
+        create("smoke") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".smoke"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "SMOKE", "true")
+        }
     }
 
     compileOptions {
@@ -61,7 +70,8 @@ android {
     }
 
     packaging {
-        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES,LICENSE*,NOTICE*,INDEX.LIST}"
+        resources.excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     }
 }
 
@@ -102,6 +112,7 @@ dependencies {
     ksp("androidx.room:room-compiler:$room")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.anthropic:anthropic-java:3.24.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-gif:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

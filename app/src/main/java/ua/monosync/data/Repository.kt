@@ -196,12 +196,20 @@ class Repository(
     }
 
     /** Push from another Ukrainian bank app (or an app the user picked as a bank). */
-    suspend fun ingestBankNotification(source: String, bankName: String, key: String, postedAt: Long, title: String?, text: String?): IngestResult = lock.withLock {
+    suspend fun ingestBankNotification(source: String, bankName: String, key: String, postedAt: Long, title: String?, text: String?): IngestResult {
         val hash = sha("$source|$title|$text|${postedAt / (6 * 3600_000L)}")
         val rawId = db.raw().insert(RawNotificationEntity(hash = hash, postedAt = postedAt, title = title, text = text, parsed = false, source = source))
         if (rawId == -1L) return IngestResult.Duplicate
-        val parsed = BankPush.parse(title, text) ?: return IngestResult.Ignored
         val s = settings.current()
+        // The AI call stays outside the lock: it can take a while and must not hold up other notifications.
+        val parsed = BankPush.parse(title, text) ?: aiParse(bankName, title, text, s) ?: return IngestResult.Ignored
+        return lock.withLock { recordBankPush(source, bankName, rawId, postedAt, title, text, parsed, s) }
+    }
+
+    private suspend fun recordBankPush(
+        source: String, bankName: String, rawId: Long, postedAt: Long, title: String?, text: String?,
+        parsed: ParsedNotification, s: AppSettings,
+    ): IngestResult {
         val (account, newAccount) = bankAccount(source, bankName, parsed.cardKey, parsed.currency)
         val amountAbs = parsed.accountAmountMinor(account.cur) ?: convert(parsed.amountMinor, parsed.currency ?: account.cur, account.cur)
         val signed = if (parsed.direction == Direction.IN) amountAbs else -amountAbs
@@ -228,7 +236,21 @@ class Repository(
         db.raw().mark(rawId, true, id)
         parsed.balanceMinor?.let { db.accounts().setBalanceIfNewer(account.id, it, postedAt) }
         val saved = db.transactions().byId(id) ?: tx.copy(id = id)
-        IngestResult.Recorded(mergeOwnTransfer(saved), db.accounts().byId(account.id) ?: account, newAccount)
+        return IngestResult.Recorded(mergeOwnTransfer(saved), db.accounts().byId(account.id) ?: account, newAccount)
+    }
+
+    private suspend fun aiParse(app: String, title: String?, text: String?, s: AppSettings): ua.monosync.core.ParsedNotification? {
+        if (!s.aiParse || BankPush.isNoise(listOfNotNull(title, text).joinToString(" "))) return null
+        val key = secrets.aiKey.value ?: return null
+        val claude = ua.monosync.ai.Claude(key, s.aiModel)
+        return try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { claude.parsePush(app, title, text) }
+        } catch (e: Exception) {
+            android.util.Log.w("monosync", "ai parse failed: ${e.message}")
+            null
+        } finally {
+            claude.close()
+        }
     }
 
     private suspend fun bankAccount(source: String, bankName: String, card: String?, cur: Currency?): Pair<AccountEntity, Boolean> {

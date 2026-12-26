@@ -88,6 +88,8 @@ data class AppSettings(
     val primaryAccountId: String? = null,
     val notifyOnRecord: Boolean = false,
     val historyDays: Int = 7,
+    val aiModel: String = AI_MODELS.first().first,
+    val aiParse: Boolean = true,
     val subRemindersOn: Boolean = true,
     val subRemindDays: Int = 3,
     val monoEnabled: Boolean = true,
@@ -129,6 +131,8 @@ class Settings(private val context: Context) {
         val notifyOnRecord = booleanPreferencesKey("notify_on_record")
         val rates = stringPreferencesKey("rates")
         val historyDays = longPreferencesKey("history_days")
+        val aiModel = stringPreferencesKey("ai_model")
+        val aiParse = booleanPreferencesKey("ai_parse")
         val subRemindersOn = booleanPreferencesKey("sub_reminders_on")
         val subRemindDays = longPreferencesKey("sub_remind_days")
         val monoEnabled = booleanPreferencesKey("mono_enabled")
@@ -163,6 +167,8 @@ class Settings(private val context: Context) {
         primaryAccountId = p[K.primaryAccount],
         notifyOnRecord = p[K.notifyOnRecord] ?: false,
         historyDays = (p[K.historyDays] ?: 7L).toInt(),
+        aiModel = p[K.aiModel] ?: AI_MODELS.first().first,
+        aiParse = p[K.aiParse] ?: true,
         subRemindersOn = p[K.subRemindersOn] ?: true,
         subRemindDays = (p[K.subRemindDays] ?: 3L).toInt(),
         monoEnabled = p[K.monoEnabled] ?: true,
@@ -219,6 +225,8 @@ class Settings(private val context: Context) {
     }
     suspend fun setNotifyOnRecord(v: Boolean) = context.dataStore.edit { it[K.notifyOnRecord] = v }
     suspend fun setHistoryDays(v: Int) = context.dataStore.edit { it[K.historyDays] = v.toLong() }
+    suspend fun setAiModel(v: String) = context.dataStore.edit { it[K.aiModel] = v }
+    suspend fun setAiParse(v: Boolean) = context.dataStore.edit { it[K.aiParse] = v }
 
     suspend fun setHomeStyle(v: String) = context.dataStore.edit { it[K.homeStyle] = v }
     suspend fun setCardStyle(v: String) = context.dataStore.edit { it[K.cardStyle] = v }
@@ -251,6 +259,13 @@ class Settings(private val context: Context) {
     suspend fun setRates(r: Rates) = context.dataStore.edit { it[K.rates] = json.encodeToString(r) }
 }
 
+/** Model id to label; the first one is the default. */
+val AI_MODELS = listOf(
+    "claude-opus-5-6" to "Claude Opus 5.6",
+    "claude-sonnet-5-6" to "Claude Sonnet 5.6",
+    "claude-haiku-5-5" to "Claude Haiku 5.5",
+)
+
 class Secrets(context: Context) {
     private val prefs: SharedPreferences = open(context)
 
@@ -269,6 +284,14 @@ class Secrets(context: Context) {
     private val _ebSession = MutableStateFlow(get("eb_session"))
     val ebKey: StateFlow<String?> = _ebKey.asStateFlow()
     val ebSession: StateFlow<String?> = _ebSession.asStateFlow()
+
+    private val _aiKey = MutableStateFlow(get("ai_key"))
+    val aiKey: StateFlow<String?> = _aiKey.asStateFlow()
+
+    fun setAiKey(v: String?) {
+        val t = v?.trim()?.takeIf { it.isNotEmpty() }
+        put("ai_key", t); _aiKey.value = t
+    }
 
     fun setMonoToken(v: String?) {
         val t = v?.trim()?.takeIf { it.isNotEmpty() }

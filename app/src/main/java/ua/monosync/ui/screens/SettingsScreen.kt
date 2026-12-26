@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CreditCard
@@ -90,6 +91,8 @@ fun SettingsScreen(
     onGrantListener: () -> Unit,
     onMono: () -> Unit,
     onNotion: () -> Unit,
+    onAi: () -> Unit,
+    aiConnected: Boolean,
     onAccounts: () -> Unit,
     onCategories: () -> Unit,
     onLog: () -> Unit,
@@ -160,6 +163,8 @@ fun SettingsScreen(
                 trailing = chevron,
                 onClick = onNotion,
             )
+            GroupDivider()
+            SettingRow(Icons.Rounded.AutoAwesome, "ШІ-помічник", if (aiConnected) "Чат про фінанси й розпізнавання сповіщень" else "Не підключено", trailing = chevron, onClick = onAi)
         }
 
         SectionLabel("Облік")

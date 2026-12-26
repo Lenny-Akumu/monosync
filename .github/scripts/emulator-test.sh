@@ -39,4 +39,17 @@ run() {
 
 run classic
 run glass --es monosync.style glass
+# Minified build against a fake AI server: SDK reflection has to survive R8.
+python3 .github/scripts/fake-ai.py > $OUT/fake-ai.txt 2>&1 &
+FAKE=$!
+PKG=ua.monosync.app.smoke
+ACT=$PKG/ua.monosync.ui.MainActivity
+adb install -r -g app/build/outputs/apk/smoke/app-smoke.apk || exit 1
+adb reverse tcp:8791 tcp:8791
+run ai --es monosync.ai test
+adb shell uiautomator dump /sdcard/ai.xml && adb pull /sdcard/ai.xml $OUT/ai.xml
+kill $FAKE
+cat $OUT/fake-ai.txt
+grep -q SMOKE-OK $OUT/ai.xml || { echo "AI SMOKE FAILED"; exit 1; }
+echo "AI SMOKE PASSED"
 exit 0
