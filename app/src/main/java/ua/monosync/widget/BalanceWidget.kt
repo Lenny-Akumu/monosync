@@ -1,5 +1,6 @@
 package ua.monosync.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -7,9 +8,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
@@ -43,9 +43,9 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.state.PreferencesGlanceStateDefinition
-import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
@@ -59,53 +59,58 @@ class BalanceWidget : GlanceAppWidget() {
     override val stateDefinition = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val repo = context.app.repo
+        val preset = presetMode(context, GlanceAppWidgetManager(context).getAppWidgetId(id))
         val initial = getAppWidgetState(context, PreferencesGlanceStateDefinition, id).let {
-            runCatching { WidgetLoader.load(repo, WidgetMode.of(it[KEY_MODE]), it[KEY_ACCOUNT]) }.getOrNull()
+            runCatching { load(context, it[KEY_MODE]?.let(WidgetMode::of) ?: preset, it[KEY_ACCOUNT], it[KEY_OWN]) }.getOrNull()
         }
         provideContent {
             val prefs = currentState<Preferences>()
-            val mode = WidgetMode.of(prefs[KEY_MODE])
+            val mode = prefs[KEY_MODE]?.let(WidgetMode::of) ?: preset
+            val own = prefs[KEY_OWN]
             val account = prefs[KEY_ACCOUNT]
             val tick = prefs[KEY_TICK] ?: 0L
             var data by remember { mutableStateOf(initial) }
-            LaunchedEffect(mode, account, tick) {
-                runCatching { WidgetLoader.load(repo, mode, account) }.onSuccess { data = it }
+            LaunchedEffect(mode, account, own, tick) {
+                runCatching { load(context, mode, account, own) }.onSuccess { data = it }
             }
             GlanceTheme {
-                Content(data, mode, WidgetStyle.of(prefs[KEY_STYLE]))
+                Content(data, mode, WidgetStyle.of(prefs[KEY_STYLE]), WidgetColor.of(prefs[KEY_COLOR]))
             }
         }
     }
 
-    private class Palette(val bg: ColorProvider?, val fg: ColorProvider, val muted: ColorProvider, val accent: ColorProvider, val track: ColorProvider, val warn: ColorProvider)
-
-    @Composable
-    private fun palette(style: WidgetStyle): Palette {
-        val c = GlanceTheme.colors
-        return when (style) {
-            WidgetStyle.COLOR -> Palette(c.primaryContainer, c.onPrimaryContainer, c.onPrimaryContainer, c.primary, c.surface, c.error)
-            WidgetStyle.SURFACE -> Palette(c.widgetBackground, c.onSurface, c.onSurfaceVariant, c.primary, c.secondaryContainer, c.error)
-            WidgetStyle.CLEAR -> Palette(
-                null, ColorProvider(Color.White), ColorProvider(Color(0xDDFFFFFF)),
-                ColorProvider(Color(0xFFFFD500)), ColorProvider(Color(0x55FFFFFF)), ColorProvider(Color(0xFFFF8A80)),
-            )
-        }
+    private suspend fun load(context: Context, mode: WidgetMode, account: String?, own: Long?): WidgetData {
+        if (mode == WidgetMode.TIP) TipWorker.check(context)
+        return WidgetLoader.load(context.app.repo, mode, account, own)
     }
 
     @Composable
-    private fun Content(data: WidgetData?, mode: WidgetMode, style: WidgetStyle) {
+    private fun Content(data: WidgetData?, mode: WidgetMode, style: WidgetStyle, color: WidgetColor) {
         val size = LocalSize.current
-        val p = palette(style)
+        val p = palette(style, color)
         val tiny = size.width < 100.dp || size.height < 64.dp
-        val open = if (mode == WidgetMode.SUBSCRIPTIONS) actionStartActivity<MainActivity>(actionParametersOf(SUBS to "open"))
-        else actionStartActivity<MainActivity>()
+        val art = data?.art
+        val open = when {
+            mode == WidgetMode.SUBSCRIPTIONS -> actionStartActivity<MainActivity>(actionParametersOf(SUBS to "open"))
+            mode == WidgetMode.BUDGETS || mode == WidgetMode.DAY_LIMIT && art == null -> openApp("categories")
+            art is WidgetArt.Tip -> openApp(if (art.ready) "chat" else "ai")
+            art is WidgetArt.Actions -> openApp("add")
+            else -> actionStartActivity<MainActivity>()
+        }
+        if (art is WidgetArt.Card && !(size.height >= 260.dp && size.width >= 170.dp)) {
+            return CardView(data, art, size, p, GlanceModifier.fillMaxSize().clickable(open))
+        }
+        val pad = if (tiny) 8.dp else 14.dp
         var m = GlanceModifier.fillMaxSize()
         if (p.bg != null) m = m.background(p.bg).cornerRadius(if (tiny) 18.dp else 24.dp)
-        m = m.clickable(open).padding(if (tiny) 8.dp else 14.dp)
+        m = m.clickable(open).padding(pad)
+        val inner = DpSize(size.width - pad * 2, size.height - pad * 2)
         when {
             data == null -> Box(m, contentAlignment = Alignment.Center) { Text("…", style = TextStyle(color = p.fg, fontSize = 18.sp)) }
+            art is WidgetArt.Actions -> Box(m, contentAlignment = Alignment.Center) { ArtView(data, art, inner, p) }
+            tiny && art != null && hasTiny(art, inner) -> Box(m, contentAlignment = Alignment.Center) { TinyArt(data, art, inner, p) }
             tiny -> Box(m, contentAlignment = Alignment.Center) { Tiny(data, size, p) }
+            art != null -> Box(m) { Picture(data, art, inner, p) }
             else -> Full(data, size, p, m)
         }
     }
@@ -138,23 +143,46 @@ class BalanceWidget : GlanceAppWidget() {
                 Spacer(GlanceModifier.height(6.dp))
                 Progress(it, p)
             }
+            if (short && d.empty != null) Line(d.empty, p.muted, 11.sp, lines = 2)
             if (!short) {
                 val used = (if (big) 140 else 110) + (if (d.progress != null) 10 else 0)
                 val lines = ((size.height.value - used) / rowH).toInt().coerceAtMost(MAX_BLOCKS * LINES_PER_BLOCK)
                 val gap = if (big) 14.dp else 10.dp
                 if (d.empty != null && d.rows.isEmpty()) {
-                    Line(d.empty, p.muted, 12.sp, modifier = GlanceModifier.padding(top = gap))
+                    Line(d.empty, p.muted, 12.sp, modifier = GlanceModifier.padding(top = gap), lines = 4)
                 } else if (lines > 0 && size.width >= 140.dp) {
-                    val showSub = size.width / cols >= 200.dp
-                    d.rows.take(lines * cols).chunked(cols).chunked(LINES_PER_BLOCK).forEachIndexed { i, block ->
-                        Column(GlanceModifier.fillMaxWidth().padding(top = if (i == 0) gap else 0.dp)) {
-                            block.forEach { line ->
-                                if (cols == 1) SingleLine(line[0], p, showSub, big) else DoubleLine(line, p, showSub, big)
-                            }
-                        }
-                    }
+                    Rows(d.rows, lines, cols, size.width, big, p, gap)
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun Rows(rows: List<WidgetRow>, lines: Int, cols: Int, width: Dp, big: Boolean, p: Palette, gap: Dp) {
+        val showSub = width / cols >= 200.dp
+        rows.take(lines * cols).chunked(cols).chunked(LINES_PER_BLOCK).forEachIndexed { i, block ->
+            Column(GlanceModifier.fillMaxWidth().padding(top = if (i == 0) gap else 0.dp)) {
+                block.forEach { line ->
+                    if (cols == 1) SingleLine(line[0], p, showSub, big) else DoubleLine(line, p, showSub, big)
+                }
+            }
+        }
+    }
+
+    /** The picture, and under it as many details as the height allows. */
+    @Composable
+    private fun Picture(d: WidgetData, art: WidgetArt, size: DpSize, p: Palette) {
+        val roomy = d.rows.isNotEmpty() && size.height >= 230.dp && size.width >= 150.dp
+        if (!roomy) return ArtView(d, art, size, p)
+        val cols = if (size.width >= 350.dp) 2 else 1
+        val big = size.height >= 340.dp && size.width >= 220.dp
+        val rowH = (if (big) 44 else 38) + (if (d.rows.any { it.progress != null }) 8 else 0)
+        // The picture takes what the rows leave, but not less than half.
+        val top = maxOf(size.height * 0.5f, size.height - 12.dp - (rowH * ((d.rows.size + cols - 1) / cols)).dp)
+        val lines = ((size.height - top - 10.dp).value / rowH).toInt().coerceAtMost(MAX_BLOCKS * LINES_PER_BLOCK)
+        Column(GlanceModifier.fillMaxSize()) {
+            Box(GlanceModifier.size(size.width, top)) { ArtView(d, art, DpSize(size.width, top), p) }
+            Rows(d.rows, lines, cols, size.width, big, p, 10.dp)
         }
     }
 
@@ -208,23 +236,13 @@ class BalanceWidget : GlanceAppWidget() {
         )
     }
 
-    @Composable
-    private fun Line(
-        text: String, color: ColorProvider, size: TextUnit, bold: Boolean = false,
-        align: TextAlign = TextAlign.Start, modifier: GlanceModifier = GlanceModifier,
-    ) {
-        Text(
-            ua.monosync.i18n.tr(text),
-            modifier = modifier,
-            maxLines = 1,
-            style = TextStyle(color = color, fontSize = size, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium, textAlign = align),
-        )
-    }
-
     companion object {
         val KEY_MODE = stringPreferencesKey("mode")
         val KEY_ACCOUNT = stringPreferencesKey("account")
         val KEY_STYLE = stringPreferencesKey("style")
+        val KEY_COLOR = stringPreferencesKey("color")
+        /** Own monthly limit or payday, depending on the mode. */
+        val KEY_OWN = longPreferencesKey("own")
         val KEY_TICK = longPreferencesKey("tick")
         private val SUBS = ActionParameters.Key<String>("subscriptions")
         private const val MAX_BLOCKS = 5
@@ -243,6 +261,37 @@ class BalanceWidget : GlanceAppWidget() {
     }
 }
 
-class BalanceWidgetReceiver : GlanceAppWidgetReceiver() {
+open class BalanceWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = BalanceWidget()
 }
+
+// One entry in the launcher's widget list for each ready content.
+class DayLimitWidget : BalanceWidgetReceiver()
+class PaydayWidget : BalanceWidgetReceiver()
+class WeekWidget : BalanceWidgetReceiver()
+class HeatWidget : BalanceWidgetReceiver()
+class CardWidget : BalanceWidgetReceiver()
+class JarWidget : BalanceWidgetReceiver()
+class RatesWidget : BalanceWidgetReceiver()
+class CompareWidget : BalanceWidgetReceiver()
+class ActionsWidget : BalanceWidgetReceiver()
+class TipWidget : BalanceWidgetReceiver()
+class BudgetsWidget : BalanceWidgetReceiver()
+
+private val presets = mapOf(
+    DayLimitWidget::class.java.name to WidgetMode.DAY_LIMIT,
+    PaydayWidget::class.java.name to WidgetMode.PAYDAY,
+    WeekWidget::class.java.name to WidgetMode.WEEK,
+    HeatWidget::class.java.name to WidgetMode.HEAT,
+    CardWidget::class.java.name to WidgetMode.CARD,
+    JarWidget::class.java.name to WidgetMode.JAR,
+    RatesWidget::class.java.name to WidgetMode.RATES,
+    CompareWidget::class.java.name to WidgetMode.COMPARE,
+    ActionsWidget::class.java.name to WidgetMode.ACTIONS,
+    TipWidget::class.java.name to WidgetMode.TIP,
+    BudgetsWidget::class.java.name to WidgetMode.BUDGETS,
+)
+
+/** Content of a widget nobody has set up yet, by the entry it was added from. */
+internal fun presetMode(context: Context, widgetId: Int): WidgetMode =
+    presets[AppWidgetManager.getInstance(context).getAppWidgetInfo(widgetId)?.provider?.className] ?: WidgetMode.BALANCE

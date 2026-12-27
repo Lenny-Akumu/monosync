@@ -1,0 +1,26 @@
+<resources>
+    <string name="listener_label">MonoSync: Monobank transaction log</string>
+    <string name="widget_description">Balance, spending, transactions, jars or subscriptions, any size</string>
+    <string name="widget_day">Can spend today</string>
+    <string name="widget_day_about">How much you can still spend today</string>
+    <string name="widget_payday">Until payday</string>
+    <string name="widget_payday_about">Days left and money per day</string>
+    <string name="widget_week">Week</string>
+    <string name="widget_week_about">Spending by day</string>
+    <string name="widget_heat">Spending calendar</string>
+    <string name="widget_heat_about">The brighter the day, the more was spent</string>
+    <string name="widget_card">Card with a skin</string>
+    <string name="widget_card_about">Your card with its balance</string>
+    <string name="widget_jar">Jar</string>
+    <string name="widget_jar_about">Fills up to the goal</string>
+    <string name="widget_rates">Exchange rates</string>
+    <string name="widget_rates_about">Buy and sell at monobank</string>
+    <string name="widget_compare">This month and last</string>
+    <string name="widget_compare_about">Two lines of spending</string>
+    <string name="widget_actions">Quick actions</string>
+    <string name="widget_actions_about">Add, receipt, AI, refresh</string>
+    <string name="widget_tip">AI tip</string>
+    <string name="widget_tip_about">Tip of the week and a way to the chat</string>
+    <string name="widget_budgets">Budgets</string>
+    <string name="widget_budgets_about">Rings by category</string>
+</resources>

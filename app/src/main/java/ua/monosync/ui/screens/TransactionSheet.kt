@@ -106,6 +106,7 @@ fun TransactionSheet(
     onCreateCategory: (String, Long?, String?, (String) -> Unit) -> Unit = { _, _, _, _ -> },
     onMarkSubscription: ((TransactionEntity) -> Unit)? = null,
     onReceipt: (Uri, (Result<Receipt>) -> Unit) -> Unit = { _, _ -> },
+    scan: Boolean = false,
 ) {
     var receipt by rememberSaveable { mutableStateOf(initial.receipt) }
     var newCategory by rememberSaveable { mutableStateOf(false) }
@@ -262,6 +263,7 @@ fun TransactionSheet(
                 categories = categories,
                 mainCategory = categoryId,
                 read = onReceipt,
+                scan = scan,
                 onChange = { r ->
                     // A new operation is filled from the receipt, an existing one keeps what the bank said.
                     if (r != null && isNew) {

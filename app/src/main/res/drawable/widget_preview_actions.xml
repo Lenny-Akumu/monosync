@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="310dp" android:height="72dp" android:viewportWidth="310" android:viewportHeight="72">
+    <path android:fillColor="@color/widget_bg" android:fillAlpha="1" android:pathData="M22,0h266a22,22 0 0 1 22,22v28a22,22 0 0 1 -22,22h-266a22,22 0 0 1 -22,-22v-28a22,22 0 0 1 22,-22z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M22,36a24,24 0 1 1 48,0a24,24 0 1 1 -48,0z" />
+    <path android:fillColor="@color/widget_track" android:pathData="M95,36a24,24 0 1 1 48,0a24,24 0 1 1 -48,0z" />
+    <path android:fillColor="@color/widget_track" android:pathData="M168,36a24,24 0 1 1 48,0a24,24 0 1 1 -48,0z" />
+    <path android:fillColor="@color/widget_track" android:pathData="M241,36a24,24 0 1 1 48,0a24,24 0 1 1 -48,0z" />
+    <path android:strokeColor="@color/widget_on" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M37,36h18M46,27v18" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M111,36a8,8 0 1 1 16,0a8,8 0 1 1 -16,0z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M184,36a8,8 0 1 1 16,0a8,8 0 1 1 -16,0z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M257,36a8,8 0 1 1 16,0a8,8 0 1 1 -16,0z" />
+</vector>

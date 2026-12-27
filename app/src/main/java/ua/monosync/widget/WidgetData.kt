@@ -18,6 +18,17 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 enum class WidgetMode(val title: String, val hint: String, val usesAccount: Boolean = false, val allowsAll: Boolean = false) {
+    DAY_LIMIT("Можна сьогодні", "Скільки ще можна витратити, щоб вкластись у бюджет"),
+    PAYDAY("До зарплати", "Скільки днів лишилось і по скільки на день", usesAccount = true, allowsAll = true),
+    WEEK("Тиждень", "Стовпчики витрат по днях", usesAccount = true, allowsAll = true),
+    HEAT("Календар витрат", "Що яскравіший день, то більше витрат", usesAccount = true, allowsAll = true),
+    CARD("Картка зі скіном", "Твоя картка з балансом і дизайном", usesAccount = true),
+    JAR("Банка", "Наповнюється до цілі", usesAccount = true),
+    RATES("Курс валют", "Купівля і продаж у monobank"),
+    COMPARE("Цей місяць і минулий", "Дві лінії витрат", usesAccount = true, allowsAll = true),
+    ACTIONS("Швидкі дії", "Додати, чек, ШІ, оновити"),
+    TIP("Порада від ШІ", "Раз на тиждень ШІ дивиться витрати й радить"),
+    BUDGETS("Бюджети", "Кільця по категоріях"),
     BALANCE("Баланс картки", "Залишок і доступні кошти", usesAccount = true),
     TOTAL("Усі рахунки", "Сума по всіх картках"),
     MONTH("Витрати за місяць", "Скільки пішло з першого числа", usesAccount = true, allowsAll = true),
@@ -26,6 +37,9 @@ enum class WidgetMode(val title: String, val hint: String, val usesAccount: Bool
     CATEGORIES("Топ категорій", "Куди йдуть гроші цього місяця"),
     JARS("Банки", "Накопичення і прогрес до цілі"),
     SUBSCRIPTIONS("Найближчі списання", "Підписки, що скоро спишуться");
+
+    /** Modes that need the user's cards. */
+    val needsCards get() = this !in setOf(SUBSCRIPTIONS, JARS, JAR, RATES, ACTIONS, TIP)
 
     companion object {
         fun of(name: String?) = entries.firstOrNull { it.name == name } ?: BALANCE
@@ -58,6 +72,7 @@ data class WidgetData(
     val progress: Float? = null,
     val rows: List<WidgetRow> = emptyList(),
     val empty: String? = null,
+    val art: WidgetArt? = null,
 )
 
 object WidgetLoader {
@@ -65,7 +80,7 @@ object WidgetLoader {
     private val dayFmt = DateTimeFormatter.ofPattern("d MMM", uk)
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", uk)
 
-    suspend fun load(repo: Repository, mode: WidgetMode, accountId: String?): WidgetData {
+    suspend fun load(repo: Repository, mode: WidgetMode, accountId: String?, own: Long? = null): WidgetData {
         val s = repo.settings.current()
         val all = repo.db.accounts().all().filter { it.confirmed && !it.hidden }
         val cards = all.filter { !it.isJar }
@@ -78,7 +93,7 @@ object WidgetLoader {
         val picked = when (accountId) {
             ALL_ACCOUNTS -> null
             null, "" -> primary
-            else -> cards.firstOrNull { it.id == accountId } ?: primary
+            else -> (if (mode == WidgetMode.JAR) all else cards).firstOrNull { it.id == accountId } ?: primary
         }
         val scope: (TransactionEntity) -> Boolean = { t ->
             if (accountId == ALL_ACCOUNTS && mode.allowsAll) cards.any { it.id == t.accountId }
@@ -86,7 +101,7 @@ object WidgetLoader {
         }
         val scopeName = if (accountId == ALL_ACCOUNTS && mode.allowsAll) "Усі картки" else picked?.name ?: "monosync"
 
-        if (cards.isEmpty() && mode != WidgetMode.SUBSCRIPTIONS) {
+        if (cards.isEmpty() && mode.needsCards) {
             return WidgetData("monosync", "—", empty = "Додай картку в застосунку")
         }
 
@@ -237,6 +252,8 @@ object WidgetLoader {
                     empty = if (subs.isEmpty()) "Підписок не знайдено" else null,
                 )
             }
+
+            else -> WidgetPlans(repo, s, today, zone, cards, all.filter { it.isJar }, picked, categories, month, scopeName, scope).load(mode, own)
         }
     }
 

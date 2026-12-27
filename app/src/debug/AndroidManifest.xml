@@ -2,5 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <activity android:name="ua.monosync.DemoActivity" android:exported="true" android:theme="@style/Theme.MonoSync" />
+        <activity android:name="ua.monosync.WidgetsActivity" android:exported="true" android:configChanges="uiMode" android:theme="@style/Theme.MonoSync" />
     </application>
 </manifest>

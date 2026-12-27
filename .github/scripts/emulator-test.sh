@@ -90,6 +90,43 @@ for way in "lean-left card -0.9,0.4" "lean-right card 0.6,-0.5" "lean-far card 1
   timeout 20 adb shell pidof $PKG || { echo "LEAN CRASHED"; timeout 20 adb logcat -b crash -d | tail -80; exit 1; }
 done
 echo "LEAN OK"
+# Widgets on a tiny home screen: every content, several sizes, themes and colours.
+adb shell appwidget grantbind --package $PKG --user 0
+widgets() {
+  name=$1; shift
+  adb shell am force-stop $PKG
+  adb shell "am start -W -n $PKG/ua.monosync.WidgetsActivity $*"
+  sleep 14
+  shot widgets-$name
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml $OUT/widgets-$name.xml >/dev/null
+  timeout 20 adb shell pidof $PKG || { echo "WIDGETS CRASHED"; timeout 20 adb logcat -b crash -d | tail -80; exit 1; }
+  # A picture that is too big or a broken layout shows the launcher's stub text.
+  ! grep -q "Can.t load widget\|Problem loading widget\|Can.t show content" $OUT/widgets-$name.xml || { echo "WIDGET BROKEN: $name"; adb logcat -d | grep -i "glance\|appwidget" | tail -60; exit 1; }
+}
+SMALL="DAY_LIMIT:148x148,PAYDAY:148x148;JAR:148x148,RATES:148x148;ACTIONS:304x72;TIP:304x148"
+WIDE="WEEK:304x148;HEAT:304x148;COMPARE:304x148;BUDGETS:304x130"
+adb shell cmd uimode night no
+widgets small "--es rows '$SMALL'"
+# Dark theme without touching the widgets: the launcher has to recolour them itself.
+adb shell cmd uimode night yes; sleep 4; shot widgets-small-dark
+widgets wide "--es rows '$WIDE' --es style COLOR"
+adb shell cmd uimode night no; sleep 4; shot widgets-wide-light
+widgets violet "--es rows '$SMALL' --es color VIOLET"
+widgets orange "--es rows '$WIDE' --es color ORANGE --es style COLOR"
+widgets clear "--es rows '$SMALL' --es color GREEN --es style CLEAR"
+widgets tiny "--es rows 'DAY_LIMIT:70x70,PAYDAY:70x70,WEEK:70x70,HEAT:70x70;CARD:70x70,JAR:70x70,RATES:70x70,COMPARE:70x70;ACTIONS:70x70,TIP:70x70,BUDGETS:70x70,BALANCE:70x70;DAY_LIMIT:148x60,JAR:148x60;WEEK:148x60,HEAT:148x60;CARD:148x60,PAYDAY:148x60;BUDGETS:70x148,DAY_LIMIT:70x148,ACTIONS:70x148,JAR:70x148'"
+widgets half "--es rows 'WEEK:148x148,HEAT:148x148;COMPARE:148x148,BUDGETS:148x148;CARD:148x100,TIP:148x100;ACTIONS:148x148'"
+widgets card "--es rows 'CARD:304x170;CARD:304x340' --es skin anim:ukraine"
+widgets big1 "--es rows 'DAY_LIMIT:304x290;HEAT:304x290'"
+widgets big2 "--es rows 'WEEK:304x290;COMPARE:304x290'"
+widgets big3 "--es rows 'BUDGETS:304x290;JAR:304x290'"
+widgets big4 "--es rows 'TIP:304x290;RATES:304x140;ACTIONS:304x140'"
+widgets huge "--es rows 'HEAT:304x560'"
+echo "WIDGETS OK"
+# Buttons of the quick actions open their own places.
+adb shell am start -W -n $ACT --es open add; sleep 6; shot open-add
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open chat; sleep 8; shot open-chat
+timeout 20 adb shell pidof $PKG || { echo "OPEN CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
 # Minified build against a fake AI server: SDK reflection has to survive R8.
 python3 .github/scripts/fake-ai.py > $OUT/fake-ai.txt 2>&1 &
 FAKE=$!

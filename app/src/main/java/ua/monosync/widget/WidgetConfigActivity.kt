@@ -1,6 +1,38 @@
 package ua.monosync.widget
 
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.DonutLarge
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import ua.monosync.i18n.tr
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
@@ -79,19 +111,23 @@ class WidgetConfigActivity : ComponentActivity() {
             val settings by app.repo.settings.flow.collectAsState(initial = null)
             MonoSyncTheme(dynamic = settings?.dynamicColor ?: true) {
                 val scope = rememberCoroutineScope()
-                var mode by rememberSaveable { mutableStateOf(WidgetMode.BALANCE) }
+                var mode by rememberSaveable { mutableStateOf(presetMode(this@WidgetConfigActivity, widgetId)) }
                 var account by rememberSaveable { mutableStateOf<String?>(null) }
                 var style by rememberSaveable { mutableStateOf(WidgetStyle.COLOR) }
+                var color by rememberSaveable { mutableStateOf(WidgetColor.SYSTEM) }
+                var own by rememberSaveable { mutableStateOf("") }
                 var loaded by rememberSaveable { mutableStateOf(false) }
                 var touched by rememberSaveable { mutableStateOf(false) }
                 var saving by remember { mutableStateOf(false) }
                 var accounts by remember { mutableStateOf(emptyList<AccountEntity>()) }
                 LaunchedEffect(Unit) {
-                    accounts = app.repo.db.accounts().all().filter { it.confirmed && !it.hidden && !it.isJar }
+                    accounts = app.repo.db.accounts().all().filter { it.confirmed && !it.hidden }
                     if (!loaded) {
                         val p = getAppWidgetState(this@WidgetConfigActivity, PreferencesGlanceStateDefinition, glanceId)
                         if (!touched) {
-                            mode = WidgetMode.of(p[BalanceWidget.KEY_MODE])
+                            p[BalanceWidget.KEY_MODE]?.let { mode = WidgetMode.of(it) }
+                            color = WidgetColor.of(p[BalanceWidget.KEY_COLOR])
+                            own = p[BalanceWidget.KEY_OWN]?.toString().orEmpty()
                             account = p[BalanceWidget.KEY_ACCOUNT]
                             style = WidgetStyle.of(p[BalanceWidget.KEY_STYLE])
                         }
@@ -99,8 +135,15 @@ class WidgetConfigActivity : ComponentActivity() {
                     }
                 }
                 ConfigScreen(
-                    mode, account, style, accounts,
-                    onMode = { touched = true; mode = it; if (!it.allowsAll && account == ALL_ACCOUNTS) account = null },
+                    mode, account, style, color, own, accounts,
+                    onMode = {
+                        touched = true
+                        if (it != mode) own = ""
+                        if (!it.allowsAll && account == ALL_ACCOUNTS || (it == WidgetMode.JAR) != (mode == WidgetMode.JAR)) account = null
+                        mode = it
+                    },
+                    onColor = { touched = true; color = it },
+                    onOwn = { touched = true; own = it },
                     onAccount = { touched = true; account = it },
                     onStyle = { touched = true; style = it },
                     onDone = {
@@ -111,6 +154,9 @@ class WidgetConfigActivity : ComponentActivity() {
                                     it.toMutablePreferences().apply {
                                         this[BalanceWidget.KEY_MODE] = mode.name
                                         this[BalanceWidget.KEY_STYLE] = style.name
+                                        this[BalanceWidget.KEY_COLOR] = color.name
+                                        val number = own.toLongOrNull()?.takeIf { it > 0 }
+                                        if (number == null) remove(BalanceWidget.KEY_OWN) else this[BalanceWidget.KEY_OWN] = number
                                         this[BalanceWidget.KEY_TICK] = System.currentTimeMillis()
                                         if (account == null) remove(BalanceWidget.KEY_ACCOUNT) else this[BalanceWidget.KEY_ACCOUNT] = account!!
                                     }
@@ -137,18 +183,33 @@ private val WidgetMode.icon: ImageVector
         WidgetMode.CATEGORIES -> Icons.Rounded.PieChart
         WidgetMode.JARS -> Icons.Rounded.Savings
         WidgetMode.SUBSCRIPTIONS -> Icons.Rounded.Subscriptions
+        WidgetMode.DAY_LIMIT -> Icons.Rounded.DataUsage
+        WidgetMode.PAYDAY -> Icons.Rounded.HourglassBottom
+        WidgetMode.WEEK -> Icons.Rounded.BarChart
+        WidgetMode.HEAT -> Icons.Rounded.GridOn
+        WidgetMode.CARD -> Icons.Rounded.Style
+        WidgetMode.JAR -> Icons.Rounded.Savings
+        WidgetMode.RATES -> Icons.Rounded.CurrencyExchange
+        WidgetMode.COMPARE -> Icons.Rounded.ShowChart
+        WidgetMode.ACTIONS -> Icons.Rounded.Bolt
+        WidgetMode.TIP -> Icons.Rounded.AutoAwesome
+        WidgetMode.BUDGETS -> Icons.Rounded.DonutLarge
     }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ConfigScreen(
     mode: WidgetMode,
     account: String?,
     style: WidgetStyle,
+    color: WidgetColor,
+    own: String,
     accounts: List<AccountEntity>,
     onMode: (WidgetMode) -> Unit,
     onAccount: (String?) -> Unit,
     onStyle: (WidgetStyle) -> Unit,
+    onColor: (WidgetColor) -> Unit,
+    onOwn: (String) -> Unit,
     onDone: () -> Unit,
 ) {
     Scaffold(
@@ -161,21 +222,39 @@ private fun ConfigScreen(
             Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            var choosing by rememberSaveable { mutableStateOf(false) }
             SectionLabel("Що показувати")
             Group {
-                WidgetMode.entries.forEachIndexed { i, m ->
+                if (!choosing) SettingRow(mode.icon, mode.title, mode.hint, trailing = { Icon(Icons.Rounded.ExpandMore, null) }, onClick = { choosing = true })
+                else WidgetMode.entries.forEachIndexed { i, m ->
                     if (i > 0) GroupDivider()
-                    SettingRow(m.icon, m.title, m.hint, trailing = { RadioButton(selected = m == mode, onClick = { onMode(m) }) }, onClick = { onMode(m) })
+                    val pick = { onMode(m); choosing = false }
+                    SettingRow(m.icon, m.title, m.hint, trailing = { RadioButton(selected = m == mode, onClick = pick) }, onClick = pick)
                 }
             }
 
-            if (mode.usesAccount && accounts.isNotEmpty()) {
-                SectionLabel("Картка")
+            if (mode == WidgetMode.DAY_LIMIT || mode == WidgetMode.PAYDAY) {
+                val limit = mode == WidgetMode.DAY_LIMIT
+                OutlinedTextField(
+                    value = own,
+                    onValueChange = { v -> v.filter { it.isDigit() }.take(if (limit) 9 else 2).let { if (limit || it.isEmpty() || it.toInt() <= 31) onOwn(it) } },
+                    label = { Text(if (limit) "Свій ліміт на місяць" else "День зарплати") },
+                    supportingText = { Text(if (limit) "Порожнє поле — сума бюджетів категорій" else "Число місяця. Порожнє поле — визначиться за надходженнями") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
+
+            val jar = mode == WidgetMode.JAR
+            val choice = accounts.filter { it.isJar == jar }
+            if (mode.usesAccount && choice.isNotEmpty()) {
+                SectionLabel(if (jar) "Банка" else "Картка")
                 Group {
                     val options = buildList {
-                        add(null to "Основна картка")
+                        add(null to if (jar) "Найбільша банка" else "Основна картка")
                         if (mode.allowsAll) add(ALL_ACCOUNTS to "Усі картки")
-                        accounts.forEach { add(it.id to it.name) }
+                        choice.forEach { add(it.id to it.name) }
                     }
                     options.forEachIndexed { i, (id, name) ->
                         if (i > 0) GroupDivider()
@@ -195,6 +274,31 @@ private fun ConfigScreen(
                     FilterChip(selected = s == style, onClick = { onStyle(s) }, label = { Text(s.title) })
                 }
             }
+
+            SectionLabel("Колір")
+            FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                WidgetColor.entries.forEach { c ->
+                    val on = c == color
+                    val main = if (c == WidgetColor.SYSTEM) MaterialTheme.colorScheme.primary else c.main
+                    val name = tr(c.title)
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).background(main)
+                            .then(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                            .selectable(on, role = Role.RadioButton) { onColor(c) }
+                            .semantics { contentDescription = name },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val ink = if (c == WidgetColor.SYSTEM) MaterialTheme.colorScheme.onPrimary else Color.White
+                        if (c == WidgetColor.SYSTEM) Icon(Icons.Rounded.Wallpaper, null, tint = ink) else if (on) Icon(Icons.Rounded.Check, null, tint = ink)
+                    }
+                }
+            }
+            Text(
+                if (color == WidgetColor.SYSTEM) "Як у системи: кольори шпалер, світла й темна тема" else color.title,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
 
             Spacer(Modifier.height(8.dp))
             Text(

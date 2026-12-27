@@ -527,6 +527,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    suspend fun aiReady() = repo.settings.current().aiConfig(repo.secrets.aiKeys.value).ready
+
     fun readReceipt(photo: android.net.Uri, onDone: (Result<Receipt>) -> Unit) = viewModelScope.launch {
         val res = try {
             val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)

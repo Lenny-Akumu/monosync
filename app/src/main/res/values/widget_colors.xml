@@ -1,0 +1,6 @@
+<resources>
+    <color name="widget_accent">#4C662B</color>
+    <color name="widget_track">#C9D9B0</color>
+    <color name="widget_bg">#F3F4E9</color>
+    <color name="widget_on">#FFFFFF</color>
+</resources>

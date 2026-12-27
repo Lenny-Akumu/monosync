@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ fun ReceiptBlock(
     mainCategory: String?,
     read: (Uri, (Result<Receipt>) -> Unit) -> Unit,
     onChange: (Receipt?) -> Unit,
+    scan: Boolean = false,
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -74,6 +76,14 @@ fun ReceiptBlock(
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let { start(Uri.parse(it)) } }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { start(it) } }
 
+    fun photograph() {
+        val uri = ReceiptPhoto.newFile(context)
+        shot = uri.toString()
+        runCatching { camera.launch(uri) }.onFailure { error = "На телефоні немає застосунку камери" }
+    }
+    var opened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(scan) { if (scan && !opened) { opened = true; photograph() } }
+
     Surface(shape = RoundedCornerShape(20.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -91,11 +101,7 @@ fun ReceiptBlock(
             } else if (receipt == null) {
                 Text("ШІ прочитає позиції й розкладе суму по категоріях. Фото надсилається у вибраний сервіс ШІ й не зберігається в застосунку.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        val uri = ReceiptPhoto.newFile(context)
-                        shot = uri.toString()
-                        runCatching { camera.launch(uri) }.onFailure { error = "На телефоні немає застосунку камери" }
-                    }) { Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Камера") }
+                    OutlinedButton(onClick = { photograph() }) { Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Камера") }
                     OutlinedButton(onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                         Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Галерея")
                     }

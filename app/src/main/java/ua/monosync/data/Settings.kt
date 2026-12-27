@@ -158,6 +158,9 @@ class Settings(private val context: Context) {
         val cardLean = booleanPreferencesKey("card_lean")
         val snow = booleanPreferencesKey("snow")
         val winterIcon = booleanPreferencesKey("winter_icon")
+        val tip = stringPreferencesKey("ai_tip")
+        val tipAt = longPreferencesKey("ai_tip_at")
+        val tipTry = longPreferencesKey("ai_tip_try")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data.map { p -> read(p) }
@@ -278,6 +281,11 @@ class Settings(private val context: Context) {
 
     suspend fun setSubReminders(on: Boolean) = context.dataStore.edit { it[K.subRemindersOn] = on }
     suspend fun setSubRemindDays(days: Int) = context.dataStore.edit { it[K.subRemindDays] = days.toLong() }
+
+    suspend fun tip(): Pair<Long, String>? = context.dataStore.data.first().let { p -> p[K.tip]?.let { (p[K.tipAt] ?: 0L) to it } }
+    suspend fun setTip(text: String) = context.dataStore.edit { it[K.tip] = text; it[K.tipAt] = System.currentTimeMillis() }
+    suspend fun tipTriedAt(): Long = context.dataStore.data.first()[K.tipTry] ?: 0
+    suspend fun setTipTried() = context.dataStore.edit { it[K.tipTry] = System.currentTimeMillis() }
 
     suspend fun rates(): Rates? = context.dataStore.data.first()[K.rates]
         ?.let { runCatching { json.decodeFromString<Rates>(it) }.getOrNull() }

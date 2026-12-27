@@ -111,6 +111,138 @@
         </receiver>
 
         <receiver
+            android:name=".widget.DayLimitWidget"
+            android:exported="false"
+            android:label="@string/widget_day">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_day" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PaydayWidget"
+            android:exported="false"
+            android:label="@string/widget_payday">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_payday" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WeekWidget"
+            android:exported="false"
+            android:label="@string/widget_week">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_week" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.HeatWidget"
+            android:exported="false"
+            android:label="@string/widget_heat">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_heat" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CardWidget"
+            android:exported="false"
+            android:label="@string/widget_card">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_card" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.JarWidget"
+            android:exported="false"
+            android:label="@string/widget_jar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_jar" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.RatesWidget"
+            android:exported="false"
+            android:label="@string/widget_rates">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_rates" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CompareWidget"
+            android:exported="false"
+            android:label="@string/widget_compare">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_compare" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ActionsWidget"
+            android:exported="false"
+            android:label="@string/widget_actions">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_actions" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TipWidget"
+            android:exported="false"
+            android:label="@string/widget_tip">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tip" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.BudgetsWidget"
+            android:exported="false"
+            android:label="@string/widget_budgets">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_budgets" />
+        </receiver>
+
+        <receiver
             android:name=".update.InstallReceiver"
             android:exported="false" />
     </application>

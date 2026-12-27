@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="150dp" android:height="150dp" android:viewportWidth="150" android:viewportHeight="150">
+    <path android:fillColor="@color/widget_bg" android:fillAlpha="1" android:pathData="M22,0h106a22,22 0 0 1 22,22v106a22,22 0 0 1 -22,22h-106a22,22 0 0 1 -22,-22v-106a22,22 0 0 1 22,-22z" />
+    <path android:fillColor="@color/widget_track" android:fillAlpha="1" android:pathData="M22,24h52a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-52a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="1" android:pathData="M26,44h76a8,8 0 0 1 8,8v6a8,8 0 0 1 -8,8h-76a8,8 0 0 1 -8,-8v-6a8,8 0 0 1 8,-8z" />
+    <path android:fillColor="@color/widget_track" android:fillAlpha="1" android:pathData="M22,78h68a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-68a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="@color/widget_track" android:fillAlpha="1" android:pathData="M22,104h106a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-106a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="1" android:pathData="M22,104h62a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-62a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
+</vector>

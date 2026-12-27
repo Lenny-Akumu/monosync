@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("confirm_account")?.let { deepLink.value = DeepLink.Account(it) }
         intent.getStringExtra("transaction")?.toLongOrNull()?.let { deepLink.value = DeepLink.Transaction(it) }
         intent.getStringExtra("subscriptions")?.let { deepLink.value = DeepLink.Subscriptions }
+        intent.getStringExtra("open")?.let { deepLink.value = DeepLink.Open(it) }
         if (BuildConfig.SMOKE) intent.getStringExtra("monosync.ai")?.let { deepLink.value = DeepLink.Ask(it) }
         intent.getStringExtra("inbox")?.toLongOrNull()?.let { deepLink.value = DeepLink.Inbox(it) }
         if (intent.getStringExtra(UpdateWorker.EXTRA) == "start") {
@@ -101,6 +102,8 @@ sealed interface DeepLink {
     data class Account(val id: String) : DeepLink
     data class Transaction(val id: Long) : DeepLink
     data object Subscriptions : DeepLink
+    /** A button of a widget: "add", "receipt" or a page. */
+    data class Open(val what: String) : DeepLink
     data class Ask(val question: String) : DeepLink
     data class Inbox(val id: Long) : DeepLink
 }

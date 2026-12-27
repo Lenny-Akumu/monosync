@@ -1212,6 +1212,8 @@ class Repository(
         return Math.round(minor * f / t)
     }
 
+    suspend fun bankRates() = loadRates().items
+
     private suspend fun loadRates(): Rates {
         val cached = settings.rates()
         if (cached != null && System.currentTimeMillis() - cached.at < 6 * 3600_000L) return cached

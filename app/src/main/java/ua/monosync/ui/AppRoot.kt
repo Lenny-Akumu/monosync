@@ -133,6 +133,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     // Ids (not entities) so open sheets and dialogs survive configuration changes.
     var openTxId by rememberSaveable { mutableStateOf<Long?>(null) }
     var newTxAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    var scanNew by rememberSaveable { mutableStateOf(false) }
     var openAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     val storedTx by remember(openTxId) { openTxId?.let { vm.observeTx(it) } ?: flowOf(null) }.collectAsStateWithLifecycle(null)
     val openTx = openTxId?.let { id -> recent.firstOrNull { it.id == id } ?: storedTx?.takeIf { it.id == id && !it.deleted } }
@@ -154,6 +155,14 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             is DeepLink.Transaction -> recent.firstOrNull { it.id == deepLink.id }?.let { openTxId = it.id; onDeepLinkHandled() }
             DeepLink.Subscriptions -> { nav.navigate("subscriptions") { launchSingleTop = true }; onDeepLinkHandled() }
             is DeepLink.Inbox -> { vm.markInboxRead(deepLink.id); nav.navigate("inbox") { launchSingleTop = true }; onDeepLinkHandled() }
+            is DeepLink.Open -> if (navReady) {
+                when (deepLink.what) {
+                    "add", "receipt" -> { scanNew = deepLink.what == "receipt"; openTxId = null; newTxAt = System.currentTimeMillis() }
+                    "chat" -> nav.navigate(if (vm.aiReady()) "chat" else "ai") { launchSingleTop = true }
+                    "ai", "categories" -> nav.navigate(deepLink.what) { launchSingleTop = true }
+                }
+                onDeepLinkHandled()
+            }
             is DeepLink.Ask -> { 
                 vm.setAiKey("claude", "smoke")
                 if (deepLink.question == "receipt") vm.smokeReceipt { openTxId = it }
@@ -601,7 +610,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onDismiss = { openTxId = null },
         )
     } }
-    newTxAt?.let { at ->
+    newTxAt?.let { at -> key(at) {
         val draft = remember(at) {
             val acc = accounts.firstOrNull { it.id == settings.primaryAccountId && !it.hidden }
                 ?: accounts.firstOrNull { it.confirmed && !it.hidden }
@@ -628,9 +637,10 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             notionCategories = settings.notionConfig != null && settings.notionEnabled,
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
             onReceipt = { uri, done -> vm.readReceipt(uri, done) },
-            onDismiss = { newTxAt = null },
+            onDismiss = { newTxAt = null; scanNew = false },
+            scan = scanNew,
         )
-    }
+    } }
     openAccount?.let { fresh -> key(fresh.id) {
         AccountDialog(
             account = fresh,

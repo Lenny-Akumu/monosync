@@ -17,3 +17,4 @@
 -dontwarn com.google.auto.value.**
 -dontwarn io.opentelemetry.**
 -dontwarn io.swagger.**
+-keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }

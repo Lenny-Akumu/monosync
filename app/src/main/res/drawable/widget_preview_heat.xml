@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="310dp" android:height="150dp" android:viewportWidth="310" android:viewportHeight="150">
+    <path android:fillColor="@color/widget_bg" android:fillAlpha="1" android:pathData="M22,0h266a22,22 0 0 1 22,22v106a22,22 0 0 1 -22,22h-266a22,22 0 0 1 -22,-22v-106a22,22 0 0 1 22,-22z" />
+    <path android:fillColor="@color/widget_track" android:fillAlpha="1" android:pathData="M22,40h72a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-72a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="1" android:pathData="M25,58h86a7,7 0 0 1 7,7v4a7,7 0 0 1 -7,7h-86a7,7 0 0 1 -7,-7v-4a7,7 0 0 1 7,-7z" />
+    <path android:fillColor="@color/widget_track" android:fillAlpha="1" android:pathData="M22,88h62a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-62a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.2" android:pathData="M147,30h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.5" android:pathData="M169,30h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.2" android:pathData="M191,30h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.9" android:pathData="M213,30h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.4" android:pathData="M235,30h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.2" android:pathData="M257,30h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="1" android:pathData="M279,30h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.6" android:pathData="M147,52h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.2" android:pathData="M169,52h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.3" android:pathData="M191,52h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.7" android:pathData="M213,52h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.2" android:pathData="M235,52h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.5" android:pathData="M257,52h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.2" android:pathData="M279,52h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.2" android:pathData="M147,74h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="1" android:pathData="M169,74h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.4" android:pathData="M191,74h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.6" android:pathData="M213,74h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.2" android:pathData="M235,74h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.3" android:pathData="M257,74h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.8" android:pathData="M279,74h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.5" android:pathData="M147,96h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.2" android:pathData="M169,96h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.2" android:pathData="M191,96h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.7" android:pathData="M213,96h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.4" android:pathData="M235,96h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.2" android:pathData="M257,96h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/widget_accent" android:fillAlpha="0.9" android:pathData="M279,96h8a5,5 0 0 1 5,5v8a5,5 0 0 1 -5,5h-8a5,5 0 0 1 -5,-5v-8a5,5 0 0 1 5,-5z" />
+</vector>
