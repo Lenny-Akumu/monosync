@@ -248,4 +248,29 @@ class AppStateTest {
         assertEquals(listOf("w2"), s.db.txs.filter { it.amount == -700L }.map { it.id })
         assertEquals("з собою", s.db.txs.first { it.id == "w2" }.note)
     }
+
+    @Test fun mouseBackAndForward() {
+        val st = AppState()
+        fun go(f: () -> Unit) { f(); st.track(st.spot) }
+        go { st.open(Screen.HOME) }
+        go { st.open(Screen.ANALYTICS) }
+        go { st.analyticsTab = 2 }
+        go { st.drill(OpsFilter("out", "Продукти")) }
+        go { st.ops = st.ops.copy(query = "сіль") }
+        st.askPeriod = true
+        st.goBack()
+        assertEquals(false to Screen.OPS, st.askPeriod to st.screen)
+        st.goBack()
+        assertEquals(Screen.ANALYTICS to 2, st.screen to st.analyticsTab)
+        st.goBack(); assertEquals(0, st.analyticsTab)
+        st.goBack(); assertEquals(Screen.HOME, st.screen)
+        st.goBack(); assertEquals(Screen.HOME, st.screen)
+        repeat(3) { st.goForward(); st.track(st.spot) }
+        assertEquals(Screen.OPS, st.screen)
+        assertEquals("сіль" to "Продукти", st.ops.query to st.ops.category)
+        st.goBack(); go { st.open(Screen.CARDS) }
+        st.goForward(); assertEquals(Screen.CARDS, st.screen)
+        assertEquals(listOf(-1, 1, 0), listOf(4, 5, 6).map { sideStep(it, false) })
+        assertEquals(listOf(0, 0, -1, 1), listOf(4, 5, 6, 7).map { sideStep(it, true) })
+    }
 }

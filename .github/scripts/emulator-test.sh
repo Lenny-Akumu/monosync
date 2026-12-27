@@ -144,7 +144,8 @@ at "^лишилось$" || { echo "BUDGET PAGE MISSING"; exit 1; }
 # Cash account: opened with 1 250, an ATM withdrawal adds 500.
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez box true; sleep 10
 shot cash-home
-adb shell am start -W -n $ACT --es open add; sleep 5; shot cash-add
+adb shell am start -W -n $ACT --es open add; sleep 5
+C=$(at "^Біла$"); adb shell input swipe 280 ${C#* } 30 ${C#* } 300; sleep 1; shot cash-add
 at "^Готівка$" || { echo "CASH CHIP MISSING"; exit 1; }
 adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2
 adb shell am start -W -n $ACT; sleep 3
@@ -160,7 +161,7 @@ adb logcat -d -s monosync | grep PC-SYNC
 adb logcat -d -s monosync | grep -q "PC-SYNC done" && ! adb logcat -d -s monosync | grep -q "PC-SYNC.*FAILED" || { echo "PC SYNC FAILED"; adb logcat -d | grep -A25 "PC-SYNC FAILED\|Синхронізація з ПК" | head -60; exit 1; }
 adb shell am start -W -n $ACT --es open pc; sleep 4; shot pc-linked
 at "^DESKTOP$" || { echo "PC PAGE MISSING"; exit 1; }
-adb shell input swipe 500 1400 500 900; sleep 1
+adb shell input swipe 160 480 160 200 300; sleep 1
 adb shell input tap $(at "^Від.єднати ПК$"); sleep 3; shot pc-setup
 at "^Сканувати код$" || { echo "PC NOT UNLINKED"; exit 1; }
 echo "PC SYNC OK"

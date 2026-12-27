@@ -74,6 +74,45 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         if (screen != Screen.OPS) { back = screen; ops = OpsFilter(); accountFilter = null }
         draft = null; selectedTx = t.id; screen = Screen.OPS
     }
+
+    val spot get() = Spot(screen, analyticsTab, ops, accountFilter, selectedTx, back)
+    private val past = ArrayDeque<Spot>()
+    private val next = ArrayDeque<Spot>()
+    private var here: Spot? = null
+
+    /** Remembers the way through the app; typing in the search is not a step of its own. */
+    fun track(s: Spot) {
+        val was = here
+        here = s
+        if (was == null || was == s || was.samePlace(s)) return
+        past.addLast(was)
+        if (past.size > 100) past.removeFirst()
+        next.clear()
+    }
+
+    fun goBack() {
+        track(spot)
+        when {
+            askCash != null -> askCash = null
+            pairing != null -> pairing = null
+            askPeriod -> askPeriod = false
+            editing != null -> editing = null
+            draft != null -> draft = null
+            else -> past.removeLastOrNull()?.let { next.addLast(spot); show(it) }
+        }
+    }
+
+    fun goForward() {
+        track(spot)
+        if (askCash != null || pairing != null || askPeriod || editing != null || draft != null) return
+        next.removeLastOrNull()?.let { past.addLast(spot); show(it) }
+    }
+
+    private fun show(s: Spot) {
+        here = s
+        analyticsTab = s.tab; ops = s.ops; accountFilter = s.account; selectedTx = s.tx; back = s.back; screen = s.screen
+    }
+
     val mode: Mode get() = Mode.byId(prefs.mode)
     val style: Style get() = Style.byId(prefs.style)
     val cards: List<Account> get() = db.accounts.filter { !it.isJar }.sortedBy { it.order }
@@ -633,6 +672,14 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 }
 
 class ChatLine(val mine: Boolean, val text: String, val error: Boolean = false)
+
+data class Spot(val screen: Screen, val tab: Int, val ops: OpsFilter, val account: String?, val tx: String?, val back: Screen?) {
+    fun samePlace(o: Spot) = screen == o.screen && when (screen) {
+        Screen.OPS -> tx == o.tx && account == o.account && ops.copy(query = "") == o.ops.copy(query = "")
+        Screen.ANALYTICS -> tab == o.tab
+        else -> true
+    }
+}
 
 data class OpsFilter(
     val kind: String = "all", val category: String? = null, val from: LocalDate? = null, val to: LocalDate? = null,

@@ -101,6 +101,8 @@ fun main(args: Array<String>) {
                 while (true) { state.checkUpdate(quiet = true); delay(6 * 3600_000L) }
             }
             window.minimumSize = java.awt.Dimension(1100, 700)
+            LaunchedEffect(Unit) { snapshotFlow { state.spot }.collect(state::track) }
+            DisposableEffect(Unit) { val stop = mouseSteps(state::goBack, state::goForward); onDispose(stop) }
             App(state)
         }
     }
