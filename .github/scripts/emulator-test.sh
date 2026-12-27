@@ -37,14 +37,18 @@ run() {
   grep -E "AndroidRuntime|FATAL|monosync" $OUT/$name-logcat.txt | grep -v -E "^\s*$" | head -300
 }
 
-run classic
-run glass --es monosync.style glass
+# "wide": cash, exchange with a PC and the phone on its side; "main": the rest.
+PART=${1:-main}
 shot() {
   { set +x; } 2>/dev/null
   adb exec-out screencap -p > $OUT/$1.png
   echo "PNGB64-BEGIN $1"; gzip -c $OUT/$1.png | base64 -w0; echo; echo "PNGB64-END $1"
   set -x
 }
+at() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml $OUT/ui.xml >/dev/null; python3 .github/scripts/ui-at.py $OUT/ui.xml "$1"; }
+if [ "$PART" = main ]; then
+run classic
+run glass --es monosync.style glass
 adb logcat -b crash -c || true
 adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
 for look in "cash-tiles premium tiles" "cash-card premium card" "demo-classic classic tiles" "demo-bento bento tiles" "demo-glass glass tiles"; do
@@ -68,7 +72,6 @@ adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml $OUT/ui.xml
 grep -q "For 6 months\|За 6 місяців" $OUT/ui.xml || { echo "SYNC MENU MISSING"; exit 1; }
 adb shell pidof $PKG || { echo "DEMO CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
 # Card order: long press on a card, "reorder", then drag the first row by its handle.
-at() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml $OUT/ui.xml >/dev/null; python3 .github/scripts/ui-at.py $OUT/ui.xml "$1"; }
 adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --ez token false
 sleep 10
@@ -134,7 +137,11 @@ adb shell input tap $(at "^(Done|Готово)$"); sleep 5; shot widgets-setup-d
 adb shell am start -W -n $ACT --es open add; sleep 6; shot open-add
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open chat; sleep 8; shot open-chat
 adb shell am start -W -n $ACT --es open receipt; sleep 6; shot open-receipt
+N=$(at "^(Don.t allow|Не дозволяти)$") && adb shell input tap $N; sleep 1
 timeout 20 adb shell pidof $PKG || { echo "OPEN CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+fi
+if [ "$PART" = wide ]; then
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 # Budget page in Ukrainian: the longest labels in the narrowest tiles.
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
@@ -198,6 +205,8 @@ done
 adb shell wm size reset; adb shell wm density reset
 adb shell settings put system user_rotation 0; sleep 3
 echo "WIDE OK"
+exit 0
+fi
 adb shell cmd locale set-app-locales $PKG --user 0 --locales en-US
 # Minified build against a fake AI server: SDK reflection has to survive R8.
 python3 .github/scripts/fake-ai.py > $OUT/fake-ai.txt 2>&1 &

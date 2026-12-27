@@ -17,6 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [ 34, 33 ]
+        part: [ main, wide ]
     steps:
       - uses: actions/checkout@v4
 
@@ -44,10 +45,10 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash .github/scripts/emulator-test.sh
+          script: bash .github/scripts/emulator-test.sh ${{ matrix.part }}
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: emulator-api${{ matrix.api }}
+          name: emulator-api${{ matrix.api }}-${{ matrix.part }}
           path: emu-out/
