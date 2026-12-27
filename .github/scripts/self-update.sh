@@ -18,7 +18,9 @@ test ! -e "$A/.old"; test ! -e "$A/.update"
 echo "PORTABLE UPDATED"
 
 echo "== deb"
-sudo apt-get install -y ./out/monosync_*_amd64.deb >/dev/null
+# A bare server has no menu folders, every desktop does.
+sudo mkdir -p /usr/share/desktop-directories /usr/share/applications
+sudo apt-get install -y ./out/monosync_*_amd64.deb >"$W/apt.log" 2>&1 || { tail -30 "$W/apt.log"; exit 1; }
 dpkg-deb -R out/monosync_*_amd64.deb "$W/deb"
 sed -i 's/^Version:.*/Version: 1.0.60000/' "$W/deb/DEBIAN/control"
 dpkg-deb -b --root-owner-group "$W/deb" "$W/rel/monosync_1.0.60000_amd64.deb" >/dev/null

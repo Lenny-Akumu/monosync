@@ -1,5 +1,9 @@
 package ua.monosync.desktop
 
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
@@ -31,6 +35,7 @@ object Shots {
         state.setStyle(Style.PANES); state.screen = Screen.CARDS; state.editing = state.cards.first()
         shot(state, File(out, "editor.png"))
         state.editing = null
+        dragCheck(state, File(out, "drag.png"))
         for (style in Style.entries) for (mode in listOf(Mode.LIGHT, Mode.DARK)) {
             state.setStyle(style); state.setMode(mode)
             for (screen in listOf(if (style == Style.PANES) Screen.OPS else Screen.HOME, Screen.ANALYTICS)) { state.open(screen); shot(state, File(out, "${style.id}-${mode.id}-${screen.name.lowercase()}.png")) }
@@ -63,6 +68,27 @@ object Shots {
         shot(state, File(out, "en-classic-home.png"))
         state.setLang("uk")
         println("shots: ${out.listFiles { f -> f.extension == "png" }?.size}")
+    }
+
+    /** Pulls the first card by its handle below the second one. */
+    private fun dragCheck(state: AppState, f: File) {
+        val before = state.cards.map { it.id }
+        ImageComposeScene(1440, 900, Density(1f)) { App(state) }.use { scene ->
+            var t = 0L
+            fun frames(n: Int) = repeat(n) { t += 50_000_000L; scene.render(t) }
+            fun mouse(type: PointerEventType, y: Float) { scene.sendPointerEvent(type, Offset(310f, y), timeMillis = t / 1_000_000, buttons = PointerButtons(isPrimaryPressed = type != PointerEventType.Release), button = PointerButton.Primary.takeIf { type != PointerEventType.Move }); frames(1) }
+            frames(20)
+            mouse(PointerEventType.Press, 161f)
+            for (y in 171..291 step 10) mouse(PointerEventType.Move, y.toFloat())
+            frames(12)
+            f.writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            mouse(PointerEventType.Release, 291f)
+            frames(40)
+        }
+        val after = state.cards.map { it.id }
+        check(after == listOf(before[1], before[0]) + before.drop(2)) { "drag did not reorder: $before -> $after" }
+        state.moveCardTo(before[0], 0)
+        println("DRAG OK")
     }
 
     private fun shot(state: AppState, f: File, w: Int = 1440, h: Int = 900) {

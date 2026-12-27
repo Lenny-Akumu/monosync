@@ -97,6 +97,13 @@ class AppStateTest {
         assertEquals("Відпустка", s.jars.single().name)
     }
 
+    @Test fun dragTarget() {
+        val h = listOf(100f, 100f, 60f)
+        fun at(from: Int, dy: Float) = ua.monosync.common.dropIndex(h, 10f, from, dy)
+        assertEquals(0, at(0, 40f)); assertEquals(1, at(0, 60f)); assertEquals(2, at(0, 145f)); assertEquals(2, at(0, 900f))
+        assertEquals(2, at(2, -49f)); assertEquals(1, at(2, -60f)); assertEquals(0, at(2, -900f)); assertEquals(0, at(0, -50f))
+    }
+
     @Test fun statementRange() {
         val now = 2_000_000_000L
         assertEquals(now - 31 * 86400, syncFrom(0, now))
