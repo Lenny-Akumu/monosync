@@ -141,6 +141,21 @@ adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActi
 adb shell input tap $(at "^Аналітика$"); sleep 3
 adb shell input tap $(at "^Бюджет$"); sleep 3; shot budget
 at "^лишилось$" || { echo "BUDGET PAGE MISSING"; exit 1; }
+# Cash account: opened with 1 250, an ATM withdrawal adds 500.
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez box true; sleep 10
+shot cash-home
+adb shell am start -W -n $ACT --es open add; sleep 5; shot cash-add
+at "^Готівка$" || { echo "CASH CHIP MISSING"; exit 1; }
+adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2
+adb shell am start -W -n $ACT; sleep 3
+adb shell input tap $(at "^Операції$"); sleep 3; shot cash-operations
+grep -q "→ Готівка" $OUT/ui.xml || { adb shell uiautomator dump /sdcard/ui.xml; adb pull /sdcard/ui.xml $OUT/ui.xml; }
+grep -q "→ Готівка" $OUT/ui.xml || { echo "ATM NOT MOVED TO CASH"; exit 1; }
+adb shell am start -W -n $ACT --es confirm_account cash:UAH; sleep 4; shot cash-account
+echo "CASH OK"
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
+adb shell input tap $(at "^Аналітика$"); sleep 3
+adb shell input tap $(at "^Бюджет$"); sleep 3
 # The same page after turning the phone, then every design on its side.
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 5; shot wide-budget
 at "^лишилось$" || { echo "BUDGET LOST ON ROTATION"; exit 1; }

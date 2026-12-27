@@ -134,6 +134,16 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE categoryId LIKE 'local:%'")
     suspend fun withLocalCategory(): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE deleted = 0 AND (accountId LIKE 'cash:%' OR transferAccountId LIKE 'cash:%')")
+    fun observeCash(): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE deleted = 0 AND (accountId = :id OR transferAccountId = :id)")
+    suspend fun touching(id: String): List<TransactionEntity>
+
+    /** When the cash account was started: its first balance entry. */
+    @Query("SELECT MIN(time) FROM transactions WHERE deleted = 0 AND accountId = :id AND kind = 'TRANSFER' AND transferAccountId IS NULL")
+    suspend fun cashSince(id: String): Long?
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(tx: TransactionEntity): Long
 

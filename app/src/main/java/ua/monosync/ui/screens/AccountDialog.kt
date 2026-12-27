@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CallMerge
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -33,9 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ua.monosync.core.Currency
+import ua.monosync.core.Money
 import ua.monosync.data.NotionAccount
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.isCash
 import ua.monosync.data.db.isJar
 import ua.monosync.ui.components.SelectDialog
 import ua.monosync.ui.components.SettingRow
@@ -55,6 +58,7 @@ fun AccountDialog(
     onDismiss: () -> Unit,
     onSkin: (android.net.Uri?) -> Unit = {},
     onPreset: (String?) -> Unit = {},
+    onCash: () -> Unit = {},
 ) {
     val pickSkin = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) onSkin(uri) }
     var skinMenu by rememberSaveable { mutableStateOf(false) }
@@ -76,7 +80,7 @@ fun AccountDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (account.isJar) (if (confirming) "Нова банка" else "Банка") else if (confirming) "Нова картка" else "Картка") },
+        title = { Text(if (account.isJar) (if (confirming) "Нова банка" else "Банка") else if (account.isCash) "Готівка" else if (confirming) "Нова картка" else "Картка") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (confirming) {
@@ -96,8 +100,13 @@ fun AccountDialog(
                 )
                 SettingRow(
                     Icons.Rounded.CurrencyExchange, "Валюта", "${currency.code} ${currency.symbol}",
-                    trailing = { if (!account.fromApi) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
-                    onClick = if (account.fromApi) null else ({ pickCurrency = true }),
+                    trailing = { if (!account.fromApi && !account.isCash) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                    onClick = if (account.fromApi || account.isCash) null else ({ pickCurrency = true }),
+                )
+                if (account.isCash) SettingRow(
+                    Icons.Rounded.Payments, "Уточнити залишок", Money.format(account.balance ?: 0, account.cur),
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                    onClick = { onDismiss(); onCash() },
                 )
                 if (notionAccounts.isNotEmpty()) {
                     SettingRow(
@@ -125,11 +134,11 @@ fun AccountDialog(
                     )
                     if (!isPrimary) SettingRow(Icons.Rounded.Star, "Зробити основною", "Перша на головному екрані й у віджеті", onClick = { onSetPrimary(); onDismiss() })
                 }
-                val mergeTargets = allAccounts.filter { it.id != account.id && it.currency == account.currency }
+                val mergeTargets = if (account.isCash) emptyList() else allAccounts.filter { it.id != account.id && !it.isCash && it.currency == account.currency }
                 if (mergeTargets.isNotEmpty()) {
                     SettingRow(Icons.Rounded.CallMerge, "Це та сама картка, що…", "Об'єднати з іншою, якщо з'явився дублікат", onClick = { pickMerge = true })
                 }
-                SettingRow(Icons.Rounded.Delete, "Видалити картку", "Операції залишаться", onClick = { confirmDelete = true })
+                SettingRow(Icons.Rounded.Delete, if (account.isCash) "Прибрати рахунок" else "Видалити картку", "Операції залишаться", onClick = { confirmDelete = true })
             }
         },
         confirmButton = {
@@ -158,7 +167,7 @@ fun AccountDialog(
     }
     if (pickMerge) {
         SelectDialog(
-            "Об'єднати з", allAccounts.filter { it.id != account.id && it.currency == account.currency }, null, { it.name },
+            "Об'єднати з", allAccounts.filter { it.id != account.id && !it.isCash && it.currency == account.currency }, null, { it.name },
             { onMerge(it); onDismiss() }, { pickMerge = false },
         )
     }
@@ -166,7 +175,7 @@ fun AccountDialog(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Видалити «${account.name}»?") },
-            text = { Text("Якщо картка ще активна, вона знайдеться знову з наступним сповіщенням.") },
+            text = { Text(if (account.isCash) "Операції з готівкою залишаться в історії." else "Якщо картка ще активна, вона знайдеться знову з наступним сповіщенням.") },
             confirmButton = { TextButton(onClick = { onDelete(); confirmDelete = false; onDismiss() }) { Text("Видалити") } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Скасувати") } },
         )

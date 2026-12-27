@@ -84,6 +84,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import kotlinx.coroutines.flow.flowOf
 import ua.monosync.ui.theme.LocalLook
 import ua.monosync.ui.screens.AccountDialog
+import ua.monosync.ui.screens.CashDialog
 import ua.monosync.ui.screens.AccountScreen
 import ua.monosync.ui.screens.InboxScreen
 import ua.monosync.ui.screens.ErrorLogScreen
@@ -147,6 +148,9 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     // Ids (not entities) so open sheets and dialogs survive configuration changes.
     var openTxId by rememberSaveable { mutableStateOf<Long?>(null) }
     var newTxAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    var newTxFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var newTxKind by rememberSaveable { mutableStateOf(Kind.EXPENSE) }
+    var cashFor by rememberSaveable { mutableStateOf<String?>(null) }
     var scanNew by rememberSaveable { mutableStateOf(false) }
     var openAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     val storedTx by remember(openTxId) { openTxId?.let { vm.observeTx(it) } ?: flowOf(null) }.collectAsStateWithLifecycle(null)
@@ -354,6 +358,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                         onBack = { nav.popBackStack() },
                         onEdit = { openAccountId = acc.id },
                         onOpenTx = { openTxId = it.id },
+                        onAdd = { newTxFor = acc.id; newTxKind = it; newTxAt = System.currentTimeMillis() },
+                        onCash = { cashFor = acc.id },
                     )
                 }
             }
@@ -462,7 +468,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 )
             }
             composable("accounts") {
-                AccountsScreen(settings, accounts, onBack = { nav.popBackStack() }, onOpen = { openAccountId = it.id })
+                AccountsScreen(settings, accounts, onBack = { nav.popBackStack() }, onOpen = { openAccountId = it.id }, onAddCash = { cashFor = "" })
             }
             composable("categories") {
                 val rules by vm.rules.collectAsStateWithLifecycle()
@@ -636,7 +642,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     } }
     newTxAt?.let { at -> key(at) {
         val draft = remember(at) {
-            val acc = accounts.firstOrNull { it.id == settings.primaryAccountId && !it.hidden }
+            val acc = accounts.firstOrNull { it.id == newTxFor }
+                ?: accounts.firstOrNull { it.id == settings.primaryAccountId && !it.hidden }
                 ?: accounts.firstOrNull { it.confirmed && !it.hidden }
             TransactionEntity(
                 accountId = acc?.id ?: "",
@@ -644,7 +651,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 amount = 0,
                 currency = acc?.currency ?: Currency.UAH.iso,
                 description = "",
-                kind = Kind.EXPENSE,
+                kind = newTxKind,
                 source = Source.MANUAL,
             )
         }
@@ -661,8 +668,9 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             notionCategories = settings.notionConfig != null && settings.notionEnabled,
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
             onReceipt = { uri, done -> vm.readReceipt(uri, done) },
-            onDismiss = { newTxAt = null; scanNew = false },
+            onDismiss = { newTxAt = null; newTxFor = null; newTxKind = Kind.EXPENSE; scanNew = false },
             scan = scanNew,
+            onAddCash = { cur, sum, done -> vm.setCash(cur, sum, done) },
         )
     } }
     openAccount?.let { fresh -> key(fresh.id) {
@@ -680,8 +688,10 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onDismiss = { openAccountId = null },
             onSkin = { vm.setCardSkin(fresh, it) },
             onPreset = { vm.setCardPreset(fresh, it) },
+            onCash = { cashFor = fresh.id },
         )
     } }
+    cashFor?.let { id -> CashDialog(accounts.firstOrNull { it.id == id }, accounts, { cur, sum -> vm.setCash(cur, sum) }, { cashFor = null }) }
 }
 
 @Composable

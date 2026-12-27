@@ -172,7 +172,7 @@ fun TxRow(
     val scheme = MaterialTheme.colorScheme
     val subtitle = buildString {
         when (tx.kind) {
-            Kind.TRANSFER -> if (tx.amount < 0) append("${account?.name ?: "?"} → ${transferTo?.name ?: "?"}") else append("${transferTo?.name ?: "?"} → ${account?.name ?: "?"}")
+            Kind.TRANSFER -> if (tx.transferAccountId == null) append(account?.name ?: "?") else if (tx.amount < 0) append("${account?.name ?: "?"} → ${transferTo?.name ?: "?"}") else append("${transferTo?.name ?: "?"} → ${account?.name ?: "?"}")
             Kind.INCOME -> append("Надходження")
             else -> append(category?.name ?: "Без категорії")
         }

@@ -198,4 +198,23 @@ class AppStateTest {
         assertEquals(null, Updater.pick(body, Setup.PACMAN))
         assertEquals(null, Updater.pick(body, null))
     }
+
+    @Test fun cash() {
+        val s = AppState().apply { resetData() }
+        val card = MonoAccount("c1", 100_000)
+        s.mergeClient(MonoClient(accounts = listOf(card)))
+        val box = s.setCash(ua.monosync.core.Currency.UAH, 50_000)
+        assertEquals(50_000, s.account(box)!!.balance)
+        val now = System.currentTimeMillis() / 1000 + 5
+        s.mergeItems(s.account("c1")!!, listOf(MonoItem("w1", now, "Банкомат", 6011, -20_000), MonoItem("w0", now - 90_000, "Банкомат", 6011, -9_900)))
+        assertEquals(70_000, s.account(box)!!.balance)
+        assertTrue(s.db.txs.first { it.id == "w1" }.isTransfer && s.db.txs.first { it.id == "w0" }.isOut)
+        s.saveTx(Tx("own:1", box, now * 1000, "Ринок", amount = -5_000, kind = "expense", edited = true))
+        s.setCash(ua.monosync.core.Currency.UAH, 60_000)
+        assertEquals(60_000, s.account(box)!!.balance)
+        s.removeTx("own:1")
+        assertEquals(65_000, s.account(box)!!.balance)
+        s.mergeClient(MonoClient(accounts = listOf(card)))
+        assertEquals(65_000, s.account(box)!!.balance)
+    }
 }

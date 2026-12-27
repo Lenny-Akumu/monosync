@@ -68,6 +68,7 @@ fun App(state: AppState) {
                 }
                 state.editing?.let { e -> state.account(e.id)?.let { CardEditor(state, it) } }
                 if (state.askPeriod) PeriodDialog(state)
+                state.askCash?.let { CashDialog(state, state.account(it)) }
                 if (state.prefs.snow) Snowfall(p.dark)
                 val msg = state.message
                 var last by remember { mutableStateOf("") }

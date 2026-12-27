@@ -50,6 +50,11 @@ class DemoActivity : Activity() {
                     ),
                 )
             }
+            if (intent.getBooleanExtra("box", false)) {
+                repo.setCash(ua.monosync.core.Currency.UAH, 125_000)
+                // An ATM withdrawal has to land in the cash account: 1 250 + 500.
+                repo.ingestNotification("atm", System.currentTimeMillis() + 1000, "Банкомат ПриватБанк", "−500.00₴\nБаланс 1 980.55₴")
+            }
             repo.db.subscriptions().insert(SubscriptionEntity(key = "netflix", name = "Netflix", amount = 29_900, currency = 980, accountId = "a", period = "MONTHLY", lastCharge = now, nextCharge = now + 20 * 86_400_000L, manual = true))
         }
         startActivity(Intent(this, MainActivity::class.java))

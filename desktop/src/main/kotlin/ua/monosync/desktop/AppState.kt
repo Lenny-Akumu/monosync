@@ -20,6 +20,7 @@ import ua.monosync.core.StatementImport
 import ua.monosync.core.StatementRow
 import ua.monosync.core.ai.readReceipt
 import kotlinx.coroutines.swing.Swing
+import ua.monosync.core.CashBox
 import ua.monosync.core.Currency
 import ua.monosync.core.Mcc
 import ua.monosync.core.ai.AiClient
@@ -89,7 +90,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     private val lock = Any()
 
     private fun updateDb(f: (Db) -> Db) = synchronized(lock) {
-        db = f(db)
+        db = countCash(f(db))
         val snapshot = db
         scope.launch(io) { Store.save(snapshot) }
     }
@@ -162,6 +163,33 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun toggleHidden(id: String) = updateDb { d -> d.copy(accounts = d.accounts.map { if (it.id == id) it.copy(hidden = !it.hidden) else it }) }
 
+    // cash
+    var askCash by mutableStateOf<String?>(null)
+
+    /** Opens the cash account when there is none yet and brings its balance to [target]. */
+    fun setCash(currency: Currency, target: Long): String {
+        val id = CashBox.id(currency)
+        if (prefs.demo && db.accounts.isEmpty()) updatePrefs { it.copy(demo = false) }
+        updateDb { d ->
+            val old = d.accounts.firstOrNull { it.id == id }
+            val list = when {
+                old == null -> d.accounts + Account(
+                    id, if (d.accounts.any { it.isCash }) "Готівка ${currency.code}" else "Готівка", currency.iso, type = CashBox.TYPE,
+                    order = (cards.maxOfOrNull { it.order } ?: 0) + 1, skin = CashBox.SKIN,
+                )
+                old.hidden -> d.accounts.map { if (it.id == id) it.copy(hidden = false) else it }
+                else -> d.accounts
+            }
+            val first = cashSince(d.txs, id) == null
+            val delta = target - cashSum(d.txs, id, currency.iso)
+            val fix = Tx("own:" + java.util.UUID.randomUUID(), id, System.currentTimeMillis(), if (first) "Початковий залишок" else "Уточнення залишку", amount = delta, currency = currency.iso, kind = "transfer", edited = true)
+            d.copy(accounts = list, txs = if (first || delta != 0L) (d.txs + fix).sortedByDescending { it.time } else d.txs)
+        }
+        return id
+    }
+
+    fun removeCash(id: String) = updateDb { d -> d.copy(accounts = d.accounts.filter { it.id != id || !it.isCash }) }
+
     // operations
     fun setNote(txId: String, note: String) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(note = note.ifBlank { null }) else it }) }
     fun setCategory(txId: String, cat: String?) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(category = cat) else it }) }
@@ -220,7 +248,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 mergeClient(client)
                 val now = System.currentTimeMillis() / 1000
                 val from = syncFrom(prefs.lastSync, now, days)
-                val targets = cards.filter { !it.isBank }
+                val mine = client.accounts.map { it.id }.toSet()
+                val targets = cards.filter { it.id in mine }
                 val windows = History.windows(from, now)
                 var calls = 0
                 targets.forEachIndexed { i, acc ->
@@ -263,7 +292,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             Account(id = j.id, name = prev?.takeIf { it.renamed }?.name ?: j.title, currency = j.currencyCode, balance = j.balance, isJar = true, goal = j.goal,
                 color = prev?.color ?: -1, skin = prev?.skin, order = prev?.order ?: (100 + i), renamed = prev?.renamed ?: false)
         }
-        d.copy(accounts = fresh + d.accounts.filter { it.isBank })
+        d.copy(accounts = fresh + d.accounts.filter { it.isBank || it.isCash })
     }
 
     internal fun mergeItems(acc: Account, items: List<MonoItem>) = updateDb { d ->
@@ -273,7 +302,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             val foreign = m.currencyCode.takeIf { it != acc.currency }
             if (prev?.edited == true) prev.copy(balance = m.balance)
             else Tx(m.id, acc.id, m.time * 1000, m.description, m.mcc, m.amount, acc.currency, m.balance, m.comment, prev?.note, prev?.category, prev?.receipt,
-                prev?.kind, prev?.transferId, if (foreign != null) m.operationAmount else null, foreign)
+                prev?.kind, prev?.transferId, if (foreign != null) m.operationAmount else null, foreign).let { if (prev == null) asCash(d, it) else it }
         }
         val ids = added.map { it.id }.toSet()
         d.copy(txs = pairTransfers((d.txs.filter { it.id !in ids } + added).sortedByDescending { it.time }))
@@ -302,7 +331,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 if (id in known) { skipped++; continue }
                 val i = bankAccount(accounts, source, bank, r.card, r.currency)
                 val a = accounts[i]
-                fresh += Tx(id, a.id, r.time, r.description, r.mcc ?: 0, r.amountMinor, a.currency, r.balanceMinor, opAmount = r.operationMinor, opCurrency = r.operationCurrency?.iso)
+                fresh += Tx(id, a.id, r.time, r.description, r.mcc ?: 0, r.amountMinor, a.currency, r.balanceMinor, opAmount = r.operationMinor, opCurrency = r.operationCurrency?.iso).let { asCash(d, it) }
                 if (r.balanceMinor != null && r.time >= (newest[a.id] ?: 0)) accounts[i] = a.copy(balance = r.balanceMinor!!)
                 added++
             }
@@ -547,6 +576,24 @@ data class OpsFilter(
 internal fun fixCurrencies(d: Db): Db {
     val cur = d.accounts.associate { it.id to it.currency }
     return d.copy(txs = d.txs.map { t -> cur[t.accountId]?.takeIf { it != t.currency }?.let { t.copy(currency = it, opCurrency = t.currency) } ?: t })
+}
+
+internal fun cashSum(txs: List<Tx>, box: String, currency: Int) =
+    txs.sumOf { CashBox.effect(box, currency, it.accountId, it.transferId, it.amount, it.currency, it.opAmount, it.opCurrency) }
+
+/** When the cash account was started: its first balance entry. */
+internal fun cashSince(txs: List<Tx>, box: String) = txs.filter { it.accountId == box && it.isTransfer && it.transferId == null }.minOfOrNull { it.time }
+
+internal fun countCash(d: Db): Db {
+    if (d.accounts.none { it.isCash }) return d
+    return d.copy(accounts = d.accounts.map { if (it.isCash) it.copy(balance = cashSum(d.txs, it.id, it.currency)) else it })
+}
+
+/** Money taken from an ATM moves to the cash account instead of being spent. */
+internal fun asCash(d: Db, t: Tx): Tx {
+    if (t.kind != null || t.amount >= 0 || !CashBox.isAtm(t.mcc, t.description)) return t
+    val box = d.accounts.firstOrNull { it.isCash && !it.hidden && it.currency == (t.opCurrency ?: t.currency) } ?: return t
+    return if (t.time < (cashSince(d.txs, box.id) ?: 0)) t else t.copy(kind = "transfer", transferId = box.id)
 }
 
 /** Marks both sides of a move between own cards, so that it is neither spending nor income. */

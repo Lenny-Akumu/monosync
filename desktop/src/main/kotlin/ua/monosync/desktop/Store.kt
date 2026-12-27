@@ -1,6 +1,7 @@
 package ua.monosync.desktop
 
 import kotlinx.serialization.Serializable
+import ua.monosync.core.CashBox
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -26,6 +27,7 @@ data class Account(
     val skin: String? = null,
 ) {
     val isBank get() = id.startsWith("bank:")
+    val isCash get() = CashBox.isCash(id)
 }
 
 @Serializable

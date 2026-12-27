@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import ua.monosync.core.CashBox
 import ua.monosync.core.Currency
 import ua.monosync.core.Receipt
 
@@ -157,6 +158,7 @@ val AccountEntity.cur: Currency get() = Currency.byIso(currency) ?: Currency.UAH
 val TransactionEntity.cur: Currency get() = Currency.byIso(currency) ?: Currency.UAH
 val AccountEntity.available: Long? get() = balance?.let { it + creditLimit }
 val AccountEntity.isJar: Boolean get() = type == JAR_TYPE
+val AccountEntity.isCash: Boolean get() = CashBox.isCash(id)
 
 const val JAR_TYPE = "jar"
 

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
@@ -75,6 +77,8 @@ import ua.monosync.data.db.Source
 import ua.monosync.data.db.SyncState
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.isCash
+import ua.monosync.data.db.isJar
 import ua.monosync.ui.components.Group
 import ua.monosync.ui.components.GroupDivider
 import ua.monosync.ui.components.IconBadge
@@ -107,7 +111,9 @@ fun TransactionSheet(
     onMarkSubscription: ((TransactionEntity) -> Unit)? = null,
     onReceipt: (Uri, (Result<Receipt>) -> Unit) -> Unit = { _, _ -> },
     scan: Boolean = false,
+    onAddCash: (Currency, Long, (String) -> Unit) -> Unit = { _, _, _ -> },
 ) {
+    var addCash by rememberSaveable { mutableStateOf(false) }
     var receipt by rememberSaveable { mutableStateOf(initial.receipt) }
     var newCategory by rememberSaveable { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -202,6 +208,23 @@ fun TransactionSheet(
                 }
             }
 
+            if (isNew && kind != Kind.TRANSFER) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                usable.filter { !it.isJar }.sortedBy { it.sortOrder }.forEach { a ->
+                    FilterChip(
+                        selected = a.id == accountId,
+                        onClick = { accountId = a.id },
+                        label = { Text(a.name) },
+                        leadingIcon = { Icon(if (a.isCash) Icons.Rounded.Payments else Icons.Rounded.CreditCard, null, Modifier.size(FilterChipDefaults.IconSize)) },
+                    )
+                }
+                if (usable.none { it.isCash }) FilterChip(
+                    selected = false,
+                    onClick = { addCash = true },
+                    label = { Text("Готівка") },
+                    leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(FilterChipDefaults.IconSize)) },
+                )
+            }
+
             if (kind == Kind.EXPENSE) {
                 val chosen = categories.firstOrNull { it.id == categoryId }
                 var catOpen by rememberSaveable { mutableStateOf(false) }
@@ -280,8 +303,8 @@ fun TransactionSheet(
 
             Group {
                 SettingRow(
-                    Icons.Rounded.CreditCard,
-                    if (kind == Kind.TRANSFER && incoming) "На картку" else if (kind == Kind.TRANSFER) "З картки" else "Картка",
+                    if (account?.isCash == true) Icons.Rounded.Payments else Icons.Rounded.CreditCard,
+                    if (kind == Kind.TRANSFER && incoming) "На рахунок" else if (kind == Kind.TRANSFER) "З рахунку" else if (account?.isCash == true) "Рахунок" else "Картка",
                     account?.let { "${it.name} · ${it.cur.code}" } ?: "Не вибрано",
                     trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
                     onClick = { pickAccount = true },
@@ -297,7 +320,7 @@ fun TransactionSheet(
                     )
                     GroupDivider()
                     SettingRow(
-                        null, "Напрямок", if (incoming) "Гроші прийшли на цю картку" else "Гроші пішли з цієї картки",
+                        null, "Напрямок", if (incoming) "Гроші прийшли на цей рахунок" else "Гроші пішли з цього рахунку",
                         trailing = { TextButton(onClick = { incoming = !incoming }) { Text("Змінити") } },
                     )
                 }
@@ -365,7 +388,7 @@ fun TransactionSheet(
                     onClick = {
                         build()?.let { onSave(it, it.categoryId != initial.categoryId && it.receipt == initial.receipt); onDismiss() }
                     },
-                    enabled = (amountMinor ?: 0) > 0 && account != null && (kind != Kind.TRANSFER || transferId != null),
+                    enabled = (amountMinor ?: 0) > 0 && account != null && (kind != Kind.TRANSFER || transferId != null || (!isNew && account.isCash && initial.transferAccountId == null)),
                     modifier = Modifier.weight(1f),
                 ) { Text(if (isNew) "Додати" else "Зберегти") }
             }
@@ -373,6 +396,7 @@ fun TransactionSheet(
         }
     }
 
+    if (addCash) CashDialog(null, accounts, { c, sum -> onAddCash(c, sum) { accountId = it } }, { addCash = false })
     if (newCategory) {
         CategoryDialog(
             initial = null,
@@ -384,7 +408,7 @@ fun TransactionSheet(
         )
     }
     if (pickAccount) {
-        SelectDialog("Картка", usable, account, { "${it.name} · ${it.cur.code}" }, { accountId = it.id }, { pickAccount = false })
+        SelectDialog("Рахунок", usable, account, { "${it.name} · ${it.cur.code}" }, { accountId = it.id }, { pickAccount = false })
     }
     if (pickTransfer) {
         SelectDialog(

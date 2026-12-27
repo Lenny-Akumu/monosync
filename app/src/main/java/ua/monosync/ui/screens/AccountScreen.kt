@@ -8,6 +8,8 @@ import ua.monosync.ui.components.CardSkin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -27,7 +30,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +64,7 @@ import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.isCash
 import ua.monosync.data.db.parts
 import ua.monosync.ui.components.FitLine
 import ua.monosync.ui.components.ProgressLine
@@ -152,6 +161,8 @@ fun AccountScreen(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onOpenTx: (TransactionEntity) -> Unit,
+    onAdd: (String) -> Unit,
+    onCash: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val look = LocalLook.current
@@ -221,6 +232,12 @@ fun AccountScreen(
                         }
                     }
                     }
+                }
+                if (account.isCash) Row(Modifier.fillMaxWidth().padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip(onClick = { onAdd(Kind.EXPENSE) }, label = { Text("Витрата") }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null, Modifier.size(18.dp)) })
+                    AssistChip(onClick = { onAdd(Kind.INCOME) }, label = { Text("Надходження") }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null, Modifier.size(18.dp)) })
+                    AssistChip(onClick = { onAdd(Kind.TRANSFER) }, label = { Text("Переказ") }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null, Modifier.size(18.dp)) })
+                    AssistChip(onClick = onCash, label = { Text("Уточнити залишок") }, leadingIcon = { Icon(Icons.Rounded.Payments, null, Modifier.size(18.dp)) })
                 }
                 Spacer(Modifier.height(14.dp))
             }

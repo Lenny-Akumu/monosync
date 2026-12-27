@@ -251,6 +251,8 @@ fun CardsScreen(state: AppState) {
     Column(Modifier.fillMaxSize()) {
         Header("Картки", "Затисни крапки й перетягни картку, щоб змінити порядок. Правий клік — меню.")
         val cards = state.cards
+        Btn("Додати готівку", { state.askCash = "" }, icon = Icons.Rounded.Payments)
+        Spacer(Modifier.height(14.dp))
         if (cards.isEmpty()) { Empty(state); return }
         val primary = state.homeCards.firstOrNull()?.id
         Box(Modifier.verticalScroll(rememberScrollState())) {
@@ -273,6 +275,7 @@ fun CardsScreen(state: AppState) {
                             creditSplit(state, a)?.let { T(it, color = p.sub, size = 12.sp) }
                         }
                         IconBtn(if (a.hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (a.hidden) "Показувати на головній" else "Сховати з головної", { state.toggleHidden(a.id) })
+                        if (a.isCash) Btn("Уточнити залишок", { state.askCash = a.id }, icon = Icons.Rounded.Payments)
                         Btn("Редагувати", { state.editing = a }, icon = Icons.Rounded.Edit)
                     }
                 }
@@ -318,6 +321,7 @@ fun CardEditor(state: AppState, a: Account) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Btn(if (a.hidden) "Показувати на головній" else "Сховати з головної", { state.toggleHidden(a.id); state.editing = null })
+                if (a.isCash) Btn("Прибрати рахунок", { state.removeCash(a.id); state.editing = null })
                 Spacer(Modifier.weight(1f))
                 Btn("Скасувати", { state.editing = null })
                 Btn("Зберегти", {

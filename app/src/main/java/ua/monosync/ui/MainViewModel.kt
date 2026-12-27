@@ -305,6 +305,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         afterChange()
     }
 
+    fun setCash(currency: Currency, target: Long, done: (String) -> Unit = {}) = viewModelScope.launch {
+        done(repo.setCash(currency, target))
+        BalanceWidget.refresh(app)
+    }
+
     fun deleteTransaction(tx: TransactionEntity) = viewModelScope.launch {
         repo.deleteTransaction(tx)
         afterChange()

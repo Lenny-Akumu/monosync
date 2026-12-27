@@ -46,9 +46,15 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
     var calendar by remember(t.id) { mutableStateOf(false) }
 
     val account = state.account(accountId)
+    LaunchedEffect(t.accountId) { accountId = t.accountId }
+    val cashTarget = state.account(otherId)?.takeIf { kind == "transfer" && it.isCash }
+    // A card and cash in different currencies need the sum in both.
+    val swap = cashTarget?.takeIf { it.currency != account?.currency }
+    var gotText by remember(t.id) { mutableStateOf(t.opAmount?.let { Money.toDecimal(abs(it)).toPlainString() } ?: "") }
+    val got = Money.parseMinor(gotText)?.takeIf { it > 0 }
     val minor = Money.parseMinor(sum)?.takeIf { it > 0 }
     val time = runCatching { LocalTime.parse(clock.trim().padStart(5, '0')) }.getOrNull()
-    val ready = minor != null && time != null && account != null && (kind != "transfer" || (otherId != null && otherId != accountId))
+    val ready = (swap == null || got != null) && minor != null && time != null && account != null && (kind != "transfer" || ((otherId != null && otherId != accountId) || (!isNew && t.transferId == null && account.isCash)))
 
     fun save() {
         if (!ready) return
@@ -59,6 +65,7 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
             accountId = accountId, kind = kind, transferId = if (kind == "transfer") otherId else null, category = if (kind == "expense") category else null,
             comment = comment.trim().ifBlank { null }, time = if (sameTime) t.time else date.atTime(time).atZone(zone).toInstant().toEpochMilli(),
             receipt = if (kind == "expense") t.receipt else null, edited = true,
+            opAmount = if (swap != null) sign * got!! else if (cashTarget != null) null else t.opAmount, opCurrency = if (swap != null) swap.currency else if (cashTarget != null) null else t.opCurrency,
         ))
         state.selectedTx = t.id
         onDone()
@@ -75,12 +82,15 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
             Column(Modifier.weight(1f)) { Label("Сума" + (account?.let { ", " + state.cur(it).symbol } ?: "")); Input(sum, { v -> sum = v.filter { it.isDigit() || it in ".," }.take(12) }, "0,00", Modifier.fillMaxWidth()) }
             Column(Modifier.weight(2f)) { Label("Назва"); Input(name, { name = it.take(120) }, "Назва операції", Modifier.fillMaxWidth()) }
         }
-        Label(if (kind == "transfer") (if (incoming) "На картку" else "З картки") else "Картка")
-        FlowRowCompat { state.cards.forEach { a -> Chip("${a.name} · ${state.cur(a).code}", a.id == accountId) { accountId = a.id } } }
+        Label(if (kind == "transfer") (if (incoming) "На рахунок" else "З рахунку") else "Рахунок")
+        FlowRowCompat { state.cards.forEach { a -> Chip("${a.name} · ${state.cur(a).code}", a.id == accountId) { accountId = a.id } }
+            if (state.cards.none { it.isCash }) Chip("+ Готівка", false) { state.askCash = "" }
+        }
         if (kind == "transfer") {
             Label(if (incoming) "З рахунку" else "На рахунок")
             FlowRowCompat { (state.cards + state.jars).filter { it.id != accountId }.forEach { a -> Chip("${a.name} · ${state.cur(a).code}", a.id == otherId) { otherId = a.id } } }
-            Btn(if (incoming) "Гроші прийшли на цю картку" else "Гроші пішли з цієї картки", { incoming = !incoming }, icon = Icons.Rounded.SwapHoriz)
+            if (swap != null) { Label("Сума готівкою, " + state.cur(swap).symbol); Input(gotText, { v -> gotText = v.filter { it.isDigit() || it in ".," }.take(12) }, "0,00", Modifier.width(220.dp)) }
+            Btn(if (incoming) "Гроші прийшли на цей рахунок" else "Гроші пішли з цього рахунку", { incoming = !incoming }, icon = Icons.Rounded.SwapHoriz)
         }
         if (kind == "expense") { Label("Категорія"); CategoryPicker(state, category ?: state.category(t.copy(category = null, description = name, amount = -1, kind = null))) { category = it } }
         Label("Дата й час")
@@ -95,7 +105,7 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
             Btn(if (isNew) "Додати" else "Зберегти", ::save, primary = ready)
             Btn("Скасувати", onDone)
         }
-        if (!ready) T(if (minor == null) "Впиши суму" else if (time == null) "Час у форматі 14:30" else "Вибери рахунок", color = p.sub, size = 12.sp)
+        if (!ready) T(if (minor == null || (swap != null && got == null)) "Впиши суму" else if (time == null) "Час у форматі 14:30" else "Вибери рахунок", color = p.sub, size = 12.sp)
     }
 }
 

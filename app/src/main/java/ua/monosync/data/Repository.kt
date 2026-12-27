@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ua.monosync.core.CardKeys
+import ua.monosync.core.CashBox
 import ua.monosync.ai.aiConfig
 import ua.monosync.core.BankPush
 import ua.monosync.core.ai.AiClient
@@ -39,6 +40,7 @@ import ua.monosync.data.db.SyncState
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.JAR_TYPE
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.isCash
 import ua.monosync.data.db.isJar
 import ua.monosync.data.remote.MonoAccount
 import ua.monosync.data.remote.EbTransaction
@@ -173,7 +175,8 @@ class Repository(
         val description = parsed.description ?: if (signed > 0) "Поповнення" else "Переказ з картки"
         val operation = parsed.currency?.takeIf { it != account.cur }
 
-        val tx = TransactionEntity(
+        val tx = asCash(
+        TransactionEntity(
             accountId = account.id,
             time = postedAt,
             amount = signed,
@@ -189,7 +192,7 @@ class Repository(
             source = Source.NOTIFICATION,
             rawText = listOfNotNull(title, text).joinToString("\n"),
             syncState = initialSyncState(account, postedAt, settingsNow),
-        )
+        ))
         val id = db.transactions().insert(tx)
         db.raw().mark(rawId, true, id)
         parsed.balanceMinor?.let { db.accounts().setBalanceIfNewer(account.id, it, postedAt) }
@@ -219,7 +222,8 @@ class Repository(
         val kind = if (signed > 0) Kind.INCOME else Kind.EXPENSE
         val description = parsed.description ?: if (signed > 0) "Поповнення" else "Витрата"
         val operation = parsed.currency?.takeIf { it != account.cur }
-        val tx = TransactionEntity(
+        val tx = asCash(
+        TransactionEntity(
             accountId = account.id,
             time = postedAt,
             amount = signed,
@@ -234,7 +238,7 @@ class Repository(
             source = Source.NOTIFICATION,
             rawText = listOfNotNull(title, text).joinToString("\n"),
             syncState = initialSyncState(account, postedAt, s),
-        )
+        ))
         val id = db.transactions().insert(tx)
         db.raw().mark(rawId, true, id)
         parsed.balanceMinor?.let { db.accounts().setBalanceIfNewer(account.id, it, postedAt) }
@@ -298,7 +302,7 @@ class Repository(
                 continue
             }
             val kind = if (r.amountMinor > 0) Kind.INCOME else Kind.EXPENSE
-            db.transactions().insert(
+            db.transactions().insert(asCash(
                 TransactionEntity(
                     monoId = importId,
                     accountId = account.id,
@@ -315,7 +319,7 @@ class Repository(
                     source = Source.IMPORT,
                     syncState = initialSyncState(account, r.time, s),
                 ),
-            )
+            ))
             added++
             r.balanceMinor?.let { db.accounts().setBalanceIfNewer(account.id, it, r.time) }
         }
@@ -386,7 +390,7 @@ class Repository(
         (existing.firstOrNull { it.confirmed && it.cur == cur } ?: existing.firstOrNull { it.cur == cur }
             ?: existing.firstOrNull { it.confirmed } ?: existing.firstOrNull())?.let { return it to false }
         if (cardKey == null && guessIfUnnamed) {
-            val cards = db.accounts().all().filter { !it.isJar && !it.hidden }
+            val cards = db.accounts().all().filter { !it.isJar && !it.isCash && !it.hidden }
             val primary = cards.firstOrNull { it.id == s.primaryAccountId }
             val guess = primary?.takeIf { cur == null || it.cur == cur }
                 ?: cards.firstOrNull { it.confirmed && it.cur == (cur ?: Currency.UAH) }
@@ -495,10 +499,10 @@ class Repository(
 
     /** Two opposite operations on two own cards within two minutes are one transfer. */
     private suspend fun mergeOwnTransfer(tx: TransactionEntity): TransactionEntity {
-        if (tx.kind == Kind.TRANSFER) return tx
+        if (tx.kind == Kind.TRANSFER || CashBox.isCash(tx.accountId)) return tx
         val window = 3 * 60_000L
         val twin = db.transactions().around(tx.time - window, tx.time + window).firstOrNull {
-            it.id != tx.id && it.accountId != tx.accountId && it.amount != 0L &&
+            it.id != tx.id && it.accountId != tx.accountId && !CashBox.isCash(it.accountId) && it.amount != 0L &&
                 (it.amount > 0) != (tx.amount > 0) && amountsClose(it, tx)
         } ?: return tx
         val out = if (tx.amount < 0) tx else twin
@@ -579,20 +583,76 @@ class Repository(
     }
 
     suspend fun saveTransaction(tx: TransactionEntity) {
-        write(tx.copy(userEdited = true, syncState = resync(tx)))
+        write(cashRate(tx, db.transactions().byId(tx.id)).copy(userEdited = true, syncState = resync(tx)))
     }
 
     suspend fun addManual(tx: TransactionEntity): Long {
         val s = settings.current()
         val acc = db.accounts().byId(tx.accountId)
         val state = if (acc?.confirmed == true && notionActive(s) && tx.time >= s.notionStartAt) SyncState.PENDING else SyncState.SKIPPED
-        return db.transactions().insert(tx.copy(source = Source.MANUAL, syncState = state, userEdited = true))
+        return db.transactions().insert(cashRate(tx, null).copy(source = Source.MANUAL, syncState = state, userEdited = true))
     }
 
     suspend fun deleteTransaction(tx: TransactionEntity) {
         write(
             tx.copy(deleted = true, syncState = if (inNotion(tx)) SyncState.PENDING else SyncState.SKIPPED)
         )
+    }
+
+    // Cash
+
+    /** Keeps cash balances equal to the sum of their operations. */
+    suspend fun keepCash() = kotlinx.coroutines.flow.combine(db.transactions().observeCash(), accounts) { rows, all ->
+        all.filter { it.isCash }.map { it to cashSum(it, rows) }
+    }.collect { list ->
+        list.forEach { (a, sum) -> if (a.balance != sum) db.accounts().setBalance(a.id, sum, System.currentTimeMillis()) }
+    }
+
+    private fun cashSum(a: AccountEntity, rows: List<TransactionEntity>) = rows.sumOf {
+        CashBox.effect(a.id, a.currency, it.accountId, it.transferAccountId, it.amount, it.currency, it.operationAmount, it.operationCurrency)
+    }
+
+    /** Opens the cash account when there is none yet and brings its balance to [target]. */
+    suspend fun setCash(currency: Currency, target: Long): String = lock.withLock {
+        val id = CashBox.id(currency)
+        val old = db.accounts().byId(id)
+        if (old == null) {
+            val first = db.accounts().all().none { it.isCash }
+            db.accounts().upsert(
+                AccountEntity(
+                    id = id, name = if (first) "Готівка" else "Готівка ${currency.code}", cardKey = id, type = CashBox.TYPE, currency = currency.iso,
+                    balance = target, confirmed = true, skin = CashBox.SKIN, sortOrder = 100 + db.accounts().all().size,
+                )
+            )
+        } else if (old.hidden) db.accounts().upsert(old.copy(hidden = false))
+        val acc = db.accounts().byId(id)!!
+        val since = db.transactions().cashSince(id)
+        val delta = target - cashSum(acc, db.transactions().touching(id))
+        if (since == null || delta != 0L) db.transactions().insert(
+            TransactionEntity(
+                accountId = id, time = System.currentTimeMillis(), amount = delta, currency = currency.iso, kind = Kind.TRANSFER,
+                description = if (since == null) "Початковий залишок" else "Уточнення залишку",
+                source = Source.MANUAL, syncState = SyncState.SKIPPED, userEdited = true,
+            )
+        )
+        id
+    }
+
+    /** Money taken from an ATM moves to the cash account instead of being spent. */
+    private suspend fun asCash(tx: TransactionEntity): TransactionEntity {
+        if (tx.kind != Kind.EXPENSE || tx.userEdited || !CashBox.isAtm(tx.mcc, tx.description)) return tx
+        val box = db.accounts().byId(CashBox.id(Currency.byIso(tx.operationCurrency ?: tx.currency) ?: return tx)) ?: return tx
+        if (box.hidden || tx.time < (db.transactions().cashSince(box.id) ?: 0)) return tx
+        return tx.copy(kind = Kind.TRANSFER, transferAccountId = box.id, categoryId = null)
+    }
+
+    /** A move between a card and cash in another currency needs the sum in both. */
+    private suspend fun cashRate(tx: TransactionEntity, old: TransactionEntity?): TransactionEntity {
+        if (tx.kind != Kind.TRANSFER || !CashBox.isCash(tx.transferAccountId)) return tx
+        val box = db.accounts().byId(tx.transferAccountId!!)?.cur ?: return tx
+        if (tx.currency == box.iso) return tx.copy(operationAmount = null, operationCurrency = null)
+        if (tx.operationCurrency == box.iso && old != null && old.amount == tx.amount && old.currency == tx.currency) return tx
+        return tx.copy(operationAmount = convert(tx.amount, tx.cur, box), operationCurrency = box.iso)
     }
 
     suspend fun pushToNotion(tx: TransactionEntity) {
@@ -801,7 +861,7 @@ class Repository(
             val newOp = if (opCurrency != null || moved) item.operationAmount.takeIf { opCurrency != null } else match.operationAmount
             val moneyChanged = newAmount != match.amount || newOp != match.operationAmount ||
                 match.accountId != account.id || match.currency != account.currency
-            write(
+            write(asCash(
                 match.copy(
                     accountId = account.id,
                     currency = account.currency,
@@ -816,13 +876,13 @@ class Repository(
                     categoryId = category,
                     syncState = if (takeDescription || moneyChanged || category != match.categoryId) resync(match) else match.syncState,
                 )
-            )
+            ))
             return false
         }
 
         val description = apiDescription ?: if (item.amount > 0) "Поповнення" else "Списання"
         val kind = if (item.amount > 0) Kind.INCOME else Kind.EXPENSE
-        val tx = TransactionEntity(
+        val tx = asCash(TransactionEntity(
             monoId = item.id,
             accountId = account.id,
             time = time,
@@ -838,7 +898,7 @@ class Repository(
             comment = item.comment,
             source = Source.API,
             syncState = initialSyncState(account, time, s),
-        )
+        ))
         val id = db.transactions().insert(tx)
         if (id > 0) mergeOwnTransfer(tx.copy(id = id))
         return id > 0
@@ -935,7 +995,7 @@ class Repository(
             val foreign = t.currency?.let { Currency.byCode(it) }?.takeIf { it != acc.cur }
             val amountAbs = if (foreign != null) convert(t.amountMinor, foreign, acc.cur) else t.amountMinor
             val kind = if (t.credit) Kind.INCOME else Kind.EXPENSE
-            val id = db.transactions().insert(
+            val id = db.transactions().insert(asCash(
                 TransactionEntity(
                     monoId = extId,
                     accountId = acc.id,
@@ -953,7 +1013,7 @@ class Repository(
                     source = Source.API,
                     syncState = initialSyncState(acc, time, s),
                 )
-            )
+            ))
             if (id > 0) {
                 created++
                 db.transactions().byId(id)?.let { mergeOwnTransfer(it) }
@@ -995,7 +1055,7 @@ class Repository(
                 val sign = if (tx.amount < 0) -1 else 1
                 val guessed = p.cardKey == null || p.cardKey != acc.cardKey
                 val target = if (!guessed) null else
-                    accounts.filter { !it.isJar && !it.hidden && it.cur == pc }.let { l ->
+                    accounts.filter { !it.isJar && !it.isCash && !it.hidden && it.cur == pc }.let { l ->
                         l.firstOrNull { p.cardKey != null && it.cardKey == p.cardKey }
                             ?: l.firstOrNull { it.id == s.primaryAccountId }
                             ?: l.firstOrNull { it.confirmed }

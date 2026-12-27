@@ -36,6 +36,7 @@ class MonoSyncApp : Application(), coil.ImageLoaderFactory {
         repo = Repository(this, AppDatabase.create(this), Settings(this), Secrets(this))
         notion = NotionSync(repo)
         Notifier.createChannels(this)
+        scope.launch { repo.keepCash() }
         scope.launch {
             repo.ensureLocalCategories()
             runCatching { repo.refreshSubscriptions() }

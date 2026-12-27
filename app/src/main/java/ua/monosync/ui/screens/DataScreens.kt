@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -60,6 +61,7 @@ import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.RawNotificationEntity
 import ua.monosync.data.db.RuleEntity
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.isCash
 import ua.monosync.data.db.isJar
 import ua.monosync.ui.components.Group
 import ua.monosync.ui.components.GroupDivider
@@ -74,9 +76,13 @@ fun AccountsScreen(
     accounts: List<AccountEntity>,
     onBack: () -> Unit,
     onOpen: (AccountEntity) -> Unit,
+    onAddCash: () -> Unit,
 ) {
     SubScreen("Картки й рахунки", onBack) {
         Hint("Картки й банки знаходяться самі: зі сповіщень або з Monobank API. Нову картку треба підтвердити один раз, і для неї можна вибрати рахунок у Notion.")
+        Group {
+            SettingRow(Icons.Rounded.Payments, "Додати готівку", "Окремий рахунок для грошей на руках", onClick = onAddCash)
+        }
         val groups = listOf(
             "Активні" to accounts.filter { it.confirmed && !it.hidden },
             "Очікують підтвердження" to accounts.filter { !it.confirmed && !it.hidden },
@@ -94,6 +100,7 @@ fun AccountsScreen(
                             acc.id == settings.primaryAccountId -> Icons.Rounded.Star
                             acc.hidden -> Icons.Rounded.VisibilityOff
                             !acc.confirmed -> Icons.Rounded.HelpOutline
+                            acc.isCash -> Icons.Rounded.Payments
                             acc.isJar -> Icons.Rounded.Savings
                             else -> Icons.Rounded.CreditCard
                         },
@@ -102,7 +109,7 @@ fun AccountsScreen(
                             acc.cur.code,
                             acc.available?.let { Money.format(it, acc.cur) },
                             acc.maskedPan?.let { "•• " + it.takeLast(4) },
-                            if (acc.fromApi) "API" else "сповіщення",
+                            if (acc.isCash) "вручну" else if (acc.fromApi) "API" else "сповіщення",
                             notionName?.let { "Notion: $it" },
                         ).joinToString(" · "),
                         onClick = { onOpen(acc) },
