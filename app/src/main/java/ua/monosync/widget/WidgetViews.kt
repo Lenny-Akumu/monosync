@@ -109,8 +109,8 @@ internal fun ArtView(d: WidgetData, art: WidgetArt, size: DpSize, p: Palette) {
         } else Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val s = minOf(w, h)
             Ring(s, art.used, p) {
-                Column(GlanceModifier.width(s * 0.74f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (s >= 90.dp) Line(d.label, p.muted, if (big) 14.sp else 11.sp, align = TextAlign.Center)
+                Column(GlanceModifier.width(s * 0.8f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (s >= 90.dp) Line(d.label, p.muted, if (big) 14.sp else 10.sp, align = TextAlign.Center)
                     Line(d.headline, p.fg, if (big) 34.sp else if (s >= 90.dp) 20.sp else 14.sp, bold = true, align = TextAlign.Center)
                     if (s >= 110.dp) Line(d.caption.orEmpty(), p.muted, if (big) 14.sp else 10.sp, align = TextAlign.Center)
                 }

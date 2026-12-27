@@ -41,7 +41,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -269,14 +268,14 @@ private fun ConfigScreen(
             }
 
             SectionLabel("Фон")
-            Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WidgetStyle.entries.forEach { s ->
                     FilterChip(selected = s == style, onClick = { onStyle(s) }, label = { Text(s.title) })
                 }
             }
 
             SectionLabel("Колір")
-            FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowFlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 WidgetColor.entries.forEach { c ->
                     val on = c == color
                     val main = if (c == WidgetColor.SYSTEM) MaterialTheme.colorScheme.primary else c.main
