@@ -72,6 +72,9 @@ class Repository(
     private val subsLock = Mutex()
     private var lastStatementCall = 0L
 
+    /** One transaction that nothing else that records operations can cut into. */
+    internal suspend fun <T> exclusive(block: suspend () -> T): T = lock.withLock { db.withTransaction { block() } }
+
     val accounts: Flow<List<AccountEntity>> = db.accounts().observeAll()
     val categories: Flow<List<CategoryEntity>> = db.categories().observeAll()
 
@@ -494,7 +497,7 @@ class Repository(
 
     private fun notionActive(s: AppSettings) = s.notionEnabled && s.notionStartAt > 0
 
-    private fun initialSyncState(account: AccountEntity, time: Long, s: AppSettings): String =
+    internal fun initialSyncState(account: AccountEntity, time: Long, s: AppSettings): String =
         if (!notionActive(s) || !account.confirmed || time < s.notionStartAt) SyncState.SKIPPED else SyncState.PENDING
 
     /** Two opposite operations on two own cards within two minutes are one transfer. */
@@ -567,7 +570,7 @@ class Repository(
         }
     }
 
-    private suspend fun write(tx: TransactionEntity) = db.withTransaction {
+    internal suspend fun write(tx: TransactionEntity) = db.withTransaction {
         val cur = db.transactions().byId(tx.id)
         val pageId = if (cur != null) cur.notionPageId else tx.notionPageId
         val dbId = if (cur != null) cur.notionDb else tx.notionDb

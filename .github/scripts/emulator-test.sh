@@ -153,6 +153,17 @@ grep -q "→ Готівка" $OUT/ui.xml || { adb shell uiautomator dump /sdcard
 grep -q "→ Готівка" $OUT/ui.xml || { echo "ATM NOT MOVED TO CASH"; exit 1; }
 adb shell am start -W -n $ACT --es confirm_account cash:UAH; sleep 4; shot cash-account
 echo "CASH OK"
+# Exchange with a PC: rows, edits, deletions, categories and budgets, both ways.
+adb shell am force-stop $PKG; adb logcat -c
+adb shell am start -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez pc true; sleep 15
+adb logcat -d -s monosync | grep PC-SYNC
+adb logcat -d -s monosync | grep -q "PC-SYNC done" && ! adb logcat -d -s monosync | grep -q "PC-SYNC.*FAILED" || { echo "PC SYNC FAILED"; adb logcat -d | grep -A25 "PC-SYNC FAILED\|Синхронізація з ПК" | head -60; exit 1; }
+adb shell am start -W -n $ACT --es open pc; sleep 4; shot pc-linked
+at "^DESKTOP$" || { echo "PC PAGE MISSING"; exit 1; }
+adb shell input swipe 500 1400 500 900; sleep 1
+adb shell input tap $(at "^Від.єднати ПК$"); sleep 3; shot pc-setup
+at "^Сканувати код$" || { echo "PC NOT UNLINKED"; exit 1; }
+echo "PC SYNC OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
 adb shell input tap $(at "^Аналітика$"); sleep 3
 adb shell input tap $(at "^Бюджет$"); sleep 3

@@ -305,6 +305,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         afterChange()
     }
 
+    val pairing = repo.secrets.pairing
+    val pcStatus = app.pc.status
+    suspend fun followPc() = app.pc.follow()
+    fun pairPc(p: ua.monosync.core.sync.Pairing) = viewModelScope.launch { app.pc.pair(p) }
+    fun syncPc() = viewModelScope.launch { app.pc.run() }
+    fun unpairPc() = viewModelScope.launch { app.pc.unpair() }
+
     fun setCash(currency: Currency, target: Long, done: (String) -> Unit = {}) = viewModelScope.launch {
         done(repo.setCash(currency, target))
         BalanceWidget.refresh(app)

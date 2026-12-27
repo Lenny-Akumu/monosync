@@ -1,5 +1,6 @@
 package ua.monosync.data
 
+import ua.monosync.core.sync.Pairing
 import ua.monosync.common.Cash
 import android.content.Context
 import ua.monosync.core.ai.AI_PROVIDERS
@@ -321,6 +322,17 @@ class Secrets(context: Context) {
         put(aiSlot(provider), t)
         _aiKeys.value = if (t == null) _aiKeys.value - provider else _aiKeys.value + (provider to t)
     }
+
+    private val _pairing = MutableStateFlow(get("pc")?.let { runCatching { Json.decodeFromString<Pairing>(it) }.getOrNull() })
+    val pairing: StateFlow<Pairing?> = _pairing.asStateFlow()
+
+    fun setPairing(p: Pairing?) {
+        put("pc", p?.let { Json.encodeToString(it) }); _pairing.value = p
+    }
+
+    var pcSeen: Long
+        get() = get("pc_seen")?.toLongOrNull() ?: 0
+        set(v) = put("pc_seen", v.takeIf { it > 0 }?.toString())
 
     fun setMonoToken(v: String?) {
         val t = v?.trim()?.takeIf { it.isNotEmpty() }

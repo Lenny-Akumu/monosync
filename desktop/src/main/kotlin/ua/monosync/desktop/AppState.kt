@@ -21,6 +21,11 @@ import ua.monosync.core.StatementRow
 import ua.monosync.core.ai.readReceipt
 import kotlinx.coroutines.swing.Swing
 import ua.monosync.core.CashBox
+import ua.monosync.core.sync.LinkServer
+import ua.monosync.core.sync.Pairing
+import ua.monosync.core.sync.Snapshot
+import ua.monosync.core.sync.SyncReply
+import ua.monosync.core.sync.SyncRequest
 import ua.monosync.core.Currency
 import ua.monosync.core.Mcc
 import ua.monosync.core.ai.AiClient
@@ -82,12 +87,12 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         if (prefs.style == Style.PANES.id && screen == Screen.HOME) screen = Screen.OPS
     }
 
-    fun updatePrefs(f: (Prefs) -> Prefs) {
+    private val lock = Any()
+
+    fun updatePrefs(f: (Prefs) -> Prefs) = synchronized(lock) {
         prefs = f(prefs)
         Store.save(prefs)
     }
-
-    private val lock = Any()
 
     private fun updateDb(f: (Db) -> Db) = synchronized(lock) {
         db = countCash(f(db))
@@ -230,6 +235,59 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         message = "Завантажено демо-дані"
     }
 
+    // phone
+    var pairing by mutableStateOf<Pairing?>(null)
+    private var server: LinkServer? = null
+    private var shared: Triple<Db, Prefs, Pair<Snapshot, String>>? = null
+
+    /** Lets the paired phone in; nothing listens until there is a pair. */
+    fun openLink() {
+        val key = prefs.linkKey ?: return
+        server?.close()
+        server = runCatching { LinkServer(key, prefs.linkPort, ::answer) }.getOrNull()
+        server?.port?.let { p -> if (p != prefs.linkPort) updatePrefs { it.copy(linkPort = p) } }
+        // The data id has to survive a restart.
+        updateDb { it }
+    }
+
+    fun pair() {
+        if (prefs.demo) { updateDb { Db() }; updatePrefs { it.copy(demo = false, lastSync = 0) } }
+        if (prefs.linkKey == null) updatePrefs { it.copy(linkKey = Pairing.newKey(), phoneSeen = 0) }
+        if (server == null) openLink()
+        val port = server?.port
+        val hosts = LinkServer.addresses()
+        if (port == null || hosts.isEmpty()) message = "Немає підключення до домашньої мережі"
+        else pairing = Pairing(hosts, port, prefs.linkKey!!, runCatching { java.net.InetAddress.getLocalHost().hostName }.getOrDefault("ПК"))
+    }
+
+    fun unpair() { server?.close(); server = null; updatePrefs { it.copy(linkKey = null, linkPort = 0, phoneSeen = 0) } }
+
+    private fun share(): Pair<Snapshot, String> {
+        shared?.let { (d, p, s) -> if (d === db && p.categories == prefs.categories && p.budgets == prefs.budgets) return s }
+        val s = snapshotOf(db, prefs)
+        return (s to s.rev()).also { shared = Triple(db, prefs, it) }
+    }
+
+    internal fun answer(r: SyncRequest): SyncReply = synchronized(lock) {
+        if (prefs.demo) return SyncReply(SyncReply.DEMO)
+        val (now, rev) = share()
+        when (r.op) {
+            "pull" -> {
+                if (System.currentTimeMillis() - prefs.phoneSeen > 60_000) updatePrefs { it.copy(phoneSeen = System.currentTimeMillis()) }
+                if (r.rev == rev) SyncReply(SyncReply.SAME) else SyncReply(SyncReply.OK, now)
+            }
+            "push" -> {
+                val patch = r.patch
+                if (r.rev != rev || patch == null) return SyncReply(SyncReply.CONFLICT)
+                updateDb { it.with(patch) }
+                updatePrefs { it.with(patch).copy(phoneSeen = System.currentTimeMillis()) }
+                tidySkins()
+                SyncReply(SyncReply.OK, share().first)
+            }
+            else -> SyncReply(SyncReply.CONFLICT)
+        }
+    }
+
     // sync
     fun saveToken(t: String) = updatePrefs { it.copy(token = t.trim().ifBlank { null }) }
 
@@ -280,19 +338,25 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     internal fun mergeClient(c: MonoClient) = updateDb { d ->
         val old = d.accounts.associateBy { it.id }
+        val now = System.currentTimeMillis()
         val fresh = c.accounts.mapIndexed { i, m ->
             val prev = old[m.id]
             Account(
                 id = m.id, name = prev?.takeIf { it.renamed }?.name ?: cardName(m.type, m.currencyCode), currency = m.currencyCode,
-                balance = m.balance - m.creditLimit, creditLimit = m.creditLimit, maskedPan = m.maskedPan.firstOrNull(), type = m.type,
+                balance = m.balance - m.creditLimit, creditLimit = m.creditLimit, balanceAt = now, maskedPan = m.maskedPan.firstOrNull(), type = m.type,
                 color = prev?.color ?: -1, skin = prev?.skin, hidden = prev?.hidden ?: false, order = prev?.order ?: (100 + i), renamed = prev?.renamed ?: false,
             )
         } + c.jars.mapIndexed { i, j ->
             val prev = old[j.id]
-            Account(id = j.id, name = prev?.takeIf { it.renamed }?.name ?: j.title, currency = j.currencyCode, balance = j.balance, isJar = true, goal = j.goal,
+            Account(id = j.id, name = prev?.takeIf { it.renamed }?.name ?: j.title, currency = j.currencyCode, balance = j.balance, balanceAt = now, isJar = true, goal = j.goal,
                 color = prev?.color ?: -1, skin = prev?.skin, order = prev?.order ?: (100 + i), renamed = prev?.renamed ?: false)
         }
-        d.copy(accounts = fresh + d.accounts.filter { it.isBank || it.isCash })
+        val moved = adopt(d.accounts, fresh)
+        val ids = fresh.mapTo(HashSet()) { it.id }
+        d.copy(
+            accounts = fresh + d.accounts.filter { (it.isBank || it.isCash || it.ext) && it.id !in ids && it.id !in moved },
+            txs = if (moved.isEmpty()) d.txs else d.txs.map { it.copy(accountId = moved[it.accountId] ?: it.accountId, transferId = moved[it.transferId] ?: it.transferId) },
+        )
     }
 
     internal fun mergeItems(acc: Account, items: List<MonoItem>) = updateDb { d ->
@@ -304,8 +368,16 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             else Tx(m.id, acc.id, m.time * 1000, m.description, m.mcc, m.amount, acc.currency, m.balance, m.comment, prev?.note, prev?.category, prev?.receipt,
                 prev?.kind, prev?.transferId, if (foreign != null) m.operationAmount else null, foreign).let { if (prev == null) asCash(d, it) else it }
         }
-        val ids = added.map { it.id }.toSet()
-        d.copy(txs = pairTransfers((d.txs.filter { it.id !in ids } + added).sortedByDescending { it.time }))
+        val ids = added.map { it.id }.toMutableSet()
+        // The phone may have brought the same purchase earlier, from a notification.
+        val early = d.txs.filter { it.accountId == acc.id && it.id.startsWith("own:") && !it.edited }.toMutableList()
+        val fresh = added.map { t ->
+            if (t.id in known) return@map t
+            val e = early.filter { (it.amount == t.amount || (it.opAmount != null && it.opAmount == t.opAmount)) && kotlin.math.abs(it.time - t.time) <= 15 * 60_000L }.minByOrNull { kotlin.math.abs(it.time - t.time) } ?: return@map t
+            early -= e; ids += e.id
+            t.copy(note = e.note, category = e.category, receipt = e.receipt, kind = e.kind, transferId = e.transferId)
+        }
+        d.copy(txs = pairTransfers((d.txs.filter { it.id !in ids } + fresh).sortedByDescending { it.time }))
     }
 
     // other banks
@@ -332,7 +404,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 val i = bankAccount(accounts, source, bank, r.card, r.currency)
                 val a = accounts[i]
                 fresh += Tx(id, a.id, r.time, r.description, r.mcc ?: 0, r.amountMinor, a.currency, r.balanceMinor, opAmount = r.operationMinor, opCurrency = r.operationCurrency?.iso).let { asCash(d, it) }
-                if (r.balanceMinor != null && r.time >= (newest[a.id] ?: 0)) accounts[i] = a.copy(balance = r.balanceMinor!!)
+                if (r.balanceMinor != null && r.time >= (newest[a.id] ?: 0)) accounts[i] = a.copy(balance = r.balanceMinor!!, balanceAt = r.time)
                 added++
             }
             d.copy(accounts = accounts, txs = pairTransfers((d.txs + fresh).sortedByDescending { it.time }))

@@ -485,6 +485,7 @@ fun SettingsScreen(state: AppState) {
                 }
             }
         }
+        PhonePanel(state)
         UpdatePanel(state)
         Panel(Modifier.fillMaxWidth()) {
             T("Дані", weight = FontWeight.SemiBold)

@@ -76,10 +76,16 @@ fun ReceiptBlock(
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let { start(Uri.parse(it)) } }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { start(it) } }
 
-    fun photograph() {
+    fun snap() {
         val uri = ReceiptPhoto.newFile(context)
         shot = uri.toString()
         runCatching { camera.launch(uri) }.onFailure { error = "На телефоні немає застосунку камери" }
+    }
+    // The code scanner declares the camera permission, so the system camera needs it granted too.
+    val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) snap() else error = "Дозволь доступ до камери, щоб сфотографувати чек" }
+    fun photograph() {
+        if (context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) snap()
+        else allow.launch(android.Manifest.permission.CAMERA)
     }
     var opened by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(scan) { if (scan && !opened) { opened = true; photograph() } }

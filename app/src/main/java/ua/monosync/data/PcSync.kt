@@ -1,0 +1,278 @@
+package ua.monosync.data
+
+import android.content.Context
+import androidx.room.InvalidationTracker
+import androidx.room.withTransaction
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.encodeToString
+import ua.monosync.core.CashBox
+import ua.monosync.core.CardKeys
+import ua.monosync.core.Mcc
+import ua.monosync.core.Receipt
+import ua.monosync.core.SubscriptionDetector
+import ua.monosync.core.sync.EXPENSE
+import ua.monosync.core.sync.LinkClient
+import ua.monosync.core.sync.Merge
+import ua.monosync.core.sync.NEW
+import ua.monosync.core.sync.OWN_SKIN
+import ua.monosync.core.sync.Pairing
+import ua.monosync.core.sync.Patch
+import ua.monosync.core.sync.SAccount
+import ua.monosync.core.sync.STx
+import ua.monosync.core.sync.Snapshot
+import ua.monosync.core.sync.SyncReply
+import ua.monosync.core.sync.SyncRequest
+import ua.monosync.core.sync.SyncState as Base
+import ua.monosync.core.sync.WrongKey
+import ua.monosync.core.sync.syncJson
+import ua.monosync.data.db.AccountEntity
+import ua.monosync.data.db.CategoryEntity
+import ua.monosync.data.db.JAR_TYPE
+import ua.monosync.data.db.Kind
+import ua.monosync.data.db.Source
+import ua.monosync.data.db.SyncState
+import ua.monosync.data.db.TransactionEntity
+import ua.monosync.data.db.isCash
+import ua.monosync.data.db.isJar
+import ua.monosync.sync.SyncScheduler
+import ua.monosync.sync.afterNewCharges
+import ua.monosync.widget.BalanceWidget
+import java.io.File
+import java.util.UUID
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+
+data class PcStatus(val busy: Boolean = false, val at: Long = 0, val error: String? = null, val changes: Int = 0)
+
+/** Two-way exchange with the PC version over the home network. */
+class PcSync(private val context: Context, private val repo: Repository) {
+    private val db get() = repo.db
+    private val file = File(context.filesDir, "pcsync.gz")
+    private val mutex = Mutex()
+    private var base: Base? = null
+    private var loaded = false
+    private val dirty = MutableStateFlow(true)
+    private val _status = MutableStateFlow(PcStatus(at = repo.secrets.pcSeen))
+    val status: StateFlow<PcStatus> = _status.asStateFlow()
+
+    fun watch(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
+        db.invalidationTracker.addObserver(object : InvalidationTracker.Observer("transactions", "accounts", "categories", "subscriptions") {
+            override fun onInvalidated(tables: Set<String>) { dirty.value = true }
+        })
+    }
+
+    /** Runs while the app is on the screen: right away, soon after a change and every minute. */
+    suspend fun follow() {
+        while (true) {
+            if (repo.secrets.pairing.value == null) repo.secrets.pairing.first { it != null }
+            run()
+            if (_status.value.error == null) withTimeoutOrNull(45_000) { dirty.first { it }; delay(6_000) } else delay(60_000)
+        }
+    }
+
+    suspend fun pair(p: Pairing): Boolean {
+        repo.secrets.setPairing(p)
+        return run()
+    }
+
+    suspend fun unpair() = mutex.withLock {
+        repo.secrets.setPairing(null)
+        repo.secrets.pcSeen = 0
+        base = null; loaded = true
+        file.delete()
+        _status.value = PcStatus()
+    }
+
+    suspend fun run(): Boolean = mutex.withLock {
+        val pair = repo.secrets.pairing.value ?: return false
+        _status.value = _status.value.copy(busy = true)
+        val res = try {
+            withContext(Dispatchers.IO) {
+                LinkClient.connect(pair).use { link ->
+                    if (link.host != pair.hosts.first()) repo.secrets.setPairing(pair.copy(hosts = (listOf(link.host) + pair.hosts).distinct().take(4)))
+                    Result.success(exchange(link))
+                }
+            }
+        } catch (e: CancellationException) {
+            _status.value = _status.value.copy(busy = false)
+            throw e
+        } catch (e: WrongKey) {
+            Result.failure(Exception("ПК не приймає цей код. Відскануй новий"))
+        } catch (e: PcRefused) {
+            Result.failure(e)
+        } catch (e: java.io.IOException) {
+            Result.failure(Exception("ПК не знайдено. Увімкни monosync на комп'ютері й перевір, що обидва в одній мережі Wi-Fi"))
+        } catch (e: Exception) {
+            repo.logError("Синхронізація з ПК", e.message ?: e.javaClass.simpleName)
+            Result.failure(Exception("Не вдалося синхронізувати"))
+        }
+        val now = System.currentTimeMillis()
+        res.onSuccess { n -> repo.secrets.pcSeen = now; _status.value = PcStatus(at = now, changes = n) }
+            .onFailure { _status.value = _status.value.copy(busy = false, error = it.message) }
+        res.isSuccess
+    }
+
+    private class PcRefused(message: String) : Exception(message)
+
+    private suspend fun exchange(link: LinkClient): Int {
+        if (!loaded) { base = load(); loaded = true }
+        repeat(3) {
+            val changed = dirty.value
+            dirty.value = false
+            try {
+                val old = base
+                val r = link.ask(SyncRequest("pull", old?.rev.orEmpty()))
+                val pc = when (r.status) {
+                    SyncReply.SAME -> { if (!changed) return 0; old!!.pc }
+                    SyncReply.DEMO -> throw PcRefused("На ПК увімкнено демо-дані. Натисни там «Стерти все»")
+                    else -> r.snapshot ?: throw java.io.IOException("empty answer")
+                }
+                val mine = snapshot(old?.phone?.db ?: UUID.randomUUID().toString())
+                val m = Merge(old, mine, pc)
+                var after = pc
+                if (!m.toPc.isEmpty) {
+                    val answer = link.ask(SyncRequest("push", pc.rev(), m.toPc))
+                    if (answer.status != SyncReply.OK) { dirty.value = true; return@repeat }
+                    after = answer.snapshot ?: throw java.io.IOException("empty answer")
+                }
+                val rows = if (m.toPhone.isEmpty) emptyMap() else repo.exclusive {
+                    if (snapshot(mine.db).rev() == mine.rev()) take(m.toPhone) else null
+                } ?: run { dirty.value = true; return@repeat }
+                m.finish(rows, after).let { base = it; save(it) }
+                if (!m.toPhone.isEmpty) {
+                    afterNewCharges(context)
+                    BalanceWidget.refresh(context)
+                    SyncScheduler.notionNow(context, 2)
+                }
+                return m.toPhone.size + m.toPc.size
+            } catch (e: Throwable) {
+                dirty.value = true
+                throw e
+            }
+        }
+        throw java.io.IOException("data keeps changing")
+    }
+
+    private fun load(): Base? = runCatching { syncJson.decodeFromString<Base>(GZIPInputStream(file.inputStream()).use { it.readBytes().decodeToString() }) }.getOrNull()
+
+    private fun save(b: Base) {
+        val tmp = File(file.path + ".tmp")
+        GZIPOutputStream(tmp.outputStream()).use { it.write(syncJson.encodeToString(b).toByteArray()) }
+        tmp.renameTo(file)
+    }
+
+    private fun shortName(a: AccountEntity) = if (a.isJar) a.name.removePrefix("Банка «").removeSuffix("»") else a.name.removeSuffix(" картка")
+
+    private suspend fun snapshot(id: String): Snapshot = db.withTransaction {
+        val cats = db.categories().all()
+        val names = cats.associate { it.id to it.name.trim() }
+        Snapshot(
+            db = id,
+            accounts = db.accounts().all().filter { it.confirmed }.map { a ->
+                SAccount(
+                    a.id, shortName(a), a.currency, a.cardKey, a.type.takeUnless { a.isJar }, a.isJar, a.fromApi,
+                    balance = a.balance.takeUnless { a.isCash }, at = if (a.isCash) 0 else a.updatedAt, credit = a.creditLimit, pan = a.maskedPan, goal = a.goal, hidden = a.hidden,
+                    skin = a.skin?.let { if (it.startsWith("preset:") || it.startsWith("anim:")) it else OWN_SKIN },
+                )
+            },
+            txs = db.transactions().everything().map { t ->
+                STx(
+                    t.id.toString(), t.monoId, t.accountId, t.time, t.amount, t.currency, t.kind.lowercase(), t.description, t.transferAccountId, t.operationAmount, t.operationCurrency, t.mcc,
+                    names[t.categoryId], t.comment?.takeIf { it.isNotBlank() }, t.receipt?.let { r -> named(r) { names[it] } }, t.balanceAfter, t.userEdited, t.deleted,
+                )
+            },
+            categories = names.values.filterTo(LinkedHashSet()) { it.isNotEmpty() },
+            budgets = cats.filter { (it.budget ?: 0) > 0 }.associate { it.name.trim() to it.budget!! },
+            subs = db.subscriptions().all().filter { !it.dismissed }.mapTo(LinkedHashSet()) { it.key },
+        )
+    }
+
+    private inline fun named(json: String, name: (String) -> String?): String? =
+        Receipt.fromJson(json)?.let { r -> r.copy(items = r.items.map { i -> i.copy(category = i.category?.let(name)) }).toJson() }
+
+    /** Returns the phone's ids of the rows that came as new. */
+    private suspend fun take(p: Patch): Map<String, String> {
+        val s = repo.settings.current()
+        var order = 100 + db.accounts().all().size
+        p.accounts.forEach { a ->
+            val cur = db.accounts().byId(a.id)
+            val skin = if (a.skin == OWN_SKIN) cur?.skin else a.skin
+            val new = cur ?: AccountEntity(
+                id = a.id, name = if (a.jar) "Банка «${a.name}»" else a.name,
+                cardKey = when {
+                    a.id.startsWith("ua:") -> a.id.removePrefix("ua:").substringBeforeLast(':')
+                    a.jar -> CardKeys.jarKey(a.name)
+                    else -> a.key
+                },
+                type = if (a.jar) JAR_TYPE else if (CashBox.isCash(a.id)) CashBox.TYPE else a.type, currency = a.currency, maskedPan = a.pan, goal = a.goal, sortOrder = order++,
+            )
+            db.accounts().upsert(
+                new.copy(
+                    name = if (cur != null && shortName(cur) != a.name) (if (cur.isJar) "Банка «${a.name}»" else a.name) else new.name,
+                    hidden = a.hidden, confirmed = true, skin = skin,
+                    balance = a.balance ?: new.balance, creditLimit = if (a.balance != null) a.credit else new.creditLimit, updatedAt = if (a.balance != null) a.at else new.updatedAt,
+                )
+            )
+        }
+
+        p.categories.forEach { n -> if (db.categories().all().none { it.name.trim().equals(n, true) }) repo.addLocalCategory(n, null, null) }
+        val found = HashMap<String, String>()
+        suspend fun category(name: String): String = found[name] ?: run {
+            val all = db.categories().all()
+            val group = Mcc.groups.firstOrNull { it.title.equals(name, true) }
+            (all.firstOrNull { it.name.trim().equals(name.trim(), true) } ?: Mcc.matchCategory(group, all) { it.name } ?: group?.let { g -> all.firstOrNull { it.groupKey == g.key } })?.id
+                ?: repo.addLocalCategory(name, null, null)
+        }.also { found[name] = it }
+        p.budgets.forEach { (n, v) ->
+            val id = category(n)
+            db.categories().all().firstOrNull { it.id == id }?.let { c: CategoryEntity -> db.categories().upsert(listOf(c.copy(budget = v.takeIf { it > 0 }))) }
+        }
+
+        val rows = HashMap<String, String>()
+        p.txs.forEach { t ->
+            val cat = t.category?.let { category(it) }
+            val bill = t.receipt?.let { r -> Receipt.fromJson(r)?.let { b -> b.copy(items = b.items.map { i -> i.copy(category = i.category?.let { category(it) }) }).toJson() } }
+            val cur = if (t.id.startsWith(NEW)) null else db.transactions().byId(t.id.toLong()) ?: return@forEach
+            if (cur == null) {
+                val acc = db.accounts().byId(t.account)
+                val id = db.transactions().insert(
+                    TransactionEntity(
+                        monoId = t.bank, accountId = t.account, time = t.time, amount = t.amount, currency = t.currency, operationAmount = t.opAmount, operationCurrency = t.opCurrency,
+                        description = t.title, mcc = t.mcc, categoryId = cat ?: if (t.kind == EXPENSE) repo.pickCategory(t.title, t.mcc) else null, kind = t.kind.uppercase(),
+                        transferAccountId = t.other, balanceAfter = t.balance, comment = t.comment, receipt = bill, userEdited = t.edited, deleted = t.deleted,
+                        source = when { t.bank == null -> Source.MANUAL; t.bank!!.startsWith("imp:") -> Source.IMPORT; else -> Source.API },
+                        syncState = if (t.deleted || acc == null) SyncState.SKIPPED else repo.initialSyncState(acc, t.time, s),
+                    )
+                )
+                if (id > 0) rows[t.id.removePrefix(NEW)] = id.toString()
+            } else repo.write(
+                cur.copy(
+                    monoId = cur.monoId ?: t.bank?.takeIf { db.transactions().byMonoId(it) == null },
+                    accountId = t.account, time = t.time, amount = t.amount, currency = t.currency, operationAmount = t.opAmount, operationCurrency = t.opCurrency,
+                    description = t.title, genericDescription = cur.genericDescription && cur.description == t.title, mcc = t.mcc, categoryId = if (t.kind.uppercase() == Kind.TRANSFER) null else cat,
+                    kind = t.kind.uppercase(), transferAccountId = t.other, comment = t.comment, receipt = bill, userEdited = cur.userEdited || t.edited, syncState = repo.resync(cur),
+                )
+            )
+        }
+        p.removed.forEach { id -> db.transactions().byId(id.toLong())?.let { repo.deleteTransaction(it) } }
+
+        if (p.subs.isNotEmpty()) {
+            val all = db.transactions().everything().filter { !it.deleted }.groupBy { SubscriptionDetector.key(it.description) }
+            p.subs.forEach { k -> all[k]?.maxByOrNull { it.time }?.let { repo.markAsSubscription(it) } }
+        }
+        db.subscriptions().all().filter { it.key in p.unsubs }.forEach { db.subscriptions().update(it.copy(dismissed = true)) }
+        return rows
+    }
+}

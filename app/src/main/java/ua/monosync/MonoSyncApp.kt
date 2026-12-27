@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import ua.monosync.data.NotionSync
+import ua.monosync.data.PcSync
 import ua.monosync.data.Repository
 import ua.monosync.data.Secrets
 import ua.monosync.data.Settings
@@ -28,6 +29,8 @@ class MonoSyncApp : Application(), coil.ImageLoaderFactory {
         private set
     lateinit var notion: NotionSync
         private set
+    lateinit var pc: PcSync
+        private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
@@ -35,6 +38,7 @@ class MonoSyncApp : Application(), coil.ImageLoaderFactory {
         ua.monosync.i18n.L10n.init(this)
         repo = Repository(this, AppDatabase.create(this), Settings(this), Secrets(this))
         notion = NotionSync(repo)
+        pc = PcSync(this, repo).also { it.watch(scope) }
         Notifier.createChannels(this)
         scope.launch { repo.keepCash() }
         scope.launch {

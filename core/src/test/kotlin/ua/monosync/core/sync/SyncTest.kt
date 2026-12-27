@@ -1,0 +1,205 @@
+package ua.monosync.core.sync
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.net.Socket
+
+class SyncTest {
+    private val t0 = 1_760_000_000_000L
+    private val card = SAccount("m1", "Чорна", 980, "чорн", live = true)
+
+    /** Two devices that take patches the way the apps do. */
+    private class World(var phone: Snapshot, var pc: Snapshot) {
+        var state: SyncState? = null
+        var ids = 0
+        var row = 1000
+        lateinit var last: Merge
+        fun sync() {
+            val m = Merge(state, phone, pc) { "x${ids++}" }
+            last = m
+            pc = pc.take(m.toPc)
+            val rows = m.toPhone.txs.filter { it.id.startsWith(NEW) }.associate { it.id.removePrefix(NEW) to "${row++}" }
+            phone = phone.plus(m.toPhone, rows)
+            state = m.finish(rows, pc)
+        }
+        fun settle() { sync(); sync(); assertTrue("${last.toPhone} ${last.toPc}", last.toPhone.isEmpty && last.toPc.isEmpty) }
+        fun p(id: String, f: (STx) -> STx) { phone = phone.copy(txs = phone.txs.map { if (it.id == id) f(it) else it }) }
+        fun c(id: String, f: (STx) -> STx) { pc = pc.copy(txs = pc.txs.map { if (it.id == id) f(it).copy(edited = true) else it }) }
+        fun dropPc(id: String) { pc = pc.copy(txs = pc.txs.filter { it.id != id }, removed = pc.removed + id) }
+
+        private fun Snapshot.take(p: Patch): Snapshot {
+            val gone = p.removed
+            val fresh = p.txs.associateBy { it.id }
+            return copy(
+                accounts = accounts.filter { a -> p.accounts.none { it.id == a.id } } + p.accounts,
+                txs = txs.map { t -> p.renamed[t.id]?.let { t.copy(id = it, bank = it) } ?: t }.filter { it.id !in gone && it.id !in fresh } + fresh.values,
+                removed = removed + p.removed, categories = categories + p.categories - p.dropped,
+                budgets = (budgets + p.budgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs,
+            )
+        }
+    }
+
+    private fun tx(id: String, bank: String?, min: Int, amount: Long, account: String = "m1", kind: String = if (amount > 0) INCOME else EXPENSE, title: String = "АТБ", other: String? = null) =
+        STx(id, bank, account, t0 + min * 60_000L, amount, 980, kind, title, other)
+
+    private fun world(p: List<STx> = emptyList(), c: List<STx> = emptyList(), pa: List<SAccount> = listOf(card), ca: List<SAccount> = listOf(card)) =
+        World(Snapshot("ph", pa, p), Snapshot("pc", ca, c))
+
+    @Test fun bothSidesGetEverything() {
+        val w = world(listOf(tx("1", "a", 0, -100), tx("2", null, 5, -200)), listOf(tx("a", "a", 0, -100), tx("b", "b", 9, -300), tx("own:z", null, 20, -50)))
+        w.settle()
+        assertEquals(4, w.phone.txs.size)
+        assertEquals(setOf("a", "b", "own:z", "own:x0"), w.pc.txs.map { it.id }.toSet())
+    }
+
+    @Test fun editsTravelBothWaysAndPhoneWinsATie() {
+        val w = world(listOf(tx("1", "a", 0, -100)), listOf(tx("a", "a", 0, -100)))
+        w.settle()
+        w.c("a") { it.copy(category = "Їжа", comment = "з пк") }
+        w.p("1") { it.copy(title = "Сільпо") }
+        w.settle()
+        assertEquals(listOf("Їжа", "з пк", "Сільпо"), w.phone.txs[0].let { listOf(it.category, it.comment, it.title) })
+        assertEquals(listOf("Їжа", "з пк", "Сільпо"), w.pc.txs[0].let { listOf(it.category, it.comment, it.title) })
+        w.c("a") { it.copy(amount = -111) }; w.p("1") { it.copy(amount = -222) }
+        w.settle()
+        assertEquals(-222L, w.pc.txs[0].amount)
+        w.p("1") { it.copy(comment = null) }
+        w.settle()
+        assertNull(w.pc.txs[0].comment)
+    }
+
+    @Test fun deletionsTravelBothWays() {
+        val w = world(listOf(tx("1", "a", 0, -100), tx("2", null, 5, -200)), listOf(tx("a", "a", 0, -100)))
+        w.settle()
+        w.p("1") { it.copy(deleted = true) }
+        w.dropPc("own:x0")
+        w.settle()
+        assertTrue(w.pc.txs.isEmpty() && w.phone.txs.all { it.deleted })
+        assertTrue("a" in w.pc.removed)
+    }
+
+    @Test fun notificationRowMeetsTheStatement() {
+        // The PC downloaded the statement before the phone did.
+        val w = world(listOf(tx("1", null, 0, -100, title = "ATB 12")), listOf(tx("a", "a", 1, -100)))
+        w.settle()
+        assertEquals("a", w.phone.txs.single().bank)
+        // The other way round: the PC first got the row from the phone.
+        val v = world(listOf(tx("1", null, 0, -100)))
+        v.settle()
+        v.p("1") { it.copy(bank = "a") }
+        v.settle()
+        assertEquals(listOf("a"), v.pc.txs.map { it.id })
+        // Both downloaded it.
+        val u = world(listOf(tx("1", null, 0, -100)))
+        u.settle()
+        u.p("1") { it.copy(bank = "a") }
+        u.pc = u.pc.copy(txs = u.pc.txs + tx("a", "a", 0, -100))
+        u.settle()
+        assertEquals(listOf("a"), u.pc.txs.map { it.id })
+        assertEquals(1, u.phone.txs.size)
+        // The PC alone downloaded it after the exchange.
+        val s = world(listOf(tx("1", null, 0, -100)))
+        s.settle()
+        s.pc = s.pc.copy(txs = s.pc.txs + tx("a", "a", 0, -100))
+        s.settle()
+        assertEquals(listOf("a"), s.pc.txs.map { it.id })
+        assertEquals("a", s.phone.txs.single().bank)
+    }
+
+    @Test fun equalPurchasesStayApart() {
+        val w = world(listOf(tx("1", null, 0, -100), tx("2", null, 3, -100)), listOf(tx("a", "a", 0, -100), tx("b", "b", 3, -100)))
+        w.settle()
+        assertEquals(mapOf("1" to "a", "2" to "b"), w.phone.txs.associate { it.id to it.bank })
+        val m = world(listOf(tx("1", null, 0, -100)), listOf(tx("own:1", null, 1, -100)))
+        m.settle()
+        assertEquals(2, m.pc.txs.size)
+    }
+
+    @Test fun ownTransferKeepsBothRowsOnThePcAndOneOnThePhone() {
+        val two = listOf(card, card.copy(id = "m2", name = "Біла", key = "біл"))
+        val w = world(
+            listOf(tx("1", "a", 0, -500, kind = TRANSFER, other = "m2"), tx("2", "b", 0, 500, "m2").copy(deleted = true)),
+            listOf(tx("a", "a", 0, -500, kind = TRANSFER, other = "m2"), tx("b", "b", 0, 500, "m2", TRANSFER, other = "m1")), two, two,
+        )
+        w.settle()
+        assertEquals(2, w.pc.txs.size)
+        val v = world(c = w.pc.txs, pa = two, ca = two)
+        v.settle()
+        assertEquals(1, v.phone.txs.count { !it.deleted })
+        assertEquals(2, v.pc.txs.size)
+    }
+
+    @Test fun accountsMeetByIdPrefixAndName() {
+        val w = world(
+            listOf(tx("1", null, 0, -100, "notif:чорн"), tx("2", null, 0, -70, "ua:privat:1111:UAH")), listOf(tx("a", "a", 0, -100)),
+            listOf(card.copy(id = "notif:чорн", live = false), SAccount("ua:privat:1111:UAH", "Приват", 980, "privat"), SAccount("cash:UAH", "Готівка", 980, "cash")), listOf(card, SAccount("bank:privat:2222:UAH", "Приват 2", 980, "privat2")),
+        )
+        w.settle()
+        assertEquals(setOf("m1", "bank:privat:2222:UAH", "bank:privat:1111:UAH", "cash:UAH"), w.pc.accounts.map { it.id }.toSet())
+        assertEquals(setOf("notif:чорн", "ua:privat:1111:UAH", "ua:privat:2222:UAH", "cash:UAH"), w.phone.accounts.map { it.id }.toSet())
+        assertEquals("a", w.phone.txs.first { it.id == "1" }.bank)
+        assertEquals("bank:privat:1111:UAH", w.pc.txs.first { it.amount == -70L }.account)
+        // Removed on one device: neither brought back nor removed on the other.
+        w.phone = w.phone.copy(accounts = w.phone.accounts.filter { it.id != "ua:privat:2222:UAH" })
+        w.settle()
+        assertEquals(4, w.pc.accounts.size)
+        assertEquals(3, w.phone.accounts.size)
+    }
+
+    @Test fun balanceIsTheFreshest() {
+        val w = world(pa = listOf(card.copy(balance = 10, at = 5)), ca = listOf(card.copy(balance = 20, at = 9)))
+        w.settle()
+        assertEquals(20L, w.phone.accounts[0].balance)
+        w.phone = w.phone.copy(accounts = listOf(w.phone.accounts[0].copy(balance = 7, at = 12)))
+        w.settle()
+        assertEquals(7L, w.pc.accounts[0].balance)
+    }
+
+    @Test fun lists() {
+        val w = world()
+        w.phone = w.phone.copy(categories = setOf("Їжа"), budgets = mapOf("Їжа" to 500), subs = setOf("netflix"))
+        w.pc = w.pc.copy(categories = setOf("Хобі"), budgets = mapOf("Їжа" to 900, "Хобі" to 100))
+        w.settle()
+        assertEquals(setOf("Їжа", "Хобі"), w.phone.categories)
+        assertEquals(mapOf("Їжа" to 500L, "Хобі" to 100L), w.pc.budgets)
+        w.phone = w.phone.copy(categories = setOf("Їжа"), budgets = mapOf("Їжа" to 500), subs = emptySet())
+        w.settle()
+        assertEquals(setOf("Їжа"), w.pc.categories)
+        assertEquals(mapOf("Їжа" to 500L), w.pc.budgets)
+        assertTrue(w.pc.subs.isEmpty())
+    }
+
+    @Test fun startingOverOnThePcDeletesNothing() {
+        val w = world(listOf(tx("1", "a", 0, -100)), listOf(tx("a", "a", 0, -100)))
+        w.settle()
+        w.pc = Snapshot("other")
+        w.settle()
+        assertEquals(listOf("a"), w.pc.txs.map { it.id })
+        assertEquals(1, w.phone.txs.count { !it.deleted })
+    }
+
+    @Test fun codeRoundTrip() {
+        val p = Pairing(listOf("192.168.1.7", "10.0.0.2"), 47123, Pairing.newKey(), "ПК & я")
+        assertEquals(p, Pairing.parse(" " + p.code() + "\n"))
+        assertNull(Pairing.parse("https://example.com"))
+        assertNull(Pairing.parse(p.code().replace("192.168.1.7", "evil.host").replace(",10.0.0.2", "")))
+    }
+
+    @Test fun link() {
+        val key = Pairing.newKey()
+        val big = Snapshot("pc", txs = List(20_000) { tx("id$it", null, it, -it.toLong()) })
+        var got: Patch? = null
+        LinkServer(key) { r -> if (r.op == "push") { got = r.patch; SyncReply(SyncReply.OK) } else SyncReply(SyncReply.OK, big) }.use { s ->
+            val pair = Pairing(listOf("127.0.0.1"), s.port, key)
+            LinkClient.connect(pair).use { c ->
+                assertEquals(big, c.ask(SyncRequest("pull")).snapshot)
+                assertEquals(SyncReply.OK, c.ask(SyncRequest("push", patch = Patch(removed = setOf("q")))).status)
+            }
+            assertEquals(setOf("q"), got!!.removed)
+            assertTrue(runCatching { LinkClient.connect(pair.copy(key = Pairing.newKey())) }.exceptionOrNull() is WrongKey)
+            Socket("127.0.0.1", s.port).use { it.getOutputStream().write("GET / HTTP/1.1\r\n\r\n".repeat(8).toByteArray()); it.getOutputStream().flush(); assertTrue(runCatching { it.getInputStream().read() }.getOrDefault(-1) == -1) }
+        }
+    }
+}

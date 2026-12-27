@@ -47,6 +47,12 @@ object SyncScheduler {
             PeriodicWorkRequestBuilder<NotionWorker>(1, TimeUnit.HOURS).setConstraints(network).build(),
         )
         wm.enqueueUniquePeriodicWork(
+            "pc_periodic",
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<PcWorker>(1, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()).build(),
+        )
+        wm.enqueueUniquePeriodicWork(
             "subscriptions_periodic",
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<SubscriptionWorker>(6, TimeUnit.HOURS).build(),
@@ -164,6 +170,14 @@ class NotionWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             app.repo.logError("Notion", e.message ?: e.javaClass.simpleName)
             if (runAttemptCount < 4) Result.retry() else Result.failure()
         }
+    }
+}
+
+/** The PC is often off, so a miss is not an error here. */
+class PcWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        applicationContext.app.pc.run()
+        return Result.success()
     }
 }
 

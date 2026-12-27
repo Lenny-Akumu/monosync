@@ -61,6 +61,7 @@ object Shots {
         state.open(Screen.ANALYTICS)
         for (i in 1..4) { state.analyticsTab = i; shot(state, File(out, "tab-$i.png")) }
         state.analyticsTab = 0
+        state.pairing = ua.monosync.core.sync.Pairing(listOf("192.168.0.10"), 47123, ua.monosync.core.sync.Pairing.newKey(), "PC"); shot(state, File(out, "pair.png")); state.pairing = null
         state.open(Screen.BANKS); shot(state, File(out, "banks.png"))
         val t = state.db.txs.first { it.isOut }
         state.setReceipt(t.id, ua.monosync.core.Receipt(listOf(ua.monosync.core.ReceiptItem("Хліб", 4500, "Продукти"), ua.monosync.core.ReceiptItem("Шампунь", 12900, "Краса")), -t.amount, null, "Сільпо", null))
@@ -101,7 +102,6 @@ object Shots {
     /** The wheel over the cards scrolls them, the arrow and a click choose. */
     private fun railCheck(state: AppState, out: File) {
         listOf(ua.monosync.core.Currency.UAH, ua.monosync.core.Currency.USD, ua.monosync.core.Currency.PLN).forEach { state.setCash(it, 12_300) }
-        val last = state.homeCards.last().id
         ImageComposeScene(1100, 700, Density(1f)) { App(state) }.use { scene ->
             var t = 0L
             fun frames(n: Int) = repeat(n) { t += 50_000_000L; scene.render(t) }
@@ -109,14 +109,15 @@ object Shots {
             frames(30); save("rail-start.png")
             val at = Offset(600f, RAIL_Y)
             scene.sendPointerEvent(PointerEventType.Move, at, timeMillis = t / 1_000_000)
-            repeat(12) { scene.sendPointerEvent(PointerEventType.Scroll, at, scrollDelta = Offset(0f, 1f), timeMillis = t / 1_000_000); frames(12) }
+            repeat(5) { scene.sendPointerEvent(PointerEventType.Scroll, at, scrollDelta = Offset(0f, 1f), timeMillis = t / 1_000_000); frames(12) }
             save("rail-end.png")
-            val end = Offset(620f, RAIL_Y)
+            val end = Offset(740f, RAIL_Y)
             scene.sendPointerEvent(PointerEventType.Press, end, timeMillis = t / 1_000_000, buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary); frames(1)
             scene.sendPointerEvent(PointerEventType.Release, end, timeMillis = t / 1_000_000, button = PointerButton.Primary); frames(20)
             save("rail-pick.png")
         }
-        println("RAIL picked ${state.accountFilter}, last $last")
+        check(state.accountFilter == "cash:USD") { "rail picked ${state.accountFilter}" }
+        println("RAIL OK")
         state.accountFilter = null
         state.cards.filter { it.isCash }.forEach { state.removeCash(it.id) }
     }

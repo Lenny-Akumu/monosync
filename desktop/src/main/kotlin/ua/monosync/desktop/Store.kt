@@ -25,6 +25,10 @@ data class Account(
     val renamed: Boolean = false,
     /** "preset:<id>", "anim:<id>" or a path to an own picture. */
     val skin: String? = null,
+    /** When the balance was read. */
+    val balanceAt: Long = 0,
+    /** Known only from the phone, not from the bank's API. */
+    val ext: Boolean = false,
 ) {
     val isBank get() = id.startsWith("bank:")
     val isCash get() = CashBox.isCash(id)
@@ -75,10 +79,14 @@ data class Prefs(
     val closed: Set<String> = emptySet(),
     val budgets: Map<String, Long> = emptyMap(),
     val cash: String = ua.monosync.common.Cash.TILES,
+    val linkKey: String? = null,
+    val linkPort: Int = 0,
+    val phoneSeen: Long = 0,
 )
 
 @Serializable
-data class Db(val accounts: List<Account> = emptyList(), val txs: List<Tx> = emptyList(), val removed: Set<String> = emptySet(), val subs: Set<String> = emptySet())
+data class Db(val accounts: List<Account> = emptyList(), val txs: List<Tx> = emptyList(), val removed: Set<String> = emptySet(), val subs: Set<String> = emptySet(),
+    val id: String = java.util.UUID.randomUUID().toString())
 
 object Store {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }

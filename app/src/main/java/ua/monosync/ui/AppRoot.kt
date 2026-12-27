@@ -97,6 +97,7 @@ import ua.monosync.ui.screens.AiScreen
 import ua.monosync.ui.screens.BanksScreen
 import ua.monosync.ui.screens.ChatScreen
 import ua.monosync.ui.screens.UaBankScreen
+import androidx.lifecycle.repeatOnLifecycle
 import ua.monosync.ui.screens.AddBankAppDialog
 import ua.monosync.ui.screens.EbScreen
 import ua.monosync.ui.screens.bankPresets
@@ -107,6 +108,7 @@ import ua.monosync.ui.screens.HomeScreen
 import ua.monosync.ui.screens.LogScreen
 import ua.monosync.ui.screens.MonoScreen
 import ua.monosync.ui.screens.NotionScreen
+import ua.monosync.ui.screens.PcScreen
 import ua.monosync.ui.screens.SettingsScreen
 import ua.monosync.ui.screens.SubscriptionsScreen
 import ua.monosync.ui.screens.TransactionSheet
@@ -133,6 +135,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val categories by vm.categories.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
     val pending by vm.pendingCount.collectAsStateWithLifecycle()
+    val pairing by vm.pairing.collectAsStateWithLifecycle()
     val listener by vm.listenerEnabled.collectAsStateWithLifecycle()
     val monoToken by vm.monoToken.collectAsStateWithLifecycle()
     val notionToken by vm.notionToken.collectAsStateWithLifecycle()
@@ -158,6 +161,9 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val openAccount = openAccountId?.let { id -> accounts.firstOrNull { it.id == id } }
     val snackbar = remember { SnackbarHostState() }
 
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(life) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.followPc() } }
+
     LaunchedEffect(message) {
         message?.let {
             snackbar.showSnackbar(ua.monosync.i18n.tr(it))
@@ -177,7 +183,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 when (deepLink.what) {
                     "add", "receipt" -> { scanNew = deepLink.what == "receipt"; openTxId = null; newTxAt = System.currentTimeMillis() }
                     "chat" -> nav.navigate(if (vm.aiReady()) "chat" else "ai") { launchSingleTop = true }
-                    "ai", "categories" -> nav.navigate(deepLink.what) { launchSingleTop = true }
+                    "ai", "categories", "pc" -> nav.navigate(deepLink.what) { launchSingleTop = true }
                 }
                 onDeepLinkHandled()
             }
@@ -398,6 +404,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onAccounts = { go("accounts") },
                     onCategories = { go("categories") },
                     onLog = { go("log") },
+                    onPc = { go("pc") },
+                    pcName = pairing?.let { it.name.ifBlank { "ПК" } },
                     onErrors = { go("errors") },
                     onAppearance = { go("appearance") },
                     onSubscriptions = { go("subscriptions") },
@@ -421,6 +429,10 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onCardLean = { vm.setCardLean(it) },
                     onWinterIcon = { vm.setWinterIcon(it) },
                 )
+            }
+            composable("pc") {
+                val pcStatus by vm.pcStatus.collectAsStateWithLifecycle()
+                PcScreen(pairing, pcStatus, onBack = { nav.popBackStack() }, onPair = { vm.pairPc(it) }, onSync = { vm.syncPc() }, onUnpair = { vm.unpairPc() })
             }
             composable("mono") {
                 MonoScreen(

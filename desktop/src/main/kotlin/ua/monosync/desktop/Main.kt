@@ -68,6 +68,7 @@ fun App(state: AppState) {
                 }
                 state.editing?.let { e -> state.account(e.id)?.let { CardEditor(state, it) } }
                 if (state.askPeriod) PeriodDialog(state)
+                state.pairing?.let { PairDialog(state, it) }
                 state.askCash?.let { CashDialog(state, state.account(it)) }
                 if (state.prefs.snow) Snowfall(p.dark)
                 val msg = state.message
@@ -88,6 +89,7 @@ fun main(args: Array<String>) {
     args.indexOf("--ai-check").takeIf { it >= 0 }?.let { aiCheck(args[it + 1]) }
     args.indexOf("--self-update").takeIf { it >= 0 }?.let { selfUpdate(args[it + 1]) }
     val state = AppState()
+    state.openLink()
     application {
         Window(
             onCloseRequest = { state.flush(); exitApplication() }, title = "MonoSync",

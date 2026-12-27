@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -96,6 +97,8 @@ fun SettingsScreen(
     onAccounts: () -> Unit,
     onCategories: () -> Unit,
     onLog: () -> Unit,
+    onPc: () -> Unit,
+    pcName: String?,
     onErrors: () -> Unit = {},
     onAppearance: () -> Unit = {},
     onSubscriptions: () -> Unit,
@@ -163,6 +166,8 @@ fun SettingsScreen(
                 trailing = chevron,
                 onClick = onNotion,
             )
+            GroupDivider()
+            SettingRow(Icons.Rounded.Computer, "Синхронізація з ПК", pcName ?: "Спільні дані з monosync на комп'ютері", trailing = chevron, onClick = onPc)
             GroupDivider()
             SettingRow(Icons.Rounded.AutoAwesome, "ШІ-помічник", if (aiConnected) "Чат про фінанси й розпізнавання сповіщень" else "Не підключено", trailing = chevron, onClick = onAi)
         }

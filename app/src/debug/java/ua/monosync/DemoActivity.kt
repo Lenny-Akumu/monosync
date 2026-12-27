@@ -56,6 +56,7 @@ class DemoActivity : Activity() {
                 repo.ingestNotification("atm", System.currentTimeMillis() + 1000, "Банкомат ПриватБанк", "−500.00₴\nБаланс 1 980.55₴")
             }
             repo.db.subscriptions().insert(SubscriptionEntity(key = "netflix", name = "Netflix", amount = 29_900, currency = 980, accountId = "a", period = "MONTHLY", lastCharge = now, nextCharge = now + 20 * 86_400_000L, manual = true))
+            if (intent.getBooleanExtra("pc", false)) runCatching { FakePc.check(application as MonoSyncApp) }.onFailure { android.util.Log.e("monosync", "PC-SYNC FAILED", it) }
         }
         startActivity(Intent(this, MainActivity::class.java))
         finish()

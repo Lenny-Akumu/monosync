@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.core.sync.*
 import org.junit.BeforeClass
 import org.junit.Test
 import java.nio.file.Files
@@ -216,5 +217,35 @@ class AppStateTest {
         assertEquals(65_000, s.account(box)!!.balance)
         s.mergeClient(MonoClient(accounts = listOf(card)))
         assertEquals(65_000, s.account(box)!!.balance)
+    }
+
+    @Test fun phoneLink() {
+        val s = AppState().apply { resetData() }
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000))))
+        val now = System.currentTimeMillis() / 1000
+        s.mergeItems(s.account("c1")!!, listOf(MonoItem("w1", now, "АТБ", 5411, -20_000)))
+        s.setCash(ua.monosync.core.Currency.UAH, 5_000)
+        val phone = Snapshot("ph", listOf(SAccount("notif:чорн", "Моя чорна", 980, "чорн", balance = 90_000, at = Long.MAX_VALUE / 2), SAccount("notif:біл", "Біла", 980, "біл")),
+            listOf(STx("1", null, "notif:чорн", now * 1000 + 3000, -20_000, 980, EXPENSE, "ATB", category = "Їжа"), STx("2", null, "notif:біл", now * 1000, -700, 980, EXPENSE, "Кава", comment = "з собою")),
+            categories = setOf("Їжа"), budgets = mapOf("Їжа" to 100L))
+        fun pull(rev: String = "") = s.answer(SyncRequest("pull", rev))
+        val pc = pull().snapshot!!
+        assertEquals(SyncReply.SAME, pull(pc.rev()).status)
+        val m = Merge(null, phone, pc)
+        assertEquals(SyncReply.CONFLICT, s.answer(SyncRequest("push", "old", m.toPc)).status)
+        val after = s.answer(SyncRequest("push", pc.rev(), m.toPc)).snapshot!!
+        assertEquals(after.rev(), pull().snapshot!!.rev())
+        assertEquals("Їжа", s.db.txs.first { it.id == "w1" }.category)
+        assertEquals("Моя чорна", s.account("c1")!!.name)
+        assertEquals(90_000, s.account("c1")!!.balance)
+        assertEquals("з собою", s.db.txs.first { it.amount == -700L }.note)
+        assertTrue("Їжа" in s.prefs.categories && s.prefs.budgets["Їжа"] == 100L)
+        assertEquals(2, m.toPhone.txs.count { it.id.startsWith(NEW) || it.id == "1" })
+        // The white card from the phone becomes the one from the API, the purchase meets its statement.
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000), MonoAccount("c2", 7, type = "white"))))
+        assertEquals("c2", s.db.txs.first { it.amount == -700L }.accountId)
+        s.mergeItems(s.account("c2")!!, listOf(MonoItem("w2", now + 60, "Coffee", 5814, -700)))
+        assertEquals(listOf("w2"), s.db.txs.filter { it.amount == -700L }.map { it.id })
+        assertEquals("з собою", s.db.txs.first { it.id == "w2" }.note)
     }
 }

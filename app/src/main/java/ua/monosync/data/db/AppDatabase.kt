@@ -49,11 +49,11 @@ interface AccountDao {
 
     @Query(
         "UPDATE accounts SET balance = :balance, creditLimit = :creditLimit, maskedPan = :maskedPan, iban = :iban, " +
-            "updatedAt = :at WHERE id = :id"
+            "updatedAt = :at, fromApi = 1 WHERE id = :id"
     )
     suspend fun updateFromMono(id: String, balance: Long, creditLimit: Long, maskedPan: String?, iban: String?, at: Long)
 
-    @Query("UPDATE accounts SET balance = :balance, goal = :goal, cardKey = :cardKey, updatedAt = :at WHERE id = :id")
+    @Query("UPDATE accounts SET balance = :balance, goal = :goal, cardKey = :cardKey, updatedAt = :at, fromApi = 1 WHERE id = :id")
     suspend fun updateJarFromMono(id: String, balance: Long, goal: Long?, cardKey: String, at: Long)
 
     @Query("UPDATE accounts SET sortOrder = :order WHERE id = :id")
@@ -70,6 +70,9 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND time >= :from AND time < :to ORDER BY time DESC")
     fun observeRange(from: Long, to: Long): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions ORDER BY id")
+    suspend fun everything(): List<TransactionEntity>
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun byId(id: Long): TransactionEntity?
