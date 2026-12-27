@@ -47,6 +47,18 @@ shot() {
 }
 adb logcat -b crash -c || true
 adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
+# Cash card follows the phone: lean it both ways. The tilt is off when system animations are off.
+adb shell settings put global animator_duration_scale 1
+for way in "lean-left 4" "lean-right -4"; do
+  set -- $way
+  adb emu sensor set acceleration 0:7:7; adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true
+  sleep 8
+  adb emu sensor set acceleration $2:7:6; sleep 1
+  shot $1
+done
+adb emu sensor set acceleration 0:9.8:0
+adb shell settings put global animator_duration_scale 0
 for look in "cash-tiles premium tiles" "cash-card premium card" "demo-classic classic tiles" "demo-bento bento tiles" "demo-glass glass tiles"; do
   set -- $look
   adb shell am force-stop $PKG

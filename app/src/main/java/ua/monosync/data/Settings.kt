@@ -105,6 +105,7 @@ data class AppSettings(
     val homeStyle: String = HomeStyle.CLASSIC,
     val cardStyle: String = CardStyle.AUTO,
     val cashLook: String = Cash.TILES,
+    val cardLean: Boolean = true,
     val snow: Boolean = true,
     val winterIcon: Boolean = false,
 ) {
@@ -154,6 +155,7 @@ class Settings(private val context: Context) {
         val cardStyle = stringPreferencesKey("card_style")
         val cashLook = stringPreferencesKey("cash_look")
         val notionFill = longPreferencesKey("notion_fill")
+        val cardLean = booleanPreferencesKey("card_lean")
         val snow = booleanPreferencesKey("snow")
         val winterIcon = booleanPreferencesKey("winter_icon")
     }
@@ -192,6 +194,7 @@ class Settings(private val context: Context) {
         homeStyle = (p[K.homeStyle] ?: HomeStyle.CLASSIC).let { if (it == HomeStyle.GLASS && !HomeStyle.glassReady) HomeStyle.CLASSIC else it },
         cardStyle = p[K.cardStyle] ?: CardStyle.AUTO,
         cashLook = p[K.cashLook] ?: Cash.TILES,
+        cardLean = p[K.cardLean] ?: true,
         snow = p[K.snow] ?: true,
         winterIcon = p[K.winterIcon] ?: false,
     )
@@ -252,6 +255,7 @@ class Settings(private val context: Context) {
     suspend fun setHomeStyle(v: String) = context.dataStore.edit { it[K.homeStyle] = v }
     suspend fun setCashLook(v: String) = context.dataStore.edit { it[K.cashLook] = v }
     suspend fun setCardStyle(v: String) = context.dataStore.edit { it[K.cardStyle] = v }
+    suspend fun setCardLean(v: Boolean) = context.dataStore.edit { it[K.cardLean] = v }
     suspend fun setSnow(v: Boolean) = context.dataStore.edit { it[K.snow] = v }
     suspend fun setWinterIcon(v: Boolean) = context.dataStore.edit { it[K.winterIcon] = v }
 

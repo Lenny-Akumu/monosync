@@ -38,13 +38,20 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 object Cash {
     const val TILES = "tiles"
     const val CARD = "card"
     val Green = Color(0xFF00D64F)
     val Ink = Color(0xFF0A0A0A)
+    val Night = Color(0xFF0E1110)
+    val Panel = Color(0xFF1D2220)
+    val Button = Color(0xFF2D3431)
+    val Line = Color(0xFF343B38)
+    val Quiet = Color(0xFFA5AEAA)
 }
 
 /** Card colours: a light-to-deep gradient and the ink on top of it. */
@@ -150,15 +157,23 @@ fun Modifier.cardGlow(color: Color, spread: Float = 0.72f) = drawBehind {
     drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.34f), color.copy(alpha = 0f)), at, r), r, at)
 }
 
-/** A bank card lying at an angle, with an edge under it. */
+/** A bank card lying at an angle, with an edge under it. With [lean] it turns after the phone and catches the light. */
 @Composable
-fun TiltedCard(tint: CardTint, modifier: Modifier = Modifier, tilt: Float = -6f, skin: (@Composable () -> Unit)? = null, front: @Composable BoxScope.() -> Unit) {
+fun TiltedCard(tint: CardTint, modifier: Modifier = Modifier, tilt: Float = -6f, skin: (@Composable () -> Unit)? = null, lean: (() -> Offset)? = null, front: @Composable BoxScope.() -> Unit) {
     val shape = RoundedCornerShape(18.dp)
-    Box(modifier.aspectRatio(1.586f).graphicsLayer { rotationZ = tilt }) {
-        Box(Modifier.matchParentSize().offset(y = 5.dp).clip(shape).background(tint.deep).background(Color(0x59000000)))
+    Box(modifier.aspectRatio(1.586f).graphicsLayer {
+        rotationZ = tilt
+        lean?.invoke()?.let { rotationY = it.x * 17f; rotationX = -it.y * 11f; cameraDistance = 10f * density }
+    }) {
+        Box(Modifier.matchParentSize().offset { IntOffset((-(lean?.invoke()?.x ?: 0f) * 5.dp.toPx()).roundToInt(), 5.dp.roundToPx()) }.clip(shape).background(tint.deep).background(Color(0x59000000)))
         Box(Modifier.matchParentSize().clip(shape).background(tint.brush)) {
             if (skin != null) skin() else Canvas(Modifier.fillMaxSize()) {
                 hryvnia(Offset(size.width * 0.8f, size.height * 0.78f), size.height * 1.05f, tint.ink.copy(alpha = 0.09f))
+            }
+            if (lean != null) Canvas(Modifier.fillMaxSize()) {
+                glare(lean())
+                val r = CornerRadius(18.dp.toPx())
+                drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.1f))), cornerRadius = r, style = Stroke(2.dp.toPx()))
             }
             front()
         }

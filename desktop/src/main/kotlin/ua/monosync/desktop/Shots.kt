@@ -82,7 +82,7 @@ object Shots {
         fun dot(i: Int) = org.jetbrains.skia.Bitmap.makeFromImage(film.frame(i)).getColor(0, 0)
         check((0..2).map(::dot) == listOf(0xFFFF0000.toInt(), 0xFF00FF00.toInt(), 0xFF0000FF.toInt())) { "GIF frames are wrong" }
         val was = state.cards
-        listOf("anim:ukraine", "preset:white", own, "anim:aurora").forEachIndexed { i, s -> was.getOrNull(i)?.let { state.editCard(it.id, it.name, it.color, s) } }
+        listOf(own, "anim:ukraine", "preset:white", "anim:aurora").forEachIndexed { i, s -> was.getOrNull(i)?.let { state.editCard(it.id, it.name, it.color, s) } }
         check(File(own).exists()) { "own skin was cleaned" }
         state.setAiProvider("claude"); state.setAiKey("demo")
         for (style in Style.entries) { state.setStyle(style); state.open(Screen.HOME); shot(state, File(out, "skins-${style.id}.png")) }

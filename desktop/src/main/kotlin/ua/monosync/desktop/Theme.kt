@@ -105,9 +105,9 @@ private fun darkPal(s: Style): Pal = when (s) {
         Color(0xFF111312), Color(0xFFF2F3EE), Color(0xFF8E938C), Color(0xFFC8F169), Color(0xFF111312), true, 30, rail = true,
     )
     Style.PREMIUM -> Pal(
-        Color.Black, Color(0xFF1A1A1A), Color(0xFF2E2E2E), Color.White, Color(0xFF9A9A9A), Color(0xFF2A2A2A),
+        Cash.Night, Cash.Panel, Cash.Button, Color.White, Cash.Quiet, Cash.Line,
         Cash.Green, Color.Black, Cash.Green, Color(0xFFFF7A6E),
-        Color.Black, Color.White, Color(0xFF9A9A9A), Color(0xFF1A1A1A), Color.White, true, 28, cash = true,
+        Cash.Night, Color.White, Cash.Quiet, Cash.Button, Color.White, true, 28, cash = true,
     )
     Style.GLASS -> Pal(
         Color(0xFF0B0F1A), Color(0x24FFFFFF), Color(0x24FFFFFF), Color.White, Color(0xFFC9CAD6), Color(0x2EFFFFFF),

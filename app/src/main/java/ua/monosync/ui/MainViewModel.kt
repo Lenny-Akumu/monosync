@@ -384,6 +384,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun setCashLook(v: String) = viewModelScope.launch { repo.settings.setCashLook(v) }
     fun setCardStyle(v: String) = viewModelScope.launch { repo.settings.setCardStyle(v) }
+    fun setCardLean(v: Boolean) = viewModelScope.launch { repo.settings.setCardLean(v) }
     fun setSnow(v: Boolean) = viewModelScope.launch { repo.settings.setSnow(v) }
     fun setWinterIcon(v: Boolean) = viewModelScope.launch {
         repo.settings.setWinterIcon(v)

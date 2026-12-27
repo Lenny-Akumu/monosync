@@ -198,7 +198,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 val bento = LocalLook.current.bento
                 val cash = LocalLook.current.premium
                 val scheme = MaterialTheme.colorScheme
-                NavigationBar(containerColor = if (cash && settings.cashLook == Cash.CARD) Color(0xFF0D0D0D) else scheme.surfaceContainer) {
+                NavigationBar(containerColor = if (cash && settings.cashLook == Cash.CARD) Color(0xFF151918) else scheme.surfaceContainer) {
                     tabs.forEach { tab ->
                         val selected = route == tab.route
                         NavigationBarItem(
@@ -368,6 +368,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onHomeStyle = { vm.setHomeStyle(it) },
                     onNotifyOnRecord = { vm.setNotifyOnRecord(it) },
                     onSnow = { vm.setSnow(it) },
+                    onCardLean = { vm.setCardLean(it) },
                     onWinterIcon = { vm.setWinterIcon(it) },
                 )
             }

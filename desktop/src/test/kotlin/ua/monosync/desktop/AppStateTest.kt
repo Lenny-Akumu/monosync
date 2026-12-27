@@ -97,6 +97,19 @@ class AppStateTest {
         assertEquals("Відпустка", s.jars.single().name)
     }
 
+    @Test fun lean() {
+        val l = ua.monosync.common.Lean()
+        repeat(50) { l.next(0f, 6f) }
+        assertEquals(androidx.compose.ui.geometry.Offset.Zero, l.next(0f, 6f))
+        var o = l.next(-3f, 6f)
+        repeat(20) { o = l.next(-3f, 6f) }
+        assertTrue(o.x > 0.6f && o.x <= 1f && kotlin.math.abs(o.y) < 0.01f)
+        repeat(1500) { o = l.next(-3f, 6f) }
+        assertTrue(o.x < 0.05f)
+        repeat(30) { o = l.next(50f, -50f) }
+        assertTrue(o.x >= -1f && o.y >= -1f)
+    }
+
     @Test fun dragTarget() {
         val h = listOf(100f, 100f, 60f)
         fun at(from: Int, dy: Float) = ua.monosync.common.dropIndex(h, 10f, from, dy)

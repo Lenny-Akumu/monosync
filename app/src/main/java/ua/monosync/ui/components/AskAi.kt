@@ -1,5 +1,7 @@
 package ua.monosync.ui.components
 
+import ua.monosync.ui.theme.LocalLook
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +27,8 @@ import androidx.compose.ui.unit.dp
 fun AskAi(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(scheme.surfaceContainerLow).clickable(onClick = onClick).padding(horizontal = 18.dp),
+        modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(scheme.surfaceContainerLow)
+            .then(if (LocalLook.current.premium) Modifier.border(1.dp, scheme.outlineVariant, CircleShape) else Modifier).clickable(onClick = onClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(20.dp), tint = scheme.primary)

@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.material.icons.rounded.ScreenRotation
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -53,6 +54,7 @@ fun AppearanceScreen(
     onCashLook: (String) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onSnow: (Boolean) -> Unit,
+    onCardLean: (Boolean) -> Unit,
     onWinterIcon: (Boolean) -> Unit,
 ) {
     val bento = settings.homeStyle == HomeStyle.BENTO
@@ -105,6 +107,14 @@ fun AppearanceScreen(
                     Icons.Rounded.Palette, "Кольори зі шпалер", "Material You, як у системних застосунках Pixel",
                     trailing = { Switch(checked = settings.dynamicColor, onCheckedChange = onDynamicColor) },
                     onClick = { onDynamicColor(!settings.dynamicColor) },
+                )
+                GroupDivider()
+            }
+            if (settings.homeStyle == HomeStyle.PREMIUM) {
+                SettingRow(
+                    Icons.Rounded.ScreenRotation, "Картка за нахилом", "Картка на головній повертається слідом за телефоном і відблискує",
+                    trailing = { Switch(checked = settings.cardLean, onCheckedChange = onCardLean) },
+                    onClick = { onCardLean(!settings.cardLean) },
                 )
                 GroupDivider()
             }
@@ -168,12 +178,12 @@ private fun DrawScope.cashPic(card: Boolean) {
     val x0 = (size.width - pw) / 2
     val m = pw * 0.07f
     if (card) {
-        box(x0, 0f, pw, h, Color.Black, 22f)
+        box(x0, 0f, pw, h, Cash.Night, 22f)
         drawRoundRect(Color(0xFF3A3A3A), Offset(x0, 0f), Size(pw, h), CornerRadius(22f), style = Stroke(2f))
         rotate(-6f, Offset(x0 + pw / 2, h * 0.24f)) { box(x0 + pw * 0.16f, h * 0.12f, pw * 0.68f, h * 0.24f, Cash.Green, 10f) }
         box(x0 + pw * 0.2f, h * 0.44f, pw * 0.6f, h * 0.07f, Color.White, 6f)
-        repeat(4) { drawCircle(Color(0xFF2E2E2E), pw * 0.08f, Offset(x0 + pw * (0.17f + it * 0.22f), h * 0.6f)) }
-        box(x0 + m, h * 0.7f, pw - 2 * m, h * 0.26f, Color(0xFF1A1A1A), 14f)
+        repeat(4) { drawCircle(if (it == 0) Cash.Green else Cash.Button, pw * 0.08f, Offset(x0 + pw * (0.17f + it * 0.22f), h * 0.6f)) }
+        box(x0 + m, h * 0.7f, pw - 2 * m, h * 0.26f, Cash.Panel, 14f)
         repeat(2) { drawCircle(listOf(Color(0xFFD65A00), Color(0xFF7C4DFF))[it], pw * 0.05f, Offset(x0 + pw * 0.2f, h * (0.77f + it * 0.12f))) }
     } else {
         box(x0, 0f, pw, h, Color(0xFFE9E9E9), 22f)

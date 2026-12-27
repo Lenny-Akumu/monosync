@@ -1,5 +1,14 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.ui.components.rememberPhoneLean
+import ua.monosync.common.glare
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.State
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import ua.monosync.ui.components.AskAi
 import ua.monosync.ui.components.SyncButton
 import androidx.compose.animation.animateColorAsState
@@ -121,6 +130,7 @@ internal fun CashHome(
     val pager = rememberPagerState { visible.size.coerceAtLeast(1) }
     val current = visible.getOrNull(pager.currentPage.coerceIn(0, (visible.size - 1).coerceAtLeast(0)))
     var jarsOpen by rememberSaveable { mutableStateOf(false) }
+    val lean = rememberPhoneLean(settings.cardLean && current != null)
     val side = if (card) 0.dp else 14.dp
     val banner = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
 
@@ -171,13 +181,13 @@ internal fun CashHome(
         }
 
         if (current != null) item(key = "balance") {
-            if (card) CardBalance(visible, pager, current, actions) else TileBalance(visible, pager, actions, onAdd)
+            if (card) CardBalance(visible, pager, current, actions, lean) else TileBalance(visible, pager, actions, onAdd, lean)
             if (visible.size > 1) Dots(visible.size, pager.currentPage)
         }
 
         if (card) item(key = "actions") {
             Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 22.dp, bottom = 22.dp)) {
-                RoundAction(Modifier.weight(1f), Icons.Rounded.Add, "Додати", onAdd)
+                RoundAction(Modifier.weight(1f), Icons.Rounded.Add, "Додати", main = true, onClick = onAdd)
                 if (current != null) RoundAction(Modifier.weight(1f), Icons.Rounded.Edit, "Вигляд") { actions.edit(current) }
                 RoundAction(Modifier.weight(1f), Icons.Rounded.Subscriptions, "Підписки", onOpenSubscriptions)
                 if (jars.isNotEmpty()) RoundAction(Modifier.weight(1f), Icons.Rounded.Savings, "Банки") { jarsOpen = !jarsOpen }
@@ -253,16 +263,27 @@ private fun title(acc: AccountEntity) = acc.name + (acc.maskedPan?.let { " •�
 
 private fun sum(acc: AccountEntity) = acc.available?.let { Money.format(it, acc.cur) } ?: "—"
 
+/** On a white tile light does not show, so the far side gets a little darker instead. */
+private fun DrawScope.tileShade(lean: Offset) {
+    val k = (abs(lean.x) * 0.07f).coerceAtMost(0.07f)
+    val clear = Color.Black.copy(alpha = 0f); val dark = Color.Black.copy(alpha = k)
+    drawRect(Brush.horizontalGradient(if (lean.x > 0) listOf(dark, clear) else listOf(clear, dark)))
+}
+
 @Composable
-private fun TileBalance(cards: List<AccountEntity>, pager: PagerState, actions: CardActions, onAdd: () -> Unit) {
+private fun TileBalance(cards: List<AccountEntity>, pager: PagerState, actions: CardActions, onAdd: () -> Unit, lean: State<Offset>?) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(30.dp)
     val anyCredit = cards.any { creditSplit(it) != null }
     HorizontalPager(pager, contentPadding = PaddingValues(horizontal = 14.dp), pageSpacing = 10.dp, modifier = Modifier.fillMaxWidth()) { page ->
         val acc = cards[page]
         val ink = Skins.ink(acc.skin) ?: scheme.onSurface
-        HoldBox(acc, actions, shape, Modifier.fillMaxWidth().background(scheme.surfaceContainerLow, shape)) {
+        val turn = if (lean == null) Modifier else Modifier.graphicsLayer {
+            rotationY = lean.value.x * 7f; rotationX = -lean.value.y * 6f; cameraDistance = 12f * density
+        }
+        HoldBox(acc, actions, shape, turn.fillMaxWidth().background(scheme.surfaceContainerLow, shape)) {
             if (acc.skin != null) Box(Modifier.matchParentSize()) { CardSkin(acc.skin) }
+            if (lean != null) Canvas(Modifier.matchParentSize()) { if (acc.skin != null) glare(lean.value) else tileShade(lean.value) }
             Column(Modifier.padding(20.dp)) {
                 Text(title(acc), color = ink, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 BigSum(AnnotatedString(sum(acc)), bigNum.copy(color = ink, fontSize = 60.sp), Modifier.fillMaxWidth().padding(top = 6.dp))
@@ -277,7 +298,7 @@ private fun TileBalance(cards: List<AccountEntity>, pager: PagerState, actions: 
 }
 
 @Composable
-private fun CardBalance(cards: List<AccountEntity>, pager: PagerState, current: AccountEntity, actions: CardActions) {
+private fun CardBalance(cards: List<AccountEntity>, pager: PagerState, current: AccountEntity, actions: CardActions, lean: State<Offset>?) {
     val scheme = MaterialTheme.colorScheme
     val glow by animateColorAsState(cardTints[pager.currentPage % cardTints.size].main, label = "glow")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -287,7 +308,7 @@ private fun CardBalance(cards: List<AccountEntity>, pager: PagerState, current: 
             val ink = Skins.ink(acc.skin) ?: tint.ink
             val text = MaterialTheme.typography.titleMedium.copy(color = ink)
             Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
-                TiltedCard(tint, Modifier.fillMaxWidth(0.76f), skin = acc.skin?.let { s -> { CardSkin(s) } }) {
+                TiltedCard(tint, Modifier.fillMaxWidth(0.76f), skin = acc.skin?.let { s -> { CardSkin(s) } }, lean = lean?.let { l -> { l.value } }) {
                     HoldBox(acc, actions, RectangleShape, Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize().padding(18.dp)) {
                             Row(Modifier.fillMaxWidth()) {
@@ -319,7 +340,7 @@ private fun Dots(count: Int, selected: Int) {
 
 @Composable
 private fun HeadButton(onClick: () -> Unit, content: @Composable () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(end = 8.dp).size(40.dp)) {
+    Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.padding(end = 8.dp).size(40.dp)) {
         Box(contentAlignment = Alignment.Center) { content() }
     }
 }
@@ -332,9 +353,14 @@ private fun CashPill(modifier: Modifier, label: String, bg: Color, fg: Color, on
 }
 
 @Composable
-private fun RoundAction(modifier: Modifier, icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun RoundAction(modifier: Modifier, icon: ImageVector, label: String, main: Boolean = false, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.size(58.dp)) {
+        Surface(
+            onClick = onClick, shape = CircleShape, modifier = Modifier.size(58.dp),
+            color = if (main) scheme.primary else scheme.surfaceContainerHigh, contentColor = if (main) scheme.onPrimary else scheme.onSurface,
+            border = if (main) null else BorderStroke(1.dp, scheme.outlineVariant),
+        ) {
             Box(contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(26.dp)) }
         }
         Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
