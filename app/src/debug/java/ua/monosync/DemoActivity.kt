@@ -1,8 +1,13 @@
 package ua.monosync
 
+import android.animation.ObjectAnimator
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
 import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -19,6 +24,7 @@ import ua.monosync.ui.components.demoLean
 class DemoActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra("plain", false)) return plain()
         intent.getStringExtra("lean")?.split(",")?.map { it.toFloat() }?.let { demoLean = Offset(it[0], it[1]) }
         val repo = (application as MonoSyncApp).repo
         runBlocking(Dispatchers.IO) {
@@ -50,5 +56,15 @@ class DemoActivity : Activity() {
         }
         startActivity(Intent(this, MainActivity::class.java))
         finish()
+    }
+
+    /** A stock view swinging in perspective, to compare the emulator with. */
+    private fun plain() {
+        val box = View(this).apply { setBackgroundColor(Color.rgb(0, 214, 79)); rotation = -6f }
+        setContentView(FrameLayout(this).apply { addView(box, FrameLayout.LayoutParams(500, 320, Gravity.CENTER)) })
+        for ((p, v) in listOf(View.ROTATION_Y to 17f, View.ROTATION_X to 11f)) ObjectAnimator.ofFloat(box, p, -v, v).apply {
+            duration = if (v > 12f) 1500 else 1100
+            repeatCount = ObjectAnimator.INFINITE; repeatMode = ObjectAnimator.REVERSE
+        }.start()
     }
 }
