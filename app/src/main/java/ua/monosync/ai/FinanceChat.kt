@@ -24,7 +24,7 @@ fun AppSettings.aiConfig(keys: Map<String, String>) = AiConfig(
 )
 
 class RoomFinance(private val db: AppDatabase) : FinanceData {
-    override suspend fun accounts() = db.accounts().all().filter { !it.hidden }.map { AiAccount(it.name, it.type, it.balance, it.creditLimit, it.cur) }
+    override suspend fun accounts() = db.accounts().all().filter { !it.hidden }.map { AiAccount(it.name, it.type ?: "card", it.balance, it.creditLimit, it.cur) }
 
     override suspend fun transactions(from: Long, to: Long): List<AiTx> {
         val accounts = db.accounts().all().associate { it.id to it.name }
