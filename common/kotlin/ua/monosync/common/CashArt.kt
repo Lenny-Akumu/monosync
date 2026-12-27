@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -38,9 +39,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 
 object Cash {
     const val TILES = "tiles"
@@ -161,12 +161,16 @@ fun Modifier.cardGlow(color: Color, spread: Float = 0.72f) = drawBehind {
 @Composable
 fun TiltedCard(tint: CardTint, modifier: Modifier = Modifier, tilt: Float = -6f, skin: (@Composable () -> Unit)? = null, lean: (() -> Offset)? = null, front: @Composable BoxScope.() -> Unit) {
     val shape = RoundedCornerShape(18.dp)
-    Box(modifier.aspectRatio(1.586f).graphicsLayer {
+    // Drawn flat first and turned as a finished picture: gradients drawn in perspective break on some GPUs.
+    fun turned(side: Dp = 0.dp, down: Dp = 0.dp) = Modifier.graphicsLayer {
+        val l = lean?.invoke()
         rotationZ = tilt
-        lean?.invoke()?.let { rotationY = it.x * 17f; rotationX = -it.y * 11f; cameraDistance = 10f * density }
-    }) {
-        Box(Modifier.matchParentSize().offset { IntOffset((-(lean?.invoke()?.x ?: 0f) * 5.dp.toPx()).roundToInt(), 5.dp.roundToPx()) }.clip(shape).background(tint.deep).background(Color(0x59000000)))
-        Box(Modifier.matchParentSize().clip(shape).background(tint.brush)) {
+        translationX = -(l?.x ?: 0f) * side.toPx(); translationY = down.toPx()
+        if (l != null) { rotationY = l.x * 17f; rotationX = -l.y * 11f; cameraDistance = 10f * density; compositingStrategy = CompositingStrategy.Offscreen }
+    }.padding(if (lean != null) 1.dp else 0.dp)
+    Box(modifier.aspectRatio(1.586f)) {
+        Box(Modifier.matchParentSize().then(turned(5.dp, 5.dp)).clip(shape).background(tint.deep).background(Color(0x59000000)))
+        Box(Modifier.matchParentSize().then(turned()).clip(shape).background(tint.brush)) {
             if (skin != null) skin() else Canvas(Modifier.fillMaxSize()) {
                 hryvnia(Offset(size.width * 0.8f, size.height * 0.78f), size.height * 1.05f, tint.ink.copy(alpha = 0.09f))
             }

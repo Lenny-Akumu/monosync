@@ -3,6 +3,7 @@ package ua.monosync.ui.screens
 import ua.monosync.ui.components.rememberPhoneLean
 import ua.monosync.common.glare
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
@@ -279,7 +280,7 @@ private fun TileBalance(cards: List<AccountEntity>, pager: PagerState, actions: 
         val acc = cards[page]
         val ink = Skins.ink(acc.skin) ?: scheme.onSurface
         val turn = if (lean == null) Modifier else Modifier.graphicsLayer {
-            rotationY = lean.value.x * 7f; rotationX = -lean.value.y * 6f; cameraDistance = 12f * density
+            rotationY = lean.value.x * 7f; rotationX = -lean.value.y * 6f; cameraDistance = 12f * density; compositingStrategy = CompositingStrategy.Offscreen
         }
         HoldBox(acc, actions, shape, turn.fillMaxWidth().background(scheme.surfaceContainerLow, shape)) {
             if (acc.skin != null) Box(Modifier.matchParentSize()) { CardSkin(acc.skin) }

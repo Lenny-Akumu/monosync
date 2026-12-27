@@ -87,7 +87,7 @@ for way in "lean-left card -0.9,0.4" "lean-right card 0.6,-0.5" "lean-tile tiles
   adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash $2 --es lean "$3" --ez token true
   sleep 10
   shot $1
-  adb shell pidof $PKG || { echo "LEAN CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+  timeout 20 adb shell pidof $PKG || { echo "LEAN CRASHED"; timeout 20 adb logcat -b crash -d | tail -80; exit 1; }
 done
 echo "LEAN OK"
 # Minified build against a fake AI server: SDK reflection has to survive R8.
@@ -121,12 +121,13 @@ cat $OUT/fake-ai.txt
 grep -q SMOKE-OK $OUT/ai.xml || { echo "AI SMOKE FAILED"; exit 1; }
 grep -q SMOKE-SHOP $OUT/receipt.xml || { echo "RECEIPT SMOKE FAILED"; exit 1; }
 echo "AI SMOKE PASSED"
-# The same through the sensor. Last, because this command can take the whole emulator down.
+# The same through the sensor, swinging both ways.
 adb shell settings put global animator_duration_scale 1
 adb shell am force-stop ua.monosync.app.debug
-adb shell am start -W -n ua.monosync.app.debug/ua.monosync.DemoActivity --es style premium --es cash card --ez token true
+timeout 90 adb shell am start -W -n ua.monosync.app.debug/ua.monosync.DemoActivity --es style premium --es cash card --ez token true
 sleep 8
-timeout 20 adb emu sensor set acceleration 4:7:6
-sleep 1
-if adb shell pidof ua.monosync.app.debug; then shot lean-sensor; echo "SENSOR OK"; else echo "SENSOR: emulator is gone"; fi
+for g in 1:7:7 3:7:6 4:8:4 2:9:3 0:7:7 -2:6:8 -4:5:8 -3:7:6 0:7:7 4:7:6; do timeout 20 adb emu sensor set acceleration $g; sleep 1; done
+timeout 20 adb shell pidof ua.monosync.app.debug || { echo "SENSOR LEAN FAILED"; timeout 20 adb logcat -b crash -d | tail -80; exit 1; }
+shot lean-sensor
+echo "SENSOR OK"
 exit 0

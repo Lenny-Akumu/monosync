@@ -35,7 +35,7 @@ private fun glareBrush(size: Size, lean: Offset): Brush {
     val half = Offset(0.95f, 0.31f) * (size.width * 0.24f)
     val w = Color.White
     return Brush.linearGradient(
-        0f to w.copy(alpha = 0f), 0.22f to w.copy(alpha = 0.1f), 0.52f to w.copy(alpha = 0.66f), 0.8f to w.copy(alpha = 0.1f), 1f to w.copy(alpha = 0f),
+        0f to Color.Transparent, 0.22f to w.copy(alpha = 0.1f), 0.52f to w.copy(alpha = 0.66f), 0.8f to w.copy(alpha = 0.1f), 1f to Color.Transparent,
         start = at - half, end = at + half,
     )
 }
