@@ -1,5 +1,9 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.i18n.L10n
+import ua.monosync.common.DragColumn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.DragHandle
 import ua.monosync.ui.components.SyncButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -48,7 +52,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -684,42 +687,46 @@ private fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
 
 @Composable
 private fun ReorderDialog(cards: List<AccountEntity>, jars: List<AccountEntity>, onSave: (List<String>) -> Unit, onDismiss: () -> Unit) {
-    val order = remember { mutableStateListOf<AccountEntity>().apply { addAll(cards); addAll(jars) } }
-    fun move(from: Int, to: Int) {
-        if (to !in order.indices || order[to].isJar != order[from].isJar) return
-        order.add(to, order.removeAt(from))
-    }
+    val first = remember { mutableStateListOf<AccountEntity>().apply { addAll(cards) } }
+    val second = remember { mutableStateListOf<AccountEntity>().apply { addAll(jars) } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Порядок карток") },
         text = {
-            LazyColumn(Modifier.heightIn(max = 440.dp)) {
-                itemsIndexed(order, key = { _, a -> a.id }) { i, a ->
-                    Column(Modifier.animateItem()) {
-                        if (a.isJar && (i == 0 || !order[i - 1].isJar)) {
-                            Text("Банки", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    listOfNotNull(a.cur.code, a.maskedPan?.let { "•• " + it.takeLast(4) }).joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            val canUp = i > 0 && order[i - 1].isJar == a.isJar
-                            val canDown = i < order.lastIndex && order[i + 1].isJar == a.isJar
-                            IconButton(onClick = { move(i, i - 1) }, enabled = canUp) { Icon(Icons.Rounded.KeyboardArrowUp, "Вище") }
-                            IconButton(onClick = { move(i, i + 1) }, enabled = canDown) { Icon(Icons.Rounded.KeyboardArrowDown, "Нижче") }
-                        }
-                    }
+            Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
+                Text("Затисни смужки й перетягни", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+                OrderList(first)
+                if (second.isNotEmpty()) {
+                    Text("Банки", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                    OrderList(second)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(order.map { it.id }); onDismiss() }) { Text("Готово") } },
+        confirmButton = { TextButton(onClick = { onSave((first + second).map { it.id }); onDismiss() }) { Text("Готово") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
     )
+}
+
+@Composable
+private fun OrderList(order: MutableList<AccountEntity>) {
+    val scheme = MaterialTheme.colorScheme
+    DragColumn(order, { it.id }, { a, to -> order.remove(a); order.add(to, a) }) { _, a, lifted, handle ->
+        Surface(
+            shape = RoundedCornerShape(16.dp), shadowElevation = if (lifted) 8.dp else 0.dp,
+            color = if (lifted) scheme.surfaceContainerHighest else Color.Transparent, contentColor = scheme.onSurface, modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(a.cur.code, a.maskedPan?.let { "•• " + it.takeLast(4) }).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                    )
+                }
+                Box(handle.size(56.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.DragHandle, L10n.tr("Перетягнути") + " " + a.name, tint = scheme.onSurfaceVariant) }
+            }
+        }
+    }
 }
 
 @Composable

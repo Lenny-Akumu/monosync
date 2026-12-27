@@ -1,5 +1,8 @@
 package ua.monosync.desktop
 
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.PointerIcon
 import ua.monosync.core.History
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
@@ -245,37 +248,17 @@ fun FlowRowCompat(modifier: Modifier = Modifier, content: @Composable () -> Unit
 fun CardsScreen(state: AppState) {
     val p = LocalPal.current
     Column(Modifier.fillMaxSize()) {
-        Header("Картки", "Перетягни картку, щоб змінити порядок. Правий клік — меню.")
+        Header("Картки", "Затисни крапки й перетягни картку, щоб змінити порядок. Правий клік — меню.")
         val cards = state.cards
         if (cards.isEmpty()) { Empty(state); return }
-        var dragging by remember { mutableStateOf<String?>(null) }
-        var dy by remember { mutableStateOf(0f) }
-        val rowH = 112.dp
-        val step = with(LocalDensity.current) { (rowH + 12.dp).toPx() }
         val primary = state.homeCards.firstOrNull()?.id
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            cards.forEachIndexed { i, a ->
-                val me = dragging == a.id
-                Panel(
-                    Modifier.fillMaxWidth().height(rowH).zIndex(if (me) 1f else 0f).offset { IntOffset(0, if (me) dy.roundToInt() else 0) },
-                    padding = 14.dp,
-                ) {
+        Box(Modifier.verticalScroll(rememberScrollState())) {
+            DragColumn(cards, { it.id }, { a, to -> state.moveCardTo(a.id, to) }, gap = 12.dp) { i, a, lifted, handle ->
+                Panel(Modifier.fillMaxWidth().height(112.dp).shadow(if (lifted) 14.dp else 0.dp, RoundedCornerShape(p.radius.dp)), padding = 14.dp) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Icon(
-                            Icons.Rounded.DragIndicator, tr("Перетягнути"), tint = p.sub,
-                            modifier = Modifier.pointerInput(a.id) {
-                                detectDragGestures(
-                                    onDragStart = { dragging = a.id; dy = 0f },
-                                    onDragEnd = {
-                                        val list = state.cards
-                                        val from = list.indexOfFirst { it.id == a.id }
-                                        if (from >= 0) state.moveCardTo(a.id, (from + (dy / step).roundToInt()).coerceIn(0, list.size - 1))
-                                        dragging = null; dy = 0f
-                                    },
-                                    onDragCancel = { dragging = null; dy = 0f },
-                                ) { c, d -> c.consume(); dy += d.y }
-                            },
-                        )
+                        Box(handle.fillMaxHeight().width(40.dp).pointerHoverIcon(PointerIcon.Hand), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.DragIndicator, tr("Перетягнути"), tint = if (lifted) p.ink else p.sub)
+                        }
                         Box(Modifier.size(104.dp, 66.dp).clip(RoundedCornerShape(12.dp)).background(cardBrush(a, i)).padding(10.dp)) {
                             T(state.cur(a).code, color = Color.White, size = 12.sp, weight = FontWeight.Bold)
                         }
@@ -288,8 +271,6 @@ fun CardsScreen(state: AppState) {
                             T(Money.format(a.available(), state.cur(a)) + (a.maskedPan?.let { "  ·  •••• " + it.takeLast(4) } ?: ""), color = p.sub, size = 13.sp)
                             creditSplit(state, a)?.let { T(it, color = p.sub, size = 12.sp) }
                         }
-                        IconBtn(Icons.Rounded.KeyboardArrowUp, "Вище", { state.moveCard(a.id, -1) })
-                        IconBtn(Icons.Rounded.KeyboardArrowDown, "Нижче", { state.moveCard(a.id, 1) })
                         IconBtn(if (a.hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (a.hidden) "Показувати на головній" else "Сховати з головної", { state.toggleHidden(a.id) })
                         Btn("Редагувати", { state.editing = a }, icon = Icons.Rounded.Edit)
                     }

@@ -66,6 +66,19 @@ shot sync-menu
 adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml $OUT/ui.xml
 grep -q "For 6 months\|За 6 місяців" $OUT/ui.xml || { echo "SYNC MENU MISSING"; exit 1; }
 adb shell pidof $PKG || { echo "DEMO CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+# Card order: long press on a card, "reorder", then drag the first row by its handle.
+at() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml $OUT/ui.xml >/dev/null; python3 .github/scripts/ui-at.py $OUT/ui.xml "$1"; }
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --ez token false
+sleep 10
+P=$(at "^(Чорна|Black)$"); adb shell input swipe $P $P 900; sleep 2
+adb shell input tap $(at "Reorder cards|Змінити порядок"); sleep 2
+A=$(at "(Drag|Перетягнути) Чорна"); B=$(at "(Drag|Перетягнути) Біла")
+adb shell input swipe $A ${B% *} $((${B#* } + 20)) 1500; sleep 2
+shot reorder
+A=$(at "(Drag|Перетягнути) Чорна"); B=$(at "(Drag|Перетягнути) Біла")
+[ ${A#* } -gt ${B#* } ] || { echo "DRAG FAILED: $A / $B"; exit 1; }
+echo "DRAG OK"
 # Minified build against a fake AI server: SDK reflection has to survive R8.
 python3 .github/scripts/fake-ai.py > $OUT/fake-ai.txt 2>&1 &
 FAKE=$!
