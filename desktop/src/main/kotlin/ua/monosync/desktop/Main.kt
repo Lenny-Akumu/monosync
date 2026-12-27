@@ -25,7 +25,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun App(state: AppState) {
-    val p = palFor(state.style, state.mode.dark(state.style, isSystemInDarkTheme()))
+    val p = palFor(state.style, state.mode.dark(state.style, isSystemInDarkTheme(), state.prefs.cash))
     I18n.lang
     MaterialTheme(colorScheme = if (p.dark) darkColorScheme(primary = p.accent, background = p.bg) else lightColorScheme(primary = p.accent, background = p.bg)) {
         CompositionLocalProvider(LocalPal provides p) {
@@ -53,6 +53,7 @@ fun App(state: AppState) {
                     }
                 }
                 state.editing?.let { e -> state.account(e.id)?.let { CardEditor(state, it) } }
+                if (state.askPeriod) PeriodDialog(state)
                 if (state.prefs.snow) Snowfall(p.dark)
                 UpdateBar(state, Modifier.align(Alignment.BottomEnd).padding(24.dp))
                 val msg = state.message

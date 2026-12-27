@@ -4,6 +4,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.Font
+import ua.monosync.common.Cash
 
 enum class Style(val id: String, val title: String) {
     CLASSIC("classic", "Класичний"),
@@ -39,6 +43,8 @@ data class Pal(
     val edge: Color = Color.Transparent,
     val pane: Color = Color.Transparent,
     val sheet: Color = if (dark) panel else Color.White,
+    val link: Color = accent,
+    val cash: Boolean = false,
 ) {
     val backdrop: Brush get() = if (wash.isEmpty()) SolidColor(bg) else Brush.linearGradient(wash)
 }
@@ -46,8 +52,8 @@ data class Pal(
 enum class Mode(val id: String, val title: String) {
     STYLE("style", "Як у дизайні"), SYSTEM("system", "Як у системі"), LIGHT("light", "Світла"), DARK("dark", "Темна");
 
-    fun dark(s: Style, system: Boolean) = when (this) {
-        STYLE -> s == Style.BENTO
+    fun dark(s: Style, system: Boolean, cash: String = Cash.TILES) = when (this) {
+        STYLE -> s == Style.BENTO || s == Style.PREMIUM && cash == Cash.CARD
         SYSTEM -> system
         LIGHT -> false
         DARK -> true
@@ -70,9 +76,9 @@ private fun lightPal(s: Style): Pal = when (s) {
         Color(0xFFF1F3EC), Color(0xFF151815), Color(0xFF5C625A), Color(0xFFC8F169), Color(0xFF111312), false, 30, rail = true,
     )
     Style.PREMIUM -> Pal(
-        Color.White, Color(0xFFF6F6F4), Color(0xFFEFEFEC), Color(0xFF111111), Color(0xFF6B6B66), Color(0xFFEFEFEC),
-        Color(0xFF111111), Color.White, Color(0xFF18B04A), Color(0xFFD92D20),
-        Color(0xFF1A1412), Color.White, Color(0xB3FFFFFF), Color(0x24FFFFFF), Color.White, false, 24,
+        Color(0xFFF3F3F3), Color.White, Color(0xFFEDEDED), Cash.Ink, Color(0xFF6B6B6B), Color(0xFFE6E6E6),
+        Cash.Green, Cash.Ink, Color(0xFF008A33), Color(0xFFD92D20),
+        Color(0xFFF3F3F3), Cash.Ink, Color(0xFF6B6B6B), Color.White, Cash.Ink, false, 28, link = Color(0xFF00802F), cash = true,
     )
     Style.GLASS -> Pal(
         Color(0xFFEEF1F8), Color(0x8CFFFFFF), Color(0x66FFFFFF), Color.Black, Color(0xFF55555C), Color(0x1F3C3C43),
@@ -99,9 +105,9 @@ private fun darkPal(s: Style): Pal = when (s) {
         Color(0xFF111312), Color(0xFFF2F3EE), Color(0xFF8E938C), Color(0xFFC8F169), Color(0xFF111312), true, 30, rail = true,
     )
     Style.PREMIUM -> Pal(
-        Color(0xFF0E0E0F), Color(0xFF1A1A1C), Color(0xFF27272A), Color(0xFFF5F5F5), Color(0xFFA0A0A8), Color(0xFF2C2C30),
-        Color(0xFFF5F5F5), Color(0xFF111111), Color(0xFF3DD675), Color(0xFFFF7A6E),
-        Color(0xFF1A1412), Color.White, Color(0xB3FFFFFF), Color(0x24FFFFFF), Color.White, true, 24,
+        Color.Black, Color(0xFF1A1A1A), Color(0xFF2E2E2E), Color.White, Color(0xFF9A9A9A), Color(0xFF2A2A2A),
+        Cash.Green, Color.Black, Cash.Green, Color(0xFFFF7A6E),
+        Color.Black, Color.White, Color(0xFF9A9A9A), Color(0xFF1A1A1A), Color.White, true, 28, cash = true,
     )
     Style.GLASS -> Pal(
         Color(0xFF0B0F1A), Color(0x24FFFFFF), Color(0x24FFFFFF), Color.White, Color(0xFFC9CAD6), Color(0x2EFFFFFF),
@@ -115,6 +121,12 @@ private fun darkPal(s: Style): Pal = when (s) {
         Color(0xFF14171C), Color(0xFFECEEF2), Color(0xFF9BA3B1), Color(0xFF27315E), Color(0xFFECEEF2), true, 14,
     )
 }
+
+val Onest = FontFamily(
+    Font("font/onest_400.ttf", FontWeight.Normal), Font("font/onest_500.ttf", FontWeight.Medium),
+    Font("font/onest_600.ttf", FontWeight.SemiBold), Font("font/onest_700.ttf", FontWeight.Bold),
+)
+val MonoRounded = FontFamily(Font("font/mono_rounded.ttf", FontWeight.Black))
 
 val LocalPal = staticCompositionLocalOf { palFor(Style.PANES) }
 

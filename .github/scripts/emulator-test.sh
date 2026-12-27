@@ -39,6 +39,33 @@ run() {
 
 run classic
 run glass --es monosync.style glass
+shot() {
+  { set +x; } 2>/dev/null
+  adb exec-out screencap -p > $OUT/$1.png
+  echo "PNGB64-BEGIN $1"; gzip -c $OUT/$1.png | base64 -w0; echo; echo "PNGB64-END $1"
+  set -x
+}
+adb logcat -b crash -c || true
+for look in "cash-tiles premium tiles" "cash-card premium card" "demo-classic classic tiles" "demo-bento bento tiles" "demo-glass glass tiles"; do
+  set -- $look
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true
+  sleep 12
+  shot $1
+done
+# Sync button: long press opens the period menu, "own period" opens a dialog.
+adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml $OUT/ui.xml
+XY=$(python3 -c "
+import re
+s=open('$OUT/ui.xml').read()
+m=re.search(r'content-desc=\"(?:Sync|Синхрон)[^>]*?bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',s)
+a=list(map(int,m.groups())); print((a[0]+a[2])//2,(a[1]+a[3])//2)")
+adb shell input swipe $XY $XY 900
+sleep 3
+shot sync-menu
+adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml $OUT/ui.xml
+grep -q "For 6 months\|За 6 місяців" $OUT/ui.xml || { echo "SYNC MENU MISSING"; exit 1; }
+adb shell pidof $PKG || { echo "DEMO CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
 # Minified build against a fake AI server: SDK reflection has to survive R8.
 python3 .github/scripts/fake-ai.py > $OUT/fake-ai.txt 2>&1 &
 FAKE=$!

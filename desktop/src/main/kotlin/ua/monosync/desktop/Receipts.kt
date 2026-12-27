@@ -66,7 +66,7 @@ fun ReceiptPanel(state: AppState, t: Tx) {
             Row(Modifier.fillMaxWidth().clickable { editing = if (editing == i) null else i }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     T(item.name, size = 13.sp, maxLines = 2)
-                    T(item.category ?: state.category(t), color = p.accent, size = 12.sp)
+                    T(item.category ?: state.category(t), color = p.link, size = 12.sp)
                 }
                 T(Money.format(item.amount, r.currency ?: cur), size = 13.sp, weight = FontWeight.Medium)
             }

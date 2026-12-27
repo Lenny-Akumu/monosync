@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.core.History
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -198,7 +199,10 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     // sync
     fun saveToken(t: String) = updatePrefs { it.copy(token = t.trim().ifBlank { null }) }
 
-    fun sync() {
+    var askPeriod by mutableStateOf(false)
+
+    /** [days] back, or only what is new since the last time. */
+    fun sync(days: Int = 0) {
         val token = prefs.token ?: run { message = "Спершу встав токен Monobank у налаштуваннях"; return }
         if (syncing) return
         syncJob = scope.launch {
@@ -209,13 +213,23 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 val client = withContext(Dispatchers.IO) { api.client() }
                 mergeClient(client)
                 val now = System.currentTimeMillis() / 1000
-                val from = syncFrom(prefs.lastSync, now)
+                val from = syncFrom(prefs.lastSync, now, days)
                 val targets = cards.filter { !it.isBank }
+                val windows = History.windows(from, now)
+                var calls = 0
                 targets.forEachIndexed { i, acc ->
-                    if (i > 0) for (s in 60 downTo 1) { syncStatus = "Ліміт Monobank: ще $s с"; delay(1000) }
-                    syncStatus = "Виписка ${acc.name} (${i + 1}/${targets.size})"
-                    val items = withContext(Dispatchers.IO) { api.statement(acc.id, from, now) }
-                    mergeItems(acc, items)
+                    windows.forEachIndexed { w, range ->
+                        var to = range.last
+                        // One answer holds 500 operations at most.
+                        for (page in 0 until 5) {
+                            if (calls++ > 0) for (s in 60 downTo 1) { syncStatus = "Ліміт Monobank: ще $s с"; delay(1000) }
+                            syncStatus = "Виписка ${acc.name} (${i * windows.size + w + 1}/${targets.size * windows.size})"
+                            val items = withContext(Dispatchers.IO) { api.statement(acc.id, range.first, to) }
+                            mergeItems(acc, items)
+                            if (items.size < 500) break
+                            to = items.minOf { it.time } - 1
+                        }
+                    }
                 }
                 updatePrefs { it.copy(lastSync = now * 1000) }
                 message = "Синхронізовано"
@@ -546,7 +560,9 @@ internal fun pairTransfers(txs: List<Tx>): List<Tx> {
 fun Account.available() = balance + creditLimit
 
 /** Statement start in seconds: a day before the last sync, never past Monobank's 31-day limit. */
-fun syncFrom(lastSyncMs: Long, nowSec: Long): Long {
-    val oldest = nowSec - 31 * 86400
-    return if (lastSyncMs > 0) (lastSyncMs / 1000 - 86400).coerceIn(oldest, nowSec) else oldest
+fun syncFrom(lastSyncMs: Long, nowSec: Long, days: Int = 0): Long {
+    val asked = nowSec - days * 86400L
+    if (lastSyncMs <= 0) return if (days > 0) asked else nowSec - 31 * 86400
+    val fresh = (lastSyncMs / 1000 - 86400).coerceIn(nowSec - History.MAX_DAYS * 86400L, nowSec)
+    return if (days > 0) minOf(asked, fresh) else fresh
 }

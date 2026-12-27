@@ -3,7 +3,7 @@ name: Desktop
 on:
   push:
     branches: [ main, master, 'claude/**' ]
-    paths: [ 'desktop/**', 'core/**', 'app/src/main/assets/en.json', '.github/workflows/desktop.yml' ]
+    paths: [ 'desktop/**', 'core/**', 'common/**', 'app/src/main/assets/en.json', '.github/workflows/desktop.yml' ]
   workflow_dispatch:
 
 permissions:

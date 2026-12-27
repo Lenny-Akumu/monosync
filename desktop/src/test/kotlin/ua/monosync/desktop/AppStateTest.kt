@@ -100,7 +100,10 @@ class AppStateTest {
     @Test fun statementRange() {
         val now = 2_000_000_000L
         assertEquals(now - 31 * 86400, syncFrom(0, now))
-        assertEquals(now - 31 * 86400, syncFrom((now - 90 * 86400) * 1000, now))
+        assertEquals(now - 91 * 86400, syncFrom((now - 90 * 86400) * 1000, now))
+        assertEquals(now - 183 * 86400, syncFrom((now - 3600) * 1000, now, 183))
+        assertEquals(now - 7 * 86400, syncFrom(0, now, 7))
+        assertEquals(now - 91 * 86400, syncFrom((now - 90 * 86400) * 1000, now, 7))
         assertEquals(now - 3600 - 86400, syncFrom((now - 3600) * 1000, now))
     }
 

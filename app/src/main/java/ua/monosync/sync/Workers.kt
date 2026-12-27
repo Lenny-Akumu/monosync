@@ -53,11 +53,11 @@ object SyncScheduler {
         )
     }
 
-    fun monoNow(context: Context, delaySeconds: Long = 0, full: Boolean = false, accountId: String? = null) {
+    fun monoNow(context: Context, delaySeconds: Long = 0, full: Boolean = false, accountId: String? = null, days: Int = 0) {
         val req = OneTimeWorkRequestBuilder<MonoWorker>()
             .setConstraints(network)
             .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
-            .setInputData(workDataOf("full" to full, "manual" to true, "account" to accountId))
+            .setInputData(workDataOf("full" to full, "manual" to true, "account" to accountId, "days" to days))
             .setBackoffCriteria(BackoffPolicy.LINEAR, 70, TimeUnit.SECONDS)
             .build()
         // A delayed check after a push must not cancel a manual (possibly full) sync.
@@ -105,19 +105,21 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             if (only == null) {
                 repo.syncClientInfo().forEach { Notifier.newAccount(applicationContext, it) }
             }
-            val full = inputData.getBoolean("full", false)
+            val asked = inputData.getInt("days", 0)
+            val full = inputData.getBoolean("full", false) || asked > 0
             val accounts = repo.db.accounts().all()
                 .filter { it.fromApi && !it.hidden && !it.id.startsWith("eb:") && (only == null || it.id == only) }
                 .sortedBy { it.lastStatementAt }
                 .take(7)
             val now = System.currentTimeMillis()
             // Only a manual full load goes deeper than one window; background runs must finish in minutes.
-            val days = if (full) s.historyDays else minOf(s.historyDays, 31)
+            val days = if (asked > 0) asked else if (full) s.historyDays else minOf(s.historyDays, 31)
             val historyStart = now - days * 24 * 3600_000L
             val deep = full && days > 31
             if (deep) runCatching { setForeground(Notifier.historyProgress(applicationContext, 0, accounts.size, null, 0, 1)) }
             accounts.forEachIndexed { i, acc ->
-                val since = if (full || acc.lastStatementAt == 0L) historyStart else acc.lastStatementAt - 2 * 3600_000L
+                val fresh = acc.lastStatementAt - 2 * 3600_000L
+                val since = if (acc.lastStatementAt == 0L) historyStart else if (full) minOf(historyStart, fresh) else fresh
                 try {
                     repo.syncStatement(acc, since) { done, total ->
                         if (deep) runCatching { setForeground(Notifier.historyProgress(applicationContext, i, accounts.size, acc.name, done, total)) }
