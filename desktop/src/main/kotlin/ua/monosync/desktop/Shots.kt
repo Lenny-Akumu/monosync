@@ -19,6 +19,11 @@ object Shots {
             state.setStyle(style); state.screen = screen; state.editing = null
             shot(state, File(out, "${style.id}-${screen.name.lowercase()}.png"))
         }
+        state.screen = Screen.AI
+        for (style in Style.entries) { state.setStyle(style); shot(state, File(out, "${style.id}-ai.png")) }
+        state.chatLines = listOf(ChatLine(true, "Скільки я витратив цього місяця?"), ChatLine(false, "Цього місяця 14 230 ₴. Найбільше пішло на продукти: 5 120 ₴."), ChatLine(false, "Немає зв'язку з ШІ", error = true))
+        state.setStyle(Style.CLASSIC)
+        shot(state, File(out, "ai-chat.png"))
         state.setStyle(Style.PANES); state.screen = Screen.CARDS; state.editing = state.cards.first()
         shot(state, File(out, "editor.png"))
         state.editing = null

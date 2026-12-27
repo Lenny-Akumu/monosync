@@ -30,9 +30,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import ua.monosync.core.Charge
 import ua.monosync.core.Money
-import ua.monosync.core.SubscriptionDetector
 import java.time.YearMonth
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -379,12 +377,7 @@ fun AnalyticsScreen(state: AppState) {
 @Composable
 fun SubsScreen(state: AppState) {
     val p = LocalPal.current
-    val subs = remember(state.db) {
-        SubscriptionDetector.detect(
-            state.db.txs.filter { it.amount < 0 }.map { Charge(it.description, it.time, -it.amount, it.currency, it.accountId, it.mcc == 4899) },
-            System.currentTimeMillis(),
-        )
-    }
+    val subs = remember(state.db) { subscriptions(state.db) }
     Column(Modifier.fillMaxSize()) {
         Header("Підписки", "Знайдено автоматично за повторними списаннями")
         if (subs.isEmpty()) T("Підписок поки не знайдено", color = p.sub)

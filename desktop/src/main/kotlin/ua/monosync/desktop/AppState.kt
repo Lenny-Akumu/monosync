@@ -3,19 +3,26 @@ package ua.monosync.desktop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ua.monosync.core.Currency
 import ua.monosync.core.Mcc
+import ua.monosync.core.ai.AiClient
+import ua.monosync.core.ai.AiConfig
+import ua.monosync.core.ai.AiException
+import ua.monosync.core.ai.CLAUDE_MODELS
+import ua.monosync.core.ai.FinanceChat
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class Screen(val title: String) { HOME("Головна"), OPS("Операції"), ANALYTICS("Аналітика"), SUBS("Підписки"), CARDS("Картки"), JARS("Банки"), SETTINGS("Налаштування") }
+enum class Screen(val title: String) { HOME("Головна"), OPS("Операції"), ANALYTICS("Аналітика"), SUBS("Підписки"), CARDS("Картки"), JARS("Банки"), AI("ШІ"), SETTINGS("Налаштування") }
 
 class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
     var prefs by mutableStateOf(Store.loadPrefs())
@@ -127,7 +134,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     val categories: List<String> get() = (Mcc.groups.map { it.title } + "Інше").distinct()
 
-    fun resetData() { updateDb { Db() }; updatePrefs { it.copy(lastSync = 0, demo = false) } }
+    fun resetData() { dropChat(); updateDb { Db() }; updatePrefs { it.copy(lastSync = 0, demo = false) } }
 
     fun loadDemo() {
         updateDb { Demo.db() }
@@ -196,6 +203,78 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         d.copy(txs = (d.txs.filter { it.id !in ids } + added).sortedByDescending { it.time })
     }
 
+    // ai
+    var chatLines by mutableStateOf(listOf<ChatLine>())
+        internal set
+    var chatBusy by mutableStateOf(false)
+        private set
+    var aiModels by mutableStateOf(listOf<String>())
+        private set
+    var aiModelsStatus by mutableStateOf<String?>(null)
+        private set
+    private var chat: Pair<AiClient, FinanceChat>? = null
+    private var chatJob: Job? = null
+    private var modelsJob: Job? = null
+
+    val aiConfig: AiConfig
+        get() = prefs.aiProvider.let { id ->
+            AiConfig(id, prefs.aiKeys[id].orEmpty(), prefs.aiModels[id] ?: if (id == "claude") CLAUDE_MODELS.first().first else "", if (id == "custom") prefs.aiUrl else "")
+        }
+
+    fun setAiProvider(id: String) { updatePrefs { it.copy(aiProvider = id) }; dropChat(); loadAiModels() }
+    fun setAiModel(m: String) { updatePrefs { it.copy(aiModels = it.aiModels + (it.aiProvider to m.trim())) }; dropChat() }
+    fun setAiUrl(u: String) { updatePrefs { it.copy(aiUrl = u.trim()) }; dropChat(); loadAiModels() }
+    fun setAiKey(k: String) {
+        updatePrefs { it.copy(aiKeys = if (k.isBlank()) it.aiKeys - it.aiProvider else it.aiKeys + (it.aiProvider to k.trim())) }
+        dropChat(); loadAiModels()
+    }
+
+    fun loadAiModels() {
+        modelsJob?.cancel()
+        aiModels = emptyList(); aiModelsStatus = null
+        val config = aiConfig
+        // The model is not picked yet, so only the address and the key matter.
+        if (config.provider == "claude" || !config.copy(model = "-").ready) return
+        aiModelsStatus = "Завантажую моделі…"
+        modelsJob = scope.launch {
+            val res = runCatching { withContext(Dispatchers.IO) { config.open().run { try { models() } finally { close() } } } }
+            ensureActive()
+            aiModels = res.getOrDefault(emptyList())
+            aiModelsStatus = res.exceptionOrNull()?.let { it.message ?: "Немає зв'язку з ШІ" }
+        }
+    }
+
+    fun askAi(question: String) {
+        val q = question.trim()
+        if (q.isEmpty() || chatBusy) return
+        val config = aiConfig
+        chatLines = chatLines + ChatLine(true, q)
+        chatBusy = true
+        chatJob = scope.launch {
+            val line = try {
+                if (!config.ready) throw AiException("Спершу додай ключ і вибери модель у налаштуваннях ШІ")
+                val c = withContext(Dispatchers.IO) { chat ?: config.open().let { it to FinanceChat(it, LocalFinance(this@AppState)) } }.also { chat = it }
+                ChatLine(false, withContext(Dispatchers.IO) { c.second.ask(q) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ChatLine(false, e.message ?: e.javaClass.simpleName, error = true)
+            }
+            ensureActive()
+            chatLines = chatLines + line
+            chatBusy = false
+        }
+    }
+
+    fun dropChat() {
+        chatJob?.cancel()
+        chatBusy = false
+        val old = chat?.first
+        chat = null
+        chatLines = emptyList()
+        if (old != null) scope.launch(Dispatchers.IO) { runCatching { old.close() } }
+    }
+
     // derived
     fun cur(a: Account) = Currency.byIso(a.currency) ?: Currency.UAH
     fun cur(t: Tx) = Currency.byIso(t.currency) ?: Currency.UAH
@@ -230,6 +309,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun day(t: Tx): LocalDate = java.time.Instant.ofEpochMilli(t.time).atZone(ZoneId.systemDefault()).toLocalDate()
 }
+
+class ChatLine(val mine: Boolean, val text: String, val error: Boolean = false)
 
 fun Account.available() = balance + creditLimit
 

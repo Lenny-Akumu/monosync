@@ -5,6 +5,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import ua.monosync.ai.RoomFinance
+import ua.monosync.ai.aiConfig
+import ua.monosync.core.ai.AiClient
+import ua.monosync.core.ai.AiException
+import ua.monosync.core.ai.FinanceChat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -445,13 +452,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.settings.updateEb { it.copy(aspspName = name, aspspCountry = country) }
     }
 
-    val aiKey = repo.secrets.aiKey
-    fun setAiKey(v: String?) { repo.secrets.setAiKey(v); dropChat() }
-    fun setAiModel(v: String) = viewModelScope.launch { repo.settings.setAiModel(v); dropChat() }
+    val aiKeys = repo.secrets.aiKeys
+    fun setAiProvider(v: String) = viewModelScope.launch { repo.settings.setAiProvider(v); dropChat(); loadAiModels() }
+    fun setAiKey(provider: String, v: String?) { repo.secrets.setAiKey(provider, v); dropChat(); if (v != null) loadAiModels() }
+    fun setAiModel(provider: String, v: String) = viewModelScope.launch { repo.settings.setAiModel(provider, v); dropChat() }
     fun setAiParse(v: Boolean) = viewModelScope.launch { repo.settings.setAiParse(v) }
 
+    fun setAiUrl(v: String) {
+        // Android blocks plain http, even at home.
+        if (!v.trim().startsWith("https://")) { _message.value = "Адреса сервісу ШІ має починатися з https://"; return }
+        viewModelScope.launch { repo.settings.setAiUrl(v); dropChat(); loadAiModels() }
+    }
+
+    data class AiModels(val list: List<String> = emptyList(), val loading: Boolean = false, val error: String? = null)
+    private val _aiModels = MutableStateFlow(AiModels())
+    val aiModels: StateFlow<AiModels> = _aiModels.asStateFlow()
+    private var modelsJob: Job? = null
+
+    fun loadAiModels() {
+        modelsJob?.cancel()
+        modelsJob = viewModelScope.launch {
+            _aiModels.value = AiModels(loading = true)
+            val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
+            // The model is not picked yet, so only the address and the key matter.
+            if (config.provider == "claude" || !config.copy(model = "-").ready) { _aiModels.value = AiModels(); return@launch }
+            _aiModels.value = try {
+                AiModels(withContext(Dispatchers.IO) { config.open().run { try { models() } finally { close() } } })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AiModels(error = e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
     data class ChatLine(val mine: Boolean, val text: String, val error: Boolean = false)
-    private var chat: Pair<ua.monosync.ai.Claude, ua.monosync.ai.FinanceChat>? = null
+    private var chat: Pair<AiClient, FinanceChat>? = null
     private var chatJob: Job? = null
     private val _chatLines = MutableStateFlow<List<ChatLine>>(emptyList())
     val chatLines: StateFlow<List<ChatLine>> = _chatLines.asStateFlow()
@@ -461,24 +497,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun askAi(question: String) {
         val q = question.trim()
         if (q.isEmpty() || _chatBusy.value) return
-        val key = repo.secrets.aiKey.value ?: run { _message.value = "Спершу додай ключ ШІ в налаштуваннях"; return }
         _chatLines.value = _chatLines.value + ChatLine(true, q)
         _chatBusy.value = true
         chatJob = viewModelScope.launch {
-            try {
-                val model = repo.settings.current().aiModel
-                val c = chat ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    ua.monosync.ai.Claude(key, model).let { it to ua.monosync.ai.FinanceChat(it, repo.db) }
+            val line = try {
+                val c = chat ?: withContext(Dispatchers.IO) {
+                    val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
+                    if (!config.ready) throw AiException("Спершу додай ключ і вибери модель у налаштуваннях ШІ")
+                    config.open().let { it to FinanceChat(it, RoomFinance(repo.db)) }
                 }.also { chat = it }
-                val answer = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.second.ask(q) }
-                _chatLines.value = _chatLines.value + ChatLine(false, answer)
+                ChatLine(false, withContext(Dispatchers.IO) { c.second.ask(q) })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _chatLines.value = _chatLines.value + ChatLine(false, e.message ?: e.javaClass.simpleName, error = true)
-            } finally {
-                _chatBusy.value = false
+                ChatLine(false, ua.monosync.i18n.tr(e.message ?: e.javaClass.simpleName), error = true)
             }
+            _chatLines.value = _chatLines.value + line
+            _chatBusy.value = false
         }
     }
 
@@ -486,11 +521,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun dropChat() {
         chatJob?.cancel()
+        _chatBusy.value = false
         val old = chat?.first
         chat = null
         _chatLines.value = emptyList()
         // Closing sockets is network work, so not on the main thread.
-        if (old != null) app.scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { old.close() } }
+        if (old != null) app.scope.launch(Dispatchers.IO) { runCatching { old.close() } }
     }
 
     override fun onCleared() { dropChat(); super.onCleared() }

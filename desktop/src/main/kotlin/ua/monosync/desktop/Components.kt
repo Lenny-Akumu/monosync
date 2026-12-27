@@ -91,6 +91,7 @@ fun screenIcon(s: Screen): ImageVector = when (s) {
     Screen.SUBS -> Icons.Rounded.EventRepeat
     Screen.CARDS -> Icons.Rounded.CreditCard
     Screen.JARS -> Icons.Rounded.Savings
+    Screen.AI -> Icons.Rounded.AutoAwesome
     Screen.SETTINGS -> Icons.Rounded.Settings
 }
 
