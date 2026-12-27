@@ -155,6 +155,20 @@ for look in "wide-card premium card" "wide-tiles premium tiles" "wide-classic cl
   timeout 20 adb shell pidof $PKG || { echo "WIDE CRASHED: $1"; adb logcat -b crash -d | tail -80; exit 1; }
 done
 adb shell input tap $(at "^Аналітика$"); sleep 3; shot wide-glass-analytics
+adb shell input tap $(at "^Бюджет$"); sleep 2; shot wide-glass-budget
+# The same with the screen of a real phone, 890x400 dp.
+adb shell wm size 400x890; adb shell wm density 160
+for look in "phone-card premium card" "phone-glass glass tiles"; do
+  set -- $look
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true
+  sleep 9; shot $1
+  adb shell input tap $(at "^Аналітика$"); sleep 3
+  adb shell input tap $(at "^Бюджет$"); sleep 2; shot $1-budget
+  adb shell input tap $(at "^Операції$"); sleep 3; shot $1-operations
+  timeout 20 adb shell pidof $PKG || { echo "WIDE CRASHED: $1"; adb logcat -b crash -d | tail -80; exit 1; }
+done
+adb shell wm size reset; adb shell wm density reset
 adb shell settings put system user_rotation 0; sleep 3
 echo "WIDE OK"
 adb shell cmd locale set-app-locales $PKG --user 0 --locales en-US

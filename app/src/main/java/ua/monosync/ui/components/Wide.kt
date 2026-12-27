@@ -30,7 +30,7 @@ val barsAndCutout: WindowInsets
 @Composable
 fun SidePane(modifier: Modifier = Modifier, width: Dp = 300.dp, side: @Composable ColumnScope.() -> Unit, main: @Composable () -> Unit) {
     if (isWide()) Row(modifier.fillMaxSize()) {
-        Column(Modifier.width(width).fillMaxHeight().verticalScroll(rememberScrollState()), content = side)
+        Column(Modifier.width(minOf(width, (LocalConfiguration.current.screenWidthDp * 0.36f).dp)).fillMaxHeight().verticalScroll(rememberScrollState()), content = side)
         Box(Modifier.weight(1f)) { main() }
     } else Column(modifier.fillMaxSize()) {
         side()

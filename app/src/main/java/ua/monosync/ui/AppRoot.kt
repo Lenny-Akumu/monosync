@@ -1,5 +1,6 @@
 package ua.monosync.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
 import ua.monosync.ui.components.barsAndCutout
 import ua.monosync.ui.components.isWide
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -594,7 +595,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             isTab,
             enter = fadeIn() + androidx.compose.animation.slideInVertically { it },
             exit = fadeOut() + androidx.compose.animation.slideOutVertically { it },
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter),
         ) {
             GlassTabBar(
                 backdrop = glassBackdrop,
@@ -604,7 +605,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 action = if (route == "home" || route == "transactions") Icons.Rounded.Add else null,
                 actionLabel = "Додати",
                 onAction = { newTxAt = System.currentTimeMillis() },
-                modifier = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (wide) 6.dp else 12.dp).widthIn(max = if (wide) 440.dp else 640.dp),
+                modifier = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (wide) 6.dp else 12.dp).widthIn(max = if (wide) minOf(440, LocalConfiguration.current.screenWidthDp - 290).dp else 640.dp),
             )
         }
         }

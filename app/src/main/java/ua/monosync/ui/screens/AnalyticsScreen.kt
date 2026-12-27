@@ -1,5 +1,8 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.ui.components.FitText
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import ua.monosync.ui.components.isWide
 import ua.monosync.ui.components.SidePane
 import androidx.compose.animation.AnimatedContent
@@ -300,7 +303,7 @@ private fun PaneSwitcher(selected: Int, onSelect: (Int) -> Unit, modifier: Modif
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(p.icon, null, tint = fg, modifier = Modifier.size(22.dp))
-                    Text(p.label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+                    FitText(p.label, TextStyle(color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold), Modifier.padding(horizontal = 2.dp))
                 }
             }
         }
@@ -459,23 +462,23 @@ private fun BudgetPane(s: Stats) {
         )
         val fact: @Composable (Pair<String, String>, Modifier) -> Unit = { (v, l), modifier ->
             Column(
-                modifier.clip(RoundedCornerShape(16.dp)).background(scheme.surfaceContainerHigh).padding(horizontal = 4.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier.heightIn(min = 62.dp).clip(RoundedCornerShape(16.dp)).background(scheme.surfaceContainerHigh).padding(horizontal = 4.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
                 FitLine(v, big(15).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth())
                 FitLine(l, MaterialTheme.typography.labelSmall.copy(color = scheme.onSurfaceVariant, textAlign = TextAlign.Center), Modifier.fillMaxWidth())
             }
         }
         val gap = Arrangement.spacedBy(8.dp)
-        if (wide) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        BoxWithConstraints { if (wide && maxWidth >= 360.dp) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             ringBox(Modifier.width(190.dp))
             Column(Modifier.weight(1f), verticalArrangement = gap) {
                 facts.chunked(2).forEach { pair -> Row(horizontalArrangement = gap) { pair.forEach { fact(it, Modifier.weight(1f)) } } }
             }
-        } else {
+        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ringBox(Modifier.fillMaxWidth())
             Row(horizontalArrangement = gap) { facts.forEach { fact(it, Modifier.weight(1f)) } }
-        }
+        } }
     }
     Text("Бюджети категорій", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
     val tiles = s.cats.filter { (it.category?.budget ?: 0) > 0 } + s.cats.filter { (it.category?.budget ?: 0) <= 0 }
