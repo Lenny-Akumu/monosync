@@ -17,9 +17,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import ua.monosync.common.Lean
 
+/** A fixed lean for screenshots. */
+var demoLean: Offset? = null
+
 /** How the phone leans right now, or null when it is off, has no sensor, or animations are disabled. Listens only while on screen. */
 @Composable
 fun rememberPhoneLean(on: Boolean): State<Offset>? {
+    demoLean?.let { fixed -> return remember { mutableStateOf(fixed) } }
     val context = LocalContext.current
     val view = LocalView.current
     val manager = remember { context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager }

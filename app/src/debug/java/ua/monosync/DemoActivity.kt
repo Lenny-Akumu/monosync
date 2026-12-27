@@ -3,6 +3,7 @@ package ua.monosync
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import ua.monosync.data.db.AccountEntity
@@ -12,11 +13,13 @@ import ua.monosync.data.db.SubscriptionEntity
 import ua.monosync.data.db.SyncState
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.ui.MainActivity
+import ua.monosync.ui.components.demoLean
 
 /** Emulator check: fills the app with made-up data and opens it in the asked design. */
 class DemoActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intent.getStringExtra("lean")?.split(",")?.map { it.toFloat() }?.let { demoLean = Offset(it[0], it[1]) }
         val repo = (application as MonoSyncApp).repo
         runBlocking(Dispatchers.IO) {
             intent.getStringExtra("style")?.let { repo.settings.setHomeStyle(it) }
