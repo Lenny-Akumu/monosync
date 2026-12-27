@@ -24,6 +24,9 @@ object Shots {
         state.chatLines = listOf(ChatLine(true, "Скільки я витратив цього місяця?"), ChatLine(false, "Цього місяця 14 230 ₴. Найбільше пішло на продукти: 5 120 ₴."), ChatLine(false, "Немає зв'язку з ШІ", error = true))
         state.setStyle(Style.CLASSIC)
         shot(state, File(out, "ai-chat.png"))
+        ImageComposeScene(400, 1300, Density(1f)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides palFor(state.style)) { AiSetup(state, androidx.compose.ui.Modifier, open = true) }
+        }.use { File(out, "ai-services.png").writeBytes(it.render(0).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
         state.setStyle(Style.PANES); state.screen = Screen.CARDS; state.editing = state.cards.first()
         shot(state, File(out, "editor.png"))
         state.editing = null

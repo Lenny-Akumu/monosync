@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -144,15 +146,16 @@ private fun Chat(state: AppState, modifier: Modifier) {
 }
 
 @Composable
-private fun AiSetup(state: AppState, modifier: Modifier) {
+internal fun AiSetup(state: AppState, modifier: Modifier, open: Boolean = false) {
     val p = LocalPal.current
     val provider = aiProvider(state.prefs.aiProvider)
     val hasKey = provider.id in state.prefs.aiKeys
-    var picking by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(open) }
     Panel(modifier) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             T("Сервіс", weight = FontWeight.SemiBold)
-            Pick(provider.title, on = true) { picking = !picking }
+            Pick(provider.title, on = true, icon = if (picking) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore) { picking = !picking }
+            if (!picking) T("GPT, Gemini, Grok, DeepSeek та інші: натисни, щоб вибрати", color = p.sub, size = 12.sp, maxLines = 2)
             if (picking) {
                 AI_PROVIDERS.filter { it.id != provider.id }.forEach { Pick(it.title, on = false) { picking = false; state.setAiProvider(it.id) } }
                 return@Column
@@ -198,13 +201,17 @@ private fun Models(state: AppState, current: String) {
 }
 
 @Composable
-private fun Pick(text: String, on: Boolean, onClick: () -> Unit) {
+private fun Pick(text: String, on: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
     val p = LocalPal.current
     val shape = RoundedCornerShape(12.dp)
-    Box(
+    Row(
         Modifier.fillMaxWidth().clip(shape).background(p.panel2).then(if (on) Modifier.border(2.dp, p.accent, shape) else Modifier)
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
-    ) { T(text, weight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        T(text, Modifier.weight(1f), weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+        icon?.let { Icon(it, null, tint = p.sub, modifier = Modifier.size(20.dp)) }
+    }
 }
 
 @Composable
