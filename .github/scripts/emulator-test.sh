@@ -121,7 +121,6 @@ cat $OUT/fake-ai.txt
 grep -q SMOKE-OK $OUT/ai.xml || { echo "AI SMOKE FAILED"; exit 1; }
 grep -q SMOKE-SHOP $OUT/receipt.xml || { echo "RECEIPT SMOKE FAILED"; exit 1; }
 echo "AI SMOKE PASSED"
-exit 0
 # The same through the sensor. Last, because this command can take the whole emulator down.
 adb shell settings put global animator_duration_scale 1
 adb shell am force-stop ua.monosync.app.debug
@@ -130,3 +129,4 @@ sleep 8
 timeout 20 adb emu sensor set acceleration 4:7:6
 sleep 1
 if adb shell pidof ua.monosync.app.debug; then shot lean-sensor; echo "SENSOR OK"; else echo "SENSOR: emulator is gone"; fi
+exit 0
