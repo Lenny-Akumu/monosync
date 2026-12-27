@@ -81,11 +81,11 @@ A=$(at "(Drag|Перетягнути) Чорна"); B=$(at "(Drag|Перетяг
 [ ${A#* } -gt ${B#* } ] || { echo "DRAG FAILED: $A / $B"; exit 1; }
 echo "DRAG OK"
 # Cash card leaned by a fixed amount.
-for way in "lean-left card -0.9,0.4" "lean-right card 0.6,-0.5" "lean-tile tiles 0.9,0.3"; do
+for way in "lean-left card -0.9,0.4" "lean-right card 0.6,-0.5" "lean-far card 1,1" "lean-far2 card -1,-1" "lean-tile tiles 0.9,0.3"; do
   set -- $way
   adb shell am force-stop $PKG
   adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash $2 --es lean "$3" --ez token true
-  sleep 10
+  sleep 7
   shot $1
   timeout 20 adb shell pidof $PKG || { echo "LEAN CRASHED"; timeout 20 adb logcat -b crash -d | tail -80; exit 1; }
 done
@@ -126,7 +126,7 @@ adb shell settings put global animator_duration_scale 1
 adb shell am force-stop ua.monosync.app.debug
 timeout 90 adb shell am start -W -n ua.monosync.app.debug/ua.monosync.DemoActivity --es style premium --es cash card --ez token true
 sleep 8
-for g in 1:7:7 3:7:6 4:8:4 2:9:3 0:7:7 -2:6:8 -4:5:8 -3:7:6 0:7:7 4:7:6; do timeout 20 adb emu sensor set acceleration $g; sleep 1; done
+for n in 1 2 3; do for g in 1:7:7 3:7:6 4:8:4 2:9:3 0:7:7 -2:6:8 -4:5:8 -3:7:6 0:7:7 4:7:6; do timeout 20 adb emu sensor set acceleration $g; sleep 0.7; done; done; sleep 1
 timeout 20 adb shell pidof ua.monosync.app.debug || { echo "SENSOR LEAN FAILED"; timeout 20 adb logcat -b crash -d | tail -80; exit 1; }
 shot lean-sensor
 echo "SENSOR OK"
