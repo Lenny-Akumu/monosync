@@ -2,6 +2,7 @@ package ua.monosync.ai
 
 import ua.monosync.BuildConfig
 import ua.monosync.core.Currency
+import ua.monosync.core.Money
 import ua.monosync.core.ai.AiAccount
 import ua.monosync.core.ai.AiConfig
 import ua.monosync.core.ai.AiSub
@@ -10,7 +11,9 @@ import ua.monosync.core.ai.FinanceData
 import ua.monosync.data.AppSettings
 import ua.monosync.data.db.AppDatabase
 import ua.monosync.data.db.Kind
+import ua.monosync.data.db.bill
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.parts
 
 fun AppSettings.aiConfig(keys: Map<String, String>) = AiConfig(
     provider = aiProvider,
@@ -30,7 +33,11 @@ class RoomFinance(private val db: AppDatabase) : FinanceData {
         val accounts = db.accounts().all().associate { it.id to it.name }
         val cats = db.categories().all().associate { it.id to it.name }
         return db.transactions().range(from, to).map {
-            AiTx(it.time, it.amount, currency(it.currency), it.description, cats[it.categoryId], accounts[it.accountId], it.comment, it.kind == Kind.TRANSFER)
+            AiTx(
+                it.time, it.amount, currency(it.currency), it.description, cats[it.categoryId], accounts[it.accountId], it.comment, it.kind == Kind.TRANSFER,
+                parts = it.parts.entries.groupBy({ p -> cats[p.key] }, { p -> p.value }).mapValues { p -> p.value.sum() },
+                items = it.bill?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty(),
+            )
         }
     }
 

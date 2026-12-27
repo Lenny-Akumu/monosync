@@ -53,6 +53,7 @@ import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.parts
 import ua.monosync.ui.components.FitLine
 import ua.monosync.ui.components.ProgressLine
 import ua.monosync.ui.components.SectionLabel
@@ -166,7 +167,7 @@ fun AccountScreen(
         own.filter { tx ->
             tx.time in from until to &&
                 abs(tx.amount) >= range.from && abs(tx.amount) < range.to &&
-                (categoryId == null || tx.categoryId == categoryId) &&
+                (categoryId == null || categoryId in tx.parts) &&
                 (!noTransfers || tx.kind != Kind.TRANSFER)
         }
     }

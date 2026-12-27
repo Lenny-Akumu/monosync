@@ -152,7 +152,12 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             is DeepLink.Transaction -> recent.firstOrNull { it.id == deepLink.id }?.let { openTxId = it.id; onDeepLinkHandled() }
             DeepLink.Subscriptions -> { nav.navigate("subscriptions") { launchSingleTop = true }; onDeepLinkHandled() }
             is DeepLink.Inbox -> { vm.markInboxRead(deepLink.id); nav.navigate("inbox") { launchSingleTop = true }; onDeepLinkHandled() }
-            is DeepLink.Ask -> { vm.setAiKey("claude", "smoke"); vm.askAi(deepLink.question); nav.navigate("chat") { launchSingleTop = true }; onDeepLinkHandled() }
+            is DeepLink.Ask -> { 
+                vm.setAiKey("claude", "smoke")
+                if (deepLink.question == "receipt") vm.smokeReceipt { openTxId = it }
+                else { vm.askAi(deepLink.question); nav.navigate("chat") { launchSingleTop = true } }
+                onDeepLinkHandled()
+            }
             null -> Unit
         }
     }
@@ -580,6 +585,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             budgetCurrency = categoryCurrency,
             notionCategories = settings.notionConfig != null && settings.notionEnabled,
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
+            onReceipt = { uri, done -> vm.readReceipt(uri, done) },
             onDismiss = { openTxId = null },
         )
     } }
@@ -609,6 +615,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             budgetCurrency = categoryCurrency,
             notionCategories = settings.notionConfig != null && settings.notionEnabled,
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
+            onReceipt = { uri, done -> vm.readReceipt(uri, done) },
             onDismiss = { newTxAt = null },
         )
     }

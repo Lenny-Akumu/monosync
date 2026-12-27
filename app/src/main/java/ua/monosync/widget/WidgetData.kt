@@ -8,6 +8,7 @@ import ua.monosync.data.Repository
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.spentByCategory
 import ua.monosync.data.db.isJar
 import java.time.Instant
 import java.time.LocalDate
@@ -141,7 +142,7 @@ object WidgetLoader {
                         WidgetRow("За 7 днів", Money.formatShort(inMain.filter { it.time >= weekStart }.sumOf { -it.amount }, main.first)),
                         WidgetRow("В середньому за день", Money.formatShort(main.second / today.dayOfMonth, main.first)),
                     ) + sums.drop(1).map { WidgetRow("У ${it.first.code}", Money.formatShort(it.second, it.first)) } +
-                        inMain.groupBy { it.categoryId }.mapValues { (_, l) -> l.sumOf { -it.amount } }.toList()
+                        inMain.spentByCategory().mapValues { it.value.first }.toList()
                             .sortedByDescending { it.second }
                             .map { (id, v) -> WidgetRow(catNames[id] ?: "Інше", Money.formatShort(v, main.first), progress = v.toFloat() / main.second.coerceAtLeast(1)) },
                 )
@@ -178,7 +179,7 @@ object WidgetLoader {
                 val cur = primary?.cur ?: Currency.UAH
                 val ex = month.filter { it.kind == Kind.EXPENSE && it.cur == cur && cards.any { a -> a.id == it.accountId } }
                 val budgets = categories.associate { it.id to it.budget }
-                val by = ex.groupBy { it.categoryId }.mapValues { (_, l) -> l.sumOf { -it.amount } }.toList().sortedByDescending { it.second }
+                val by = ex.spentByCategory().mapValues { it.value.first }.toList().sortedByDescending { it.second }
                 val total = by.sumOf { it.second }
                 val top = by.firstOrNull()
                 WidgetData(

@@ -136,6 +136,23 @@ class AiTest {
         assertNull(client("deepseek").parsePush("Bank", "t", "код 1234"))
     }
 
+    @Test fun receiptPhoto() {
+        val json = """{\"is_receipt\":true,\"store\":\"АТБ\",\"date\":\"2026-12-20\",\"currency\":\"UAH\",\"total\":150.5,\"items\":[{\"name\":\"Сир\",\"amount\":120.5,\"category\":\"Продукти\"},{\"name\":\"Мило\",\"amount\":40,\"category\":\"Вигадана\"},{\"name\":\"Знижка\",\"amount\":-10,\"category\":\"\"}]}"""
+        for ((p, text) in mapOf(
+            "claude" to """{"id":"m","type":"message","role":"assistant","model":"m","content":[{"type":"text","text":"$json"}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1}}""",
+            "openai" to """{"output":[{"type":"message","content":[{"type":"output_text","text":"$json"}]}]}""",
+            "gemini" to """{"choices":[{"message":{"content":"$json"}}]}""",
+        )) {
+            reply(text)
+            val r = client(p).readReceipt(byteArrayOf(1, 2, 3), mapOf("Продукти" to "id1"))
+            assertEquals(listOf("id1", null, null), r.items.map { it.category })
+            assertEquals(150_50L, r.total); assertEquals("АТБ", r.store); assertEquals("2026-12-20", r.date)
+            assertTrue(p, seen.last().body.toString().contains("AQID"))
+        }
+        reply("""{"choices":[{"message":{"content":"{\"is_receipt\":false,\"items\":[]}"}}]}""")
+        assertTrue(error { client("gemini").readReceipt(byteArrayOf(1), emptyMap()) }.startsWith("Не вдалося"))
+    }
+
     @Test fun modelList() {
         reply("""{"data":[{"id":"models/old","created":1},{"id":"text-embedding-3","created":9},{"id":"new","created":5}]}""")
         assertEquals(listOf("new", "old"), client("gemini").models())
