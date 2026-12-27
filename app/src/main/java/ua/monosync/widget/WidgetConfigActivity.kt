@@ -275,7 +275,7 @@ private fun ConfigScreen(
             }
 
             SectionLabel("Колір")
-            FlowFlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 WidgetColor.entries.forEach { c ->
                     val on = c == color
                     val main = if (c == WidgetColor.SYSTEM) MaterialTheme.colorScheme.primary else c.main
