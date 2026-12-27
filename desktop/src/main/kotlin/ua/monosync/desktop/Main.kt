@@ -67,6 +67,7 @@ fun App(state: AppState) {
                     AnimatedVisibility(state.aiConfig.ready && state.screen != Screen.AI, enter = fadeIn() + scaleIn(initialScale = 0.7f), exit = fadeOut() + scaleOut(targetScale = 0.7f)) { AiButton(state) }
                 }
                 state.editing?.let { e -> state.account(e.id)?.let { CardEditor(state, it) } }
+                state.editingSub?.let { SubDialog(state, it) }
                 if (state.askPeriod) PeriodDialog(state)
                 state.pairing?.let { PairDialog(state, it) }
                 state.askCash?.let { CashDialog(state, state.account(it)) }

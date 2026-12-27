@@ -32,7 +32,8 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
         val budgets = LinkedHashMap<String, Long>()
         val subs = LinkedHashSet<String>()
         val unsubs = LinkedHashSet<String>()
-        fun done() = Patch(accounts, txs, renamed, removed, categories, dropped, budgets, subs, unsubs)
+        val subInfo = LinkedHashMap<String, SSub>()
+        fun done() = Patch(accounts, txs, renamed, removed, categories, dropped, budgets, subs, unsubs, subInfo)
     }
 
     private val outPhone = Out()
@@ -240,6 +241,13 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
             if (v != p) (if (v) outPhone.subs else outPhone.unsubs) += k
             if (v != c) (if (v) outPc.subs else outPc.unsubs) += k
         }
+        (phone.subInfo.keys + pc.subInfo.keys).forEach { k ->
+            val p = phone.subInfo[k]?.copy(was = null); val c = pc.subInfo[k]?.copy(was = null)
+            val v = pick(p, c, state?.let { it.phone.subInfo[k]?.copy(was = null) to it.pc.subInfo[k]?.copy(was = null) }) { p ?: c } ?: return@forEach
+            val full = if (v == p) phone.subInfo.getValue(k) else pc.subInfo.getValue(k)
+            if (v != p) outPhone.subInfo[k] = full
+            if (v != c) outPc.subInfo[k] = full
+        }
     }
 
     /** [rows] tells which phone rows the "new:" ones became, [after] is the PC once it took its changes. */
@@ -265,6 +273,6 @@ internal fun Snapshot.plus(p: Patch, rows: Map<String, String>): Snapshot {
     p.removed.forEach { id -> list[id]?.let { list[id] = it.copy(deleted = true) } }
     return copy(
         accounts = acc.values.toList(), txs = list.values.toList(), categories = categories + p.categories - p.dropped,
-        budgets = (budgets + p.budgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs,
+        budgets = (budgets + p.budgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
     )
 }

@@ -7,6 +7,7 @@ import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import ua.monosync.core.sync.SSub
 
 enum class Period(val days: Int, val title: String) {
     WEEKLY(7, "щотижня"),
@@ -107,6 +108,31 @@ object SubscriptionDetector {
         val t = key.split(" ").filter { it.isNotBlank() }
         if (t.isEmpty()) return key
         return if (t.size > 1 && t[0] in twoWordRoots) "${t[0]} ${t[1]}" else t[0]
+    }
+
+    private val priceTail = Regex(" (\\d+|#\\d+)$")
+    private fun merchant(key: String) = root(key(key.replace(priceTail, "")))
+
+    /** Finds what each saved change belongs to: same merchant and currency, the nearest price. */
+    fun <T> match(info: Map<String, SSub>, items: List<T>, look: (T) -> Triple<String, Int, Long>): Map<String, T> {
+        val near = info.entries.flatMap { (k, s) ->
+            items.mapNotNull { t ->
+                val (key, currency, amount) = look(t)
+                val price = s.was ?: s.amount
+                val gap = abs(price - amount).toDouble() / max(max(abs(price), abs(amount)), 1)
+                if (currency != s.currency || merchant(key) != merchant(k) || (gap > 0.5 && key != k)) null else Triple(k, t, gap + if (key == k) 0.0 else 0.001)
+            }
+        }.sortedBy { it.third }
+        val out = LinkedHashMap<String, T>()
+        near.forEach { (k, t, _) -> if (k !in out && out.values.none { it === t }) out[k] = t }
+        return out
+    }
+
+    /** Next date of a [period] counted from [last]; a late charge is still expected for five days. */
+    fun nextFrom(last: Long, period: Period, now: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+        var next = period.next(last, zone)
+        while (next < now - 5 * DAY) next = period.next(next, zone)
+        return next
     }
 
     fun detect(charges: List<Charge>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<DetectedSubscription> =

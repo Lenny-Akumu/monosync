@@ -1,6 +1,7 @@
 package ua.monosync.data
 
 import android.content.Context
+import android.os.Build
 import androidx.room.InvalidationTracker
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
@@ -20,6 +21,7 @@ import kotlinx.serialization.encodeToString
 import ua.monosync.core.CashBox
 import ua.monosync.core.CardKeys
 import ua.monosync.core.Mcc
+import ua.monosync.core.Period
 import ua.monosync.core.Receipt
 import ua.monosync.core.SubscriptionDetector
 import ua.monosync.core.sync.EXPENSE
@@ -30,6 +32,7 @@ import ua.monosync.core.sync.OWN_SKIN
 import ua.monosync.core.sync.Pairing
 import ua.monosync.core.sync.Patch
 import ua.monosync.core.sync.SAccount
+import ua.monosync.core.sync.SSub
 import ua.monosync.core.sync.STx
 import ua.monosync.core.sync.Snapshot
 import ua.monosync.core.sync.SyncReply
@@ -133,7 +136,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
             dirty.value = false
             try {
                 val old = base
-                val r = link.ask(SyncRequest("pull", old?.rev.orEmpty()))
+                val r = link.ask(SyncRequest("pull", old?.rev.orEmpty(), device = Build.MODEL.orEmpty()))
                 val pc = when (r.status) {
                     SyncReply.SAME -> { if (!changed) return 0; old!!.pc }
                     SyncReply.DEMO -> throw PcRefused("На ПК увімкнено демо-дані. Натисни там «Стерти все»")
@@ -178,6 +181,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
     private suspend fun snapshot(id: String): Snapshot = db.withTransaction {
         val cats = db.categories().all()
         val names = cats.associate { it.id to it.name.trim() }
+        val rows = db.transactions().everything()
         Snapshot(
             db = id,
             accounts = db.accounts().all().filter { it.confirmed }.map { a ->
@@ -187,7 +191,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                     skin = a.skin?.let { if (it.startsWith("preset:") || it.startsWith("anim:")) it else OWN_SKIN },
                 )
             },
-            txs = db.transactions().everything().map { t ->
+            txs = rows.map { t ->
                 STx(
                     t.id.toString(), t.monoId, t.accountId, t.time, t.amount, t.currency, t.kind.lowercase(), t.description, t.transferAccountId, t.operationAmount, t.operationCurrency, t.mcc,
                     names[t.categoryId], t.comment?.takeIf { it.isNotBlank() }, t.receipt?.let { r -> named(r) { names[it] } }, t.balanceAfter, t.userEdited, t.deleted,
@@ -196,6 +200,12 @@ class PcSync(private val context: Context, private val repo: Repository) {
             categories = names.values.filterTo(LinkedHashSet()) { it.isNotEmpty() },
             budgets = cats.filter { (it.budget ?: 0) > 0 }.associate { it.name.trim() to it.budget!! },
             subs = db.subscriptions().all().filter { !it.dismissed }.mapTo(LinkedHashSet()) { it.key },
+            subInfo = db.subscriptions().all().filter { it.userEdited || it.dismissed }.sortedBy { it.key }.associate { s ->
+                val root = SubscriptionDetector.root(SubscriptionDetector.key(s.name))
+                val charged = rows.filter { it.time == s.lastCharge && it.amount < 0 && it.currency == s.currency }
+                val was = (charged.firstOrNull { SubscriptionDetector.root(SubscriptionDetector.key(it.description)) == root } ?: charged.singleOrNull())?.let { -it.amount }
+                s.key to SSub(s.name, s.amount, s.currency, s.period, s.dismissed, was)
+            },
         )
     }
 
@@ -273,6 +283,27 @@ class PcSync(private val context: Context, private val repo: Repository) {
             p.subs.forEach { k -> all[k]?.maxByOrNull { it.time }?.let { repo.markAsSubscription(it) } }
         }
         db.subscriptions().all().filter { it.key in p.unsubs }.forEach { db.subscriptions().update(it.copy(dismissed = true)) }
+        if (p.subInfo.isNotEmpty()) takeSubs(p.subInfo)
         return rows
+    }
+
+    private suspend fun takeSubs(info: Map<String, SSub>) {
+        val dao = db.subscriptions()
+        val now = System.currentTimeMillis()
+        SubscriptionDetector.match(info, dao.all()) { Triple(it.key, it.currency, it.amount) }.forEach { (k, found) ->
+            val s = info.getValue(k)
+            val e = dao.all().firstOrNull { it.id == found.id } ?: return@forEach
+            dao.all().firstOrNull { it.key == k && it.id != e.id }?.let { other ->
+                dao.update(other.copy(key = "swap:$k"))
+                dao.update(e.copy(key = k))
+                dao.update(other.copy(key = e.key))
+            }
+            dao.update(
+                e.copy(
+                    key = k, name = s.name, amount = s.amount, period = s.period, dismissed = s.hidden, userEdited = true,
+                    nextCharge = if (s.period == e.period) e.nextCharge else SubscriptionDetector.nextFrom(e.lastCharge, Period.byName(s.period), now),
+                )
+            )
+        }
     }
 }

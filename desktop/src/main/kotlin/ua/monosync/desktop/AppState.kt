@@ -96,6 +96,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             askCash != null -> askCash = null
             pairing != null -> pairing = null
             askPeriod -> askPeriod = false
+            editingSub != null -> editingSub = null
             editing != null -> editing = null
             draft != null -> draft = null
             else -> past.removeLastOrNull()?.let { next.addLast(spot); show(it) }
@@ -104,7 +105,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun goForward() {
         track(spot)
-        if (askCash != null || pairing != null || askPeriod || editing != null || draft != null) return
+        if (askCash != null || pairing != null || askPeriod || editingSub != null || editing != null || draft != null) return
         next.removeLastOrNull()?.let { past.addLast(spot); show(it) }
     }
 
@@ -219,7 +220,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             val list = when {
                 old == null -> d.accounts + Account(
                     id, if (d.accounts.any { it.isCash }) "Готівка ${currency.code}" else "Готівка", currency.iso, type = CashBox.TYPE,
-                    order = (cards.maxOfOrNull { it.order } ?: 0) + 1, skin = CashBox.SKIN,
+                    order = (cards.maxOfOrNull { it.order } ?: 0) + 1, skin = CashBox.skin(currency),
                 )
                 old.hidden -> d.accounts.map { if (it.id == id) it.copy(hidden = false) else it }
                 else -> d.accounts
@@ -256,6 +257,18 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     fun toggleSub(t: Tx) = updateDb { d -> SubscriptionDetector.key(t.description).let { k -> d.copy(subs = if (k in d.subs) d.subs - k else d.subs + k) } }
+
+    var editingSub by mutableStateOf<SubRow?>(null)
+
+    fun saveSub(r: SubRow, name: String = r.shown.name, amount: Long = r.shown.amountMinor, period: ua.monosync.core.Period = r.shown.period, hidden: Boolean = false) = updateDb { d ->
+        val f = r.found
+        val old = SubscriptionDetector.match(d.subInfo, listOf(f)) { Triple(it.key, it.currencyIso, it.amountMinor) }.keys.firstOrNull()
+        val k = old ?: f.key
+        d.copy(subInfo = d.subInfo + (k to ua.monosync.core.sync.SSub(name.trim(), amount, f.currencyIso, period.name, hidden, f.amountMinor)))
+    }
+
+    fun hideSub(r: SubRow) { saveSub(r, hidden = true); message = "«${r.shown.name}» більше не вважається підпискою" }
+
 
     fun category(t: Tx): String = when {
         t.isTransfer -> "Переказ"
@@ -299,12 +312,23 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         else pairing = Pairing(hosts, port, prefs.linkKey!!, runCatching { java.net.InetAddress.getLocalHost().hostName }.getOrDefault("ПК"))
     }
 
-    fun unpair() { server?.close(); server = null; updatePrefs { it.copy(linkKey = null, linkPort = 0, phoneSeen = 0) } }
+    fun unpair() { server?.close(); server = null; updatePrefs { it.copy(linkKey = null, linkPort = 0, phoneSeen = 0, phoneName = "") } }
 
     private fun share(): Pair<Snapshot, String> {
         shared?.let { (d, p, s) -> if (d === db && p.categories == prefs.categories && p.budgets == prefs.budgets) return s }
         val s = snapshotOf(db, prefs)
         return (s to s.rev()).also { shared = Triple(db, prefs, it) }
+    }
+
+    var phoneBusy by mutableStateOf(false)
+        private set
+    private var calm: Job? = null
+
+    /** Keeps the arrows turning long enough to notice. */
+    private fun phoneHere() {
+        phoneBusy = true
+        calm?.cancel()
+        calm = scope.launch { delay(1500); phoneBusy = false }
     }
 
     internal fun answer(r: SyncRequest): SyncReply = synchronized(lock) {
@@ -313,11 +337,14 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         when (r.op) {
             "pull" -> {
                 if (System.currentTimeMillis() - prefs.phoneSeen > 60_000) updatePrefs { it.copy(phoneSeen = System.currentTimeMillis()) }
+                if (r.device.isNotBlank() && r.device != prefs.phoneName) updatePrefs { it.copy(phoneName = r.device.take(40)) }
+                if (r.rev != rev) phoneHere()
                 if (r.rev == rev) SyncReply(SyncReply.SAME) else SyncReply(SyncReply.OK, now)
             }
             "push" -> {
                 val patch = r.patch
                 if (r.rev != rev || patch == null) return SyncReply(SyncReply.CONFLICT)
+                phoneHere()
                 updateDb { it.with(patch) }
                 updatePrefs { it.with(patch).copy(phoneSeen = System.currentTimeMillis()) }
                 tidySkins()

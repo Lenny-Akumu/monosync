@@ -81,7 +81,7 @@ fun AccountsScreen(
     SubScreen("Картки й рахунки", onBack) {
         Hint("Картки й банки знаходяться самі: зі сповіщень або з Monobank API. Нову картку треба підтвердити один раз, і для неї можна вибрати рахунок у Notion.")
         Group {
-            SettingRow(Icons.Rounded.Payments, "Додати готівку", "Окремий рахунок для грошей на руках", onClick = onAddCash)
+            SettingRow(Icons.Rounded.Payments, "Додати готівку", "Окрема картка для кожної валюти", onClick = onAddCash)
         }
         val groups = listOf(
             "Активні" to accounts.filter { it.confirmed && !it.hidden },

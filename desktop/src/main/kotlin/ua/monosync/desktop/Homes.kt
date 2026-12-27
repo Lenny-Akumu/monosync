@@ -91,7 +91,7 @@ private fun BentoHome(state: AppState) {
             }
             Btn("Картки", { state.open(Screen.CARDS) }, icon = Icons.Rounded.Edit)
             Spacer(Modifier.width(10.dp))
-            SyncMenu(state) { Btn("Синхронізувати", { state.sync() }, icon = Icons.Rounded.Sync, primary = true) }
+            SyncMenu(state) { Btn("Синхронізувати", { state.sync() }, icon = Icons.Rounded.Sync, primary = true, spin = state.syncStatus != null) }
         }
         Spacer(Modifier.height(18.dp))
         CardsStrip(state, 320.dp, 190.dp)

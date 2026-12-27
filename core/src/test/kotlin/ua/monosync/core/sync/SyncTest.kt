@@ -36,7 +36,7 @@ class SyncTest {
                 accounts = accounts.filter { a -> p.accounts.none { it.id == a.id } } + p.accounts,
                 txs = txs.map { t -> p.renamed[t.id]?.let { t.copy(id = it, bank = it) } ?: t }.filter { it.id !in gone && it.id !in fresh } + fresh.values,
                 removed = removed + p.removed, categories = categories + p.categories - p.dropped,
-                budgets = (budgets + p.budgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs,
+                budgets = (budgets + p.budgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
             )
         }
     }
@@ -201,5 +201,20 @@ class SyncTest {
             assertTrue(runCatching { LinkClient.connect(pair.copy(key = Pairing.newKey())) }.exceptionOrNull() is WrongKey)
             Socket("127.0.0.1", s.port).use { it.getOutputStream().write("GET / HTTP/1.1\r\n\r\n".repeat(8).toByteArray()); it.getOutputStream().flush(); assertTrue(runCatching { it.getInputStream().read() }.getOrDefault(-1) == -1) }
         }
+    }
+
+    @Test fun subscriptionEditsTravel() {
+        val w = world()
+        w.settle()
+        w.pc = w.pc.copy(subInfo = mapOf("bro 500" to SSub("Зал", 500, 980, "MONTHLY", was = 480)))
+        w.settle()
+        assertEquals("Зал", w.phone.subInfo["bro 500"]!!.name)
+        // The phone knows another last price, that alone is not a change.
+        w.phone = w.phone.copy(subInfo = w.phone.subInfo.mapValues { it.value.copy(was = 490) })
+        w.sync()
+        assertTrue(w.last.toPc.isEmpty && w.last.toPhone.isEmpty)
+        w.phone = w.phone.copy(subInfo = w.phone.subInfo.mapValues { it.value.copy(hidden = true) })
+        w.settle()
+        assertTrue(w.pc.subInfo["bro 500"]!!.hidden)
     }
 }

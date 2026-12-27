@@ -1,5 +1,8 @@
 package ua.monosync.desktop
 
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.ContextMenuItem
+import androidx.compose.foundation.ContextMenuArea
 import ua.monosync.common.Skins
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -380,21 +383,74 @@ fun CategoryBars(state: AppState, ym: YearMonth, limit: Int = 6) {
 @Composable
 fun SubsScreen(state: AppState) {
     val p = LocalPal.current
-    val subs = remember(state.db) { subscriptions(state.db) }
+    val rows = remember(state.db) { subRows(state.db) }
+    val hidden = rows.filter { it.hidden }
+    var showHidden by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        Header("Підписки", "Знайдено автоматично за повторними списаннями")
-        if (subs.isEmpty()) T("Підписок поки не знайдено", color = p.sub)
+        Header("Підписки", "Знайдено автоматично за повторними списаннями. Правий клік — редагувати") {
+            if (hidden.isNotEmpty()) Chip("Приховані: ${hidden.size}", showHidden) { showHidden = !showHidden }
+        }
+        if (rows.size == hidden.size) T("Підписок поки не знайдено", color = p.sub)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(subs, key = { it.key }) { s ->
-                Panel(Modifier.fillMaxWidth().tap { state.drill(OpsFilter("out", query = s.name)) }, padding = 16.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            T(s.name, weight = FontWeight.SemiBold, size = 16.sp)
-                            T("${tr(s.period.title)} · наступне ${java.time.format.DateTimeFormatter.ofPattern("d MMMM", I18n.locale).format(java.time.Instant.ofEpochMilli(s.nextCharge).atZone(java.time.ZoneId.systemDefault()))}", color = p.sub, size = 13.sp)
-                        }
-                        T(Money.format(-s.amountMinor, ua.monosync.core.Currency.byIso(s.currencyIso)), weight = FontWeight.Bold)
-                    }
+            items(rows.filter { !it.hidden } + if (showHidden) hidden else emptyList(), key = { it.found.key }) { r -> SubItem(state, r) }
+        }
+    }
+}
+
+@Composable
+private fun SubItem(state: AppState, r: SubRow) {
+    val p = LocalPal.current
+    val s = r.shown
+    val ops = { state.drill(OpsFilter("out", query = r.found.name)) }
+    ContextMenuArea(items = {
+        if (r.hidden) listOf(ContextMenuItem(tr("Повернути")) { state.saveSub(r) }, ContextMenuItem(tr("Показати операції"), ops))
+        else listOf(
+            ContextMenuItem(tr("Редагувати")) { state.editingSub = r },
+            ContextMenuItem(tr("Показати операції"), ops),
+            ContextMenuItem(tr("Це не підписка")) { state.hideSub(r) },
+        )
+    }) {
+        Panel(Modifier.fillMaxWidth().alpha(if (r.hidden) 0.55f else 1f).tap(onClick = ops), padding = 16.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    T(s.name, weight = FontWeight.SemiBold, size = 16.sp)
+                    val due = java.time.Instant.ofEpochMilli(s.nextCharge).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                    val date = java.time.format.DateTimeFormatter.ofPattern("d MMMM", I18n.locale).format(due)
+                    T(if (due < java.time.LocalDate.now()) "${tr(s.period.title)} · мало списатись $date" else "${tr(s.period.title)} · наступне $date", color = p.sub, size = 13.sp)
                 }
+                T(Money.format(-s.amountMinor, ua.monosync.core.Currency.byIso(s.currencyIso)), weight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+fun SubDialog(state: AppState, r: SubRow) {
+    val p = LocalPal.current
+    val s = r.shown
+    var name by remember(r) { mutableStateOf(s.name) }
+    var sum by remember(r) { mutableStateOf(Money.toDecimal(s.amountMinor).toPlainString()) }
+    var period by remember(r) { mutableStateOf(s.period) }
+    val amount = Money.parseMinor(sum)?.takeIf { it > 0 }
+    val ok = amount != null && name.isNotBlank()
+    val close = { state.editingSub = null }
+    val save = { if (ok) { state.saveSub(r, name, amount!!, period); close() } }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { close() }, contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.width(440.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            T("Підписка", size = 20.sp, weight = FontWeight.Bold)
+            T("Назва", color = p.sub, size = 13.sp)
+            Input(name, { name = it }, "Назва", Modifier.fillMaxWidth().onEnter { save() })
+            T("Сума, ${ua.monosync.core.Currency.byIso(s.currencyIso)?.symbol.orEmpty()}", color = p.sub, size = 13.sp)
+            Input(sum, { v -> sum = v.filter { it.isDigit() || it == '.' || it == ',' }.take(10) }, "0", Modifier.fillMaxWidth().onEnter { save() })
+            T("Як часто", color = p.sub, size = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ua.monosync.core.Period.entries.forEach { x -> Chip(x.title, period == x) { period = x } } }
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Btn("Зберегти", save, primary = ok)
+                Btn("Скасувати", close)
+                Btn("Це не підписка", { state.hideSub(r); close() })
             }
         }
     }

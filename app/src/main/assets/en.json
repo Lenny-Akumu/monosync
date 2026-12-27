@@ -1180,5 +1180,15 @@
 "ПК не знайдено. Увімкни monosync на комп'ютері й перевір, що обидва в одній мережі Wi-Fi": "PC not found. Start monosync on the computer and check that both are on the same Wi-Fi",
 "Не вдалося синхронізувати": "Could not sync",
 "На ПК увімкнено демо-дані. Натисни там «Стерти все»": "The PC shows demo data. Press “Erase everything” there",
-"Дозволь доступ до камери, щоб сфотографувати чек": "Allow camera access to photograph a receipt"
+"Дозволь доступ до камери, щоб сфотографувати чек": "Allow camera access to photograph a receipt",
+"Знайдено автоматично за повторними списаннями. Правий клік — редагувати": "Found automatically by repeated charges. Right-click to edit",
+"Приховані: {}": "Hidden: {}",
+"Повернути": "Restore",
+"Показати операції": "Show operations",
+"{} · мало списатись {}": "{} · was due {}",
+"Чекаю на телефон": "Waiting for the phone",
+"Для кожної валюти буде окрема картка. Можна вибрати кілька": "Each currency gets its own card. You can pick several",
+"Картки для всіх валют уже є": "There are cards for all currencies already",
+"Зняття в банкоматі саме перейде з картки в готівку тієї ж валюти й не порахується як витрата.": "An ATM withdrawal moves from the card to cash of the same currency and does not count as spending.",
+"Окрема картка для кожної валюти": "A separate card for each currency"
 }

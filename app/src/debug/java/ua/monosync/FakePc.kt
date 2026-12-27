@@ -25,7 +25,7 @@ object FakePc {
                 pc = pc.copy(
                     accounts = pc.accounts.filter { a -> p.accounts.none { it.id == a.id } } + p.accounts,
                     txs = pc.txs.filter { it.id !in p.removed && it.id !in fresh } + fresh.values, removed = pc.removed + p.removed,
-                    categories = pc.categories + p.categories - p.dropped, budgets = (pc.budgets + p.budgets).filterValues { it > 0 }, subs = pc.subs + p.subs - p.unsubs,
+                    categories = pc.categories + p.categories - p.dropped, budgets = (pc.budgets + p.budgets).filterValues { it > 0 }, subs = pc.subs + p.subs - p.unsubs, subInfo = pc.subInfo + p.subInfo,
                 )
                 SyncReply(SyncReply.OK, pc)
             }
@@ -46,9 +46,11 @@ object FakePc {
         step("quiet") { app.pc.status.value.changes == 0 }
         db.transactions().byMonoId("d1")!!.let { app.repo.saveTransaction(it.copy(comment = "з телефона")) }
         db.transactions().byMonoId("d2")!!.let { app.repo.deleteTransaction(it) }
+        pc = pc.copy(subInfo = mapOf("netflix" to SSub("Кіно", 31_000, 980, "YEARLY", was = 29_900)))
         pc = pc.copy(txs = pc.txs.filter { it.id != "pc1" }, removed = pc.removed + "pc1")
         step("edits") {
             pc.txs.first { it.id == "d1" }.comment == "з телефона" && pc.txs.none { it.id == "d2" } && db.transactions().byMonoId("pc1")!!.deleted &&
+                db.subscriptions().all().any { it.name == "Кіно" && it.amount == 31_000L && it.period == "YEARLY" } &&
                 db.transactions().everything().none { it.kind == Kind.EXPENSE && !it.deleted && it.description == "Книгарня" }
         }
         if (server.port > 0) Log.i("monosync", "PC-SYNC done")

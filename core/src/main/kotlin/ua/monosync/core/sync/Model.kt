@@ -51,6 +51,10 @@ data class STx(
     val deleted: Boolean = false,
 )
 
+/** A subscription the user changed or dismissed. [was] is the price of its latest charge, it tells apart subscriptions of one merchant. */
+@Serializable
+data class SSub(val name: String, val amount: Long, val currency: Int, val period: String, val hidden: Boolean = false, val was: Long? = null)
+
 const val EXPENSE = "expense"
 const val INCOME = "income"
 const val TRANSFER = "transfer"
@@ -65,6 +69,7 @@ data class Snapshot(
     val categories: Set<String> = emptySet(),
     val budgets: Map<String, Long> = emptyMap(),
     val subs: Set<String> = emptySet(),
+    val subInfo: Map<String, SSub> = emptyMap(),
 ) {
     fun rev(): String = MessageDigest.getInstance("SHA-256").digest(syncJson.encodeToString(this).toByteArray()).joinToString("") { "%02x".format(it) }
 }
@@ -81,9 +86,10 @@ data class Patch(
     val budgets: Map<String, Long> = emptyMap(),
     val subs: Set<String> = emptySet(),
     val unsubs: Set<String> = emptySet(),
+    val subInfo: Map<String, SSub> = emptyMap(),
 ) {
     val isEmpty get() = this == Patch()
-    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + subs.size + unsubs.size
+    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + subs.size + unsubs.size + subInfo.size
 }
 
 /** What the phone remembers of the last sync: which rows are the same and how both sides looked. */

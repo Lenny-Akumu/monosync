@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -128,5 +129,16 @@ fun CardChoice(state: AppState, cards: List<Account>, sel: Account, modifier: Mo
                 }
             }
         }
+        AddCash(state, Modifier.size(72.dp, 63.dp), 20.dp)
+    }
+}
+
+@Composable
+fun AddCash(state: AppState, modifier: Modifier, round: Dp) {
+    val p = LocalPal.current
+    val shape = RoundedCornerShape(round)
+    Column(modifier.clip(shape).border(2.dp, p.line, shape).tap("Додати готівку", lift = true) { state.askCash = "" }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Rounded.Add, tr("Додати готівку"), tint = p.sub, modifier = Modifier.size(20.dp))
+        T("Готівка", color = p.sub, size = 11.sp)
     }
 }

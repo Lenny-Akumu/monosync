@@ -111,7 +111,7 @@ fun TransactionSheet(
     onMarkSubscription: ((TransactionEntity) -> Unit)? = null,
     onReceipt: (Uri, (Result<Receipt>) -> Unit) -> Unit = { _, _ -> },
     scan: Boolean = false,
-    onAddCash: (Currency, Long, (String) -> Unit) -> Unit = { _, _, _ -> },
+    onAddCash: (Map<Currency, Long>, (String) -> Unit) -> Unit = { _, _ -> },
 ) {
     var addCash by rememberSaveable { mutableStateOf(false) }
     var receipt by rememberSaveable { mutableStateOf(initial.receipt) }
@@ -396,7 +396,7 @@ fun TransactionSheet(
         }
     }
 
-    if (addCash) CashDialog(null, accounts, { c, sum -> onAddCash(c, sum) { accountId = it } }, { addCash = false })
+    if (addCash) CashDialog(null, accounts, { sums -> onAddCash(sums) { accountId = it } }, { addCash = false })
     if (newCategory) {
         CategoryDialog(
             initial = null,

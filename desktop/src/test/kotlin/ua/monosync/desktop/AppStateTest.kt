@@ -273,4 +273,25 @@ class AppStateTest {
         assertEquals(listOf(-1, 1, 0), listOf(4, 5, 6).map { sideStep(it, false) })
         assertEquals(listOf(0, 0, -1, 1), listOf(4, 5, 6, 7).map { sideStep(it, true) })
     }
+
+    @Test fun editsOneSubscriptionOfAMerchant() {
+        val s = AppState().apply { resetData() }
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000))))
+        val day = 24 * 3600L
+        val now = System.currentTimeMillis() / 1000
+        s.mergeItems(s.account("c1")!!, (0..3).flatMap { i -> listOf(MonoItem("a$i", now - (5 + 30 * i) * day, "Bro", 5411, -50_000), MonoItem("b$i", now - (15 + 30 * i) * day, "Bro", 5411, -5_000)) })
+        fun row(v: Long) = subRows(s.db).first { it.found.amountMinor == v }
+        assertEquals(2, subRows(s.db).size)
+        s.saveSub(row(50_000), "Спортзал", 60_000, ua.monosync.core.Period.YEARLY)
+        s.saveSub(row(5_000), name = "Хмара")
+        assertEquals(setOf("Спортзал" to 60_000L, "Хмара" to 5_000L), subscriptions(s.db).map { it.name to it.amountMinor }.toSet())
+        assertEquals(ua.monosync.core.Period.YEARLY, row(50_000).shown.period)
+        s.saveSub(row(5_000), "Хмара 2")
+        assertEquals(2, s.db.subInfo.size)
+        s.hideSub(row(50_000))
+        assertEquals(listOf("Хмара 2"), subscriptions(s.db).map { it.name })
+        s.saveSub(row(50_000))
+        assertEquals(2, subscriptions(s.db).size)
+        assertEquals("Спортзал", row(50_000).shown.name)
+    }
 }

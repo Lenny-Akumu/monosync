@@ -82,10 +82,12 @@ data class Prefs(
     val linkKey: String? = null,
     val linkPort: Int = 0,
     val phoneSeen: Long = 0,
+    val phoneName: String = "",
 )
 
 @Serializable
 data class Db(val accounts: List<Account> = emptyList(), val txs: List<Tx> = emptyList(), val removed: Set<String> = emptySet(), val subs: Set<String> = emptySet(),
+    val subInfo: Map<String, ua.monosync.core.sync.SSub> = emptyMap(),
     val id: String = java.util.UUID.randomUUID().toString())
 
 object Store {

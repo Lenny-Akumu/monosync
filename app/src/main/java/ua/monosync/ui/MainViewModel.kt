@@ -312,8 +312,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun syncPc() = viewModelScope.launch { app.pc.run() }
     fun unpairPc() = viewModelScope.launch { app.pc.unpair() }
 
-    fun setCash(currency: Currency, target: Long, done: (String) -> Unit = {}) = viewModelScope.launch {
-        done(repo.setCash(currency, target))
+    fun setCash(sums: Map<Currency, Long>, done: (String) -> Unit = {}) = viewModelScope.launch {
+        sums.map { (c, v) -> repo.setCash(c, v) }.firstOrNull()?.let(done)
         BalanceWidget.refresh(app)
     }
 

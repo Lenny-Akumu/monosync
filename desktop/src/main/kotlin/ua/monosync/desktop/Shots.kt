@@ -62,6 +62,11 @@ object Shots {
         for (i in 1..4) { state.analyticsTab = i; shot(state, File(out, "tab-$i.png")) }
         state.analyticsTab = 0
         state.pairing = ua.monosync.core.sync.Pairing(listOf("192.168.0.10"), 47123, ua.monosync.core.sync.Pairing.newKey(), "PC"); shot(state, File(out, "pair.png")); state.pairing = null
+        state.updatePrefs { it.copy(linkKey = "demo", phoneSeen = System.currentTimeMillis(), phoneName = "Pixel 8") }
+        state.askCash = ""; shot(state, File(out, "cash-add.png")); state.askCash = null
+        state.open(Screen.SUBS); shot(state, File(out, "subs.png"))
+        state.editingSub = subRows(state.db).first(); shot(state, File(out, "sub-edit.png")); state.editingSub = null
+        state.updatePrefs { it.copy(linkKey = null, phoneSeen = 0, phoneName = "") }
         state.open(Screen.BANKS); shot(state, File(out, "banks.png"))
         val t = state.db.txs.first { it.isOut }
         state.setReceipt(t.id, ua.monosync.core.Receipt(listOf(ua.monosync.core.ReceiptItem("Хліб", 4500, "Продукти"), ua.monosync.core.ReceiptItem("Шампунь", 12900, "Краса")), -t.amount, null, "Сільпо", null))

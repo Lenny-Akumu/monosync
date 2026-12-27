@@ -48,3 +48,15 @@ fun rolled(v: Long): Long {
     }
     return if (f.value >= 1f) to else from + ((to - from) * f.value.toDouble()).toLong()
 }
+
+/** Turns the sync arrows while [on]; the last turn is always finished. */
+@Composable
+fun Modifier.turning(on: Boolean): Modifier {
+    val turn = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(on) {
+        val step = androidx.compose.animation.core.tween<Float>(900, easing = androidx.compose.animation.core.LinearEasing)
+        while (on) { turn.animateTo(-360f, step); turn.snapTo(0f) }
+        if (turn.value != 0f) { turn.animateTo(-360f, androidx.compose.animation.core.tween(500)); turn.snapTo(0f) }
+    }
+    return graphicsLayer { rotationZ = turn.value }
+}

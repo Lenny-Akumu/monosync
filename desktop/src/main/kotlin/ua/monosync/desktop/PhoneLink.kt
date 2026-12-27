@@ -58,7 +58,7 @@ fun snapshotOf(db: Db, prefs: Prefs): Snapshot {
                 t.category, joined(t), t.receipt, t.balance?.let { it - (credit[t.accountId] ?: 0) }, t.edited,
             )
         },
-        removed = db.removed, categories = prefs.categories.toSet(), budgets = prefs.budgets, subs = db.subs,
+        removed = db.removed, categories = prefs.categories.toSet(), budgets = prefs.budgets, subs = db.subs, subInfo = db.subInfo,
     )
 }
 
@@ -92,7 +92,7 @@ fun Db.with(p: Patch): Db {
             edited = s.edited || t?.edited == true || (t != null && !same),
         )
     }
-    return copy(accounts = list, txs = old.values.sortedByDescending { it.time }, removed = removed + p.removed, subs = subs + p.subs - p.unsubs)
+    return copy(accounts = list, txs = old.values.sortedByDescending { it.time }, removed = removed + p.removed, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo)
 }
 
 fun Prefs.with(p: Patch): Prefs {
@@ -113,7 +113,7 @@ fun PhonePanel(state: AppState) {
     val p = LocalPal.current
     val on = state.prefs.linkKey != null
     Panel(Modifier.fillMaxWidth()) {
-        T("Телефон", weight = FontWeight.SemiBold)
+        T(state.prefs.phoneName.ifBlank { "Телефон" }, weight = FontWeight.SemiBold)
         T(
             when {
                 !on -> "Операції, картки, категорії й бюджети стануть спільними з застосунком на Android. Дані йдуть напряму через домашню мережу й шифруються."

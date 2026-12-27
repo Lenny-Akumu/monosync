@@ -68,7 +68,27 @@ class LocalFinance(private val state: AppState) : FinanceData {
         .map { AiSub(it.name, it.amountMinor, Currency.byIso(it.currencyIso) ?: Currency.UAH, it.period.name.lowercase(), it.nextCharge) }
 }
 
-fun subscriptions(db: Db): List<DetectedSubscription> { val found = SubscriptionDetector.detect(
+/** A subscription as shown and as it was found in the operations. */
+data class SubRow(val shown: DetectedSubscription, val found: DetectedSubscription, val hidden: Boolean = false)
+
+fun subscriptions(db: Db): List<DetectedSubscription> = subRows(db).filter { !it.hidden }.map { it.shown }
+
+fun subRows(db: Db): List<SubRow> {
+    val list = foundSubs(db)
+    val info = SubscriptionDetector.match(db.subInfo, list) { Triple(it.key, it.currencyIso, it.amountMinor) }.entries.associate { (k, s) -> s to db.subInfo.getValue(k) }
+    return list.map { s ->
+        val e = info[s] ?: return@map SubRow(s, s)
+        val period = Period.byName(e.period)
+        SubRow(
+            s.copy(
+                name = e.name, period = period, amountMinor = if (e.amount == e.was) s.amountMinor else e.amount,
+                nextCharge = if (period == s.period) s.nextCharge else SubscriptionDetector.nextFrom(s.lastCharge, period, System.currentTimeMillis()),
+            ), s, e.hidden,
+        )
+    }
+}
+
+private fun foundSubs(db: Db): List<DetectedSubscription> { val found = SubscriptionDetector.detect(
     db.txs.filter { it.isOut }.map { Charge(it.description, it.time, -it.amount, it.currency, it.accountId, it.mcc == 4899) },
     System.currentTimeMillis(),
 )

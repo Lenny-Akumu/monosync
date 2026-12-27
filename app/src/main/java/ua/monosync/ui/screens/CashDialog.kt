@@ -31,42 +31,52 @@ import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.cur
 import ua.monosync.ui.components.Text
 
-/** Starts a cash account or corrects what is left in [box]. */
+/** Starts cash cards, one for each chosen currency, or corrects what is left in [box]. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CashDialog(box: AccountEntity?, accounts: List<AccountEntity>, onSave: (Currency, Long) -> Unit, onDismiss: () -> Unit) {
+fun CashDialog(box: AccountEntity?, accounts: List<AccountEntity>, onSave: (Map<Currency, Long>) -> Unit, onDismiss: () -> Unit) {
     val free = Currency.entries.filter { c -> accounts.none { it.id == CashBox.id(c) && !it.hidden } }
-    var currency by rememberSaveable { mutableStateOf(box?.cur ?: free.firstOrNull { it == Currency.UAH } ?: free.firstOrNull() ?: Currency.UAH) }
-    var text by rememberSaveable { mutableStateOf(box?.balance?.takeIf { it > 0 }?.let { Money.toDecimal(it).toPlainString() } ?: "") }
-    val sum = if (text.isBlank()) 0L else Money.parseMinor(text)
+    var sums by rememberSaveable {
+        mutableStateOf(
+            if (box != null) mapOf(box.cur to (box.balance?.takeIf { it > 0 }?.let { Money.toDecimal(it).toPlainString() } ?: ""))
+            else free.take(1).associateWith { "" }
+        )
+    }
+    val parsed = Currency.entries.filter { it in sums }.associateWith { c -> sums.getValue(c).let { if (it.isBlank()) 0L else Money.parseMinor(it) } }
+    val ok = parsed.isNotEmpty() && parsed.values.all { it != null }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (box == null) "Додати готівку" else "Скільки готівки зараз?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { v -> text = v.filter { it.isDigit() || it == '.' || it == ',' }.take(12) },
-                    label = { Text("Готівки на руках") },
-                    placeholder = { Text("0,00") },
-                    suffix = { Text(currency.symbol) },
-                    textStyle = TextStyle(fontSize = 24.sp, fontFeatureSettings = "tnum"),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (box == null && free.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    free.forEach { c -> FilterChip(selected = c == currency, onClick = { currency = c }, label = { Text(c.code) }) }
+                if (box == null) {
+                    Text(if (free.isEmpty()) "Картки для всіх валют уже є" else "Для кожної валюти буде окрема картка. Можна вибрати кілька", style = MaterialTheme.typography.bodyMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        free.forEach { c -> FilterChip(selected = c in sums, onClick = { sums = if (c in sums) sums - c else sums + (c to "") }, label = { Text(c.code) }) }
+                    }
+                }
+                parsed.keys.forEach { c ->
+                    OutlinedTextField(
+                        value = sums[c].orEmpty(),
+                        onValueChange = { v -> sums = sums + (c to v.filter { it.isDigit() || it == '.' || it == ',' }.take(12)) },
+                        label = { Text("Готівка ${c.code}") },
+                        placeholder = { Text("0,00") },
+                        suffix = { Text(c.symbol) },
+                        textStyle = TextStyle(fontSize = 20.sp, fontFeatureSettings = "tnum"),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 Text(
-                    if (box == null) "Це окремий рахунок зі своїм залишком. Зняття в банкоматі перейде з картки сюди й не порахується як витрата."
+                    if (box == null) "Зняття в банкоматі саме перейде з картки в готівку тієї ж валюти й не порахується як витрата."
                     else "Різниця запишеться як уточнення й не потрапить у витрати.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { sum?.let { onSave(currency, it) }; onDismiss() }, enabled = sum != null) { Text(if (box == null) "Додати" else "Зберегти") } },
+        confirmButton = { TextButton(onClick = { onSave(parsed.mapValues { it.value!! }); onDismiss() }, enabled = ok) { Text(if (box == null) "Додати" else "Зберегти") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
     )
 }

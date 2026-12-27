@@ -82,23 +82,23 @@ fun Panel(modifier: Modifier = Modifier, padding: Dp = 20.dp, content: @Composab
 }
 
 @Composable
-fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, primary: Boolean = false) {
+fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, primary: Boolean = false, spin: Boolean = false) {
     val p = LocalPal.current
     Row(
         modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (primary) p.accent else p.panel2).tap(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        icon?.let { Icon(it, null, tint = if (primary) p.onAccent else p.ink, modifier = Modifier.size(18.dp)) }
+        icon?.let { Icon(it, null, tint = if (primary) p.onAccent else p.ink, modifier = Modifier.size(18.dp).turning(spin)) }
         T(text, color = if (primary) p.onAccent else p.ink, weight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-fun IconBtn(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = LocalPal.current.ink) {
+fun IconBtn(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = LocalPal.current.ink, spin: Boolean = false) {
     Box(
         Modifier.size(40.dp).clip(CircleShape).background(LocalPal.current.panel2).tap(label, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, tr(label), tint = tint, modifier = Modifier.size(20.dp)) }
+    ) { Icon(icon, tr(label), tint = tint, modifier = Modifier.size(20.dp).turning(spin)) }
 }
 
 fun screenIcon(s: Screen): ImageVector = when (s) {
@@ -166,6 +166,7 @@ fun Sidebar(state: AppState) {
                 }
             }
         }
+        PhoneDot(state, slim)
         SyncDot(state, slim)
     }
 }
@@ -208,6 +209,35 @@ private fun AccountRow(state: AppState, a: Account?, title: String, amount: Stri
     if (a != null && !a.isJar) CardMenu(state, a) { row() } else row()
 }
 
+/** The paired phone and when it last came; without one, the way to pair it. */
+@Composable
+private fun PhoneDot(state: AppState, slim: Boolean) {
+    val p = LocalPal.current
+    val on = state.prefs.linkKey != null
+    val name = state.prefs.phoneName.ifBlank { "Телефон" }
+    val sub = when {
+        !on -> null
+        state.phoneBusy -> "Синхронізую…"
+        state.prefs.phoneSeen > 0 -> "Синхронізовано ${timeOf(state.prefs.phoneSeen)}"
+        else -> "Чекаю на телефон"
+    }
+    val click = { if (on && state.prefs.phoneSeen > 0) state.open(Screen.SETTINGS) else state.pair() }
+    val icon = @Composable { size: Int ->
+        Icon(if (state.phoneBusy) Icons.Rounded.Sync else Icons.Rounded.PhoneAndroid, null, tint = if (on && state.prefs.phoneSeen > 0) p.accent else p.sideSub, modifier = Modifier.size(size.dp).turning(state.phoneBusy))
+    }
+    if (slim) Box(Modifier.size(40.dp).clip(CircleShape).tap(if (on) name else "Під'єднати телефон", onClick = click), contentAlignment = Alignment.Center) { icon(20) }
+    else Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = click).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        icon(18)
+        Column {
+            T(if (on) name else "Під'єднати телефон", color = if (on) p.sideInk else p.sideSub, size = 12.sp, weight = FontWeight.Medium)
+            sub?.let { T(it, color = p.sideSub, size = 11.sp) }
+        }
+    }
+}
+
 @Composable
 fun SyncDot(state: AppState, slim: Boolean) {
     val p = LocalPal.current
@@ -221,7 +251,7 @@ fun SyncDot(state: AppState, slim: Boolean) {
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { state.sync() }.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(Icons.Rounded.Sync, tr("Синхронізувати"), tint = p.sideSub, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Sync, tr("Синхронізувати"), tint = p.sideSub, modifier = Modifier.size(18.dp).turning(state.syncStatus != null))
             T(text, color = p.sideSub, size = 12.sp, maxLines = 2)
         }
     }
@@ -238,7 +268,7 @@ fun SyncMenu(state: AppState, content: @Composable () -> Unit) = ContextMenuArea
 }) { content() }
 
 @Composable
-fun SyncBtn(state: AppState, tint: Color = LocalPal.current.ink) = SyncMenu(state) { IconBtn(Icons.Rounded.Sync, "Синхронізувати", { state.sync() }, tint) }
+fun SyncBtn(state: AppState, tint: Color = LocalPal.current.ink) = SyncMenu(state) { IconBtn(Icons.Rounded.Sync, "Синхронізувати", { state.sync() }, tint, spin = state.syncStatus != null) }
 
 /** Right-click menu for a card: edit, move, hide, make primary. */
 @Composable

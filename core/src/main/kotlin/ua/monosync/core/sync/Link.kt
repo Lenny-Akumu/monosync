@@ -52,7 +52,7 @@ data class Pairing(val hosts: List<String>, val port: Int, val key: String, val 
 }
 
 @Serializable
-data class SyncRequest(val op: String, val rev: String = "", val patch: Patch? = null)
+data class SyncRequest(val op: String, val rev: String = "", val patch: Patch? = null, val device: String = "")
 
 @Serializable
 data class SyncReply(val status: String, val snapshot: Snapshot? = null) {

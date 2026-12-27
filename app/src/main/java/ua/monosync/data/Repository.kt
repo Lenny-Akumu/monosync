@@ -624,7 +624,7 @@ class Repository(
             db.accounts().upsert(
                 AccountEntity(
                     id = id, name = if (first) "Готівка" else "Готівка ${currency.code}", cardKey = id, type = CashBox.TYPE, currency = currency.iso,
-                    balance = target, confirmed = true, skin = CashBox.SKIN, sortOrder = 100 + db.accounts().all().size,
+                    balance = target, confirmed = true, skin = CashBox.skin(currency), sortOrder = 100 + db.accounts().all().size,
                 )
             )
         } else if (old.hidden) db.accounts().upsert(old.copy(hidden = false))
@@ -1210,7 +1210,7 @@ class Repository(
         val existing = db.subscriptions().all().firstOrNull { it.key == key }
         val next = rollForward(Period.MONTHLY.next(tx.time, ZoneId.systemDefault()), Period.MONTHLY, System.currentTimeMillis())
         if (existing != null) {
-            db.subscriptions().update(existing.copy(dismissed = false, lastCharge = maxOf(existing.lastCharge, tx.time)))
+            db.subscriptions().update(existing.copy(dismissed = false, userEdited = existing.userEdited || existing.dismissed, lastCharge = maxOf(existing.lastCharge, tx.time)))
         } else {
             db.subscriptions().insert(
                 SubscriptionEntity(

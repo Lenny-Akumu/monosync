@@ -6,7 +6,19 @@ import kotlin.math.abs
 object CashBox {
     const val TYPE = "cash"
     const val PREFIX = "cash:"
-    const val SKIN = "preset:green"
+
+    /** Each currency has its own card colour. */
+    fun skin(currency: Currency) = "preset:" + when (currency) {
+        Currency.UAH -> "green"
+        Currency.EUR -> "violet"
+        Currency.USD -> "blue"
+        Currency.GBP -> "red"
+        Currency.PLN -> "pink"
+        Currency.CHF -> "yellow"
+        Currency.NOK -> "iron"
+        Currency.SEK -> "platinum"
+        Currency.DKK -> "black"
+    }
 
     fun id(currency: Currency) = PREFIX + currency.code
     fun isCash(accountId: String?) = accountId?.startsWith(PREFIX) == true

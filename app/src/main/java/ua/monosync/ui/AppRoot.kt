@@ -682,7 +682,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onReceipt = { uri, done -> vm.readReceipt(uri, done) },
             onDismiss = { newTxAt = null; newTxFor = null; newTxKind = Kind.EXPENSE; scanNew = false },
             scan = scanNew,
-            onAddCash = { cur, sum, done -> vm.setCash(cur, sum, done) },
+            onAddCash = { sums, done -> vm.setCash(sums, done) },
         )
     } }
     openAccount?.let { fresh -> key(fresh.id) {
@@ -703,7 +703,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onCash = { cashFor = fresh.id },
         )
     } }
-    cashFor?.let { id -> CashDialog(accounts.firstOrNull { it.id == id }, accounts, { cur, sum -> vm.setCash(cur, sum) }, { cashFor = null }) }
+    cashFor?.let { id -> CashDialog(accounts.firstOrNull { it.id == id }, accounts, { vm.setCash(it) }, { cashFor = null }) }
 }
 
 @Composable
