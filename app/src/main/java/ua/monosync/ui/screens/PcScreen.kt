@@ -32,6 +32,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import ua.monosync.core.sync.Pairing
 import ua.monosync.data.PcStatus
 import ua.monosync.i18n.tr
+import ua.monosync.ui.Busy
 import ua.monosync.ui.components.Group
 import ua.monosync.ui.components.GroupDivider
 import ua.monosync.ui.components.SectionLabel
