@@ -12,6 +12,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ua.monosync.core.Receipt
+import ua.monosync.core.SubscriptionDetector
+import ua.monosync.core.StatementException
+import ua.monosync.core.StatementImport
+import ua.monosync.core.StatementRow
+import ua.monosync.core.ai.readReceipt
+import kotlinx.coroutines.swing.Swing
 import ua.monosync.core.Currency
 import ua.monosync.core.Mcc
 import ua.monosync.core.ai.AiClient
@@ -22,12 +29,12 @@ import ua.monosync.core.ai.FinanceChat
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class Screen(val title: String) { HOME("Головна"), OPS("Операції"), ANALYTICS("Аналітика"), SUBS("Підписки"), CARDS("Картки"), JARS("Банки"), AI("ШІ"), SETTINGS("Налаштування") }
+enum class Screen(val title: String) { HOME("Головна"), OPS("Операції"), ANALYTICS("Аналітика"), SUBS("Підписки"), CARDS("Картки"), JARS("Банки"), BANKS("Мої банки"), AI("ШІ"), SETTINGS("Налаштування") }
 
 class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
     var prefs by mutableStateOf(Store.loadPrefs())
         private set
-    var db by mutableStateOf(Store.loadDb())
+    var db by mutableStateOf(fixCurrencies(Store.loadDb()))
         private set
     var screen by mutableStateOf(Screen.HOME)
     var selectedTx by mutableStateOf<String?>(null)
@@ -39,6 +46,28 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val io = Dispatchers.IO.limitedParallelism(1)
 
+    var analyticsTab by mutableStateOf(0)
+    var quit: () -> Unit = {}
+    var ops by mutableStateOf(OpsFilter())
+    var back by mutableStateOf<Screen?>(null)
+    var draft by mutableStateOf<Tx?>(null)
+
+    /** Opens the operations behind a number or a chart bar. */
+    fun drill(f: OpsFilter, account: String? = null) {
+        back = screen.takeIf { it != Screen.OPS }
+        ops = f; accountFilter = account; selectedTx = null; draft = null; screen = Screen.OPS
+    }
+
+    fun open(s: Screen) {
+        if (s == Screen.OPS) { ops = OpsFilter(); selectedTx = null }
+        back = null; draft = null; screen = s
+    }
+
+    fun openTx(t: Tx) {
+        if (screen != Screen.OPS) { back = screen; ops = OpsFilter(); accountFilter = null }
+        draft = null; selectedTx = t.id; screen = Screen.OPS
+    }
+    val mode: Mode get() = Mode.byId(prefs.mode)
     val style: Style get() = Style.byId(prefs.style)
     val cards: List<Account> get() = db.accounts.filter { !it.isJar }.sortedBy { it.order }
     val homeCards: List<Account> get() = cards.filter { !it.hidden }
@@ -71,6 +100,10 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         updatePrefs { it.copy(style = s.id) }
         if (s == Style.PANES && screen == Screen.HOME) screen = Screen.OPS
     }
+    fun setMode(m: Mode) = updatePrefs { it.copy(mode = m.id) }
+    fun toggleSection(id: String) = updatePrefs { it.copy(closed = if (id in it.closed) it.closed - id else it.closed + id) }
+    fun toggleSide(now: Boolean) = updatePrefs { it.copy(slim = !now) }
+    fun setBudget(cat: String, v: Long?) = updatePrefs { it.copy(budgets = if (v == null || v <= 0) it.budgets - cat else it.budgets + (cat to v)) }
     fun setLang(l: String) { updatePrefs { it.copy(lang = l) }; I18n.apply(l) }
 
     // cards
@@ -126,13 +159,33 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun setNote(txId: String, note: String) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(note = note.ifBlank { null }) else it }) }
     fun setCategory(txId: String, cat: String?) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(category = cat) else it }) }
 
+    fun saveTx(t: Tx) = updateDb { d -> d.copy(txs = (d.txs.filter { it.id != t.id } + t).sortedByDescending { it.time }) }
+
+    /** The id is remembered, so that the next sync or statement does not bring the operation back. */
+    fun removeTx(id: String) = updateDb { d -> d.copy(txs = d.txs.filter { it.id != id }, removed = d.removed + id) }
+
+    fun newTx() {
+        val a = account(accountFilter)?.takeIf { !it.isJar } ?: homeCards.firstOrNull() ?: cards.firstOrNull() ?: run { message = "Спершу додай картку"; return }
+        draft = Tx("own:" + java.util.UUID.randomUUID(), a.id, System.currentTimeMillis(), "", amount = 0, currency = a.currency, kind = "expense", edited = true)
+    }
+
+    fun addCategory(name: String): String {
+        val n = name.trim()
+        categories.firstOrNull { it.equals(n, true) || tr(it).equals(n, true) }?.let { return it }
+        updatePrefs { it.copy(categories = it.categories + n) }
+        return n
+    }
+
+    fun toggleSub(t: Tx) = updateDb { d -> SubscriptionDetector.key(t.description).let { k -> d.copy(subs = if (k in d.subs) d.subs - k else d.subs + k) } }
+
     fun category(t: Tx): String = when {
+        t.isTransfer -> "Переказ"
         t.category != null -> t.category
         t.amount > 0 -> "Надходження"
         else -> Mcc.group(t.mcc)?.title ?: Mcc.groupForMerchant(t.description)?.title ?: "Інше"
     }
 
-    val categories: List<String> get() = (Mcc.groups.map { it.title } + "Інше").distinct()
+    val categories: List<String> get() = (Mcc.groups.map { it.title } + "Інше" + prefs.categories).distinct()
 
     fun resetData() { dropChat(); updateDb { Db() }; updatePrefs { it.copy(lastSync = 0, demo = false) } }
 
@@ -157,7 +210,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 mergeClient(client)
                 val now = System.currentTimeMillis() / 1000
                 val from = syncFrom(prefs.lastSync, now)
-                val targets = cards
+                val targets = cards.filter { !it.isBank }
                 targets.forEachIndexed { i, acc ->
                     if (i > 0) for (s in 60 downTo 1) { syncStatus = "Ліміт Monobank: ще $s с"; delay(1000) }
                     syncStatus = "Виписка ${acc.name} (${i + 1}/${targets.size})"
@@ -190,17 +243,158 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             Account(id = j.id, name = prev?.takeIf { it.renamed }?.name ?: j.title, currency = j.currencyCode, balance = j.balance, isJar = true, goal = j.goal,
                 color = prev?.color ?: -1, order = prev?.order ?: (100 + i), renamed = prev?.renamed ?: false)
         }
-        d.copy(accounts = fresh)
+        d.copy(accounts = fresh + d.accounts.filter { it.isBank })
     }
 
-    private fun mergeItems(acc: Account, items: List<MonoItem>) = updateDb { d ->
+    internal fun mergeItems(acc: Account, items: List<MonoItem>) = updateDb { d ->
         val known = d.txs.associateBy { it.id }
-        val added = items.map { m ->
+        val added = items.filter { it.id !in d.removed }.map { m ->
             val prev = known[m.id]
-            Tx(m.id, acc.id, m.time * 1000, m.description, m.mcc, m.amount, m.currencyCode, m.balance, m.comment, prev?.note, prev?.category)
+            val foreign = m.currencyCode.takeIf { it != acc.currency }
+            if (prev?.edited == true) prev.copy(balance = m.balance)
+            else Tx(m.id, acc.id, m.time * 1000, m.description, m.mcc, m.amount, acc.currency, m.balance, m.comment, prev?.note, prev?.category, prev?.receipt,
+                prev?.kind, prev?.transferId, if (foreign != null) m.operationAmount else null, foreign)
         }
         val ids = added.map { it.id }.toSet()
-        d.copy(txs = (d.txs.filter { it.id !in ids } + added).sortedByDescending { it.time })
+        d.copy(txs = pairTransfers((d.txs.filter { it.id !in ids } + added).sortedByDescending { it.time }))
+    }
+
+    // other banks
+    class Imported(val added: Int, val skipped: Int)
+
+    /** Adds statement rows; a file that overlaps an earlier one brings no duplicates. */
+    fun importRows(source: String, bank: String, rows: List<StatementRow>): Imported {
+        if (prefs.demo) { updateDb { Db() }; updatePrefs { it.copy(demo = false, lastSync = 0) } }
+        var added = 0; var skipped = 0
+        // Banks export both newest and oldest first; same-day rows without a time keep the file's order.
+        val ordered = (if (rows.first().time > rows.last().time) rows.reversed() else rows).sortedBy { it.time }
+        updateDb { d ->
+            added = 0; skipped = 0
+            val accounts = d.accounts.toMutableList()
+            val known = d.txs.mapTo(HashSet(d.removed)) { it.id }
+            val newest = d.txs.groupBy { it.accountId }.mapValues { (_, l) -> l.maxOf { it.time } }
+            val repeats = HashMap<String, Int>()
+            val fresh = ArrayList<Tx>()
+            for (r in ordered) {
+                val print = "$source|${r.card}|${r.currency}|${r.time}|${r.amountMinor}|${r.description}"
+                val n = repeats.merge(print, 1, Int::plus)!!
+                val id = "imp:" + sha256((if (n > 1) "$print|$n" else print).toByteArray()).take(32)
+                if (id in known) { skipped++; continue }
+                val i = bankAccount(accounts, source, bank, r.card, r.currency)
+                val a = accounts[i]
+                fresh += Tx(id, a.id, r.time, r.description, r.mcc ?: 0, r.amountMinor, a.currency, r.balanceMinor, opAmount = r.operationMinor, opCurrency = r.operationCurrency?.iso)
+                if (r.balanceMinor != null && r.time >= (newest[a.id] ?: 0)) accounts[i] = a.copy(balance = r.balanceMinor!!)
+                added++
+            }
+            d.copy(accounts = accounts, txs = pairTransfers((d.txs + fresh).sortedByDescending { it.time }))
+        }
+        return Imported(added, skipped)
+    }
+
+    private fun bankAccount(list: MutableList<Account>, source: String, bank: String, card: String?, cur: Currency?): Int {
+        val mine = list.indices.filter { list[it].id.startsWith("bank:$source:") && (cur == null || list[it].currency == cur.iso) }
+        (if (card == null) mine.singleOrNull() ?: mine.firstOrNull { list[it].id.startsWith("bank:$source:main:") }
+        else mine.firstOrNull { list[it].id.startsWith("bank:$source:$card:") })?.let { return it }
+        val c = cur ?: Currency.UAH
+        list += Account(
+            "bank:$source:${card ?: "main"}:${c.code}", if (card != null) "$bank •$card" else bank, c.iso, type = "bank",
+            maskedPan = card?.takeIf { it.length == 4 && it.all(Char::isDigit) }, order = 200 + list.size,
+        )
+        return list.lastIndex
+    }
+
+    var importing by mutableStateOf<String?>(null)
+        private set
+
+    fun importStatement(source: String, bank: String, file: java.io.File) {
+        if (importing != null) return
+        importing = source
+        scope.launch {
+            message = try {
+                val r = withContext(Dispatchers.IO) { importRows(source, bank, StatementImport.read(file.readBytes())) }
+                if (r.added == 0) "Нових операцій у виписці немає" else "Додано операцій: ${r.added}, вже були: ${r.skipped}"
+            } catch (e: StatementException) {
+                e.message
+            } catch (e: Exception) {
+                "Не вдалося прочитати файл"
+            } finally {
+                importing = null
+            }
+        }
+    }
+
+    fun removeBank(source: String) = updateDb { d ->
+        val ids = d.accounts.filter { it.id.startsWith("bank:$source:") }.mapTo(HashSet()) { it.id }
+        d.copy(accounts = d.accounts.filter { it.id !in ids }, txs = d.txs.filter { it.accountId !in ids })
+    }
+
+    // receipts
+    private val bills = java.util.concurrent.ConcurrentHashMap<String, Receipt>()
+    fun bill(t: Tx): Receipt? = t.receipt?.let { r -> bills[r] ?: Receipt.fromJson(r)?.also { bills[r] = it } }
+
+    /** Money spent in the operation by category, from the receipt when there is one. */
+    fun parts(t: Tx): Map<String, Long> = category(t).let { main ->
+        bill(t)?.split(-t.amount, main, cur(t))?.mapKeys { it.key ?: main } ?: mapOf(main to -t.amount)
+    }
+
+    fun setReceipt(txId: String, r: Receipt?) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(receipt = r?.toJson()) else it }) }
+
+    var reading by mutableStateOf<String?>(null)
+        private set
+    var receiptError by mutableStateOf<Pair<String, String>?>(null)
+        private set
+
+    fun readReceipt(txId: String, file: java.io.File) {
+        if (reading != null) return
+        reading = txId; receiptError = null
+        val config = aiConfig
+        scope.launch {
+            try {
+                if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ на його вкладці")
+                setReceipt(txId, withContext(Dispatchers.IO) {
+                    val jpeg = photoJpeg(file.readBytes())
+                    config.open().run { try { readReceipt(jpeg, categories.associateWith { it }) } finally { close() } }
+                })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                receiptError = txId to (e.message ?: e.javaClass.simpleName)
+            } finally {
+                reading = null
+            }
+        }
+    }
+
+    // updates
+    var update by mutableStateOf<UpdateState>(UpdateState.Idle)
+        internal set
+    var updateHidden by mutableStateOf(false)
+
+    fun checkUpdate(quiet: Boolean = false) {
+        if (Updater.version == null || update is UpdateState.Busy || update is UpdateState.Checking) return
+        if (!quiet) update = UpdateState.Checking
+        scope.launch(Dispatchers.IO) {
+            val res = runCatching { Updater.latest() }
+            val r = res.getOrNull()
+            if (r != null && r.code > Updater.version!!) {
+                if (update !is UpdateState.Available) updateHidden = false
+                update = UpdateState.Available(r)
+            } else if (!quiet) update = if (res.isFailure) UpdateState.Failed("Не вдалося перевірити оновлення") else UpdateState.Latest
+        }
+    }
+
+    fun installUpdate(r: Release) {
+        if (update is UpdateState.Busy) return
+        update = UpdateState.Busy(r, 0f)
+        scope.launch(Dispatchers.IO) {
+            try {
+                flush()
+                Updater.install(r) { update = UpdateState.Busy(r, it) }
+                withContext(Dispatchers.Swing) { quit() }
+            } catch (e: Exception) {
+                update = UpdateState.Failed(e.message ?: "Не вдалося оновити", r)
+            }
+        }
     }
 
     // ai
@@ -282,10 +476,17 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun txs(filter: String = "all", query: String = "", account: String? = accountFilter): List<Tx> {
         val q = query.trim().lowercase()
         return db.txs.filter { t ->
-            (account == null || t.accountId == account) &&
-                when (filter) { "out" -> t.amount < 0; "in" -> t.amount > 0; else -> true } &&
-                (q.isEmpty() || t.description.lowercase().contains(q) || category(t).lowercase().contains(q) || (t.note?.lowercase()?.contains(q) == true) ||
+            (account == null || t.accountId == account || t.transferId == account) &&
+                when (filter) { "out" -> t.isOut; "in" -> t.isIn; "transfer" -> t.isTransfer; else -> true } &&
+                (q.isEmpty() || t.description.lowercase().contains(q) || category(t).lowercase().contains(q) || bill(t)?.items?.any { it.name.lowercase().contains(q) } == true || (t.note?.lowercase()?.contains(q) == true) || (t.comment?.lowercase()?.contains(q) == true) ||
                     ua.monosync.core.Money.format(kotlin.math.abs(t.amount), cur(t)).contains(q))
+        }
+    }
+
+    fun shown(): List<Tx> = ops.let { f ->
+        txs(f.kind, f.query).filter { t ->
+            (f.category == null || (t.isOut && f.category in parts(t)) || (!t.isOut && f.category == category(t))) &&
+                (f.currency == null || t.currency == f.currency) && (f.from == null || day(t) >= f.from) && (f.to == null || day(t) <= f.to)
         }
     }
 
@@ -293,24 +494,54 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun spentIn(ym: java.time.YearMonth, currency: Int = 980): Long {
         val a = monthStart(ym); val b = monthStart(ym.plusMonths(1))
-        return db.txs.filter { it.time in a until b && it.amount < 0 && it.currency == currency }.sumOf { -it.amount }
+        return db.txs.filter { it.time in a until b && it.isOut && it.currency == currency }.sumOf { -it.amount }
     }
 
     fun earnedIn(ym: java.time.YearMonth, currency: Int = 980): Long {
         val a = monthStart(ym); val b = monthStart(ym.plusMonths(1))
-        return db.txs.filter { it.time in a until b && it.amount > 0 && it.currency == currency }.sumOf { it.amount }
+        return db.txs.filter { it.time in a until b && it.isIn && it.currency == currency }.sumOf { it.amount }
     }
 
     fun byCategory(ym: java.time.YearMonth, currency: Int = 980): List<Pair<String, Long>> {
         val a = monthStart(ym); val b = monthStart(ym.plusMonths(1))
-        return db.txs.filter { it.time in a until b && it.amount < 0 && it.currency == currency }
-            .groupBy { category(it) }.map { (k, v) -> k to v.sumOf { -it.amount } }.sortedByDescending { it.second }
+        return db.txs.filter { it.time in a until b && it.isOut && it.currency == currency }
+            .flatMap { parts(it).entries }.groupBy({ it.key }, { it.value }).map { (k, v) -> k to v.sum() }.sortedByDescending { it.second }
     }
 
     fun day(t: Tx): LocalDate = java.time.Instant.ofEpochMilli(t.time).atZone(ZoneId.systemDefault()).toLocalDate()
 }
 
 class ChatLine(val mine: Boolean, val text: String, val error: Boolean = false)
+
+data class OpsFilter(
+    val kind: String = "all", val category: String? = null, val from: LocalDate? = null, val to: LocalDate? = null,
+    val query: String = "", val currency: Int? = null,
+) {
+    companion object {
+        fun month(ym: java.time.YearMonth, kind: String = "out", category: String? = null, currency: Int? = null, query: String = "") =
+            OpsFilter(kind, category, ym.atDay(1), ym.atEndOfMonth(), query, currency)
+    }
+}
+
+/** Earlier versions stored the operation's currency next to the sum in the account's one. */
+internal fun fixCurrencies(d: Db): Db {
+    val cur = d.accounts.associate { it.id to it.currency }
+    return d.copy(txs = d.txs.map { t -> cur[t.accountId]?.takeIf { it != t.currency }?.let { t.copy(currency = it, opCurrency = t.currency) } ?: t })
+}
+
+/** Marks both sides of a move between own cards, so that it is neither spending nor income. */
+internal fun pairTransfers(txs: List<Tx>): List<Tx> {
+    val free = txs.filter { it.kind == null && !it.edited && it.category == null }
+    val ins = free.filter { it.amount > 0 }.toMutableList()
+    val pairs = HashMap<String, String>()
+    fun close(a: Tx, b: Tx) = if (a.currency == b.currency) -a.amount == b.amount
+    else (a.opCurrency == b.currency && a.opAmount?.let { kotlin.math.abs(it) } == b.amount) || (b.opCurrency == a.currency && b.opAmount?.let { kotlin.math.abs(it) } == -a.amount)
+    for (o in free) if (o.amount < 0 && (o.mcc == 4829 || o.mcc == 0)) {
+        val i = ins.filter { it.accountId != o.accountId && kotlin.math.abs(it.time - o.time) <= 5 * 60_000L && close(o, it) }.minByOrNull { kotlin.math.abs(it.time - o.time) } ?: continue
+        ins -= i; pairs[o.id] = i.accountId; pairs[i.id] = o.accountId
+    }
+    return if (pairs.isEmpty()) txs else txs.map { t -> pairs[t.id]?.let { t.copy(kind = "transfer", transferId = it) } ?: t }
+}
 
 fun Account.available() = balance + creditLimit
 

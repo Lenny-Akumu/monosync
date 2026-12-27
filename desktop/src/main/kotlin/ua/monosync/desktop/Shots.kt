@@ -14,6 +14,7 @@ object Shots {
         val state = AppState()
         state.setLang("uk")
         state.loadDemo(); state.message = null
+        state.updatePrefs { it.copy(snow = false) }
         val plan = Style.entries.flatMap { s -> listOf(Screen.HOME, Screen.OPS, Screen.CARDS, Screen.ANALYTICS, Screen.SETTINGS).map { s to it } }
         for ((style, screen) in plan) {
             state.setStyle(style); state.screen = screen; state.editing = null
@@ -30,6 +31,24 @@ object Shots {
         state.setStyle(Style.PANES); state.screen = Screen.CARDS; state.editing = state.cards.first()
         shot(state, File(out, "editor.png"))
         state.editing = null
+        for (style in Style.entries) for (mode in listOf(Mode.LIGHT, Mode.DARK)) {
+            state.setStyle(style); state.setMode(mode)
+            for (screen in listOf(if (style == Style.PANES) Screen.OPS else Screen.HOME, Screen.ANALYTICS)) { state.open(screen); shot(state, File(out, "${style.id}-${mode.id}-${screen.name.lowercase()}.png")) }
+        }
+        state.setMode(Mode.LIGHT); state.setStyle(Style.PANES)
+        state.setBudget("Продукти", 600000); state.setBudget("Транспорт", 100000)
+        state.open(Screen.ANALYTICS)
+        for (i in 1..4) { state.analyticsTab = i; shot(state, File(out, "tab-$i.png")) }
+        state.analyticsTab = 0
+        state.open(Screen.BANKS); shot(state, File(out, "banks.png"))
+        val t = state.db.txs.first { it.isOut }
+        state.setReceipt(t.id, ua.monosync.core.Receipt(listOf(ua.monosync.core.ReceiptItem("Хліб", 4500, "Продукти"), ua.monosync.core.ReceiptItem("Шампунь", 12900, "Краса")), -t.amount, null, "Сільпо", null))
+        state.openTx(t); shot(state, File(out, "receipt.png"))
+        state.draft = t; shot(state, File(out, "form.png"))
+        state.drill(OpsFilter.month(java.time.YearMonth.now(), "out", "Продукти")); state.toggleSection("accounts"); shot(state, File(out, "drill.png"))
+        state.toggleSide(false); state.updatePrefs { it.copy(snow = true) }; state.setMode(Mode.DARK)
+        state.update = UpdateState.Available(Release(99, "1.0.99", "", "", 0, null, "")); shot(state, File(out, "slim-snow-update.png"))
+        state.update = UpdateState.Idle; state.setMode(Mode.STYLE); state.updatePrefs { it.copy(snow = false, slim = null) }
         state.setLang("en"); state.setStyle(Style.CLASSIC); state.screen = Screen.HOME
         shot(state, File(out, "en-classic-home.png"))
         state.setLang("uk")
@@ -38,8 +57,8 @@ object Shots {
 
     private fun shot(state: AppState, f: File) {
         ImageComposeScene(1440, 900, Density(1f)) { App(state) }.use { scene ->
-            scene.render(0); scene.render(500_000_000)
-            val img = scene.render(1_000_000_000)
+            for (i in 0..24) scene.render(i * 100_000_000L)
+            val img = scene.render(2_500_000_000)
             f.writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
     }

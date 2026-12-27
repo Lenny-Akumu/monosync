@@ -110,4 +110,69 @@ class AppStateTest {
         assertEquals(false, tr("Виписка Чорна (1/3)").any { it in '\u0400'..'\u04FF' })
         I18n.apply("uk")
     }
+
+    private fun row(time: Long, amount: Long, name: String, card: String? = "1234", balance: Long? = null) =
+        ua.monosync.core.StatementRow(time = time, amountMinor = amount, description = name, card = card, currency = ua.monosync.core.Currency.UAH, balanceMinor = balance)
+
+    @Test fun statementImport() {
+        val s = AppState().apply { resetData() }
+        val rows = listOf(row(3000, -500, "Кава", balance = 9500), row(2000, -100, "Метро", balance = 10000), row(2000, -100, "Метро", balance = 10100))
+        s.importRows("privat", "ПриватБанк", rows).let { assertEquals(3, it.added) }
+        s.importRows("privat", "ПриватБанк", rows).let { assertEquals(0, it.added); assertEquals(3, it.skipped) }
+        val a = s.cards.single()
+        assertEquals(9500, a.balance); assertEquals("ПриватБанк •1234", a.name)
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("a", type = "black"))))
+        assertEquals(2, s.cards.size)
+        s.removeTx(s.db.txs.first().id)
+        assertEquals(0, s.importRows("privat", "ПриватБанк", rows).added)
+        s.removeBank("privat")
+        assertEquals(listOf("a"), s.cards.map { it.id }); assertTrue(s.db.txs.isEmpty())
+    }
+
+    @Test fun currenciesAndTransfers() {
+        val s = AppState().apply { resetData() }
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("uah", type = "black"), MonoAccount("eur", currencyCode = 978, type = "black"))))
+        val now = System.currentTimeMillis() / 1000
+        s.mergeItems(s.account("uah")!!, listOf(MonoItem("1", now, "Переказ на картку", 4829, -100000, 978, -2000), MonoItem("2", now - 50, "Сільпо", 5411, -2000, 980, -2000)))
+        assertEquals(980, s.db.txs.first { it.id == "1" }.currency)
+        assertEquals(2, s.db.txs.count { it.isOut })
+        s.mergeItems(s.account("eur")!!, listOf(MonoItem("3", now + 1, "З Чорної картки", 4829, 2000, 980, 100000)))
+        assertTrue(s.db.txs.filter { it.id != "2" }.all { it.isTransfer })
+        assertEquals(2000, s.spentIn(java.time.YearMonth.now()))
+        val old = Db(listOf(Account("uah", "Ч")), listOf(Tx("1", "uah", 1, "x", amount = -100000, currency = 978)))
+        fixCurrencies(old).txs.single().let { assertEquals(980, it.currency); assertEquals(978, it.opCurrency) }
+    }
+
+    @Test fun editsSurviveSync() {
+        val s = AppState().apply { resetData() }
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("a", type = "black"))))
+        val items = listOf(MonoItem("1", 1000, "Кава", 5814, -500), MonoItem("2", 1001, "Чай", 5814, -300))
+        s.mergeItems(s.account("a")!!, items)
+        s.saveTx(s.db.txs.first { it.id == "1" }.copy(description = "Кава з Олею", amount = -700, edited = true))
+        s.removeTx("2")
+        s.mergeItems(s.account("a")!!, items)
+        s.db.txs.single().let { assertEquals("Кава з Олею", it.description); assertEquals(-700, it.amount) }
+    }
+
+    @Test fun drillAndStats() {
+        val s = fresh()
+        val ym = java.time.YearMonth.now().minusMonths(1)
+        val st = statsOf(s, ym, ua.monosync.core.Currency.UAH)
+        assertEquals(s.spentIn(ym), st.spent); assertEquals(st.spent, st.days.sum()); assertEquals(st.spent, st.cats.sumOf { it.spent })
+        val c = st.cats.first()
+        s.drill(OpsFilter.month(ym, "out", c.name, 980))
+        assertEquals(c.count, s.shown().size); assertEquals(c.spent, s.shown().sumOf { -it.amount })
+        val t = s.shown().first()
+        s.toggleSub(t)
+        assertTrue(subscriptions(s.db).any { it.name == t.description })
+        assertEquals("Нова", s.addCategory(" Нова ")); assertTrue("Нова" in s.categories)
+    }
+
+    @Test fun newestRelease() {
+        fun rel(tag: String, vararg n: String) = """{"tag_name":"$tag","assets":[${n.joinToString { """{"name":"$it","browser_download_url":"u/$it","digest":"sha256:ab"}""" }}]}"""
+        val body = "[" + listOf(rel("v1.0.90", "a.apk"), rel("desktop-v1.0.9", "MonoSync-1.0.9.msi"), rel("desktop-v1.0.12", "monosync_1.0.12_amd64.deb", "MonoSync-1.0.12.msi")).joinToString() + "]"
+        Updater.pick(body, Setup.MSI)!!.let { assertEquals(12, it.code); assertEquals("ab", it.sha256); assertEquals("MonoSync-1.0.12.msi", it.file) }
+        assertEquals(null, Updater.pick(body, Setup.PACMAN))
+        assertEquals(null, Updater.pick(body, null))
+    }
 }

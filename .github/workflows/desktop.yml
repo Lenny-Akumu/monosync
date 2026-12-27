@@ -59,6 +59,9 @@ jobs:
             su b -c "cd /pkg && makepkg --nodeps --noconfirm"'
           cp arch/*.pkg.tar.zst out/
 
+      - name: Update from the app itself
+        run: bash .github/scripts/self-update.sh
+
       - uses: actions/upload-artifact@v4
         with: { name: desktop-linux, path: out/* }
 
@@ -89,6 +92,16 @@ jobs:
           Copy-Item desktop/build/compose/binaries/main/msi/*.msi "out/MonoSync-$env:APP_VERSION.msi"
           Copy-Item desktop/build/compose/binaries/main/exe/*.exe "out/MonoSync-$env:APP_VERSION-setup.exe"
           Compress-Archive -Path desktop/build/compose/binaries/main/app/MonoSync -DestinationPath out/MonoSync-windows-portable.zip
+
+      - name: Next version for the update check
+        shell: bash
+        run: |
+          cp -r desktop/build/compose/binaries/main/app/MonoSync base
+          cd desktop && ./gradlew --no-daemon packageMsi -PappVersion=1.0.60000
+
+      - name: Update from the app itself
+        shell: pwsh
+        run: .github/scripts/self-update.ps1
 
       - uses: actions/upload-artifact@v4
         with: { name: desktop-windows, path: out/* }

@@ -1,10 +1,17 @@
 package ua.monosync.desktop
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -18,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,7 +66,7 @@ fun Panel(modifier: Modifier = Modifier, padding: Dp = 20.dp, content: @Composab
     val shape = RoundedCornerShape(p.radius.dp)
     Column(
         modifier.clip(shape).background(p.panel)
-            .then(if (p.glass) Modifier.border(1.dp, Color.White.copy(alpha = 0.7f), shape) else Modifier)
+            .then(if (p.glass) Modifier.border(1.dp, p.edge, shape) else Modifier)
             .padding(padding),
         content = content,
     )
@@ -68,7 +76,7 @@ fun Panel(modifier: Modifier = Modifier, padding: Dp = 20.dp, content: @Composab
 fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, primary: Boolean = false) {
     val p = LocalPal.current
     Row(
-        modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (primary) p.accent else p.panel2).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (primary) p.accent else p.panel2).tap(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         icon?.let { Icon(it, null, tint = if (primary) p.onAccent else p.ink, modifier = Modifier.size(18.dp)) }
@@ -79,7 +87,7 @@ fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: 
 @Composable
 fun IconBtn(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = LocalPal.current.ink) {
     Box(
-        Modifier.size(40.dp).clip(CircleShape).background(LocalPal.current.panel2).clickable(onClickLabel = tr(label), onClick = onClick),
+        Modifier.size(40.dp).clip(CircleShape).background(LocalPal.current.panel2).tap(label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, tr(label), tint = tint, modifier = Modifier.size(20.dp)) }
 }
@@ -91,6 +99,7 @@ fun screenIcon(s: Screen): ImageVector = when (s) {
     Screen.SUBS -> Icons.Rounded.EventRepeat
     Screen.CARDS -> Icons.Rounded.CreditCard
     Screen.JARS -> Icons.Rounded.Savings
+    Screen.BANKS -> Icons.Rounded.AccountBalance
     Screen.AI -> Icons.Rounded.AutoAwesome
     Screen.SETTINGS -> Icons.Rounded.Settings
 }
@@ -99,54 +108,72 @@ fun screenIcon(s: Screen): ImageVector = when (s) {
 fun Sidebar(state: AppState) {
     val p = LocalPal.current
     val screens = if (state.style == Style.PANES) Screen.entries.filter { it != Screen.HOME } else Screen.entries
-    if (p.rail) {
-        Column(
-            Modifier.width(88.dp).fillMaxHeight().background(p.side).padding(vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            T("ms", color = p.accent, size = 18.sp, weight = FontWeight.Black, modifier = Modifier.padding(bottom = 14.dp))
+    val slim = state.prefs.slim ?: p.rail
+    val shape = RoundedCornerShape(if (p.glass) 28.dp else 0.dp)
+    val width by animateDpAsState(if (slim) (if (p.glass) 104.dp else 80.dp) else 252.dp, tween(260))
+    val align = if (slim) Alignment.CenterHorizontally else Alignment.Start
+    Column(
+        Modifier.width(width).fillMaxHeight()
+            .then(if (p.glass) Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 12.dp).clip(shape).background(p.side).border(1.dp, p.edge, shape) else Modifier.background(p.side))
+            .padding(horizontal = 14.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = align,
+    ) {
+        Row(Modifier.padding(bottom = 14.dp).then(if (slim) Modifier else Modifier.fillMaxWidth().padding(start = 12.dp)), verticalAlignment = Alignment.CenterVertically) {
+            if (!slim) T(when (state.style) { Style.PREMIUM -> "Cash"; Style.GLASS -> "Гроші"; else -> "monosync" }, color = p.sideInk, size = 22.sp, weight = FontWeight.Black, modifier = Modifier.weight(1f))
+            Box(Modifier.size(40.dp).clip(CircleShape).tap(if (slim) "Розгорнути меню" else "Згорнути меню") { state.toggleSide(slim) }, contentAlignment = Alignment.Center) {
+                Icon(if (slim) Icons.Rounded.Menu else Icons.Rounded.MenuOpen, tr(if (slim) "Розгорнути меню" else "Згорнути меню"), tint = p.sideSub, modifier = Modifier.size(22.dp))
+            }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = align) {
             screens.forEach { s ->
                 val on = state.screen == s
-                Box(
-                    Modifier.size(52.dp).clip(CircleShape).background(if (on) p.sideOn else Color.Transparent).clickable(onClickLabel = tr(s.title)) { state.screen = s },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(screenIcon(s), tr(s.title), tint = if (on) p.sideOnInk else p.sideSub) }
+                val fill by animateColorAsState(if (on) p.sideOn else p.sideOn.copy(alpha = 0f))
+                val ink by animateColorAsState(if (on) p.sideOnInk else p.sideSub)
+                if (slim) Box(Modifier.size(48.dp).clip(CircleShape).background(fill).tap(s.title) { state.open(s) }, contentAlignment = Alignment.Center) {
+                    Icon(screenIcon(s), tr(s.title), tint = ink)
+                } else Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(fill).tap { state.open(s) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(screenIcon(s), null, tint = ink, modifier = Modifier.size(20.dp))
+                    T(s.title, color = ink, weight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                }
             }
-            Spacer(Modifier.weight(1f))
-            SyncDot(state)
+            if (state.style == Style.PANES) {
+                Spacer(Modifier.height(10.dp))
+                if (slim) state.cards.forEachIndexed { i, a ->
+                    val on = state.accountFilter == a.id
+                    Box(Modifier.size(48.dp, 36.dp).clip(RoundedCornerShape(10.dp)).background(if (on) p.sideOn else Color.Transparent).tap(a.name) { state.drill(OpsFilter(), a.id) }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(30.dp, 20.dp).clip(RoundedCornerShape(5.dp)).background(cardBrush(a, i)))
+                    }
+                } else {
+                    AccountRow(state, null, "Усі рахунки", null, state.accountFilter == null)
+                    Section(state, "accounts", "РАХУНКИ", state.cards, 0)
+                    Section(state, "jars", "БАНКИ", state.jars, state.cards.size)
+                }
+            }
         }
-        return
+        SyncDot(state, slim)
     }
-    val shape = RoundedCornerShape(if (p.glass) 28.dp else 0.dp)
-    Column(
-        Modifier.width(252.dp).fillMaxHeight()
-            .then(if (p.glass) Modifier.padding(16.dp).clip(shape).background(p.side).border(1.dp, Color.White.copy(alpha = 0.7f), shape) else Modifier.background(p.side))
-            .padding(horizontal = 14.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+}
+
+@Composable
+private fun Section(state: AppState, id: String, title: String, list: List<Account>, from: Int) {
+    if (list.isEmpty()) return
+    val p = LocalPal.current
+    val open = id !in state.prefs.closed
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = tr(if (open) "Згорнути" else "Розгорнути")) { state.toggleSection(id) }.padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(Modifier.padding(start = 12.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            T(if (state.style == Style.PREMIUM || state.style == Style.GLASS) "Гроші" else "monosync", color = p.sideInk, size = 22.sp, weight = FontWeight.Black, modifier = Modifier.weight(1f))
+        T(title, color = p.sideSub, size = 12.sp, weight = FontWeight.SemiBold)
+        T("${list.size}", color = p.sideSub, size = 12.sp, modifier = Modifier.weight(1f))
+        Icon(Icons.Rounded.ExpandMore, null, tint = p.sideSub, modifier = Modifier.size(18.dp).rotate(animateFloatAsState(if (open) 180f else 0f).value))
+    }
+    AnimatedVisibility(open) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            list.forEachIndexed { i, a -> AccountRow(state, a, a.name, Money.formatShort(a.available(), state.cur(a)), state.accountFilter == a.id, from + i) }
         }
-        screens.forEach { s ->
-            val on = state.screen == s
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) p.sideOn else Color.Transparent)
-                    .clickable { state.screen = s }.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(screenIcon(s), null, tint = if (on) p.sideOnInk else p.sideSub, modifier = Modifier.size(20.dp))
-                T(s.title, color = if (on) p.sideOnInk else p.sideSub, weight = if (on) FontWeight.SemiBold else FontWeight.Medium)
-            }
-        }
-        if (state.style == Style.PANES) {
-            T("РАХУНКИ", color = p.sideSub, size = 12.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 6.dp))
-            AccountRow(state, null, "Усі рахунки", null, state.accountFilter == null)
-            (state.cards + state.jars).forEachIndexed { i, a ->
-                AccountRow(state, a, a.name, Money.formatShort(a.available(), state.cur(a)), state.accountFilter == a.id, i)
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        SyncDot(state)
     }
 }
 
@@ -156,7 +183,7 @@ private fun AccountRow(state: AppState, a: Account?, title: String, amount: Stri
     val row = @Composable {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) p.sideOn else Color.Transparent)
-                .clickable { state.accountFilter = a?.id; state.screen = Screen.OPS }.padding(horizontal = 12.dp, vertical = 8.dp),
+                .tap { state.drill(OpsFilter(), a?.id) }.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(Modifier.size(30.dp, 20.dp).clip(RoundedCornerShape(5.dp)).background(if (a == null) cardBrushPlain(p) else cardBrush(a, index)))
@@ -170,10 +197,10 @@ private fun AccountRow(state: AppState, a: Account?, title: String, amount: Stri
 private fun cardBrushPlain(p: Pal) = androidx.compose.ui.graphics.SolidColor(p.line)
 
 @Composable
-fun SyncDot(state: AppState) {
+fun SyncDot(state: AppState, slim: Boolean) {
     val p = LocalPal.current
     val text = state.syncStatus ?: if (state.prefs.demo) "Демо-дані" else if (state.prefs.lastSync > 0) "Оновлено ${timeOf(state.prefs.lastSync)}" else "Ще не синхронізовано"
-    if (p.rail) {
+    if (slim) {
         IconBtn(Icons.Rounded.Sync, "Синхронізувати", { state.sync() }, tint = p.sideInk)
         return
     }
@@ -206,7 +233,7 @@ fun CardView(state: AppState, a: Account, index: Int, modifier: Modifier = Modif
     CardMenu(state, a) {
         Column(
             modifier.shadow(10.dp, shape).clip(shape).background(cardBrush(a, index))
-                .clickable { state.accountFilter = a.id; state.screen = Screen.OPS }.padding(if (compact) 16.dp else 22.dp),
+                .tap(lift = true) { state.drill(OpsFilter(), a.id) }.padding(if (compact) 16.dp else 22.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 T(a.name, color = Color.White, weight = FontWeight.SemiBold, size = 15.sp, modifier = Modifier.weight(1f))
@@ -214,7 +241,7 @@ fun CardView(state: AppState, a: Account, index: Int, modifier: Modifier = Modif
             }
             Spacer(Modifier.weight(1f))
             T("Баланс", color = Color.White.copy(alpha = 0.8f), size = 12.sp)
-            T(Money.format(a.available(), state.cur(a)), color = Color.White, size = if (compact) 22.sp else 30.sp, weight = FontWeight.Bold)
+            T(Money.format(rolled(a.available()), state.cur(a)), color = Color.White, size = if (compact) 22.sp else 30.sp, weight = FontWeight.Bold)
             creditSplit(state, a)?.let { T(it, color = Color.White.copy(alpha = 0.85f), size = 12.sp) }
             a.maskedPan?.let { T("•••• " + it.takeLast(4), color = Color.White.copy(alpha = 0.85f), size = 12.sp, modifier = Modifier.padding(top = 2.dp)) }
         }

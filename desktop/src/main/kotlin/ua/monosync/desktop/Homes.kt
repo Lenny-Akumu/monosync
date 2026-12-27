@@ -3,6 +3,7 @@ package ua.monosync.desktop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -35,7 +36,7 @@ private fun RecentPanel(state: AppState, modifier: Modifier, title: String = "О
     Panel(modifier) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             T(title, weight = FontWeight.SemiBold, size = 16.sp, modifier = Modifier.weight(1f))
-            T("Усі", color = p.accent, weight = FontWeight.SemiBold, modifier = Modifier.clickableNoRipple { state.accountFilter = null; state.screen = Screen.OPS })
+            T("Усі", color = p.accent, weight = FontWeight.SemiBold, modifier = Modifier.clickableNoRipple { state.drill(OpsFilter()) })
         }
         val list = state.db.txs.take(count)
         if (list.isEmpty()) Empty(state)
@@ -47,9 +48,10 @@ private fun RecentPanel(state: AppState, modifier: Modifier, title: String = "О
 private fun SearchHeader(state: AppState, title: String, sub: String) {
     var q by remember { mutableStateOf("") }
     Header(title, sub) {
-        SearchBox(q, { q = it }, Modifier.width(280.dp), hint = "Пошук операцій")
+        SearchBox(q, { q = it }, Modifier.width(280.dp).onEnter { if (q.isNotBlank()) state.drill(OpsFilter(query = q)) }, hint = "Пошук операцій")
+        if (q.isNotBlank()) IconBtn(Icons.Rounded.ArrowForward, "Знайти", { state.drill(OpsFilter(query = q)) })
         IconBtn(Icons.Rounded.Sync, "Синхронізувати", { state.sync() })
-        Btn("Картки", { state.screen = Screen.CARDS }, icon = Icons.Rounded.Edit)
+        Btn("Картки", { state.open(Screen.CARDS) }, icon = Icons.Rounded.Edit)
     }
 }
 
@@ -64,7 +66,7 @@ private fun ClassicHome(state: AppState) {
             RecentPanel(state, Modifier.weight(1.5f))
             Panel(Modifier.weight(1f)) {
                 T("Витрати за місяць", weight = FontWeight.SemiBold, size = 16.sp)
-                T(Money.format(state.spentIn(YearMonth.now())), size = 28.sp, weight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+                T(Money.format(rolled(state.spentIn(YearMonth.now()))), size = 28.sp, weight = FontWeight.Bold, modifier = Modifier.tap("Операції") { state.drill(OpsFilter.month(YearMonth.now(), currency = 980)) }.padding(vertical = 8.dp))
                 CategoryBars(state, YearMonth.now())
             }
         }
@@ -86,9 +88,9 @@ private fun BentoHome(state: AppState) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 T(monthTitle() + " ${YearMonth.now().year}", color = p.sub, size = 13.sp)
-                T(Money.format(total), size = 52.sp, weight = FontWeight.Black)
+                T(Money.format(rolled(total)), size = 52.sp, weight = FontWeight.Black)
             }
-            Btn("Картки", { state.screen = Screen.CARDS }, icon = Icons.Rounded.Edit)
+            Btn("Картки", { state.open(Screen.CARDS) }, icon = Icons.Rounded.Edit)
             Spacer(Modifier.width(10.dp))
             Btn("Синхронізувати", { state.sync() }, icon = Icons.Rounded.Sync, primary = true)
         }
@@ -97,7 +99,8 @@ private fun BentoHome(state: AppState) {
         Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Panel(Modifier.weight(1f).height(420.dp)) {
                 T("Витрати за рік", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 14.dp))
-                Bars((11 downTo 0).map { YearMonth.now().minusMonths(it.toLong()) }.map { monthLabel(it) to state.spentIn(it) }, Modifier.fillMaxSize())
+                val months = (11 downTo 0).map { YearMonth.now().minusMonths(it.toLong()) }
+                Bars(months.map { monthLabel(it) to state.spentIn(it) }, Modifier.fillMaxSize()) { state.drill(OpsFilter.month(months[it], currency = 980)) }
             }
             RecentPanel(state, Modifier.weight(1f), count = 7)
         }
@@ -128,16 +131,16 @@ private fun PremiumHome(state: AppState) {
             }
             if (sel == null) { Empty(state); return@Column }
             T("Баланс картки" + (sel.maskedPan?.let { " •• " + it.takeLast(4) } ?: ""), color = p.sub, size = 13.sp, modifier = Modifier.padding(top = 28.dp))
-            T(Money.format(sel.available(), state.cur(sel)), size = 80.sp, weight = FontWeight.Black)
+            T(Money.format(rolled(sel.available()), state.cur(sel)), size = 80.sp, weight = FontWeight.Black)
             creditSplit(state, sel)?.let { T(it, color = p.sub) }
             Row(Modifier.padding(vertical = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Btn("Операції", { state.accountFilter = sel.id; state.screen = Screen.OPS })
+                Btn("Операції", { state.drill(OpsFilter(), sel.id) })
                 Btn("Редагувати", { state.editing = sel }, icon = Icons.Rounded.Edit)
                 Btn("Зробити основною", { state.makePrimary(sel.id) })
             }
             Panel(Modifier.fillMaxWidth()) {
                 T("Витрати за місяць", weight = FontWeight.SemiBold)
-                T(Money.format(state.spentIn(YearMonth.now())), size = 26.sp, weight = FontWeight.Bold, modifier = Modifier.padding(vertical = 6.dp))
+                T(Money.format(rolled(state.spentIn(YearMonth.now()))), size = 26.sp, weight = FontWeight.Bold, modifier = Modifier.tap("Операції") { state.drill(OpsFilter.month(YearMonth.now(), currency = 980)) }.padding(vertical = 6.dp))
                 CategoryBars(state, YearMonth.now(), 4)
             }
         }
@@ -158,7 +161,7 @@ private fun GlassHome(state: AppState) {
             RecentPanel(state, Modifier.weight(1.4f), title = "Останні операції")
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Panel(Modifier.fillMaxWidth()) { T("Категорії", weight = FontWeight.SemiBold); CategoryBars(state, YearMonth.now(), 4) }
-                state.jars.take(2).forEach { j -> Panel(Modifier.fillMaxWidth()) { JarBody(state, j) } }
+                state.jars.take(2).forEach { j -> Panel(Modifier.fillMaxWidth().tap(lift = true) { state.drill(OpsFilter(query = j.name)) }) { JarBody(state, j) } }
             }
         }
     }
@@ -173,3 +176,7 @@ fun Modifier.pointerHoverIconHand() = this.then(Modifier.pointerHoverIcon(androi
 
 @Composable
 fun Modifier.horizontalScrollCompat() = this.then(Modifier.horizontalScroll(rememberScrollState()))
+
+fun Modifier.onEnter(f: () -> Unit) = this.onPreviewKeyEvent { e ->
+    (e.key == Key.Enter || e.key == Key.NumPadEnter).also { if (it && e.type == KeyEventType.KeyDown) f() }
+}

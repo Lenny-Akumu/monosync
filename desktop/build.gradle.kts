@@ -40,15 +40,17 @@ tasks.processResources {
 compose.desktop {
     application {
         mainClass = "ua.monosync.desktop.MainKt"
+        jvmArgs("-Dmonosync.version=$appVersion")
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "MonoSync"
             packageVersion = appVersion
             description = "Облік операцій Monobank"
             vendor = "MonoSync"
-            modules("java.net.http", "jdk.crypto.ec", "java.logging", "java.naming", "java.sql", "java.management", "jdk.unsupported")
+            modules("java.net.http", "jdk.crypto.ec", "java.logging", "java.naming", "java.sql", "java.management", "jdk.unsupported", "jdk.localedata")
             windows {
                 menu = true
+                iconFile.set(project.file("icon.ico"))
                 shortcut = true
                 perUserInstall = true
                 upgradeUuid = "6b4f3e2a-9c1d-4b7e-8a55-2f0c1d9e7a31"
