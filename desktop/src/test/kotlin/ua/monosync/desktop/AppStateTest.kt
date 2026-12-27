@@ -294,4 +294,23 @@ class AppStateTest {
         assertEquals(2, subscriptions(s.db).size)
         assertEquals("Спортзал", row(50_000).shown.name)
     }
+
+    @Test fun monthNumbersFollowTheFilters() {
+        val s = AppState().apply { resetData() }
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000), MonoAccount("c2", 5_000))))
+        val now = System.currentTimeMillis() / 1000
+        s.mergeItems(s.account("c1")!!, listOf(MonoItem("a", now, "Shop", 5411, -7_000), MonoItem("b", now, "Bus", 4111, -1_000), MonoItem("c", now, "Pay", 0, 50_000)))
+        s.mergeItems(s.account("c2")!!, listOf(MonoItem("d", now, "Shop", 5411, -500)))
+        val day = java.time.LocalDate.now().dayOfMonth - 1
+        assertEquals(8_500L to 50_000L, monthSums(s).let { it.spent to it.income })
+        assertEquals(8_500L, monthSums(s).days[day])
+        s.accountFilter = "c1"
+        assertEquals(8_000L, monthSums(s).spent)
+        s.ops = OpsFilter(category = "Продукти")
+        assertEquals(7_000L, monthSums(s).spent)
+        assertEquals(listOf("Продукти" to 7_000L, "Транспорт" to 1_000L), monthSums(s).categories)
+        val before = java.time.YearMonth.now().minusMonths(1)
+        s.ops = OpsFilter(from = before.atDay(1), to = before.atEndOfMonth())
+        assertEquals(before to 0L, monthSums(s).let { it.ym to it.spent })
+    }
 }

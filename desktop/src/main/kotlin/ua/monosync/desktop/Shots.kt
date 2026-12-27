@@ -71,6 +71,7 @@ object Shots {
         val t = state.db.txs.first { it.isOut }
         state.setReceipt(t.id, ua.monosync.core.Receipt(listOf(ua.monosync.core.ReceiptItem("Хліб", 4500, "Продукти"), ua.monosync.core.ReceiptItem("Шампунь", 12900, "Краса")), -t.amount, null, "Сільпо", null))
         state.openTx(t); shot(state, File(out, "receipt.png"))
+        opsCheck(state, out, t)
         state.draft = t; shot(state, File(out, "form.png"))
         state.drill(OpsFilter.month(java.time.YearMonth.now(), "out", "Продукти")); state.toggleSection("accounts"); shot(state, File(out, "drill.png"))
         state.toggleSide(false); state.updatePrefs { it.copy(snow = true) }; state.setMode(Mode.DARK)
@@ -125,6 +126,38 @@ object Shots {
         println("RAIL OK")
         state.accountFilter = null
         state.cards.filter { it.isCash }.forEach { state.removeCash(it.id) }
+    }
+
+    /** The page with and without a receipt in every design; a click on a day, a card and a category filters the list. */
+    private fun opsCheck(state: AppState, out: File, bill: Tx) {
+        val cash = state.prefs.cash
+        state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }
+        val plain = state.db.txs.first { it.isOut && it.id != bill.id }
+        shot(state, File(out, "ops-receipt.png"), 1890, 1018); shot(state, File(out, "ops-receipt-small.png"), 1100, 700)
+        state.selectedTx = plain.id
+        shot(state, File(out, "ops-open.png"), 1890, 1018); shot(state, File(out, "ops-open-small.png"), 1100, 700)
+        state.selectedTx = bill.id
+        for (s in listOf(Style.CLASSIC, Style.BENTO, Style.GLASS, Style.PANES)) { state.setStyle(s); shot(state, File(out, "ops-${s.id}.png")) }
+        state.setStyle(Style.PREMIUM); state.open(Screen.OPS)
+        ImageComposeScene(1890, 1018, Density(1f)) { App(state) }.use { scene ->
+            var t = 0L
+            fun frames(n: Int) = repeat(n) { t += 50_000_000L; scene.render(t) }
+            fun click(x: Float, y: Float) {
+                scene.sendPointerEvent(PointerEventType.Move, Offset(x, y), timeMillis = t / 1_000_000); frames(1)
+                scene.sendPointerEvent(PointerEventType.Press, Offset(x, y), timeMillis = t / 1_000_000, buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary); frames(1)
+                scene.sendPointerEvent(PointerEventType.Release, Offset(x, y), timeMillis = t / 1_000_000, button = PointerButton.Primary); frames(20)
+            }
+            frames(30)
+            click(1650f, 135f)
+            check(state.accountFilter == state.cards.first().id) { "card not picked: ${state.accountFilter}" }
+            click(1650f, 135f)
+            check(state.accountFilter == null) { "card not released" }
+            click(500f, 440f); click(500f, 440f + 60f)
+            check(state.selectedTx != null) { "operation not opened" }
+            File(out, "ops-click.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        }
+        state.updatePrefs { it.copy(cash = cash) }; state.accountFilter = null; state.setStyle(Style.CLASSIC); state.openTx(bill)
+        println("OPS OK")
     }
 
     /** Pulls the first card by its handle below the second one. */

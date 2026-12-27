@@ -62,14 +62,12 @@ fun App(state: AppState) {
                         } }
                     }
                 }
-                Column(Modifier.align(Alignment.BottomEnd).padding(24.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    UpdateBar(state, Modifier)
-                    AnimatedVisibility(state.aiConfig.ready && state.screen != Screen.AI, enter = fadeIn() + scaleIn(initialScale = 0.7f), exit = fadeOut() + scaleOut(targetScale = 0.7f)) { AiButton(state) }
-                }
+                UpdateBar(state, Modifier.align(Alignment.BottomEnd).padding(24.dp))
                 state.editing?.let { e -> state.account(e.id)?.let { CardEditor(state, it) } }
                 state.editingSub?.let { SubDialog(state, it) }
                 if (state.askPeriod) PeriodDialog(state)
                 state.pairing?.let { PairDialog(state, it) }
+                state.draft?.let { FormSheet(state, it) }
                 state.askCash?.let { CashDialog(state, state.account(it)) }
                 if (state.prefs.snow) Snowfall(p.dark)
                 val msg = state.message
@@ -106,13 +104,5 @@ fun main(args: Array<String>) {
             DisposableEffect(Unit) { val stop = mouseSteps(state::goBack, state::goForward); onDispose(stop) }
             App(state)
         }
-    }
-}
-
-@Composable
-private fun AiButton(state: AppState) {
-    val p = LocalPal.current
-    Box(Modifier.size(58.dp).shadow(12.dp, CircleShape).clip(CircleShape).background(p.accent).tap("Чат з ШІ", lift = true) { state.open(Screen.AI) }, contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.AutoAwesome, tr("Чат з ШІ"), tint = p.onAccent, modifier = Modifier.size(26.dp))
     }
 }

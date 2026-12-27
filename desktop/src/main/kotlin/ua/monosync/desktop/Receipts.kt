@@ -1,9 +1,27 @@
 package ua.monosync.desktop
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,40 +63,65 @@ fun photoJpeg(bytes: ByteArray): ByteArray {
     return s.makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG, 88)!!.bytes
 }
 
+private object Torn : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = with(density) {
+        val r = 26.dp.toPx(); val d = 9.dp.toPx()
+        val n = (size.width / (d * 2)).roundToInt().coerceAtLeast(1); val step = size.width / n
+        Outline.Generic(Path().apply {
+            moveTo(0f, r); quadraticTo(0f, 0f, r, 0f); lineTo(size.width - r, 0f); quadraticTo(size.width, 0f, size.width, r)
+            lineTo(size.width, size.height - d)
+            for (i in 0 until n) { lineTo(size.width - step * (i + 0.5f), size.height); lineTo(size.width - step * (i + 1), size.height - d) }
+            close()
+        })
+    }
+}
+
 @Composable
-fun ReceiptPanel(state: AppState, t: Tx) {
-    val p = LocalPal.current
-    val r = state.bill(t)
+private fun Dashes() = Canvas(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(2.dp)) {
+    drawLine(Color(0xFFD5D8D5), Offset(0f, 1f), Offset(size.width, 1f), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))
+}
+
+/** The receipt of [t] on white paper, in every theme. */
+@Composable
+fun ReceiptPaper(state: AppState, t: Tx, modifier: Modifier, onClose: () -> Unit) {
+    val r = state.bill(t) ?: return
     val cur = state.cur(t)
+    val p = LocalPal.current.copy(panel = Color.White, panel2 = Color(0xFFEEF0EE), ink = Color(0xFF111111), sub = Color(0xFF6B6B6B), line = Color(0xFFD5D8D5), link = Color(0xFF00702A), bad = Color(0xFFBA1A1A), dark = false)
     var editing by remember(t.id) { mutableStateOf<Int?>(null) }
-    Panel(Modifier.fillMaxWidth().padding(top = 18.dp), padding = 16.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            T(if (r == null) "Чек" else "Чек · " + Plural.uk(r.items.size, "позиція", "позиції", "позицій"), weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            when {
-                state.reading == t.id -> T("Читаю чек…", color = p.sub)
-                r != null -> Btn("Прибрати", { state.setReceipt(t.id, null) })
-                else -> Btn("Вибрати фото", { pickFile("Чек", "jpg", "jpeg", "png", "webp")?.let { state.readReceipt(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)
-            }
-        }
-        if (r == null) T("ШІ прочитає позиції й розкладе суму по категоріях. Фото надсилається у вибраний сервіс ШІ й не зберігається в застосунку.", color = p.sub, size = 12.sp, maxLines = 3, modifier = Modifier.padding(top = 6.dp))
-        state.receiptError?.takeIf { it.first == t.id }?.let { T(it.second, color = p.bad, size = 13.sp, maxLines = 4, modifier = Modifier.padding(top = 8.dp)) }
-        r?.items?.forEachIndexed { i, item ->
-            Row(Modifier.fillMaxWidth().clickable { editing = if (editing == i) null else i }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    var sure by remember(t.id) { mutableStateOf(false) }
+    CompositionLocalProvider(LocalPal provides p) {
+        Column(modifier.shadow(6.dp, Torn).clip(Torn).background(Color.White).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Column(Modifier.weight(1f)) {
-                    T(item.name, size = 13.sp, maxLines = 2)
-                    T(item.category ?: state.category(t), color = p.link, size = 12.sp)
+                    T(r.store ?: t.description, size = 17.sp, weight = FontWeight.Bold)
+                    T(tr(dayTitle(state.day(t))) + ", " + hm(t.time) + " · " + tr(Plural.uk(r.items.size, "позиція", "позиції", "позицій")), color = p.sub, size = 12.sp)
                 }
-                T(Money.format(item.amount, r.currency ?: cur), size = 13.sp, weight = FontWeight.Medium)
+                if (sure) Btn("Прибрати чек?", { state.setReceipt(t.id, null) })
+                else Box(Modifier.size(32.dp).clip(CircleShape).tap("Прибрати чек") { sure = true }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Delete, tr("Прибрати чек"), tint = p.sub, modifier = Modifier.size(18.dp)) }
+                Box(Modifier.size(32.dp).clip(CircleShape).tap("Закрити", onClick = onClose), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, tr("Закрити"), tint = p.sub, modifier = Modifier.size(18.dp)) }
             }
-            if (editing == i) FlowRowCompat(Modifier.padding(vertical = 6.dp)) {
-                state.categories.forEach { c ->
-                    Chip(c, (item.category ?: state.category(t)) == c) {
-                        state.setReceipt(t.id, r.copy(items = r.items.mapIndexed { n, x -> if (n == i) x.copy(category = c) else x })); editing = null
+            Dashes()
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                r.items.forEachIndexed { i, item ->
+                    val c = item.category ?: state.category(t)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).tap("Категорія: ${tr(c)}") { editing = if (editing == i) null else i }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(categoryTint(c)))
+                        T(item.name, size = 13.sp, maxLines = 2, modifier = Modifier.weight(1f))
+                        T(Money.format(item.amount, r.currency ?: cur), size = 13.sp, weight = FontWeight.SemiBold)
+                    }
+                    if (editing == i) FlowRowCompat(Modifier.padding(vertical = 6.dp)) {
+                        state.categories.forEach { x ->
+                            Chip(x, c == x) { state.setReceipt(t.id, r.copy(items = r.items.mapIndexed { n, y -> if (n == i) y.copy(category = x) else y })); editing = null }
+                        }
                     }
                 }
             }
+            Dashes()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T("Разом", size = 18.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f)); T(Money.format(r.total, r.currency ?: cur), size = 18.sp, weight = FontWeight.Bold)
+            }
+            if ((r.currency ?: cur) == cur && abs(r.total + t.amount) > -t.amount / 100)
+                T("Сума чека ${Money.format(r.total, cur)} не збігається з операцією", color = p.bad, size = 12.sp, maxLines = 2)
         }
-        if (r != null && (r.currency ?: cur) == cur && abs(r.total + t.amount) > -t.amount / 100)
-            T("Сума чека ${Money.format(r.total, cur)} не збігається з операцією", color = p.bad, size = 12.sp, maxLines = 2)
     }
 }

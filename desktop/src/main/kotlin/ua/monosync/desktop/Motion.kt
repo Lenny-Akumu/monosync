@@ -13,7 +13,16 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.hoverable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.delay
 
 /** Click with a hand cursor and a soft press; [lift] also raises the item under the pointer. */
 @Composable
@@ -59,4 +68,22 @@ fun Modifier.turning(on: Boolean): Modifier {
         if (turn.value != 0f) { turn.animateTo(-360f, androidx.compose.animation.core.tween(500)); turn.snapTo(0f) }
     }
     return graphicsLayer { rotationZ = turn.value }
+}
+
+/** Slowly flowing colours behind the AI entry; stands still while the window is in the background. */
+@Composable
+fun Modifier.aiFlow(on: Boolean): Modifier {
+    val p = LocalPal.current
+    val source = remember { MutableInteractionSource() }
+    val hover by source.collectIsHoveredAsState()
+    val night = p.sideInk.luminance() > 0.5f
+    val alpha by animateFloatAsState((if (night) 0.38f else 0.24f) + (if (on) 0.3f else if (hover) 0.12f else 0f), tween(300))
+    val active = LocalWindowInfo.current.isWindowFocused
+    var t by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(active) { while (active) { delay(50); t = (t + 0.05f / 7f) % 1f } }
+    val colors = listOf(p.accent, Color(0xFF1F9DFF), Color(0xFF7C4DFF), Color(0xFFE0459B), p.accent)
+    return hoverable(source).drawBehind {
+        val w = size.width * 1.5f
+        drawRect(Brush.linearGradient(colors, Offset(w * t, 0f), Offset(w * (t + 1f), size.height), TileMode.Repeated), alpha = alpha)
+    }
 }

@@ -1190,5 +1190,12 @@
 "Для кожної валюти буде окрема картка. Можна вибрати кілька": "Each currency gets its own card. You can pick several",
 "Картки для всіх валют уже є": "There are cards for all currencies already",
 "Зняття в банкоматі саме перейде з картки в готівку тієї ж валюти й не порахується як витрата.": "An ATM withdrawal moves from the card to cash of the same currency and does not count as spending.",
-"Окрема картка для кожної валюти": "A separate card for each currency"
+"Окрема картка для кожної валюти": "A separate card for each currency",
+"Між своїми": "Between own cards",
+"Тут за місяць": "Here this month",
+"Прибрати чек": "Remove receipt",
+"Прибрати чек?": "Remove receipt?",
+"Разом": "Total",
+"Категорія: {}": "Category: {}",
+"Фото чека надсилається у вибраний сервіс ШІ й не зберігається в застосунку": "The receipt photo is sent to the chosen AI service and is not stored in the app"
 }

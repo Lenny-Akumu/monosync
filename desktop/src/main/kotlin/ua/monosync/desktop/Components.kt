@@ -141,15 +141,16 @@ fun Sidebar(state: AppState) {
             screens.forEach { s ->
                 val on = state.screen == s
                 val fill by animateColorAsState(if (on) p.sideOn else p.sideOn.copy(alpha = 0f))
-                val ink by animateColorAsState(if (on) p.sideOnInk else p.sideSub)
-                if (slim) Box(Modifier.size(48.dp).clip(CircleShape).background(fill).tap(s.title) { state.open(s) }, contentAlignment = Alignment.Center) {
+                val ink by animateColorAsState(if (s == Screen.AI) p.sideInk else if (on) p.sideOnInk else p.sideSub)
+                val back = if (s == Screen.AI) Modifier.aiFlow(on) else Modifier.background(fill)
+                if (slim) Box(Modifier.size(48.dp).clip(CircleShape).then(back).tap(s.title) { state.open(s) }, contentAlignment = Alignment.Center) {
                     Icon(screenIcon(s), tr(s.title), tint = ink)
                 } else Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(if (p.cash) 24.dp else 14.dp)).background(fill).tap { state.open(s) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(if (p.cash) 24.dp else 14.dp)).then(back).tap { state.open(s) }.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(screenIcon(s), null, tint = ink, modifier = Modifier.size(20.dp))
-                    T(s.title, color = ink, weight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                    T(s.title, color = ink, weight = if (on || s == Screen.AI) FontWeight.SemiBold else FontWeight.Medium)
                 }
             }
             if (state.style == Style.PANES) {
