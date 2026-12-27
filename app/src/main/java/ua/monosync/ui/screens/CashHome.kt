@@ -189,9 +189,9 @@ internal fun CashHome(
             Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 22.dp, bottom = 22.dp)) {
                 RoundAction(Modifier.weight(1f), Icons.Rounded.Add, "Додати", main = true, onClick = onAdd)
                 if (current != null) RoundAction(Modifier.weight(1f), Icons.Rounded.Edit, "Вигляд") { actions.edit(current) }
-                RoundAction(Modifier.weight(1f), Icons.Rounded.Subscriptions, "Підписки", onOpenSubscriptions)
+                RoundAction(Modifier.weight(1f), Icons.Rounded.Subscriptions, "Підписки", onClick = onOpenSubscriptions)
                 if (jars.isNotEmpty()) RoundAction(Modifier.weight(1f), Icons.Rounded.Savings, "Банки") { jarsOpen = !jarsOpen }
-                else RoundAction(Modifier.weight(1f), Icons.Rounded.PieChart, "Аналітика", onAnalytics)
+                else RoundAction(Modifier.weight(1f), Icons.Rounded.PieChart, "Аналітика", onClick = onAnalytics)
             }
         } else item(key = "tiles") {
             val budget = remember(categories) { categories.sumOf { it.budget ?: 0L } }

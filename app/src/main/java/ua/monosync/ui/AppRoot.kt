@@ -368,7 +368,6 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onHomeStyle = { vm.setHomeStyle(it) },
                     onNotifyOnRecord = { vm.setNotifyOnRecord(it) },
                     onSnow = { vm.setSnow(it) },
-                    onCardLean = { vm.setCardLean(it) },
                     onWinterIcon = { vm.setWinterIcon(it) },
                 )
             }
@@ -381,6 +380,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onCashLook = { vm.setCashLook(it) },
                     onDynamicColor = { vm.setDynamicColor(it) },
                     onSnow = { vm.setSnow(it) },
+                    onCardLean = { vm.setCardLean(it) },
                     onWinterIcon = { vm.setWinterIcon(it) },
                 )
             }

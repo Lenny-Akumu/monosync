@@ -4,7 +4,8 @@ $rel = "$w\rel"; $url = 'http://127.0.0.1:8792/releases'
 New-Item -ItemType Directory -Force $rel, "$w\my apps" | Out-Null
 
 function Wait-For($what, $test) {
-    foreach ($i in 1..120) { if (& $test) { Write-Host "$what UPDATED"; return }; Start-Sleep 1 }
+    # Files vanish for a moment while the installer replaces them.
+    foreach ($i in 1..120) { if ($(try { & $test } catch { $false })) { Write-Host "$what UPDATED"; return }; Start-Sleep 1 }
     Get-ChildItem "$env:LOCALAPPDATA\MonoSyncUpdate" -Recurse | ForEach-Object { $_.FullName }
     Get-Content "$env:LOCALAPPDATA\MonoSyncUpdate\updates\install.log" -ErrorAction SilentlyContinue
     throw "$what was not updated"
