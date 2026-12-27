@@ -46,6 +46,7 @@ shot() {
   set -x
 }
 adb logcat -b crash -c || true
+adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
 for look in "cash-tiles premium tiles" "cash-card premium card" "demo-classic classic tiles" "demo-bento bento tiles" "demo-glass glass tiles"; do
   set -- $look
   adb shell am force-stop $PKG

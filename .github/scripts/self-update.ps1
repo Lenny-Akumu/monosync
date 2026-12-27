@@ -9,6 +9,13 @@ function Wait-For($what, $test) {
     Get-Content "$env:LOCALAPPDATA\MonoSyncUpdate\updates\install.log" -ErrorAction SilentlyContinue
     throw "$what was not updated"
 }
+# Not Start-Process -Wait: it also waits for the restarted app, which stays open.
+function Update-App($exe, $what) {
+    $p = Start-Process $exe -ArgumentList '--self-update', $url -PassThru -NoNewWindow
+    $null = $p.Handle
+    if (-not $p.WaitForExit(180000)) { throw "${what}: update did not finish" }
+    if ($p.ExitCode -ne 0) { throw "${what}: update failed to start" }
+}
 function Stop-App { Get-Process MonoSync -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2 }
 
 Copy-Item -Recurse base "$w\next\MonoSync"
@@ -20,8 +27,7 @@ Start-Sleep 3
 
 $app = "$w\my apps\MonoSync"
 Copy-Item -Recurse base $app
-$p = Start-Process "$app\MonoSync.exe" -ArgumentList '--self-update', $url -PassThru -Wait -NoNewWindow
-if ($p.ExitCode -ne 0) { throw 'portable: update failed to start' }
+Update-App "$app\MonoSync.exe" portable
 Wait-For 'PORTABLE' { (Test-Path "$app\app\marker") -and (Get-Process MonoSync -ErrorAction SilentlyContinue) }
 Stop-App
 
@@ -29,8 +35,7 @@ $msi = (Get-ChildItem "out\MonoSync-$env:APP_VERSION.msi").FullName
 Start-Process msiexec -ArgumentList "/i `"$msi`" /quiet /norestart" -Wait
 $app = "$env:LOCALAPPDATA\MonoSync"
 if (-not (Test-Path "$app\MonoSync.exe")) { throw 'msi: not installed where the app looks for itself' }
-$p = Start-Process "$app\MonoSync.exe" -ArgumentList '--self-update', $url -PassThru -Wait -NoNewWindow
-if ($p.ExitCode -ne 0) { throw 'msi: update failed to start' }
+Update-App "$app\MonoSync.exe" msi
 Wait-For 'MSI' { (Select-String -Path "$app\app\MonoSync.cfg" -Pattern '1\.0\.60000' -Quiet -ErrorAction SilentlyContinue) -and (Get-Process MonoSync -ErrorAction SilentlyContinue) }
 Stop-App
 Stop-Process -Id $server.Id

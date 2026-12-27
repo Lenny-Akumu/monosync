@@ -133,7 +133,7 @@ internal fun CashHome(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("monosync", style = brandStyle.copy(fontSize = 30.sp), maxLines = 1, modifier = Modifier.weight(1f))
+                BigSum(AnnotatedString("monosync"), brandStyle.copy(fontSize = 30.sp, color = scheme.onSurface), Modifier.weight(1f).padding(end = 8.dp))
                 HeadButton(onOpenInbox) {
                     BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } }) {
                         Icon(if (unread > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, "Сповіщення")
