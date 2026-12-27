@@ -101,7 +101,7 @@ fun AiScreen(
             (if (picking) AI_PROVIDERS.filter { !it.local } else listOf(provider)).forEachIndexed { i, p ->
                 if (i > 0) GroupDivider()
                 SettingRow(
-                    null, p.title, if (!picking) "Натисни, щоб вибрати інший" else if (p.custom) "Будь-який сервіс, сумісний з OpenAI" else null,
+                    null, p.title, if (!picking) "GPT, Gemini, Grok, DeepSeek та інші: натисни, щоб вибрати" else if (p.custom) "Будь-який сервіс, сумісний з OpenAI" else null,
                     trailing = { if (picking) { if (p.id == provider.id) done() } else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
                     onClick = { if (picking && p.id != provider.id) onProvider(p.id); picking = !picking },
                 )

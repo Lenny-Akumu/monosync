@@ -939,7 +939,6 @@
 "ШІ відповідає на питання про твої фінанси й розпізнає сповіщення банків, з якими не впорались правила. Вибери сервіс і встав свій ключ API. Запити оплачуються за тарифами сервісу.": "The AI answers questions about your finances and reads bank notifications the rules couldn't. Pick a service and paste your own API key. Requests are billed at the service's rates.",
 "Текст сповіщення банку надсилається вибраному ШІ, якщо застосунок не зміг його прочитати": "The bank notification text is sent to the chosen AI when the app couldn't read it",
 "Сервіс": "Service",
-"Натисни, щоб вибрати інший": "Tap to choose another",
 "Будь-який сервіс, сумісний з OpenAI": "Any OpenAI-compatible service",
 "Інший сервіс": "Other service",
 "Ollama на цьому комп'ютері": "Ollama on this computer",
@@ -963,5 +962,6 @@
 "Налаштування ШІ": "AI settings",
 "Спитати": "Ask",
 "Безкоштовно й без інтернету: запусти програму та завантаж у ній модель, що вміє викликати інструменти.": "Free and offline: start the program and download a model in it that can call tools.",
-"Ключ зберігається тільки на цьому комп'ютері. Запити оплачуються за тарифами сервісу.": "The key is stored only on this computer. Requests are billed at the service's rates."
+"Ключ зберігається тільки на цьому комп'ютері. Запити оплачуються за тарифами сервісу.": "The key is stored only on this computer. Requests are billed at the service's rates.",
+"GPT, Gemini, Grok, DeepSeek та інші: натисни, щоб вибрати": "GPT, Gemini, Grok, DeepSeek and more: click to choose"
 }
