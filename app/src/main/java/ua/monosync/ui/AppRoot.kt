@@ -590,7 +590,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             }
         }
         }
-        if (glass) AnimatedVisibility(
+        if (glass) androidx.compose.animation.AnimatedVisibility(
             isTab,
             enter = fadeIn() + androidx.compose.animation.slideInVertically { it },
             exit = fadeOut() + androidx.compose.animation.slideOutVertically { it },
