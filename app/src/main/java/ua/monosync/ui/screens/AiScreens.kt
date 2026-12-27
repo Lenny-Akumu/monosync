@@ -51,7 +51,10 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import ua.monosync.common.AnswerLook
+import ua.monosync.common.RichAnswer
 import ua.monosync.core.ai.AI_PROVIDERS
+import ua.monosync.ui.theme.LocalMoneyColors
 import ua.monosync.core.ai.CLAUDE_MODELS
 import ua.monosync.core.ai.aiProvider
 import ua.monosync.data.AppSettings
@@ -185,6 +188,7 @@ fun ChatScreen(provider: String, lines: List<MainViewModel.ChatLine>, busy: Bool
     var input by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
     val scheme = MaterialTheme.colorScheme
+    val look = AnswerLook(scheme.onSurface, scheme.onSurfaceVariant, scheme.primary, scheme.surfaceContainerHigh, LocalMoneyColors.current.warning, MaterialTheme.typography.bodyLarge.fontFamily)
     LaunchedEffect(lines.size, busy) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size) }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -201,13 +205,17 @@ fun ChatScreen(provider: String, lines: List<MainViewModel.ChatLine>, busy: Bool
                 }
             }
             items(lines) { l ->
+                val rich = !l.mine && !l.error
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (l.mine) Arrangement.End else Arrangement.Start) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = when { l.error -> scheme.errorContainer; l.mine -> scheme.primaryContainer; else -> scheme.surfaceContainerHigh },
-                        modifier = Modifier.widthIn(max = 320.dp),
+                        shape = RoundedCornerShape(if (rich) 26.dp else 20.dp),
+                        color = when { l.error -> scheme.errorContainer; l.mine -> scheme.primaryContainer; else -> scheme.surfaceContainerLow },
+                        modifier = if (rich) Modifier.widthIn(max = 620.dp).then(if (l.text.length < 40) Modifier else Modifier.fillMaxWidth()) else Modifier.widthIn(max = 320.dp),
                     ) {
-                        SelectionContainer { androidx.compose.material3.Text(l.text.replace("**", ""), Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) }
+                        SelectionContainer {
+                            if (rich) RichAnswer(l.text, look, Modifier.padding(horizontal = 18.dp, vertical = 16.dp))
+                            else androidx.compose.material3.Text(l.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                        }
                     }
                 }
             }

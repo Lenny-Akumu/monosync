@@ -1,10 +1,14 @@
 package ua.monosync.desktop
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,10 +32,19 @@ fun UpdateBar(state: AppState, modifier: Modifier) {
         else -> return
     }
     val p = LocalPal.current
-    val shape = RoundedCornerShape(22.dp)
-    Column(modifier.width(360.dp).shadow(16.dp, shape).clip(shape).background(p.sheet).border(1.dp, p.line, shape).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        T(title, weight = FontWeight.SemiBold, maxLines = 6)
-        if (u is UpdateState.Busy) Progress(u.progress) else Actions(state, u) { state.updateHidden = true }
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        modifier.width(460.dp).shadow(22.dp, shape).clip(shape).background(p.accent.copy(alpha = 1f)).clickable(interactionSource = null, indication = null) {}.padding(horizontal = 22.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Rounded.SystemUpdateAlt, null, tint = p.onAccent, modifier = Modifier.size(22.dp))
+            T(title, weight = FontWeight.Bold, size = 16.sp, color = p.onAccent, maxLines = 6)
+        }
+        // Inside the notice "accent" and its ink change places.
+        CompositionLocalProvider(LocalPal provides p.copy(accent = p.onAccent, onAccent = p.accent.copy(alpha = 1f), ink = p.onAccent, panel2 = p.onAccent.copy(alpha = 0.18f))) {
+            if (u is UpdateState.Busy) Progress(u.progress) else Actions(state, u) { state.updateHidden = true }
+        }
     }
 }
 

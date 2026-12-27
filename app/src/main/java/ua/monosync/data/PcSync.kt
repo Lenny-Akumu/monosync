@@ -1,5 +1,10 @@
 package ua.monosync.data
 
+import ua.monosync.data.db.withLimit
+import ua.monosync.data.db.limits
+import ua.monosync.data.db.limit
+import ua.monosync.core.Currency
+import ua.monosync.core.Budgets
 import android.content.Context
 import android.os.Build
 import androidx.room.InvalidationTracker
@@ -41,7 +46,6 @@ import ua.monosync.core.sync.SyncState as Base
 import ua.monosync.core.sync.WrongKey
 import ua.monosync.core.sync.syncJson
 import ua.monosync.data.db.AccountEntity
-import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.JAR_TYPE
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.Source
@@ -180,6 +184,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
 
     private suspend fun snapshot(id: String): Snapshot = db.withTransaction {
         val cats = db.categories().all()
+        val main = repo.settings.current().budgetCur
         val names = cats.associate { it.id to it.name.trim() }
         val rows = db.transactions().everything()
         Snapshot(
@@ -198,7 +203,8 @@ class PcSync(private val context: Context, private val repo: Repository) {
                 )
             },
             categories = names.values.filterTo(LinkedHashSet()) { it.isNotEmpty() },
-            budgets = cats.filter { (it.budget ?: 0) > 0 }.associate { it.name.trim() to it.budget!! },
+            budgets = cats.filter { it.limit(Currency.UAH, main) > 0 }.associate { it.name.trim() to it.limit(Currency.UAH, main) },
+            moreBudgets = cats.flatMap { c -> c.limits(main).filterKeys { it != Currency.UAH }.map { Budgets.key(it.key, c.name.trim()) to it.value } }.toMap(),
             subs = db.subscriptions().all().filter { !it.dismissed }.mapTo(LinkedHashSet()) { it.key },
             subInfo = db.subscriptions().all().filter { it.userEdited || it.dismissed }.sortedBy { it.key }.associate { s ->
                 val root = SubscriptionDetector.root(SubscriptionDetector.key(s.name))
@@ -245,10 +251,12 @@ class PcSync(private val context: Context, private val repo: Repository) {
             (all.firstOrNull { it.name.trim().equals(name.trim(), true) } ?: Mcc.matchCategory(group, all) { it.name } ?: group?.let { g -> all.firstOrNull { it.groupKey == g.key } })?.id
                 ?: repo.addLocalCategory(name, null, null)
         }.also { found[name] = it }
-        p.budgets.forEach { (n, v) ->
-            val id = category(n)
-            db.categories().all().firstOrNull { it.id == id }?.let { c: CategoryEntity -> db.categories().upsert(listOf(c.copy(budget = v.takeIf { it > 0 }))) }
+        suspend fun limit(name: String, cur: Currency, v: Long) {
+            val id = category(name)
+            db.categories().all().firstOrNull { it.id == id }?.let { db.categories().upsert(listOf(it.withLimit(cur, v, s.budgetCur))) }
         }
+        p.budgets.forEach { (n, v) -> limit(n, Currency.UAH, v) }
+        p.moreBudgets.forEach { (k, v) -> Currency.byIso(k.substringBefore('|').toIntOrNull())?.let { limit(k.substringAfter('|'), it, v) } }
 
         val rows = HashMap<String, String>()
         p.txs.forEach { t ->

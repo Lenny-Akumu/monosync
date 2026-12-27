@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.core.Currency
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,7 +40,7 @@ object Shots {
         }
         state.screen = Screen.AI
         for (style in Style.entries) { state.setStyle(style); shot(state, File(out, "${style.id}-ai.png")) }
-        state.chatLines = listOf(ChatLine(true, "Скільки я витратив цього місяця?"), ChatLine(false, "Цього місяця 14 230 ₴. Найбільше пішло на продукти: 5 120 ₴."), ChatLine(false, "Немає зв'язку з ШІ", error = true))
+        state.chatLines = listOf(ChatLine(true, "Скільки я витратив цього місяця?"), ChatLine(false, "Цього місяця 14 230 ₴. Найбільше пішло на продукти: 5 120 ₴."), ChatLine(true, "Де я можу зекономити?"), ChatLine(false, SAMPLE), ChatLine(false, "Немає зв'язку з ШІ", error = true))
         state.setStyle(Style.CLASSIC)
         shot(state, File(out, "ai-chat.png"))
         ImageComposeScene(400, 1300, Density(1f)) {
@@ -81,10 +82,14 @@ object Shots {
         state.setReceipt(t.id, ua.monosync.core.Receipt(listOf(ua.monosync.core.ReceiptItem("Хліб", 4500, "Продукти"), ua.monosync.core.ReceiptItem("Шампунь", 12900, "Краса")), -t.amount, null, "Сільпо", null))
         state.openTx(t); shot(state, File(out, "receipt.png"))
         opsCheck(state, out, t)
+        budgetCheck(state, out)
         state.draft = t; shot(state, File(out, "form.png"))
         state.drill(OpsFilter.month(java.time.YearMonth.now(), "out", "Продукти")); state.toggleSection("accounts"); shot(state, File(out, "drill.png"))
         state.toggleSide(false); state.updatePrefs { it.copy(snow = true) }; state.setMode(Mode.DARK)
         state.update = UpdateState.Available(Release(99, "1.0.99", "", "", 0, null, "")); shot(state, File(out, "slim-snow-update.png"))
+        for ((name, look) in listOf("cash" to Style.PREMIUM, "bento" to Style.BENTO, "glass" to Style.GLASS)) {
+            state.setStyle(look); state.update = UpdateState.Busy(Release(99, "1.0.99", "", "", 0, null, ""), 0.46f); shot(state, File(out, "update-$name.png"))
+        }
         state.update = UpdateState.Idle; state.setMode(Mode.STYLE); state.updatePrefs { it.copy(snow = false, slim = null) }
         state.setLang("en"); state.setStyle(Style.CLASSIC); state.screen = Screen.HOME
         shot(state, File(out, "en-classic-home.png"))
@@ -175,6 +180,34 @@ object Shots {
         println("OPS OK")
     }
 
+    /** Setting limits in two currencies: the empty page, the slider, the switch. */
+    private fun budgetCheck(state: AppState, out: File) {
+        val keep = state.prefs
+        state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD, budgets = emptyMap(), moreBudgets = emptyMap(), linkKey = "x", phoneName = "Pixel 8", phoneSeen = System.currentTimeMillis()) }
+        state.open(Screen.ANALYTICS); state.analyticsTab = 1
+        shot(state, File(out, "budget-empty.png"), 1890, 1018)
+        suggestBudgets(state, Currency.UAH); suggestBudgets(state, Currency.EUR); state.message = null
+        shot(state, File(out, "budget-tab.png"), 1890, 1018)
+        state.budgetSetup = Currency.UAH
+        shot(state, File(out, "budget-uah.png"), 1890, 1018); shot(state, File(out, "budget-small.png"), 1100, 700)
+        val first = state.budgets(Currency.UAH).maxBy { it.value }
+        ImageComposeScene(1890, 1018, Density(1f)) { App(state) }.use { scene ->
+            var t = 0L
+            fun frames(n: Int) = repeat(n) { t += 50_000_000L; scene.render(t) }
+            fun mouse(type: PointerEventType, x: Float, y: Float) { scene.sendPointerEvent(type, Offset(x, y), timeMillis = t / 1_000_000, buttons = PointerButtons(isPrimaryPressed = type != PointerEventType.Release), button = PointerButton.Primary.takeIf { type != PointerEventType.Move }); frames(1) }
+            frames(30)
+            mouse(PointerEventType.Press, 700f, 196f); mouse(PointerEventType.Move, 640f, 196f); mouse(PointerEventType.Move, 600f, 196f); mouse(PointerEventType.Release, 600f, 196f); frames(20)
+            File(out, "budget-drag.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        }
+        val now = state.budgets(Currency.UAH)[first.key] ?: 0
+        check(now in 1 until first.value) { "slider did not move: ${first.value} -> $now" }
+        state.budgetSetup = Currency.EUR
+        shot(state, File(out, "budget-eur.png"), 1890, 1018)
+        for (s in listOf(Style.CLASSIC, Style.BENTO, Style.GLASS)) { state.setStyle(s); shot(state, File(out, "budget-${s.id}.png")) }
+        state.budgetSetup = null; state.analyticsTab = 0; state.updatePrefs { keep }
+        println("BUDGET OK")
+    }
+
     /** Pulls the first card by its handle below the second one. */
     private fun dragCheck(state: AppState, f: File) {
         val before = state.cards.map { it.id }
@@ -204,3 +237,29 @@ object Shots {
         }
     }
 }
+
+private val SAMPLE = """
+Найпростіше зекономити на **підписках і розвагах**: разом це близько **1 100 ₴** на місяць.
+
+```chart
+{"type":"stats","items":[{"label":"Витрачено за грудень","value":"6 413 ₴","note":"+7% до листопада"},{"label":"Можна зберегти","value":"~1 100 ₴"}]}
+```
+
+## Куди пішли гроші
+
+```chart
+{"type":"donut","unit":"₴","items":[{"label":"Продукти","value":2740},{"label":"Розваги","value":847.24},{"label":"Послуги","value":650},{"label":"Підписки","value":252.06},{"label":"Інше","value":1923}]}
+```
+
+## Що зробити
+
+1. **Steam**: 847 ₴ за місяць, постав ліміт 400 ₴
+2. **Підписки**: переглянь ті, якими не користуєшся
+
+| Підписка | На місяць |
+|---|---|
+| ChatGPT | 21,96 € |
+| Spotify | 149 ₴ |
+
+> Почни з ліміту на розваги: це дасть найбільше
+""".trim()

@@ -55,7 +55,6 @@ class Stats(
         if (month != YearMonth.from(today) || today.dayOfMonth < 3 || spent <= 0) null else spent * month.lengthOfMonth() / today.dayOfMonth
 }
 
-/** Budgets are kept in hryvnias, so other currencies are shown without them. */
 fun statsOf(state: AppState, month: YearMonth, currency: Currency): Stats {
     fun of(ym: YearMonth): List<Tx> {
         val a = state.monthStart(ym); val b = state.monthStart(ym.plusMonths(1))
@@ -66,19 +65,16 @@ fun statsOf(state: AppState, month: YearMonth, currency: Currency): Stats {
     val cur = of(month); val prev = of(month.minusMonths(1))
     val out = cur.filter { it.isOut }
     val before = parts(prev)
-    val budgets = if (currency == Currency.UAH) state.prefs.budgets else emptyMap()
+    val budgets = state.budgets(currency)
     val cats = parts(cur).map { (c, l) -> CatStat(c, l.sum(), before[c]?.sum() ?: 0, l.size, budgets[c]) }.sortedByDescending { it.spent }
-    val merchants = out.groupBy { it.description.trim() }.map { (n, l) -> Triple(n, l.size, l.sumOf { -it.amount }) }.sortedByDescending { it.third }.take(5)
+    val merchants = out.groupBy { it.description.trim() }.map { (n, l) -> Triple(n, l.size, l.sumOf { -it.amount }) }.sortedByDescending { it.third }.take(8)
     return Stats(
         month, currency, cur, out.sumOf { -it.amount }, cur.filter { it.isIn }.sumOf { it.amount }, prev.filter { it.isOut }.sumOf { -it.amount },
         cats, days(month, cur), days(month.minusMonths(1), prev), budgets.values.sum(), merchants,
     )
 }
 
-private val tabs = listOf(
-    "Огляд" to Icons.Rounded.PieChart, "Бюджет" to Icons.Rounded.DonutLarge, "Динаміка" to Icons.Rounded.TrendingUp,
-    "Порівняння" to Icons.Rounded.BarChart, "Календар" to Icons.Rounded.CalendarMonth,
-)
+private val pages = listOf("Аналітика", "Бюджет", "Динаміка", "Порівняння", "Календар")
 
 @Composable
 private fun palette(): List<Color> {
@@ -88,42 +84,36 @@ private fun palette(): List<Color> {
 }
 
 private fun List<Color>.at(i: Int) = this[i.coerceAtMost(lastIndex)]
-private fun monthName(ym: YearMonth, pattern: String = "LLLL") = DateTimeFormatter.ofPattern(pattern, I18n.locale).format(ym).replaceFirstChar { it.uppercase() }
+internal fun monthName(ym: YearMonth, pattern: String = "LLLL") = DateTimeFormatter.ofPattern(pattern, I18n.locale).format(ym).replaceFirstChar { it.uppercase() }
 
 @Composable
 fun AnalyticsScreen(state: AppState) {
     val p = LocalPal.current
     var ym by remember { mutableStateOf(YearMonth.now()) }
-    val currencies = remember(state.db) { state.db.txs.map { it.currency }.distinct().mapNotNull(Currency::byIso).sortedBy { it.ordinal } }
+    val currencies = remember(state.db, state.prefs) { (state.db.txs.map { it.currency }.distinct().mapNotNull(Currency::byIso) + state.budgetCurrencies).distinct().sortedBy { it.ordinal } }
     var picked by remember { mutableStateOf(Currency.UAH) }
+    state.budgetSetup?.let { c -> LaunchedEffect(c) { picked = c }; BudgetSetup(state, c); return }
     val currency = picked.takeIf { it in currencies } ?: currencies.firstOrNull() ?: Currency.UAH
-    val s = remember(state.db, state.prefs.budgets, ym, currency) { statsOf(state, ym, currency) }
+    val s = remember(state.db, state.prefs.budgets, state.prefs.moreBudgets, ym, currency) { statsOf(state, ym, currency) }
+    val tab = state.analyticsTab
     Column(Modifier.fillMaxSize()) {
-        Header("Аналітика", monthName(ym, "LLLL yyyy")) {
-            if (currencies.size > 1) currencies.forEach { c -> Chip(c.code, c == currency) { picked = c } }
+        Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (tab != 0) IconBtn(Icons.Rounded.ArrowBack, "Назад", { state.analyticsTab = 0 })
+            T(pages[tab], size = 30.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (currencies.size > 1) CurrencyPills(currencies, currency) { picked = it }
             IconBtn(Icons.Rounded.ChevronLeft, "Попередній місяць", { ym = ym.minusMonths(1) })
-            IconBtn(Icons.Rounded.ChevronRight, "Наступний місяць", { if (ym < YearMonth.now()) ym = ym.plusMonths(1) })
+            MonthPill(ym) { ym = it }
+            IconBtn(Icons.Rounded.ChevronRight, "Наступний місяць", { if (ym < YearMonth.now()) ym = ym.plusMonths(1) }, tint = if (ym < YearMonth.now()) p.ink else p.sub)
         }
-        Row(Modifier.padding(bottom = 16.dp).clip(RoundedCornerShape(22.dp)).background(p.panel2).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            tabs.forEachIndexed { i, (label, icon) ->
-                val on = i == state.analyticsTab
-                Row(
-                    Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(animateColorAsState(if (on) p.accent else p.accent.copy(alpha = 0f)).value).tap { state.analyticsTab = i }.padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(icon, null, tint = if (on) p.onAccent else p.sub, modifier = Modifier.size(18.dp))
-                    T(label, color = if (on) p.onAccent else p.ink, weight = FontWeight.SemiBold, size = 13.sp)
+        AnimatedContent(tab, Modifier.weight(1f), transitionSpec = { (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { if (targetState > initialState) it / 12 else -it / 12 }) togetherWith fadeOut(tween(90)) }) { t ->
+            if (t == 0) Board(state, s) else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                when (t) {
+                    1 -> BudgetTab(state, s)
+                    2 -> Dynamics(state, s)
+                    3 -> Compare(state, s)
+                    else -> CalendarTab(state, s)
                 }
             }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AnimatedContent(state.analyticsTab, transitionSpec = { (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { if (targetState > initialState) it / 12 else -it / 12 }) togetherWith fadeOut(tween(90)) }) { tab -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { when (tab) {
-                0 -> Overview(state, s)
-                1 -> BudgetTab(state, s)
-                2 -> Dynamics(state, s)
-                3 -> Compare(state, s)
-                else -> CalendarTab(state, s)
-            } } }
         }
     }
 }
@@ -159,72 +149,12 @@ private fun Tile(label: String, value: String, modifier: Modifier, color: Color 
     Panel(modifier.tap(lift = true, onClick = onClick), padding = 16.dp) { T(label, color = LocalPal.current.sub, size = 13.sp); T(value, size = 24.sp, weight = FontWeight.Bold, color = color) }
 
 @Composable
-private fun NoSpending() = T("У цьому місяці витрат ще немає", color = LocalPal.current.sub)
-
-@Composable
-private fun Overview(state: AppState, s: Stats) {
-    val p = LocalPal.current
-    val colors = palette()
-    fun open(kind: String, c: String? = null) = state.drill(OpsFilter.month(s.month, kind, c, s.currency.iso))
-    Two({
-        Panel(Modifier.fillMaxWidth().tap(lift = true) { open("out") }) {
-            T("Витрачено за місяць", color = p.sub)
-            T(Money.format(rolled(s.spent), s.currency), size = 42.sp, weight = FontWeight.Black)
-            if (s.prevSpent > 0) {
-                val d = ((s.spent - s.prevSpent) * 100.0 / s.prevSpent).roundToInt()
-                T(when { d < 0 -> "на ${-d}% менше, ніж минулого місяця"; d > 0 -> "на $d% більше, ніж минулого місяця"; else -> "стільки ж, як минулого місяця" }, color = p.sub, size = 13.sp)
-            }
-            s.forecast()?.let { f ->
-                val base = "За такого темпу до кінця місяця ~${Money.formatShort(f, s.currency)}"
-                T(
-                    when {
-                        s.budget > 0 && f > s.budget -> "$base, це на ${Money.formatShort(f - s.budget, s.currency)} більше за бюджет"
-                        s.budget > 0 -> "$base, у бюджет вкладаєшся"
-                        else -> base
-                    },
-                    color = p.sub, size = 13.sp, maxLines = 2,
-                )
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Tile("Надійшло", "+" + Money.formatShort(s.earned, s.currency), Modifier.weight(1f), p.good) { open("in") }
-            Tile("Різниця", (if (s.earned >= s.spent) "+" else "") + Money.formatShort(s.earned - s.spent, s.currency), Modifier.weight(1f), if (s.earned >= s.spent) p.good else p.bad) { open("all") }
-            Tile("Операцій", "${s.all.size}", Modifier.weight(0.7f)) { open("all") }
-        }
-        Panel(Modifier.fillMaxWidth().height(260.dp)) {
-            Title("Витрати за пів року")
-            val months = (5 downTo 0).map { s.month.minusMonths(it.toLong()) }
-            Bars(months.map { monthLabel(it) to state.spentIn(it, s.currency.iso) }, Modifier.fillMaxSize(), s.currency) { state.drill(OpsFilter.month(months[it], currency = s.currency.iso)) }
-        }
-    }, {
-        if (s.cats.isEmpty()) NoSpending() else Panel(Modifier.fillMaxWidth()) {
-            Title("Куди пішли гроші", Plural.uk(s.cats.size, "категорія", "категорії", "категорій"))
-            Row(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                s.cats.forEachIndexed { i, c -> Box(Modifier.weight(c.spent.coerceAtLeast(1).toFloat()).fillMaxHeight().background(colors.at(i)).tap(c.name) { open("out", c.name) }) }
-            }
-            s.cats.forEachIndexed { i, c ->
-                Column(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).tap { open("out", c.name) }.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Dot(colors.at(i)); T(c.name, modifier = Modifier.weight(1f)); T(Money.formatShort(c.spent, s.currency), weight = FontWeight.SemiBold)
-                    }
-                    Row {
-                        T("${c.spent * 100 / s.spent.coerceAtLeast(1)}% усіх витрат", color = p.sub, size = 12.sp, modifier = Modifier.weight(1f))
-                        T(
-                            when { c.over -> "+${Money.formatShort(c.spent - c.budget!!, s.currency)} понад бюджет"; c.budget != null -> "з ${Money.formatShort(c.budget, s.currency)}"; else -> Plural.ops(c.count) },
-                            color = if (c.over) p.bad else p.sub, size = 12.sp,
-                        )
-                    }
-                    Line(c.spent.toFloat() / (c.budget ?: s.cats.first().spent).coerceAtLeast(1), if (c.over) p.bad else colors.at(i))
-                }
-            }
-        }
-    })
-}
+internal fun NoSpending() = T("У цьому місяці витрат ще немає", color = LocalPal.current.sub)
 
 @Composable
 private fun BudgetTab(state: AppState, s: Stats) {
     val p = LocalPal.current
-    if (s.currency != Currency.UAH) { T("Бюджети рахуються лише в гривнях", color = p.sub); return }
+    if (s.budget <= 0) { NoBudget(state, s.currency, s.spent); return }
     var editing by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf("") }
     val left = s.budget - s.spent
@@ -232,15 +162,10 @@ private fun BudgetTab(state: AppState, s: Stats) {
     val daysLeft = if (s.month == YearMonth.from(now)) now.lengthOfMonth() - now.dayOfMonth + 1 else 0
     fun save() {
         val v = if (text.isBlank()) 0L else Money.parseMinor(text)
-        if (v != null) { state.setBudget(editing!!, v); editing = null }
+        if (v != null) { state.setBudget(editing!!, v, s.currency); editing = null }
     }
     Two({
         Panel(Modifier.fillMaxWidth()) {
-            if (s.budget <= 0) {
-                Title("Бюджети не задані")
-                T("Натисни на категорію праворуч і впиши, скільки готовий витрачати на неї за місяць.", color = p.sub, maxLines = 3)
-                return@Panel
-            }
             val ring = if (left < 0) p.bad else p.accent
             val part = grown((s.spent.toFloat() / s.budget).coerceIn(0f, 1f))
             Box(Modifier.fillMaxWidth().height(250.dp).tap { state.drill(OpsFilter.month(s.month, currency = s.currency.iso)) }, contentAlignment = Alignment.Center) {
@@ -269,9 +194,13 @@ private fun BudgetTab(state: AppState, s: Stats) {
             }
         }
     }, {
-        T("Бюджети категорій", weight = FontWeight.SemiBold, size = 16.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            T("Бюджети категорій", weight = FontWeight.SemiBold, size = 16.sp, modifier = Modifier.weight(1f))
+            Btn("Налаштувати", { state.budgetSetup = s.currency }, icon = Icons.Rounded.Tune)
+        }
         val spent = s.cats.associateBy { it.name }
-        val shown = (state.prefs.budgets.keys + spent.keys).map { spent[it] ?: CatStat(it, 0, 0, 0, state.prefs.budgets[it]) }.sortedWith(compareBy({ it.budget == null }, { -it.spent }))
+        val limits = state.budgets(s.currency)
+        val shown = (limits.keys + spent.keys).map { spent[it] ?: CatStat(it, 0, 0, 0, limits[it]) }.sortedWith(compareBy({ it.budget == null }, { -it.spent }))
         shown.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { c ->
@@ -283,7 +212,7 @@ private fun BudgetTab(state: AppState, s: Stats) {
                             when { c.over -> "понад на ${Money.formatShort(c.spent - c.budget!!, s.currency)}"; c.budget != null -> "лишилось ${Money.formatShort(c.budget - c.spent, s.currency)}"; else -> "без бюджету" },
                             color = if (c.over) p.bad else p.sub, size = 12.sp, modifier = Modifier.padding(bottom = 8.dp),
                         )
-                        if (editing == c.name) BudgetInput(text, { text = it }, ::save) else Line(if (c.budget != null) c.spent.toFloat() / c.budget else 0f, if (c.over) p.bad else p.accent)
+                        if (editing == c.name) BudgetInput(text, s.currency, { text = it }, ::save) else Line(if (c.budget != null) c.spent.toFloat() / c.budget else 0f, if (c.over) p.bad else p.accent)
                     }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -292,15 +221,15 @@ private fun BudgetTab(state: AppState, s: Stats) {
         T("Додати бюджет", color = p.sub, size = 13.sp)
         FlowRowCompat { state.categories.filter { c -> shown.none { it.name == c } }.forEach { c -> Chip(c, editing == c) { editing = c; text = "" } } }
         if (editing != null && shown.none { it.name == editing }) Panel(Modifier.fillMaxWidth(), padding = 14.dp) {
-            T(editing!!, weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp)); BudgetInput(text, { text = it }, ::save)
+            T(editing!!, weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp)); BudgetInput(text, s.currency, { text = it }, ::save)
         }
     })
 }
 
 @Composable
-private fun BudgetInput(text: String, onText: (String) -> Unit, save: () -> Unit) {
+private fun BudgetInput(text: String, currency: Currency, onText: (String) -> Unit, save: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Input(text, { v -> onText(v.filter { it.isDigit() || it in ".," }.take(10)) }, "₴ на місяць", Modifier.weight(1f))
+        Input(text, { v -> onText(v.filter { it.isDigit() || it in ".," }.take(10)) }, "${currency.symbol} на місяць", Modifier.weight(1f))
         IconBtn(Icons.Rounded.Check, "Зберегти", save)
     }
 }
@@ -322,7 +251,7 @@ private fun Dynamics(state: AppState, s: Stats) {
             Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Dot(p.accent); T("цей місяць", color = p.sub, size = 12.sp); Spacer(Modifier.width(8.dp)); Dot(p.sub); T("минулий", color = p.sub, size = 12.sp)
             }
-            Cumulative(s, elapsed, ::open)
+            Cumulative(s, elapsed, Modifier.height(182.dp), ::open)
             Row(Modifier.padding(top = 6.dp)) { T("1", color = p.sub, size = 11.sp, modifier = Modifier.weight(1f)); T("${s.month.lengthOfMonth()}", color = p.sub, size = 11.sp) }
         }
     }, {
@@ -364,16 +293,20 @@ private fun DayBars(s: Stats, maxIdx: Int, open: (Int) -> Unit) {
 }
 
 @Composable
-private fun Cumulative(s: Stats, elapsed: Int, open: (Int) -> Unit) {
+internal fun Cumulative(s: Stats, elapsed: Int, modifier: Modifier, open: (Int) -> Unit) {
     val p = LocalPal.current
     val cum = remember(s) { s.days.take(elapsed).runningFold(0L) { a, v -> a + v }.drop(1) }
     val prev = remember(s) { s.prevDays.toList().runningFold(0L) { a, v -> a + v }.drop(1) }
-    val max = maxOf(cum.lastOrNull() ?: 0, prev.lastOrNull() ?: 0, 1)
+    val plan = s.forecast()
+    val top = maxOf(cum.lastOrNull() ?: 0, prev.lastOrNull() ?: 0, plan ?: 0)
+    // A limit far above the spending would flatten the chart.
+    val limit = s.budget.takeIf { it > 0 && it < top * 3 }
+    val max = maxOf(top, (limit ?: 0) * 21 / 20, 1)
     val n = maxOf(s.days.size, s.prevDays.size, 2) - 1
     val grow = grown(1f)
     var over by remember(s) { mutableStateOf<Int?>(null) }
     T(over?.let { i -> "${i + 1}-го · ${Money.formatShort(cum.getOrElse(i) { cum.lastOrNull() ?: 0 }, s.currency)}, минулого місяця ${Money.formatShort(prev.getOrElse(i) { prev.lastOrNull() ?: 0 }, s.currency)}" } ?: "Наведи на графік, щоб побачити суму", color = p.sub, size = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
-    Canvas(Modifier.fillMaxWidth().height(182.dp).pointerHoverIconHand().pointerInput(s) {
+    Canvas(modifier.fillMaxWidth().pointerHoverIconHand().pointerInput(s) {
         awaitPointerEventScope {
             var down: Int? = null
             while (true) {
@@ -392,12 +325,14 @@ private fun Cumulative(s: Stats, elapsed: Int, open: (Int) -> Unit) {
         fun path(l: List<Long>) = Path().apply { l.forEachIndexed { i, v -> pt(i, v).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
         drawLine(p.line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
         drawLine(p.line, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.dp.toPx())
+        limit?.let { drawLine(p.bad, pt(0, it), pt(n, it), 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))) }
         drawPath(path(prev), p.sub, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))))
         if (cum.isEmpty()) return@Canvas
         val line = path(cum)
         val at = (over ?: cum.lastIndex).coerceIn(0, cum.lastIndex)
-        drawPath(Path().apply { addPath(line); lineTo(pt(cum.lastIndex, 0).x, size.height); lineTo(0f, size.height); close() }, p.accent.copy(alpha = 0.16f))
+        drawPath(Path().apply { addPath(line); lineTo(pt(cum.lastIndex, 0).x, size.height); lineTo(0f, size.height); close() }, p.accent.copy(alpha = 0.2f))
         drawPath(line, p.accent, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        plan?.let { drawLine(p.accent, pt(cum.lastIndex, cum.last()), pt(n, it), 3.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(4f, 12f))) }
         if (over != null) drawLine(p.sub, Offset(pt(at, 0).x, 0f), Offset(pt(at, 0).x, size.height), 1.dp.toPx())
         drawCircle(p.accent, 5.dp.toPx(), pt(at, cum[at]))
     }
@@ -428,7 +363,7 @@ private fun Compare(state: AppState, s: Stats) {
         }
         if (s.merchants.isNotEmpty()) Panel(Modifier.fillMaxWidth()) {
             Title("Де витрачаєш найбільше")
-            s.merchants.forEach { (name, n, v) ->
+            s.merchants.take(5).forEach { (name, n, v) ->
                 Column(Modifier.clip(RoundedCornerShape(12.dp)).tap { state.drill(OpsFilter.month(s.month, "out", null, s.currency.iso, name)) }.padding(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row {
                         T("$name · ${Plural.uk(n, "раз", "рази", "разів")}", weight = FontWeight.Medium, modifier = Modifier.weight(1f))

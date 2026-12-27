@@ -36,7 +36,7 @@ class SyncTest {
                 accounts = accounts.filter { a -> p.accounts.none { it.id == a.id } } + p.accounts,
                 txs = txs.map { t -> p.renamed[t.id]?.let { t.copy(id = it, bank = it) } ?: t }.filter { it.id !in gone && it.id !in fresh } + fresh.values,
                 removed = removed + p.removed, categories = categories + p.categories - p.dropped,
-                budgets = (budgets + p.budgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
+                budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
             )
         }
     }

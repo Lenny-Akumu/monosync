@@ -150,6 +150,7 @@ class NotionSync(private val repo: Repository) {
                     groupKey = known[r.id]?.groupKey ?: group?.key,
                     fromNotion = true,
                     sortOrder = i,
+                    moreBudgets = known[r.id]?.moreBudgets,
                 )
             }
             if (cats.isNotEmpty()) {
@@ -169,6 +170,7 @@ class NotionSync(private val repo: Repository) {
             val same = notionCats.firstOrNull { it.name.equals(own.name, true) }
             val targetId = same?.id ?: runCatching { createCategory(own.name, own.budget) }.getOrNull() ?: return@forEach
             if (same == null) db.categories().upsert(listOf(own.copy(id = targetId, fromNotion = true)))
+            else if (own.moreBudgets != null && same.moreBudgets == null) db.categories().upsert(listOf(same.copy(moreBudgets = own.moreBudgets)))
             db.transactions().remapCategory(own.id, targetId)
             db.rules().remap(own.id, targetId)
             db.categories().delete(own.id)

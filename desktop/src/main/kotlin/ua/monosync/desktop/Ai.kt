@@ -50,6 +50,10 @@ import ua.monosync.core.ai.AiSub
 import ua.monosync.core.ai.AiTx
 import ua.monosync.core.ai.CLAUDE_MODELS
 import ua.monosync.core.ai.FinanceChat
+import ua.monosync.core.ai.AiBudget
+import ua.monosync.core.Budgets
+import ua.monosync.common.AnswerLook
+import ua.monosync.common.RichAnswer
 import ua.monosync.core.ai.FinanceData
 import ua.monosync.core.ai.aiProvider
 
@@ -66,6 +70,12 @@ class LocalFinance(private val state: AppState) : FinanceData {
 
     override suspend fun subscriptions() = subscriptions(state.db)
         .map { AiSub(it.name, it.amountMinor, Currency.byIso(it.currencyIso) ?: Currency.UAH, it.period.name.lowercase(), it.nextCharge) }
+
+    override suspend fun budgets(): List<AiBudget> {
+        val from = state.monthStart(java.time.YearMonth.now())
+        val spent = state.db.txs.filter { it.isOut && it.time >= from }.groupBy { state.cur(it) }.mapValues { (_, l) -> l.flatMap { state.parts(it).entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() } }
+        return Budgets.currencies(state.prefs.budgets, state.prefs.moreBudgets).flatMap { c -> state.budgets(c).map { (n, v) -> AiBudget(n, v, spent[c]?.get(n) ?: 0, c) } }
+    }
 }
 
 /** A subscription as shown and as it was found in the operations. */
@@ -109,7 +119,7 @@ fun aiCheck(url: String): Nothing {
     val ok = listOf("claude", "openai", "gemini").all { p ->
         val res = runCatching { kotlinx.coroutines.runBlocking { FinanceChat(AiConfig(p, "k", "m", url).open(), LocalFinance(state)).ask("test") } }
         println("$p: ${res.getOrElse { it.stackTraceToString() }}")
-        res.getOrNull() == "SMOKE-OK"
+        "SMOKE-OK" in res.getOrNull().orEmpty()
     }
     val receipt = runCatching {
         val png = org.jetbrains.skia.Surface.makeRasterN32Premul(900, 2600).makeImageSnapshot().encodeToData()!!.bytes
@@ -161,11 +171,14 @@ private fun Chat(state: AppState, modifier: Modifier) {
             items(state.chatLines) { l ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (l.mine) Arrangement.End else Arrangement.Start) {
                     Box(
-                        Modifier.widthIn(max = 620.dp).clip(RoundedCornerShape(18.dp))
-                            .background(when { l.mine -> p.accent; l.error -> Color(0xFFB3261E); else -> p.panel2 }).padding(horizontal = 16.dp, vertical = 11.dp),
+                        Modifier.widthIn(max = if (l.mine || l.error) 620.dp else 700.dp).then(if (l.mine || l.error || l.text.length < 60) Modifier else Modifier.fillMaxWidth()).clip(RoundedCornerShape(if (l.mine || l.error) 18.dp else 24.dp))
+                            .background(when { l.mine -> p.accent; l.error -> Color(0xFFB3261E); else -> p.panel }).padding(horizontal = if (l.mine || l.error) 16.dp else 20.dp, vertical = if (l.mine || l.error) 11.dp else 16.dp),
                     ) {
                         val color = when { l.mine -> p.onAccent; l.error -> Color.White; else -> p.ink }
-                        SelectionContainer { Text(if (l.error) tr(l.text) else l.text.replace("**", ""), color = color, fontSize = 15.sp, lineHeight = 22.sp) }
+                        SelectionContainer {
+                            if (l.mine || l.error) Text(if (l.error) tr(l.text) else l.text, color = color, fontSize = 15.sp, lineHeight = 22.sp)
+                            else RichAnswer(l.text, AnswerLook(p.ink, p.sub, p.accent, p.panel2, p.bad, if (p.cash) Onest else null))
+                        }
                     }
                 }
             }

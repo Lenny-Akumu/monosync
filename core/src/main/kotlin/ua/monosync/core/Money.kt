@@ -6,16 +6,16 @@ import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 
-enum class Currency(val iso: Int, val code: String, val symbol: String) {
-    UAH(980, "UAH", "₴"),
-    EUR(978, "EUR", "€"),
-    USD(840, "USD", "$"),
-    GBP(826, "GBP", "£"),
-    PLN(985, "PLN", "zł"),
-    NOK(578, "NOK", "kr"),
-    SEK(752, "SEK", "kr"),
-    DKK(208, "DKK", "kr"),
-    CHF(756, "CHF", "CHF");
+enum class Currency(val iso: Int, val code: String, val symbol: String, val title: String) {
+    UAH(980, "UAH", "₴", "Гривня"),
+    EUR(978, "EUR", "€", "Євро"),
+    USD(840, "USD", "$", "Долар"),
+    GBP(826, "GBP", "£", "Фунт"),
+    PLN(985, "PLN", "zł", "Злотий"),
+    NOK(578, "NOK", "kr", "Норвезька крона"),
+    SEK(752, "SEK", "kr", "Шведська крона"),
+    DKK(208, "DKK", "kr", "Данська крона"),
+    CHF(756, "CHF", "CHF", "Франк");
 
     companion object {
         fun byIso(iso: Int?): Currency? = entries.firstOrNull { it.iso == iso }

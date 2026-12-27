@@ -178,6 +178,17 @@ class AppStateTest {
         s.db.txs.single().let { assertEquals("Кава з Олею", it.description); assertEquals(-700, it.amount) }
     }
 
+    @Test fun budgetsPerCurrency() {
+        val eur = ua.monosync.core.Currency.EUR
+        val s = AppState().apply { loadDemo() }
+        s.setBudget("Кафе", 100000); s.setBudget("Кафе", 5000, eur)
+        assertEquals(100000L, s.budgets(ua.monosync.core.Currency.UAH)["Кафе"])
+        assertEquals(5000L, s.budgets(eur)["Кафе"])
+        s.setBudget("Кафе", null, eur)
+        assertTrue(s.budgets(eur).isEmpty())
+        assertEquals(100000L, s.budgets(ua.monosync.core.Currency.UAH)["Кафе"])
+    }
+
     @Test fun drillAndStats() {
         val s = fresh()
         val ym = java.time.YearMonth.now().minusMonths(1)

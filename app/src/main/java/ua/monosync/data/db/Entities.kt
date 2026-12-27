@@ -91,7 +91,23 @@ data class CategoryEntity(
     val groupKey: String? = null,
     val fromNotion: Boolean = false,
     val sortOrder: Int = 0,
+    /** Limits in other currencies: "978:6000,840:2000". */
+    val moreBudgets: String? = null,
 )
+
+fun CategoryEntity.limits(main: Currency): Map<Currency, Long> = buildMap {
+    moreBudgets?.split(',')?.forEach { p -> Currency.byIso(p.substringBefore(':').toIntOrNull())?.let { c -> p.substringAfter(':').toLongOrNull()?.takeIf { it > 0 }?.let { put(c, it) } } }
+    remove(main)
+    budget?.takeIf { it > 0 }?.let { put(main, it) }
+}
+
+fun CategoryEntity.limit(c: Currency, main: Currency): Long = limits(main)[c] ?: 0
+
+fun CategoryEntity.withLimit(c: Currency, v: Long, main: Currency): CategoryEntity =
+    if (c == main) copy(budget = v.takeIf { it > 0 })
+    else copy(moreBudgets = (limits(main) - main + (c to v)).filterValues { it > 0 }.entries.joinToString(",") { "${it.key.iso}:${it.value}" }.ifEmpty { null })
+
+fun List<CategoryEntity>.limitSum(c: Currency, main: Currency): Long = sumOf { it.limit(c, main) }
 
 object InboxKind {
     const val FAILED = "failed"

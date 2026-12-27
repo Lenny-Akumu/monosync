@@ -1,5 +1,7 @@
 package ua.monosync.widget
 
+import ua.monosync.data.db.limit
+import ua.monosync.data.db.limitSum
 import ua.monosync.core.Planner
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
@@ -54,7 +56,9 @@ internal class WidgetPlans(
 ) {
     private val uk = Locale.forLanguageTag("uk-UA")
     private val dayFmt = DateTimeFormatter.ofPattern("d MMM", L10n.locale)
-    private val budgetCur = s.notionConfig?.currency?.let { Currency.byCode(it) } ?: Currency.UAH
+    /** The chosen card's currency when it has limits, then the main one, then any other. */
+    private val budgetCur = (listOfNotNull(picked?.cur, s.budgetCur) + Currency.entries).firstOrNull { categories.limitSum(it, s.budgetCur) > 0 } ?: s.budgetCur
+    private val limits = categories.associate { it.id to it.limit(budgetCur, s.budgetCur) }.filterValues { it > 0 }
 
     private val names = categories.associate { it.id to it.name }
 
@@ -87,12 +91,11 @@ internal class WidgetPlans(
 
     private fun dayLimit(own: Long?): WidgetData {
         val label = "Можна сьогодні"
-        val budgets = categories.filter { (it.budget ?: 0) > 0 }.associate { it.id to it.budget!! }
-        val limit = own?.takeIf { it > 0 }?.times(100) ?: budgets.values.sum()
+        val limit = own?.takeIf { it > 0 }?.times(100) ?: limits.values.sum()
         if (limit <= 0) return WidgetData(label, "—", empty = "Задай бюджети категорій або свій ліміт у налаштуваннях віджета")
         val ex = month.filter { it.kind == Kind.EXPENSE && it.cur == budgetCur && onCards(it) }
         // Budgets cover only their own categories, an own limit covers everything.
-        fun List<TransactionEntity>.spent() = spentByCategory().filterKeys { (own ?: 0) > 0 || it in budgets }.values.sumOf { it.first }
+        fun List<TransactionEntity>.spent() = spentByCategory().filterKeys { (own ?: 0) > 0 || it in limits }.values.sumOf { it.first }
         val (now, before) = ex.partition { day(it) == today }
         val d = Planner.dayLimit(limit, before.spent(), now.spent(), today)
         return WidgetData(
@@ -240,7 +243,7 @@ internal class WidgetPlans(
 
     private fun budgets(): WidgetData {
         val spent = month.filter { it.kind == Kind.EXPENSE && it.cur == budgetCur && onCards(it) }.spentByCategory()
-        val items = categories.filter { (it.budget ?: 0) > 0 }.map { Triple(it, spent[it.id]?.first ?: 0L, it.budget!!) }
+        val items = categories.filter { it.id in limits }.map { Triple(it, spent[it.id]?.first ?: 0L, limits.getValue(it.id)) }
             .sortedByDescending { it.second.toFloat() / it.third }
         if (items.isEmpty()) return WidgetData("Бюджети", "—", empty = "Задай бюджети категорій у застосунку")
         val used = items.sumOf { it.second }

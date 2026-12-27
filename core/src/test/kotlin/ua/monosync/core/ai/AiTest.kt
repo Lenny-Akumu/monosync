@@ -114,7 +114,7 @@ class AiTest {
         assertEquals("/v1/messages", seen[0].path)
         val sent = seen[1].body["messages"]!!.toString()
         assertTrue(sent.contains("\"signature\":\"s\"") && sent.contains("total_found\\\":1"))
-        assertEquals(4, seen[0].body["tools"]!!.jsonArray.size)
+        assertEquals(6, seen[0].body["tools"]!!.jsonArray.size)
     }
 
     @Test fun claudeNoCredit() {

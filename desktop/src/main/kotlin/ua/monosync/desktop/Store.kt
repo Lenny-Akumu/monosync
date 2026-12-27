@@ -78,6 +78,7 @@ data class Prefs(
     val categories: List<String> = emptyList(),
     val closed: Set<String> = emptySet(),
     val budgets: Map<String, Long> = emptyMap(),
+    val moreBudgets: Map<String, Long> = emptyMap(),
     val cash: String = ua.monosync.common.Cash.TILES,
     val linkKey: String? = null,
     val linkPort: Int = 0,

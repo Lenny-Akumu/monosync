@@ -1,5 +1,7 @@
 package ua.monosync.widget
 
+import ua.monosync.data.db.limit
+import ua.monosync.data.db.limitSum
 import kotlinx.coroutines.flow.first
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
@@ -141,8 +143,7 @@ object WidgetLoader {
                 val ex = month.filter { scope(it) && it.kind == Kind.EXPENSE }
                 val sums = sums(ex.map { it.cur to -it.amount })
                 val main = sums.firstOrNull() ?: ((picked?.cur ?: Currency.UAH) to 0L)
-                val budgetCur = s.notionConfig?.currency?.let { Currency.byCode(it) } ?: Currency.UAH
-                val budget = categories.mapNotNull { it.budget }.sum().takeIf { it > 0 && main.first == budgetCur }
+                val budget = categories.limitSum(main.first, s.budgetCur).takeIf { it > 0 }
                 val weekStart = today.minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli()
                 val inMain = ex.filter { it.cur == main.first }
                 WidgetData(
@@ -192,7 +193,7 @@ object WidgetLoader {
             WidgetMode.CATEGORIES -> {
                 val cur = primary?.cur ?: Currency.UAH
                 val ex = month.filter { it.kind == Kind.EXPENSE && it.cur == cur && cards.any { a -> a.id == it.accountId } }
-                val budgets = categories.associate { it.id to it.budget }
+                val budgets = categories.associate { it.id to it.limit(cur, s.budgetCur) }
                 val by = ex.spentByCategory().mapValues { it.value.first }.toList().sortedByDescending { it.second }
                 val total = by.sumOf { it.second }
                 val top = by.firstOrNull()

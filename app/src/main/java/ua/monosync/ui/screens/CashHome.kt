@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.data.db.limitSum
 import ua.monosync.ui.components.isWide
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -198,7 +199,7 @@ internal fun CashHome(
                 else RoundAction(Modifier.weight(1f), Icons.Rounded.PieChart, "Аналітика", onClick = onAnalytics)
             }
         } else item(key = "tiles") {
-            val budget = remember(categories) { categories.sumOf { it.budget ?: 0L } }
+            val budget = remember(categories, mainCurrency, settings.budgetCur) { categories.limitSum(mainCurrency, settings.budgetCur) }
             val subs = subscriptions.filter { it.currency == mainCurrency.iso }.sumOf { monthlyCost(it) }
             Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

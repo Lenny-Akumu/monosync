@@ -31,7 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ua.monosync.common.avatarTint
+import ua.monosync.common.groupTint
 import ua.monosync.core.Currency
 import ua.monosync.core.Mcc
 import ua.monosync.core.Money
@@ -63,13 +63,7 @@ fun categoryIcon(title: String): ImageVector = when (Mcc.groups.firstOrNull { it
     else -> Icons.Rounded.Category
 }
 
-private val tints = mapOf(
-    "groceries" to 0xFF0E8F83, "cafe" to 0xFFC2570C, "taxi" to 0xFF9A7200, "transport" to 0xFF2F6BFF, "fuel" to 0xFF7B4A2D, "health" to 0xFFD0365F,
-    "clothes" to 0xFF9C3FC4, "fun" to 0xFFD0111B, "digital" to 0xFF7C4DFF, "mobile" to 0xFF0A7F8C, "utilities" to 0xFF5B6B7A, "travel" to 0xFF1F7FC4,
-    "home" to 0xFF8A6A3B, "electronics" to 0xFF3F51B5, "beauty" to 0xFFC2257C, "education" to 0xFF2E7D32, "pets" to 0xFFA0522D, "gifts" to 0xFFB8325A, "cash" to 0xFF2B8A4B,
-).mapValues { Color(it.value) }
-
-fun categoryTint(title: String): Color = tints[Mcc.groups.firstOrNull { it.title == title }?.key] ?: if (title == "Інше") Color(0xFF6B7280) else avatarTint(title)
+fun categoryTint(title: String): Color = groupTint(Mcc.groups.firstOrNull { it.title == title }?.key, title)
 
 @Composable
 private fun Avatar(icon: ImageVector, fill: Color, size: Dp, tint: Color = Color.White) =
@@ -156,13 +150,13 @@ private fun MonthPanel(state: AppState, s: MonthSums, low: Boolean) {
                         T(DateTimeFormatter.ofPattern("LLLL yyyy", I18n.locale).format(s.ym).replaceFirstChar { it.uppercase() }, color = p.sub, size = 13.sp, modifier = Modifier.padding(horizontal = 4.dp))
                         if (s.ym < YearMonth.from(now)) Step(Icons.Rounded.ChevronRight, "Наступний місяць") { month(s.ym.plusMonths(1)) }
                     }
-                    T(Money.format(rolled(-s.spent), s.currency), size = 28.sp, weight = FontWeight.Bold)
+                    BoxWithConstraints { val sum = rolled(-s.spent); T(if (maxWidth < 190.dp) Money.formatShort(sum, s.currency) else Money.format(sum, s.currency), size = if (maxWidth < 150.dp) 22.sp else 28.sp, weight = FontWeight.Bold) }
                 }
                 Sum(Icons.Rounded.CallReceived, "Надійшло", Money.formatShort(s.income, s.currency), p.good) { state.ops = f.copy(kind = "in", category = null, from = s.ym.atDay(1), to = s.ym.atEndOfMonth()) }
                 Sum(Icons.Rounded.SwapHoriz, "Між своїми", Money.formatShort(s.own, s.currency), p.ink) { state.ops = f.copy(kind = "transfer", category = null, from = s.ym.atDay(1), to = s.ym.atEndOfMonth()) }
             }
             val max = s.days.max().coerceAtLeast(1)
-            Row(Modifier.padding(top = 6.dp).fillMaxWidth().height(if (low) 58.dp else 92.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            BoxWithConstraints { val tight = maxWidth < 560.dp; Row(Modifier.padding(top = 6.dp).fillMaxWidth().height(if (low) 58.dp else 92.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 s.days.forEachIndexed { i, v ->
                     val day = s.ym.atDay(i + 1)
                     val picked = f.from == day && f.to == day
@@ -173,10 +167,10 @@ private fun MonthPanel(state: AppState, s: MonthSums, low: Boolean) {
                         val h = grown((v.toFloat() / max).coerceAtLeast(0.05f), i * 12)
                         Spacer(Modifier.weight((1f - h).coerceAtLeast(0.001f)))
                         Box(Modifier.weight(h.coerceAtLeast(0.001f)).widthIn(max = 24.dp).fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(if (on) p.accent else if (hover) p.sub else p.panel2))
-                        T("${i + 1}", color = if (on || hover) p.ink else p.sub, size = 10.sp, weight = if (on) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 5.dp))
+                        T(if (tight && i % 5 != 0 && !on) "" else "${i + 1}", color = if (on || hover) p.ink else p.sub, size = 10.sp, weight = if (on) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 5.dp).wrapContentWidth(unbounded = true))
                     }
                 }
-            }
+            } }
         }
     }
 }

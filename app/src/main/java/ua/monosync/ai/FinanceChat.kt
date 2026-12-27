@@ -4,6 +4,7 @@ import ua.monosync.BuildConfig
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
 import ua.monosync.core.ai.AiAccount
+import ua.monosync.core.ai.AiBudget
 import ua.monosync.core.ai.AiConfig
 import ua.monosync.core.ai.AiSub
 import ua.monosync.core.ai.AiTx
@@ -13,7 +14,11 @@ import ua.monosync.data.db.AppDatabase
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.bill
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.limits
 import ua.monosync.data.db.parts
+import ua.monosync.data.db.spentByCategory
+import java.time.LocalDate
+import java.time.ZoneId
 
 fun AppSettings.aiConfig(keys: Map<String, String>) = AiConfig(
     provider = aiProvider,
@@ -26,7 +31,7 @@ fun AppSettings.aiConfig(keys: Map<String, String>) = AiConfig(
     },
 )
 
-class RoomFinance(private val db: AppDatabase) : FinanceData {
+class RoomFinance(private val db: AppDatabase, private val main: Currency) : FinanceData {
     override suspend fun accounts() = db.accounts().all().filter { !it.hidden }.map { AiAccount(it.name, it.type ?: "card", it.balance, it.creditLimit, it.cur) }
 
     override suspend fun transactions(from: Long, to: Long): List<AiTx> {
@@ -43,6 +48,12 @@ class RoomFinance(private val db: AppDatabase) : FinanceData {
 
     override suspend fun subscriptions() = db.subscriptions().all().filter { !it.dismissed }
         .map { AiSub(it.name, it.amount, currency(it.currency), it.period.lowercase(), it.nextCharge) }
+
+    override suspend fun budgets(): List<AiBudget> {
+        val from = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val spent = db.transactions().range(from, Long.MAX_VALUE).filter { it.kind == Kind.EXPENSE }.groupBy { it.cur }.mapValues { it.value.spentByCategory() }
+        return db.categories().all().flatMap { c -> c.limits(main).map { (cur, v) -> AiBudget(c.name, v, spent[cur]?.get(c.id)?.first ?: 0, cur) } }
+    }
 
     private fun currency(iso: Int) = Currency.byIso(iso) ?: Currency.UAH
 }

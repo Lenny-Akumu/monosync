@@ -103,6 +103,7 @@ import ua.monosync.ui.screens.EbScreen
 import ua.monosync.ui.screens.bankPresets
 import ua.monosync.ui.screens.AccountsScreen
 import ua.monosync.ui.screens.AnalyticsScreen
+import ua.monosync.ui.screens.BudgetsScreen
 import ua.monosync.ui.screens.CategoriesScreen
 import ua.monosync.ui.screens.HomeScreen
 import ua.monosync.ui.screens.LogScreen
@@ -183,7 +184,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 when (deepLink.what) {
                     "add", "receipt" -> { scanNew = deepLink.what == "receipt"; openTxId = null; newTxAt = System.currentTimeMillis() }
                     "chat" -> nav.navigate(if (vm.aiReady()) "chat" else "ai") { launchSingleTop = true }
-                    "ai", "categories", "pc" -> nav.navigate(deepLink.what) { launchSingleTop = true }
+                    "ai", "categories", "pc", "budgets" -> nav.navigate(deepLink.what) { launchSingleTop = true }
                 }
                 onDeepLinkHandled()
             }
@@ -206,7 +207,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     var bankApps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
 
     val isTab = tabs.any { it.route == route }
-    val categoryCurrency = settings.notionConfig?.currency?.let { Currency.byCode(it) } ?: Currency.UAH
+    val categoryCurrency = settings.budgetCur
 
     val glass = LocalLook.current.glass
     val glassBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
@@ -376,13 +377,16 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 val month by vm.month.collectAsStateWithLifecycle()
                 val monthTx by vm.monthTx.collectAsStateWithLifecycle()
                 val prevTx by vm.prevMonthTx.collectAsStateWithLifecycle()
+                val halfYear by vm.halfYear.collectAsStateWithLifecycle()
                 AnalyticsScreen(
                     month = month,
                     transactions = monthTx,
                     previous = prevTx,
                     accounts = accounts,
                     categories = categories,
-                    budgetCurrency = settings.notionConfig?.currency?.let { Currency.byCode(it) } ?: Currency.UAH,
+                    budgetCurrency = settings.budgetCur,
+                    halfYear = halfYear,
+                    onBudgets = { cur, fill -> go("budgets?cur=${cur.iso}&fill=$fill") },
                     showSync = settings.notionEnabled,
                     contentPadding = padding,
                     onMonth = vm::setMonth,
@@ -481,6 +485,18 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             }
             composable("accounts") {
                 AccountsScreen(settings, accounts, onBack = { nav.popBackStack() }, onOpen = { openAccountId = it.id }, onAddCash = { cashFor = "" })
+            }
+            composable(
+                "budgets?cur={cur}&fill={fill}",
+                listOf(navArgument("cur") { type = NavType.IntType; defaultValue = 0 }, navArgument("fill") { type = NavType.BoolType; defaultValue = false }),
+            ) { entry ->
+                val halfYear by vm.halfYear.collectAsStateWithLifecycle()
+                BudgetsScreen(
+                    categories = categories, accounts = accounts, transactions = halfYear, main = settings.budgetCur,
+                    start = Currency.byIso(entry.arguments?.getInt("cur")) ?: settings.budgetCur, fill = entry.arguments?.getBoolean("fill") == true,
+                    onBack = { nav.popBackStack() }, onLimits = { c, l -> vm.setLimits(c, l) }, onLeave = { vm.sendLimits(it) },
+                    onNewCategory = { go("categories") },
+                )
             }
             composable("categories") {
                 val rules by vm.rules.collectAsStateWithLifecycle()

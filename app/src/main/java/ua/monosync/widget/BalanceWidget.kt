@@ -92,7 +92,7 @@ class BalanceWidget : GlanceAppWidget() {
         val art = data?.art
         val open = when {
             mode == WidgetMode.SUBSCRIPTIONS -> actionStartActivity<MainActivity>(actionParametersOf(SUBS to "open"))
-            mode == WidgetMode.BUDGETS || mode == WidgetMode.DAY_LIMIT && art == null -> openApp("categories")
+            mode == WidgetMode.BUDGETS || mode == WidgetMode.DAY_LIMIT && art == null -> openApp("budgets")
             art is WidgetArt.Tip -> openApp(if (art.ready) "chat" else "ai")
             art is WidgetArt.Actions -> openApp("add")
             else -> actionStartActivity<MainActivity>()

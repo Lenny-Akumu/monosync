@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.core.Budgets
 import ua.monosync.core.History
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +68,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun open(s: Screen) {
         if (s == Screen.OPS) { ops = OpsFilter(); selectedTx = null }
-        back = null; draft = null; screen = s
+        back = null; draft = null; budgetSetup = null; screen = s
     }
 
     fun openTx(t: Tx) {
@@ -75,7 +76,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         draft = null; selectedTx = t.id; screen = Screen.OPS
     }
 
-    val spot get() = Spot(screen, analyticsTab, ops, accountFilter, selectedTx, back)
+    val spot get() = Spot(screen, analyticsTab, ops, accountFilter, selectedTx, back, budgetSetup)
     private val past = ArrayDeque<Spot>()
     private val next = ArrayDeque<Spot>()
     private var here: Spot? = null
@@ -111,7 +112,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     private fun show(s: Spot) {
         here = s
-        analyticsTab = s.tab; ops = s.ops; accountFilter = s.account; selectedTx = s.tx; back = s.back; screen = s.screen
+        analyticsTab = s.tab; ops = s.ops; accountFilter = s.account; selectedTx = s.tx; back = s.back; budgetSetup = s.setup; screen = s.screen
     }
 
     val mode: Mode get() = Mode.byId(prefs.mode)
@@ -150,7 +151,27 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun setMode(m: Mode) = updatePrefs { it.copy(mode = m.id) }
     fun toggleSection(id: String) = updatePrefs { it.copy(closed = if (id in it.closed) it.closed - id else it.closed + id) }
     fun toggleSide(now: Boolean) = updatePrefs { it.copy(slim = !now) }
-    fun setBudget(cat: String, v: Long?) = updatePrefs { it.copy(budgets = if (v == null || v <= 0) it.budgets - cat else it.budgets + (cat to v)) }
+    fun budgets(c: Currency): Map<String, Long> = Budgets.of(c, prefs.budgets, prefs.moreBudgets)
+    fun setBudget(cat: String, v: Long?, c: Currency = Currency.UAH) = setBudgets(mapOf(cat to (v ?: 0)), c)
+    fun setBudgets(limits: Map<String, Long>, c: Currency) = updatePrefs { p ->
+        if (c == Currency.UAH) p.copy(budgets = (p.budgets + limits).filterValues { it > 0 })
+        else p.copy(moreBudgets = (p.moreBudgets + limits.mapKeys { Budgets.key(c, it.key) }).filterValues { it > 0 })
+    }
+
+    /** Currencies of the cards and of the limits already set. */
+    val budgetCurrencies: List<Currency> get() =
+        (db.accounts.filter { !it.hidden && !it.isJar }.mapNotNull { Currency.byIso(it.currency) } + Budgets.currencies(prefs.budgets, prefs.moreBudgets)).distinct().sortedBy { it.ordinal }.ifEmpty { listOf(Currency.UAH) }
+
+    fun usualSpending(c: Currency): Map<String, Long> {
+        val now = java.time.YearMonth.now()
+        val from = monthStart(now.minusMonths(3))
+        val by = db.txs.filter { it.time >= from && it.isOut && it.currency == c.iso }.groupBy { java.time.YearMonth.from(day(it)) }
+        fun month(ym: java.time.YearMonth) = HashMap<String, Long>().also { m -> by[ym].orEmpty().forEach { t -> parts(t).forEach { (k, v) -> m.merge(k, v, Long::plus) } } }
+        return Budgets.usual((1L..3L).map { month(now.minusMonths(it)) }, month(now))
+    }
+
+    /** The currency whose limits are being set up; null when the page is closed. */
+    var budgetSetup by mutableStateOf<Currency?>(null)
     fun setLang(l: String) { updatePrefs { it.copy(lang = l) }; I18n.apply(l) }
 
     // cards
@@ -315,7 +336,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun unpair() { server?.close(); server = null; updatePrefs { it.copy(linkKey = null, linkPort = 0, phoneSeen = 0, phoneName = "") } }
 
     private fun share(): Pair<Snapshot, String> {
-        shared?.let { (d, p, s) -> if (d === db && p.categories == prefs.categories && p.budgets == prefs.budgets) return s }
+        shared?.let { (d, p, s) -> if (d === db && p.categories == prefs.categories && p.budgets == prefs.budgets && p.moreBudgets == prefs.moreBudgets) return s }
         val s = snapshotOf(db, prefs)
         return (s to s.rev()).also { shared = Triple(db, prefs, it) }
     }
@@ -700,10 +721,10 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
 class ChatLine(val mine: Boolean, val text: String, val error: Boolean = false)
 
-data class Spot(val screen: Screen, val tab: Int, val ops: OpsFilter, val account: String?, val tx: String?, val back: Screen?) {
+data class Spot(val screen: Screen, val tab: Int, val ops: OpsFilter, val account: String?, val tx: String?, val back: Screen?, val setup: Currency? = null) {
     fun samePlace(o: Spot) = screen == o.screen && when (screen) {
         Screen.OPS -> tx == o.tx && account == o.account && ops.copy(query = "") == o.ops.copy(query = "")
-        Screen.ANALYTICS -> tab == o.tab
+        Screen.ANALYTICS -> tab == o.tab && (setup == null) == (o.setup == null)
         else -> true
     }
 }

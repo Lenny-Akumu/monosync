@@ -30,10 +30,11 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
         val categories = LinkedHashSet<String>()
         val dropped = LinkedHashSet<String>()
         val budgets = LinkedHashMap<String, Long>()
+        val moreBudgets = LinkedHashMap<String, Long>()
         val subs = LinkedHashSet<String>()
         val unsubs = LinkedHashSet<String>()
         val subInfo = LinkedHashMap<String, SSub>()
-        fun done() = Patch(accounts, txs, renamed, removed, categories, dropped, budgets, subs, unsubs, subInfo)
+        fun done() = Patch(accounts, txs, renamed, removed, categories, dropped, budgets, moreBudgets, subs, unsubs, subInfo)
     }
 
     private val outPhone = Out()
@@ -229,12 +230,8 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
         phone.categories.filter { norm(it) !in onPc && norm(it) !in wasPc && norm(it) !in builtIn }.forEach { outPc.categories += it }
         pc.categories.filter { norm(it) !in onPhone && it !in dropped }.forEach { outPhone.categories += it }
 
-        (phone.budgets.keys + pc.budgets.keys).forEach { k ->
-            val p = phone.budgets[k] ?: 0; val c = pc.budgets[k] ?: 0
-            val v = pick(p, c, state?.let { (it.phone.budgets[k] ?: 0L) to (it.pc.budgets[k] ?: 0L) }) { if (p > 0) p else c } ?: return@forEach
-            if (v != p) outPhone.budgets[k] = v
-            if (v != c) outPc.budgets[k] = v
-        }
+        budgets({ it.budgets }, { it.budgets })
+        budgets({ it.moreBudgets }, { it.moreBudgets })
         (phone.subs + pc.subs).forEach { k ->
             val p = k in phone.subs; val c = k in pc.subs
             val v = pick(p, c, state?.let { (k in it.phone.subs) to (k in it.pc.subs) }) { true } ?: return@forEach
@@ -248,6 +245,13 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
             if (v != p) outPhone.subInfo[k] = full
             if (v != c) outPc.subInfo[k] = full
         }
+    }
+
+    private fun budgets(of: (Snapshot) -> Map<String, Long>, out: (Out) -> MutableMap<String, Long>) = (of(phone).keys + of(pc).keys).forEach { k ->
+        val p = of(phone)[k] ?: 0; val c = of(pc)[k] ?: 0
+        val v = pick(p, c, state?.let { (of(it.phone)[k] ?: 0L) to (of(it.pc)[k] ?: 0L) }) { if (p > 0) p else c } ?: return@forEach
+        if (v != p) out(outPhone)[k] = v
+        if (v != c) out(outPc)[k] = v
     }
 
     /** [rows] tells which phone rows the "new:" ones became, [after] is the PC once it took its changes. */
@@ -273,6 +277,6 @@ internal fun Snapshot.plus(p: Patch, rows: Map<String, String>): Snapshot {
     p.removed.forEach { id -> list[id]?.let { list[id] = it.copy(deleted = true) } }
     return copy(
         accounts = acc.values.toList(), txs = list.values.toList(), categories = categories + p.categories - p.dropped,
-        budgets = (budgets + p.budgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
+        budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
     )
 }

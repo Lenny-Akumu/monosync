@@ -46,6 +46,14 @@ shot() {
   set -x
 }
 at() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml $OUT/ui.xml >/dev/null; python3 .github/scripts/ui-at.py $OUT/ui.xml "$1"; }
+# Scrolls down until the element is well above the menu.
+seek() {
+  for i in 1 2 3 4 5 6 7 8; do
+    P=$(at "$1") && [ "${P#* }" -lt 500 ] && { echo $P; return 0; }
+    adb shell input swipe 160 460 160 260 400; sleep 1
+  done
+  return 1
+}
 if [ "$PART" = main ]; then
 run classic
 run glass --es monosync.style glass
@@ -145,9 +153,21 @@ adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 # Budget page in Ukrainian: the longest labels in the narrowest tiles.
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
-adb shell input tap $(at "^Аналітика$"); sleep 3
-adb shell input tap $(at "^Бюджет$"); sleep 3; shot budget
+adb shell input tap $(at "^Аналітика$"); sleep 3; shot analytics
+B=$(seek "^Бюджет$") || { echo "BUDGET PANEL MISSING"; exit 1; }
+shot analytics-more
+adb shell input tap $B; sleep 3; shot budget
 at "^лишилось$" || { echo "BUDGET PAGE MISSING"; exit 1; }
+# Envelopes: "more" raises the limit at once.
+adb shell am start -W -n $ACT --es open budgets; sleep 5; shot budgets
+B=$(seek "^Більше$") || { echo "ENVELOPES MISSING"; exit 1; }
+cp $OUT/ui.xml $OUT/before.xml; adb shell input tap $B; sleep 2; at "^Більше$"
+python3 - $OUT/before.xml $OUT/ui.xml <<'PY' || { echo "BUDGET NOT CHANGED"; exit 1; }
+import re, sys
+a, b = (re.findall(r'text="([^"]*₴)"', open(f).read()) for f in sys.argv[1:])
+sys.exit(a == b)
+PY
+echo "BUDGETS OK"
 # Cash account: opened with 1 250, an ATM withdrawal adds 500.
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez box true; sleep 10
 shot cash-home
@@ -174,7 +194,7 @@ at "^Сканувати код$" || { echo "PC NOT UNLINKED"; exit 1; }
 echo "PC SYNC OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
 adb shell input tap $(at "^Аналітика$"); sleep 3
-adb shell input tap $(at "^Бюджет$"); sleep 3
+adb shell input tap $(seek "^Бюджет$"); sleep 3
 # The same page after turning the phone, then every design on its side.
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 5; shot wide-budget
 at "^лишилось$" || { echo "BUDGET LOST ON ROTATION"; exit 1; }

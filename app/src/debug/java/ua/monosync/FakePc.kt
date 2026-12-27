@@ -25,7 +25,7 @@ object FakePc {
                 pc = pc.copy(
                     accounts = pc.accounts.filter { a -> p.accounts.none { it.id == a.id } } + p.accounts,
                     txs = pc.txs.filter { it.id !in p.removed && it.id !in fresh } + fresh.values, removed = pc.removed + p.removed,
-                    categories = pc.categories + p.categories - p.dropped, budgets = (pc.budgets + p.budgets).filterValues { it > 0 }, subs = pc.subs + p.subs - p.unsubs, subInfo = pc.subInfo + p.subInfo,
+                    categories = pc.categories + p.categories - p.dropped, budgets = (pc.budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (pc.moreBudgets + p.moreBudgets).filterValues { it > 0 }, subs = pc.subs + p.subs - p.unsubs, subInfo = pc.subInfo + p.subInfo,
                 )
                 SyncReply(SyncReply.OK, pc)
             }

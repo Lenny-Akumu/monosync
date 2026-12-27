@@ -62,7 +62,6 @@ fun App(state: AppState) {
                         } }
                     }
                 }
-                UpdateBar(state, Modifier.align(Alignment.BottomEnd).padding(24.dp))
                 state.editing?.let { e -> state.account(e.id)?.let { CardEditor(state, it) } }
                 state.editingSub?.let { SubDialog(state, it) }
                 if (state.askPeriod) PeriodDialog(state)
@@ -73,10 +72,13 @@ fun App(state: AppState) {
                 val msg = state.message
                 var last by remember { mutableStateOf("") }
                 LaunchedEffect(msg) { if (msg != null) { last = msg; delay(3500); if (state.message == msg) state.message = null } }
-                AnimatedVisibility(msg != null, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
-                    Box(Modifier.padding(24.dp).clip(RoundedCornerShape(16.dp)).background(if (p.dark) Color(0xFFECEEF2) else Color(0xEE16181D)).padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    AnimatedVisibility(msg != null, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+                    Box(Modifier.padding(horizontal = 24.dp, vertical = 12.dp).clip(RoundedCornerShape(16.dp)).background(if (p.dark) Color(0xFFECEEF2) else Color(0xEE16181D)).padding(horizontal = 20.dp, vertical = 12.dp)) {
                         T(msg ?: last, color = if (p.dark) Color(0xFF16181D) else Color.White, weight = FontWeight.Medium, maxLines = 3)
                     }
+                    }
+                    UpdateBar(state, Modifier.padding(horizontal = 24.dp))
                 }
             }
         }

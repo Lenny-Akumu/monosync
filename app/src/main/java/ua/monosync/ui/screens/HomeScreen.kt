@@ -165,6 +165,7 @@ import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.SubscriptionEntity
 import ua.monosync.data.db.Kind
+import ua.monosync.data.db.limitSum
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.available
 import ua.monosync.data.db.cur
@@ -1175,7 +1176,7 @@ private fun GlassHome(
             }
 
             item(key = "status") {
-                val budget = remember(categories) { categories.sumOf { it.budget ?: 0L } }
+                val budget = remember(categories, mainCurrency, settings.budgetCur) { categories.limitSum(mainCurrency, settings.budgetCur) }
                 val green = LocalMoneyColors.current.income
                 val red = LocalMoneyColors.current.warning
                 val (label, right, part, color) = if (budget > 0) {

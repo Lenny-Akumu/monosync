@@ -68,6 +68,8 @@ data class Snapshot(
     val removed: Set<String> = emptySet(),
     val categories: Set<String> = emptySet(),
     val budgets: Map<String, Long> = emptyMap(),
+    /** Limits in other currencies, see [ua.monosync.core.Budgets.key]. */
+    val moreBudgets: Map<String, Long> = emptyMap(),
     val subs: Set<String> = emptySet(),
     val subInfo: Map<String, SSub> = emptyMap(),
 ) {
@@ -84,12 +86,13 @@ data class Patch(
     val categories: Set<String> = emptySet(),
     val dropped: Set<String> = emptySet(),
     val budgets: Map<String, Long> = emptyMap(),
+    val moreBudgets: Map<String, Long> = emptyMap(),
     val subs: Set<String> = emptySet(),
     val unsubs: Set<String> = emptySet(),
     val subInfo: Map<String, SSub> = emptyMap(),
 ) {
     val isEmpty get() = this == Patch()
-    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + subs.size + unsubs.size + subInfo.size
+    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + moreBudgets.size + subs.size + unsubs.size + subInfo.size
 }
 
 /** What the phone remembers of the last sync: which rows are the same and how both sides looked. */

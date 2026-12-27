@@ -167,8 +167,14 @@ fun Sidebar(state: AppState) {
                 }
             }
         }
-        PhoneDot(state, slim)
-        SyncDot(state, slim)
+        val box = RoundedCornerShape(if (p.cash) 22.dp else 16.dp)
+        Column(
+            Modifier.padding(top = 8.dp).then(if (slim) Modifier else Modifier.fillMaxWidth()).clip(box).border(1.dp, p.sideSub.copy(alpha = 0.32f), box).padding(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = align,
+        ) {
+            PhoneDot(state, slim)
+            SyncDot(state, slim)
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 package ua.monosync.data
 
+import ua.monosync.core.Currency
 import ua.monosync.core.sync.Pairing
 import ua.monosync.common.Cash
 import android.content.Context
@@ -110,6 +111,8 @@ data class AppSettings(
     val snow: Boolean = true,
     val winterIcon: Boolean = false,
 ) {
+    /** The currency of category limits that are shared with Notion. */
+    val budgetCur: Currency get() = Currency.byCode(notionConfig?.currency) ?: Currency.UAH
     val aiModel: String get() = aiModels[aiProvider] ?: if (aiProvider == "claude") CLAUDE_MODELS.first().first else ""
 }
 

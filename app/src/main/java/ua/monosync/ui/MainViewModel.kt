@@ -33,6 +33,8 @@ import ua.monosync.data.NotionRole
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.TransactionEntity
+import ua.monosync.data.db.withLimit
+import androidx.room.withTransaction
 import ua.monosync.data.remote.NotionDataSource
 import ua.monosync.data.remote.NotionPage
 import ua.monosync.sync.MonoListenerService
@@ -424,6 +426,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.db.categories().upsert(listOf(c))
     }
 
+    fun setLimits(currency: Currency, limits: Map<String, Long>) = viewModelScope.launch {
+        val main = repo.settings.current().budgetCur
+        repo.db.withTransaction { repo.db.categories().run { upsert(all().filter { it.id in limits }.map { it.withLimit(currency, limits.getValue(it.id), main) }) } }
+    }
+
+    /** Limits changed on the budget page go to Notion when the page is left. */
+    fun sendLimits(limits: Map<String, Long>) {
+        if (limits.isEmpty()) return
+        viewModelScope.launch {
+            val changed = repo.db.categories().all().filter { it.id in limits }.map { it.copy(budget = limits.getValue(it.id).takeIf { v -> v > 0 }) }
+            repo.db.categories().upsert(changed)
+            if (!notion.canWriteCategories()) return@launch
+            runCatching { changed.filter { it.fromNotion }.forEach { notion.updateCategory(it.id, it.name, it.budget) } }
+                .onFailure { if (it is CancellationException) throw it; _message.value = "Не вдалося зберегти бюджети в Notion" }
+        }
+    }
+
+    val halfYear: StateFlow<List<TransactionEntity>> = run {
+        val from = YearMonth.now().minusMonths(5).atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        repo.range(from, Long.MAX_VALUE).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+
     fun deleteCategory(c: CategoryEntity) = viewModelScope.launch {
         repo.deleteCategory(c)
         _message.value = "Категорію «${c.name}» видалено"
@@ -526,7 +550,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val c = chat ?: withContext(Dispatchers.IO) {
                     val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
                     if (!config.ready) throw AiException("Спершу додай ключ і вибери модель у налаштуваннях ШІ")
-                    config.open().let { it to FinanceChat(it, RoomFinance(repo.db)) }
+                    config.open().let { it to FinanceChat(it, RoomFinance(repo.db, repo.settings.current().budgetCur)) }
                 }.also { chat = it }
                 ChatLine(false, withContext(Dispatchers.IO) { c.second.ask(q) })
             } catch (e: CancellationException) {
