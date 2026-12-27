@@ -12,6 +12,7 @@ import java.io.File
 
 /** Renders every style and screen with demo data, for checks without a display. */
 object Shots {
+    private const val RAIL_Y = 400f
     /** Red, green, blue. */
     private const val GIF = "R0lGODlhCAAFAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAACAAFAAAIDQABCBxIsKDBgwgJBgQAIfkEAQoAAQAsAAAAAAgABQCBAP8AAAAAAAAAAAAACA0AAQgcSLCgwYMICQYEACH5BAEKAAEALAAAAAAIAAUAgQAA/wAAAAAAAAAAAAgNAAEIHEiwoMGDCAkGBAA7"
 
@@ -52,6 +53,7 @@ object Shots {
         }
         state.setMode(Mode.LIGHT); state.open(Screen.HOME); shot(state, File(out, "cash-card-light.png"))
         state.setMode(Mode.STYLE); shot(state, File(out, "cash-card-small.png"), 1100, 700)
+        railCheck(state, out)
         state.setBudget("Одяг", null); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.TILES) }
         state.setMode(Mode.LIGHT); state.setStyle(Style.PANES)
         state.askPeriod = true; shot(state, File(out, "period.png")); state.askPeriod = false
@@ -94,6 +96,29 @@ object Shots {
         check(!File(own).exists()) { "unused skin was left on disk" }
         state.setAiKey("")
         println("SKINS OK")
+    }
+
+    /** The wheel over the cards scrolls them, the arrow and a click choose. */
+    private fun railCheck(state: AppState, out: File) {
+        listOf(ua.monosync.core.Currency.UAH, ua.monosync.core.Currency.USD, ua.monosync.core.Currency.PLN).forEach { state.setCash(it, 12_300) }
+        val last = state.homeCards.last().id
+        ImageComposeScene(1100, 700, Density(1f)) { App(state) }.use { scene ->
+            var t = 0L
+            fun frames(n: Int) = repeat(n) { t += 50_000_000L; scene.render(t) }
+            fun save(n: String) = File(out, n).writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            frames(30); save("rail-start.png")
+            val at = Offset(600f, RAIL_Y)
+            scene.sendPointerEvent(PointerEventType.Move, at, timeMillis = t / 1_000_000)
+            repeat(12) { scene.sendPointerEvent(PointerEventType.Scroll, at, scrollDelta = Offset(0f, 1f), timeMillis = t / 1_000_000); frames(12) }
+            save("rail-end.png")
+            val end = Offset(620f, RAIL_Y)
+            scene.sendPointerEvent(PointerEventType.Press, end, timeMillis = t / 1_000_000, buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary); frames(1)
+            scene.sendPointerEvent(PointerEventType.Release, end, timeMillis = t / 1_000_000, button = PointerButton.Primary); frames(20)
+            save("rail-pick.png")
+        }
+        println("RAIL picked ${state.accountFilter}, last $last")
+        state.accountFilter = null
+        state.cards.filter { it.isCash }.forEach { state.removeCash(it.id) }
     }
 
     /** Pulls the first card by its handle below the second one. */

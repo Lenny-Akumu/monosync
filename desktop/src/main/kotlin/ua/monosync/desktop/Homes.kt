@@ -2,7 +2,6 @@ package ua.monosync.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.layout.*
@@ -77,7 +76,7 @@ private fun ClassicHome(state: AppState) {
 private fun CardsStrip(state: AppState, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp) {
     val cards = state.homeCards
     if (cards.isEmpty()) { Empty(state); return }
-    Box(Modifier.fillMaxWidth().horizontalScrollCompat()) { ReorderRow(state, cards, w, h) }
+    Rail(w, 16.dp, Modifier.fillMaxWidth(), drag = false) { ReorderRow(state, cards, w, h) }
 }
 
 @Composable
@@ -128,9 +127,6 @@ fun Modifier.clickableNoRipple(onClick: () -> Unit) = this.then(
 )
 
 fun Modifier.pointerHoverIconHand() = this.then(Modifier.pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand))
-
-@Composable
-fun Modifier.horizontalScrollCompat() = this.then(Modifier.horizontalScroll(rememberScrollState()))
 
 fun Modifier.onEnter(f: () -> Unit) = this.onPreviewKeyEvent { e ->
     (e.key == Key.Enter || e.key == Key.NumPadEnter).also { if (it && e.type == KeyEventType.KeyDown) f() }

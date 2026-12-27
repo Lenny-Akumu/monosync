@@ -1140,5 +1140,6 @@
   "Гроші прийшли на цей рахунок": "Money came to this account",
   "Гроші пішли з цього рахунку": "Money left this account",
   "Готівка {}": "Cash {}",
-  "Сума готівкою, {}": "Cash amount, {}"
+  "Сума готівкою, {}": "Cash amount, {}",
+"Далі": "Next"
 }

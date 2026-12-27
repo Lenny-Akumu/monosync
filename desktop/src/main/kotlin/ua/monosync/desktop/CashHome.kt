@@ -123,7 +123,7 @@ private fun TilesTop(state: AppState, sel: Account, cards: List<Account>) {
             }
         }
     }
-    if (cards.size > 1) Row(Modifier.fillMaxWidth().horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    if (cards.size > 1) Rail(236.dp, 16.dp, Modifier.fillMaxWidth(), cards.indexOfFirst { it.id == sel.id }) {
         cards.forEach { a ->
             val t = tintOf(state, a)
             val shape = RoundedCornerShape(28.dp)
@@ -193,16 +193,6 @@ private fun CardTop(state: AppState, sel: Account, cards: List<Account>) {
                     Pill("Додати", primary = true) { state.accountFilter = sel.id; state.newTx() }
                     Pill("Операції") { state.drill(OpsFilter(), sel.id) }
                 }
-                if (cards.size > 1) Row(Modifier.padding(top = 22.dp).horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    cards.forEach { a ->
-                        CardMenu(state, a) {
-                            Box(
-                                Modifier.border(2.dp, animateColorAsState(if (a.id == sel.id) p.ink else Color.Transparent).value, RoundedCornerShape(10.dp)).padding(4.dp)
-                                    .size(46.dp, 29.dp).clip(RoundedCornerShape(6.dp)).background(tintOf(state, a).brush).tap(a.name) { state.accountFilter = a.id },
-                            ) { CardSkin(a.skin, live = false) }
-                        }
-                    }
-                }
             }
             val source = remember { MutableInteractionSource() }
             val hovered by source.collectIsHoveredAsState()
@@ -221,6 +211,7 @@ private fun CardTop(state: AppState, sel: Account, cards: List<Account>) {
             }
         }
     }
+    if (cards.size > 1) CardChoice(state, cards, sel)
     val budget = state.prefs.budgets.values.sum()
     val spent = state.spentIn(YearMonth.now())
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
