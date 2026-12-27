@@ -43,6 +43,7 @@ fun App(state: AppState) {
                             Screen.SUBS -> SubsScreen(state)
                             Screen.CARDS -> CardsScreen(state)
                             Screen.JARS -> JarsScreen(state)
+                            Screen.AI -> AiScreen(state)
                             Screen.SETTINGS -> SettingsScreen(state)
                         }
                     }
@@ -61,6 +62,7 @@ fun App(state: AppState) {
 
 fun main(args: Array<String>) {
     args.indexOf("--shots").takeIf { it >= 0 }?.let { Shots.run(args.getOrElse(it + 1) { "shots" }); return }
+    args.indexOf("--ai-check").takeIf { it >= 0 }?.let { aiCheck(args[it + 1]) }
     val state = AppState()
     application {
         Window(

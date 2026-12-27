@@ -38,6 +38,11 @@ jobs:
             echo "PNGB64-BEGIN $f"; gzip -9c "$f" | base64 -w 0; echo; echo "PNGB64-END"
           done
 
+      - name: AI from the packaged app
+        run: |
+          python3 .github/scripts/fake-ai.py & sleep 2
+          desktop/build/compose/binaries/main/app/MonoSync/bin/MonoSync --ai-check http://127.0.0.1:8791
+
       - name: Portable archive
         run: |
           mkdir -p out
@@ -70,6 +75,12 @@ jobs:
         working-directory: desktop
         shell: bash
         run: ./gradlew --no-daemon packageMsi packageExe createDistributable -PappVersion=$APP_VERSION
+
+      - name: AI from the packaged app
+        shell: bash
+        run: |
+          python .github/scripts/fake-ai.py & sleep 3
+          desktop/build/compose/binaries/main/app/MonoSync/MonoSync.exe --ai-check http://127.0.0.1:8791
 
       - name: Collect
         shell: pwsh

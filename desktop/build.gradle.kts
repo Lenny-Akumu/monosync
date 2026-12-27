@@ -28,6 +28,7 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
+    implementation("com.anthropic:anthropic-java:3.24.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
 }
@@ -45,7 +46,7 @@ compose.desktop {
             packageVersion = appVersion
             description = "Облік операцій Monobank"
             vendor = "MonoSync"
-            modules("java.net.http", "jdk.crypto.ec")
+            modules("java.net.http", "jdk.crypto.ec", "java.logging", "java.naming", "java.sql", "java.management", "jdk.unsupported")
             windows {
                 menu = true
                 shortcut = true

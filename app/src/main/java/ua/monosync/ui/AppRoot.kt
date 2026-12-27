@@ -74,6 +74,8 @@ import ua.monosync.ui.screens.ErrorLogScreen
 import ua.monosync.ui.screens.Tabs
 import ua.monosync.ui.screens.accentFor
 import ua.monosync.ui.screens.homeCards
+import ua.monosync.ai.aiConfig
+import ua.monosync.core.ai.aiProvider
 import ua.monosync.ui.screens.AiScreen
 import ua.monosync.ui.screens.BanksScreen
 import ua.monosync.ui.screens.ChatScreen
@@ -121,7 +123,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val monoQueued by vm.monoQueued.collectAsStateWithLifecycle()
     val notionRunning by vm.notionRunning.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
-    val aiKey by vm.aiKey.collectAsStateWithLifecycle()
+    val aiKeys by vm.aiKeys.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val subscriptions by vm.subscriptions.collectAsStateWithLifecycle()
     val unreadInbox by vm.unreadInbox.collectAsStateWithLifecycle()
@@ -150,7 +152,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             is DeepLink.Transaction -> recent.firstOrNull { it.id == deepLink.id }?.let { openTxId = it.id; onDeepLinkHandled() }
             DeepLink.Subscriptions -> { nav.navigate("subscriptions") { launchSingleTop = true }; onDeepLinkHandled() }
             is DeepLink.Inbox -> { vm.markInboxRead(deepLink.id); nav.navigate("inbox") { launchSingleTop = true }; onDeepLinkHandled() }
-            is DeepLink.Ask -> { vm.setAiKey("smoke"); vm.askAi(deepLink.question); nav.navigate("chat") { launchSingleTop = true }; onDeepLinkHandled() }
+            is DeepLink.Ask -> { vm.setAiKey("claude", "smoke"); vm.askAi(deepLink.question); nav.navigate("chat") { launchSingleTop = true }; onDeepLinkHandled() }
             null -> Unit
         }
     }
@@ -339,7 +341,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onMono = { go("banks") },
                     onNotion = { go("notion") },
                     onAi = { go("ai") },
-                    aiConnected = aiKey != null,
+                    aiConnected = settings.aiConfig(aiKeys).ready,
                     onAccounts = { go("accounts") },
                     onCategories = { go("categories") },
                     onLog = { go("log") },
@@ -428,12 +430,18 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 )
             }
             composable("ai") {
+                val aiModels by vm.aiModels.collectAsStateWithLifecycle()
+                androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadAiModels() }
                 AiScreen(
                     settings = settings,
-                    connected = aiKey != null,
+                    connected = settings.aiConfig(aiKeys).ready,
+                    hasKey = settings.aiProvider in aiKeys,
+                    models = aiModels,
                     onBack = { nav.popBackStack() },
-                    onKey = { vm.setAiKey(it) },
-                    onModel = { vm.setAiModel(it) },
+                    onProvider = { vm.setAiProvider(it) },
+                    onKey = { vm.setAiKey(settings.aiProvider, it) },
+                    onUrl = { vm.setAiUrl(it) },
+                    onModel = { vm.setAiModel(settings.aiProvider, it) },
                     onParse = { vm.setAiParse(it) },
                     onChat = { go("chat") },
                 )
@@ -441,7 +449,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             composable("chat") {
                 val lines by vm.chatLines.collectAsStateWithLifecycle()
                 val chatBusy by vm.chatBusy.collectAsStateWithLifecycle()
-                ChatScreen(lines, chatBusy, onBack = { nav.popBackStack() }, onSend = { vm.askAi(it) }, onReset = { vm.resetChat() })
+                ChatScreen(aiProvider(settings.aiProvider).title, lines, chatBusy, onBack = { nav.popBackStack() }, onSend = { vm.askAi(it) }, onReset = { vm.resetChat() })
             }
             composable("banks") {
                 val ebSession by vm.ebSession.collectAsStateWithLifecycle()

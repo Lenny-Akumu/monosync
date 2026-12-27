@@ -7,7 +7,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ua.monosync.core.CardKeys
+import ua.monosync.ai.aiConfig
 import ua.monosync.core.BankPush
+import ua.monosync.core.ai.AiClient
+import ua.monosync.core.ai.parsePush
 import ua.monosync.core.Currency
 import ua.monosync.core.StatementRow
 import ua.monosync.core.Direction
@@ -241,15 +244,15 @@ class Repository(
 
     private suspend fun aiParse(app: String, title: String?, text: String?, s: AppSettings): ua.monosync.core.ParsedNotification? {
         if (!s.aiParse || BankPush.isNoise(listOfNotNull(title, text).joinToString(" "))) return null
-        val key = secrets.aiKey.value ?: return null
-        val claude = ua.monosync.ai.Claude(key, s.aiModel)
+        val config = s.aiConfig(secrets.aiKeys.value).takeIf { it.ready } ?: return null
+        var ai: AiClient? = null
         return try {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { claude.parsePush(app, title, text) }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { config.open().also { ai = it }.parsePush(app, title, text) }
         } catch (e: Exception) {
             android.util.Log.w("monosync", "ai parse failed: ${e.message}")
             null
         } finally {
-            claude.close()
+            ai?.close()
         }
     }
 

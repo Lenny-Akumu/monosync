@@ -46,6 +46,10 @@ data class Prefs(
     val lang: String = "system",
     val lastSync: Long = 0,
     val demo: Boolean = false,
+    val aiProvider: String = "claude",
+    val aiKeys: Map<String, String> = emptyMap(),
+    val aiModels: Map<String, String> = emptyMap(),
+    val aiUrl: String = "",
 )
 
 @Serializable

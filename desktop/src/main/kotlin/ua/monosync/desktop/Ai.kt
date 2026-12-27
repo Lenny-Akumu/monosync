@@ -1,0 +1,222 @@
+package ua.monosync.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ua.monosync.core.Charge
+import ua.monosync.core.Currency
+import ua.monosync.core.SubscriptionDetector
+import ua.monosync.core.ai.AI_PROVIDERS
+import ua.monosync.core.ai.AiAccount
+import ua.monosync.core.ai.AiConfig
+import ua.monosync.core.ai.AiSub
+import ua.monosync.core.ai.AiTx
+import ua.monosync.core.ai.CLAUDE_MODELS
+import ua.monosync.core.ai.FinanceChat
+import ua.monosync.core.ai.FinanceData
+import ua.monosync.core.ai.aiProvider
+
+class LocalFinance(private val state: AppState) : FinanceData {
+    override suspend fun accounts() = state.db.accounts.filter { !it.hidden }
+        .map { AiAccount(it.name, if (it.isJar) "jar" else "card", it.balance, it.creditLimit, state.cur(it)) }
+
+    override suspend fun transactions(from: Long, to: Long): List<AiTx> {
+        val names = state.db.accounts.associate { it.id to it.name }
+        return state.db.txs.filter { it.time in from until to }
+            .map { AiTx(it.time, it.amount, state.cur(it), it.description, state.category(it), names[it.accountId], it.note ?: it.comment) }
+    }
+
+    override suspend fun subscriptions() = subscriptions(state.db)
+        .map { AiSub(it.name, it.amountMinor, Currency.byIso(it.currencyIso) ?: Currency.UAH, it.period.name.lowercase(), it.nextCharge) }
+}
+
+fun subscriptions(db: Db) = SubscriptionDetector.detect(
+    db.txs.filter { it.amount < 0 }.map { Charge(it.description, it.time, -it.amount, it.currency, it.accountId, it.mcc == 4899) },
+    System.currentTimeMillis(),
+)
+
+/** Talks to a fake server from the packaged app: a missing Java module shows up only there. */
+fun aiCheck(url: String): Nothing {
+    System.setProperty("monosync.dir", java.nio.file.Files.createTempDirectory("ms").toString())
+    val state = AppState().apply { loadDemo() }
+    val ok = listOf("claude", "openai", "gemini").all { p ->
+        val res = runCatching { kotlinx.coroutines.runBlocking { FinanceChat(AiConfig(p, "k", "m", url).open(), LocalFinance(state)).ask("test") } }
+        println("$p: ${res.getOrElse { it.stackTraceToString() }}")
+        res.getOrNull() == "SMOKE-OK"
+    }
+    println(if (ok) "AI CHECK PASSED" else "AI CHECK FAILED")
+    kotlin.system.exitProcess(if (ok) 0 else 1)
+}
+
+private val questions = listOf("Скільки я витратив цього місяця й на що?", "Порівняй цей місяць з минулим", "Які підписки можна прибрати?", "Де я можу зекономити?")
+
+@Composable
+fun AiScreen(state: AppState) {
+    val ready = state.aiConfig.ready
+    var setup by remember { mutableStateOf(!ready) }
+    LaunchedEffect(Unit) { state.loadAiModels() }
+    Column(Modifier.fillMaxSize()) {
+        Header("ШІ-помічник", aiProvider(state.prefs.aiProvider).title + state.aiConfig.model.let { if (it.isEmpty()) "" else " · $it" }) {
+            if (state.chatLines.isNotEmpty()) IconBtn(Icons.Rounded.Refresh, "Новий чат", { state.dropChat() })
+            IconBtn(Icons.Rounded.Tune, "Налаштування ШІ", { setup = !setup }, tint = if (setup) LocalPal.current.accent else LocalPal.current.ink)
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Chat(state, Modifier.weight(1f).fillMaxHeight())
+            if (setup) AiSetup(state, Modifier.width(360.dp).fillMaxHeight())
+        }
+    }
+}
+
+@Composable
+private fun Chat(state: AppState, modifier: Modifier) {
+    val p = LocalPal.current
+    var input by remember { mutableStateOf("") }
+    val list = rememberLazyListState()
+    fun send() { if (input.isNotBlank() && !state.chatBusy) { state.askAi(input); input = "" } }
+    LaunchedEffect(state.chatLines.size, state.chatBusy) { if (state.chatLines.isNotEmpty()) list.scrollToItem(state.chatLines.size) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (state.chatLines.isEmpty()) item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    T(
+                        "Спитай що завгодно про свої гроші. ШІ бачить картки, операції, категорії й підписки в застосунку. Те, що він читає для відповіді, надсилається в сервіс ${aiProvider(state.prefs.aiProvider).title}.",
+                        color = p.sub, maxLines = 6,
+                    )
+                    questions.forEach { q -> Chip(q, false) { state.askAi(tr(q)) } }
+                }
+            }
+            items(state.chatLines) { l ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (l.mine) Arrangement.End else Arrangement.Start) {
+                    Box(
+                        Modifier.widthIn(max = 620.dp).clip(RoundedCornerShape(18.dp))
+                            .background(when { l.mine -> p.accent; l.error -> Color(0xFFB3261E); else -> p.panel2 }).padding(horizontal = 16.dp, vertical = 11.dp),
+                    ) {
+                        val color = when { l.mine -> p.onAccent; l.error -> Color.White; else -> p.ink }
+                        SelectionContainer { Text(if (l.error) tr(l.text) else l.text.replace("**", ""), color = color, fontSize = 15.sp, lineHeight = 22.sp) }
+                    }
+                }
+            }
+            if (state.chatBusy) item { T("Думаю…", color = p.sub) }
+            item { Spacer(Modifier.height(2.dp)) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Input(
+                input, { input = it }, "Питання…",
+                Modifier.weight(1f).onPreviewKeyEvent { e ->
+                    if (e.key == Key.Enter && !e.isShiftPressed) { if (e.type == KeyEventType.KeyDown) send(); true } else false
+                },
+                lines = 5,
+            )
+            Btn("Спитати", { send() }, primary = true, icon = Icons.Rounded.ArrowUpward)
+        }
+    }
+}
+
+@Composable
+private fun AiSetup(state: AppState, modifier: Modifier) {
+    val p = LocalPal.current
+    val provider = aiProvider(state.prefs.aiProvider)
+    val hasKey = provider.id in state.prefs.aiKeys
+    var picking by remember { mutableStateOf(false) }
+    Panel(modifier) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            T("Сервіс", weight = FontWeight.SemiBold)
+            Pick(provider.title, on = true) { picking = !picking }
+            if (picking) {
+                AI_PROVIDERS.filter { it.id != provider.id }.forEach { Pick(it.title, on = false) { picking = false; state.setAiProvider(it.id) } }
+                return@Column
+            }
+            key(provider.id) {
+                if (provider.custom) {
+                    var url by remember { mutableStateOf(state.prefs.aiUrl) }
+                    T("Адреса сервісу", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                    Input(url, { url = it }, "https://…/v1", Modifier.fillMaxWidth())
+                    Btn("Зберегти", { state.setAiUrl(url) })
+                }
+                if (!provider.local) {
+                    var secret by remember { mutableStateOf("") }
+                    val uri = LocalUriHandler.current
+                    T(if (hasKey) "Ключ підключено" else "Ключ API", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                    Input(secret, { secret = it }, if (hasKey) "••••••••" else "Встав ключ", Modifier.fillMaxWidth(), hidden = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Btn(if (hasKey) "Замінити ключ" else "Підключити", { if (secret.isNotBlank()) { state.setAiKey(secret); secret = "" } }, primary = true)
+                        if (hasKey) Btn("Відключити", { state.setAiKey("") }) else provider.keyUrl?.let { Btn("Де взяти ключ", { runCatching { uri.openUri(it) } }) }
+                    }
+                    T("Ключ зберігається тільки на цьому комп'ютері. Запити оплачуються за тарифами сервісу.", color = p.sub, size = 12.sp, maxLines = 3)
+                } else T("Безкоштовно й без інтернету: запусти програму та завантаж у ній модель, що вміє викликати інструменти.", color = p.sub, size = 13.sp, maxLines = 4)
+                T("Модель", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                val current = state.aiConfig.model
+                if (provider.id == "claude") CLAUDE_MODELS.forEach { (id, label) -> Pick(label, id == current) { state.setAiModel(id) } } else Models(state, current)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Models(state: AppState, current: String) {
+    val p = LocalPal.current
+    var query by remember { mutableStateOf("") }
+    val q = query.trim()
+    if (current.isNotEmpty()) Pick(current, true) {}
+    Input(query, { query = it }, "Знайти модель або вписати назву", Modifier.fillMaxWidth())
+    state.aiModelsStatus?.let { T(it, color = p.sub, size = 13.sp, maxLines = 4) }
+    val shown = state.aiModels.filter { it != current && it.contains(q, ignoreCase = true) }
+    if (q.isNotEmpty() && q != current && q !in state.aiModels) Btn("Використати цю назву", { state.setAiModel(q); query = "" })
+    shown.take(30).forEach { Pick(it, false) { state.setAiModel(it); query = "" } }
+    if (shown.size > 30) T("Показано 30 з ${shown.size}, звузь пошук", color = p.sub, size = 12.sp)
+}
+
+@Composable
+private fun Pick(text: String, on: Boolean, onClick: () -> Unit) {
+    val p = LocalPal.current
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.fillMaxWidth().clip(shape).background(p.panel2).then(if (on) Modifier.border(2.dp, p.accent, shape) else Modifier)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+    ) { T(text, weight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+}
+
+@Composable
+private fun Input(value: String, onValue: (String) -> Unit, hint: String, modifier: Modifier, hidden: Boolean = false, lines: Int = 1) {
+    val p = LocalPal.current
+    val shape = RoundedCornerShape(14.dp)
+    Box(modifier.clip(shape).background(p.panel).border(1.dp, p.line, shape).padding(12.dp)) {
+        if (value.isEmpty()) T(hint, color = p.sub)
+        BasicTextField(
+            value, onValue, singleLine = lines == 1, maxLines = lines, modifier = Modifier.fillMaxWidth(),
+            textStyle = TextStyle(color = p.ink, fontSize = 14.sp), cursorBrush = SolidColor(p.accent),
+            visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
+        )
+    }
+}

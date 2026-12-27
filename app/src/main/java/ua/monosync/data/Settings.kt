@@ -1,6 +1,8 @@
 package ua.monosync.data
 
 import android.content.Context
+import ua.monosync.core.ai.AI_PROVIDERS
+import ua.monosync.core.ai.CLAUDE_MODELS
 import android.content.SharedPreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -88,7 +90,9 @@ data class AppSettings(
     val primaryAccountId: String? = null,
     val notifyOnRecord: Boolean = false,
     val historyDays: Int = 7,
-    val aiModel: String = AI_MODELS.first().first,
+    val aiProvider: String = "claude",
+    val aiModels: Map<String, String> = emptyMap(),
+    val aiUrl: String = "",
     val aiParse: Boolean = true,
     val subRemindersOn: Boolean = true,
     val subRemindDays: Int = 3,
@@ -101,7 +105,9 @@ data class AppSettings(
     val cardStyle: String = CardStyle.AUTO,
     val snow: Boolean = true,
     val winterIcon: Boolean = false,
-)
+) {
+    val aiModel: String get() = aiModels[aiProvider] ?: if (aiProvider == "claude") CLAUDE_MODELS.first().first else ""
+}
 
 object HomeStyle {
     const val CLASSIC = "classic"
@@ -132,6 +138,9 @@ class Settings(private val context: Context) {
         val rates = stringPreferencesKey("rates")
         val historyDays = longPreferencesKey("history_days")
         val aiModel = stringPreferencesKey("ai_model")
+        val aiProvider = stringPreferencesKey("ai_provider")
+        val aiModels = stringPreferencesKey("ai_models")
+        val aiUrl = stringPreferencesKey("ai_url")
         val aiParse = booleanPreferencesKey("ai_parse")
         val subRemindersOn = booleanPreferencesKey("sub_reminders_on")
         val subRemindDays = longPreferencesKey("sub_remind_days")
@@ -167,7 +176,9 @@ class Settings(private val context: Context) {
         primaryAccountId = p[K.primaryAccount],
         notifyOnRecord = p[K.notifyOnRecord] ?: false,
         historyDays = (p[K.historyDays] ?: 7L).toInt(),
-        aiModel = p[K.aiModel] ?: AI_MODELS.first().first,
+        aiProvider = p[K.aiProvider] ?: "claude",
+        aiModels = aiModels(p),
+        aiUrl = p[K.aiUrl].orEmpty(),
         aiParse = p[K.aiParse] ?: true,
         subRemindersOn = p[K.subRemindersOn] ?: true,
         subRemindDays = (p[K.subRemindDays] ?: 3L).toInt(),
@@ -225,7 +236,13 @@ class Settings(private val context: Context) {
     }
     suspend fun setNotifyOnRecord(v: Boolean) = context.dataStore.edit { it[K.notifyOnRecord] = v }
     suspend fun setHistoryDays(v: Int) = context.dataStore.edit { it[K.historyDays] = v.toLong() }
-    suspend fun setAiModel(v: String) = context.dataStore.edit { it[K.aiModel] = v }
+    // "ai_model" is from the time when Claude was the only choice.
+    private fun aiModels(p: Preferences): Map<String, String> =
+        p[K.aiModels]?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() } ?: listOfNotNull(p[K.aiModel]?.let { "claude" to it }).toMap()
+
+    suspend fun setAiProvider(v: String) = context.dataStore.edit { it[K.aiProvider] = v }
+    suspend fun setAiModel(provider: String, v: String) = context.dataStore.edit { it[K.aiModels] = json.encodeToString(aiModels(it) + (provider to v.trim())) }
+    suspend fun setAiUrl(v: String) = context.dataStore.edit { it[K.aiUrl] = v.trim() }
     suspend fun setAiParse(v: Boolean) = context.dataStore.edit { it[K.aiParse] = v }
 
     suspend fun setHomeStyle(v: String) = context.dataStore.edit { it[K.homeStyle] = v }
@@ -259,13 +276,6 @@ class Settings(private val context: Context) {
     suspend fun setRates(r: Rates) = context.dataStore.edit { it[K.rates] = json.encodeToString(r) }
 }
 
-/** Model id to label; the first one is the default. */
-val AI_MODELS = listOf(
-    "claude-opus-5-6" to "Claude Opus 5.6",
-    "claude-sonnet-5-6" to "Claude Sonnet 5.6",
-    "claude-haiku-5-5" to "Claude Haiku 5.5",
-)
-
 class Secrets(context: Context) {
     private val prefs: SharedPreferences = open(context)
 
@@ -285,12 +295,14 @@ class Secrets(context: Context) {
     val ebKey: StateFlow<String?> = _ebKey.asStateFlow()
     val ebSession: StateFlow<String?> = _ebSession.asStateFlow()
 
-    private val _aiKey = MutableStateFlow(get("ai_key"))
-    val aiKey: StateFlow<String?> = _aiKey.asStateFlow()
+    private fun aiSlot(provider: String) = if (provider == "claude") "ai_key" else "ai_key_$provider"
+    private val _aiKeys = MutableStateFlow(AI_PROVIDERS.mapNotNull { p -> get(aiSlot(p.id))?.let { p.id to it } }.toMap())
+    val aiKeys: StateFlow<Map<String, String>> = _aiKeys.asStateFlow()
 
-    fun setAiKey(v: String?) {
+    fun setAiKey(provider: String, v: String?) {
         val t = v?.trim()?.takeIf { it.isNotEmpty() }
-        put("ai_key", t); _aiKey.value = t
+        put(aiSlot(provider), t)
+        _aiKeys.value = if (t == null) _aiKeys.value - provider else _aiKeys.value + (provider to t)
     }
 
     fun setMonoToken(v: String?) {

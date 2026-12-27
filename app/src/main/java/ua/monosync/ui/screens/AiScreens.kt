@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -38,15 +40,20 @@ import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import ua.monosync.data.AI_MODELS
+import ua.monosync.core.ai.AI_PROVIDERS
+import ua.monosync.core.ai.CLAUDE_MODELS
+import ua.monosync.core.ai.aiProvider
 import ua.monosync.data.AppSettings
 import ua.monosync.ui.MainViewModel
 import ua.monosync.ui.components.Group
@@ -59,15 +66,21 @@ import ua.monosync.ui.components.Text
 fun AiScreen(
     settings: AppSettings,
     connected: Boolean,
+    hasKey: Boolean,
+    models: MainViewModel.AiModels,
     onBack: () -> Unit,
+    onProvider: (String) -> Unit,
     onKey: (String?) -> Unit,
+    onUrl: (String) -> Unit,
     onModel: (String) -> Unit,
     onParse: (Boolean) -> Unit,
     onChat: () -> Unit,
 ) {
-    var key by rememberSaveable { mutableStateOf("") }
+    val provider = aiProvider(settings.aiProvider)
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val done = @Composable { Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) }
     SubScreen("ШІ-помічник", onBack) {
-        Hint("Claude відповідає на питання про твої фінанси й розпізнає сповіщення банків, з якими не впорались правила. Потрібен власний ключ Claude API: створи його на console.anthropic.com у розділі API Keys. Запити оплачуються з твого рахунку Anthropic.")
+        Hint("ШІ відповідає на питання про твої фінанси й розпізнає сповіщення банків, з якими не впорались правила. Вибери сервіс і встав свій ключ API. Запити оплачуються за тарифами сервісу.")
         if (connected) {
             Group {
                 SettingRow(
@@ -76,35 +89,88 @@ fun AiScreen(
                 )
                 GroupDivider()
                 SettingRow(
-                    Icons.Rounded.AutoAwesome, "Розпізнавати незнайомі сповіщення", "Текст сповіщення банку надсилається в Claude, якщо застосунок не зміг його прочитати",
+                    Icons.Rounded.AutoAwesome, "Розпізнавати незнайомі сповіщення", "Текст сповіщення банку надсилається вибраному ШІ, якщо застосунок не зміг його прочитати",
                     trailing = { Switch(checked = settings.aiParse, onCheckedChange = onParse) },
                     onClick = { onParse(!settings.aiParse) },
                 )
             }
-            SectionLabel("Модель")
-            Group {
-                AI_MODELS.forEachIndexed { i, (id, label) ->
-                    if (i > 0) GroupDivider()
-                    SettingRow(
-                        null, label,
-                        when (i) { 0 -> "Найрозумніша"; 1 -> "Удвічі дешевша"; else -> "Найдешевша, для простих питань" },
-                        trailing = { if (settings.aiModel == id) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
-                        onClick = { onModel(id) },
-                    )
-                }
+        }
+        SectionLabel("Сервіс")
+        Group {
+            // Servers on this device make no sense on a phone.
+            (if (picking) AI_PROVIDERS.filter { !it.local } else listOf(provider)).forEachIndexed { i, p ->
+                if (i > 0) GroupDivider()
+                SettingRow(
+                    null, p.title, if (!picking) "Натисни, щоб вибрати інший" else if (p.custom) "Будь-який сервіс, сумісний з OpenAI" else null,
+                    trailing = { if (picking) { if (p.id == provider.id) done() } else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                    onClick = { if (picking && p.id != provider.id) onProvider(p.id); picking = !picking },
+                )
             }
         }
-        SectionLabel(if (connected) "Ключ підключено" else "Ключ Claude API")
-        OutlinedTextField(
-            value = key, onValueChange = { key = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("sk-ant-…") }, visualTransformation = PasswordVisualTransformation(),
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.Button(onClick = { onKey(key); key = "" }, enabled = key.isNotBlank()) { Text(if (connected) "Замінити ключ" else "Підключити") }
-            if (connected) androidx.compose.material3.OutlinedButton(onClick = { onKey(null) }) { Text("Відключити") }
+        if (picking) return@SubScreen
+        key(provider.id) {
+            if (provider.custom) {
+                var url by rememberSaveable { mutableStateOf(settings.aiUrl) }
+                SectionLabel("Адреса сервісу")
+                Field(url, { url = it }, "https://…/v1")
+                Button(onClick = { onUrl(url) }, enabled = url.isNotBlank() && url != settings.aiUrl) { Text("Зберегти") }
+            }
+            var secret by remember { mutableStateOf("") }
+            SectionLabel(if (hasKey) "Ключ підключено" else "Ключ API")
+            Field(secret, { secret = it }, if (hasKey) "••••••••" else "Встав ключ", hidden = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onKey(secret); secret = "" }, enabled = secret.isNotBlank()) { Text(if (hasKey) "Замінити ключ" else "Підключити") }
+                if (hasKey) OutlinedButton(onClick = { onKey(null) }) { Text("Відключити") }
+                else provider.keyUrl?.let { link ->
+                    val uri = LocalUriHandler.current
+                    OutlinedButton(onClick = { runCatching { uri.openUri(link) } }) { Text("Де взяти ключ") }
+                }
+            }
+            if (hasKey || provider.custom && settings.aiUrl.isNotBlank()) {
+                SectionLabel("Модель")
+                if (provider.id == "claude") Group {
+                    CLAUDE_MODELS.forEachIndexed { i, (id, label) ->
+                        if (i > 0) GroupDivider()
+                        SettingRow(
+                            null, label,
+                            when (i) { 0 -> "Найрозумніша"; 1 -> "Удвічі дешевша"; else -> "Найдешевша, для простих питань" },
+                            trailing = { if (settings.aiModel == id) done() },
+                            onClick = { onModel(id) },
+                        )
+                    }
+                } else ModelPicker(settings.aiModel, models, onModel)
+            }
         }
     }
+}
+
+@Composable
+private fun Field(value: String, onValue: (String) -> Unit, hint: String, hidden: Boolean = false) = OutlinedTextField(
+    value = value, onValueChange = onValue, singleLine = true, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+    placeholder = { Text(hint) }, visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
+)
+
+@Composable
+private fun ModelPicker(current: String, models: MainViewModel.AiModels, onModel: (String) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val q = query.trim()
+    if (current.isNotBlank()) Group { SettingRow(null, current, "Вибрана модель", trailing = { Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) }) }
+    Spacer(Modifier.height(8.dp))
+    Field(query, { query = it }, "Знайти модель або вписати назву")
+    when {
+        models.loading -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        models.error != null -> Text(models.error, color = MaterialTheme.colorScheme.error)
+    }
+    val shown = models.list.filter { it != current && it.contains(q, ignoreCase = true) }
+    val own = q.isNotEmpty() && q != current && q !in models.list
+    if (shown.isNotEmpty() || own) Group {
+        if (own) SettingRow(null, q, "Використати цю назву", onClick = { onModel(q); query = "" })
+        shown.take(30).forEachIndexed { i, id ->
+            if (i > 0 || own) GroupDivider()
+            SettingRow(null, id, onClick = { onModel(id); query = "" })
+        }
+    }
+    if (shown.size > 30) Text("Показано 30 з ${shown.size}, звузь пошук", color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 private val suggestions = listOf(
@@ -115,7 +181,7 @@ private val suggestions = listOf(
 )
 
 @Composable
-fun ChatScreen(lines: List<MainViewModel.ChatLine>, busy: Boolean, onBack: () -> Unit, onSend: (String) -> Unit, onReset: () -> Unit) {
+fun ChatScreen(provider: String, lines: List<MainViewModel.ChatLine>, busy: Boolean, onBack: () -> Unit, onSend: (String) -> Unit, onReset: () -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
     val scheme = MaterialTheme.colorScheme
@@ -128,7 +194,7 @@ fun ChatScreen(lines: List<MainViewModel.ChatLine>, busy: Boolean, onBack: () ->
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (lines.isEmpty()) item {
                 Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Спитай що завгодно про свої гроші. ШІ бачить картки, операції, категорії й підписки в застосунку. Те, що він читає для відповіді, надсилається в Claude.", color = scheme.onSurfaceVariant)
+                    Text("Спитай що завгодно про свої гроші. ШІ бачить картки, операції, категорії й підписки в застосунку. Те, що він читає для відповіді, надсилається в сервіс $provider.", color = scheme.onSurfaceVariant)
                     suggestions.forEach { s ->
                         AssistChip(onClick = { onSend(ua.monosync.i18n.tr(s)) }, label = { Text(s) })
                     }
