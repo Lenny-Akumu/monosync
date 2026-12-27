@@ -259,7 +259,7 @@ private fun BudgetTab(state: AppState, s: Stats) {
                 listOfNotNull(
                     "${s.spent * 100 / s.budget}%" to "бюджету",
                     if (daysLeft > 0 && left > 0) Money.formatShort(left / daysLeft, s.currency) to "на день" else null,
-                    if (daysLeft > 0) "$daysLeft" to Plural.form(daysLeft.toLong(), "день лишився", "дні лишилось", "днів лишилось") else null,
+                    if (daysLeft > 0) "ще $daysLeft" to Plural.form(daysLeft.toLong(), "день", "дні", "днів") else null,
                     s.forecast()?.let { Money.formatShort(it, s.currency) to "прогноз" },
                 ).forEach { (v, l) ->
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(p.panel2).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {

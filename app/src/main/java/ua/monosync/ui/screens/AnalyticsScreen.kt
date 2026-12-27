@@ -417,7 +417,7 @@ private fun BudgetPane(s: Stats) {
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (left >= 0) "лишилось" else "перевищено на", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
-                FitLine(Money.formatShort(abs(left), s.currency), big(28).copy(color = if (left < 0) money.warning else scheme.onSurface), Modifier.width(150.dp))
+                FitLine(Money.formatShort(abs(left), s.currency), big(28).copy(color = if (left < 0) money.warning else scheme.onSurface, textAlign = TextAlign.Center), Modifier.width(150.dp))
                 Text("з ${Money.formatShort(s.budget, s.currency)}", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
             }
         }
@@ -425,15 +425,15 @@ private fun BudgetPane(s: Stats) {
             listOfNotNull(
                 "${s.spent * 100 / s.budget}%" to "бюджету",
                 if (daysLeft > 0 && left > 0) Money.formatShort(left / daysLeft, s.currency) to "на день" else null,
-                if (daysLeft > 0) "$daysLeft" to Plural.form(daysLeft.toLong(), "день лишився", "дні лишилось", "днів лишилось") else null,
+                if (daysLeft > 0) "ще $daysLeft" to Plural.form(daysLeft.toLong(), "день", "дні", "днів") else null,
                 forecast(s)?.let { Money.formatShort(it, s.currency) to "прогноз" },
             ).forEach { (v, l) ->
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(scheme.surfaceContainerHigh).padding(vertical = 10.dp),
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(scheme.surfaceContainerHigh).padding(horizontal = 4.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(v, style = big(15), maxLines = 1)
-                    Text(l, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1)
+                    FitLine(v, big(15).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth())
+                    FitLine(l, MaterialTheme.typography.labelSmall.copy(color = scheme.onSurfaceVariant, textAlign = TextAlign.Center), Modifier.fillMaxWidth())
                 }
             }
         }

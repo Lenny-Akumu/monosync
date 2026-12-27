@@ -135,6 +135,13 @@ adb shell am start -W -n $ACT --es open add; sleep 6; shot open-add
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open chat; sleep 8; shot open-chat
 adb shell am start -W -n $ACT --es open receipt; sleep 6; shot open-receipt
 timeout 20 adb shell pidof $PKG || { echo "OPEN CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+# Budget page in Ukrainian: the longest labels in the narrowest tiles.
+adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 8
+adb shell input tap $(at "^Аналітика$"); sleep 3
+adb shell input tap $(at "^Бюджет$"); sleep 3; shot budget
+at "^лишилось$" || { echo "BUDGET PAGE MISSING"; exit 1; }
+adb shell cmd locale set-app-locales $PKG --user 0 --locales en-US
 # Minified build against a fake AI server: SDK reflection has to survive R8.
 python3 .github/scripts/fake-ai.py > $OUT/fake-ai.txt 2>&1 &
 FAKE=$!
