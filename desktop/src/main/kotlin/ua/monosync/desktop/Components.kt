@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.common.Skins
 import ua.monosync.core.History
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -156,7 +157,7 @@ fun Sidebar(state: AppState) {
                 if (slim) state.cards.forEachIndexed { i, a ->
                     val on = state.accountFilter == a.id
                     Box(Modifier.size(48.dp, 36.dp).clip(RoundedCornerShape(10.dp)).background(if (on) p.sideOn else Color.Transparent).tap(a.name) { state.drill(OpsFilter(), a.id) }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(30.dp, 20.dp).clip(RoundedCornerShape(5.dp)).background(cardBrush(a, i)))
+                        CardThumb(a, i, Modifier.size(30.dp, 20.dp).clip(RoundedCornerShape(5.dp)))
                     }
                 } else {
                     AccountRow(state, null, "Усі рахунки", null, state.accountFilter == null)
@@ -198,15 +199,14 @@ private fun AccountRow(state: AppState, a: Account?, title: String, amount: Stri
                 .tap { state.drill(OpsFilter(), a?.id) }.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(Modifier.size(30.dp, 20.dp).clip(RoundedCornerShape(5.dp)).background(if (a == null) cardBrushPlain(p) else cardBrush(a, index)))
+            val chip = Modifier.size(30.dp, 20.dp).clip(RoundedCornerShape(5.dp))
+            if (a == null) Box(chip.background(p.line)) else CardThumb(a, index, chip)
             T(title, color = p.sideInk, weight = if (on) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.weight(1f))
             amount?.let { T(it, color = p.sideSub, size = 13.sp) }
         }
     }
     if (a != null && !a.isJar) CardMenu(state, a) { row() } else row()
 }
-
-private fun cardBrushPlain(p: Pal) = androidx.compose.ui.graphics.SolidColor(p.line)
 
 @Composable
 fun SyncDot(state: AppState, slim: Boolean) {
@@ -257,20 +257,21 @@ fun CardMenu(state: AppState, a: Account, content: @Composable () -> Unit) {
 @Composable
 fun CardView(state: AppState, a: Account, index: Int, modifier: Modifier = Modifier, compact: Boolean = false) {
     val shape = RoundedCornerShape(if (compact) 18.dp else 24.dp)
+    val ink = Skins.ink(a.skin) ?: Color.White
+    val soft = ink.copy(alpha = 0.85f)
     CardMenu(state, a) {
-        Column(
-            modifier.shadow(10.dp, shape).clip(shape).background(cardBrush(a, index))
-                .tap(lift = true) { state.drill(OpsFilter(), a.id) }.padding(if (compact) 16.dp else 22.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                T(a.name, color = Color.White, weight = FontWeight.SemiBold, size = 15.sp, modifier = Modifier.weight(1f))
-                T(state.cur(a).code, color = Color.White.copy(alpha = 0.8f), size = 13.sp)
+        CardThumb(a, index, modifier.shadow(10.dp, shape).clip(shape).tap(lift = true) { state.drill(OpsFilter(), a.id) }, live = true) {
+            Column(Modifier.fillMaxSize().padding(if (compact) 16.dp else 22.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    T(a.name, color = ink, weight = FontWeight.SemiBold, size = 15.sp, modifier = Modifier.weight(1f))
+                    T(state.cur(a).code, color = soft, size = 13.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                T("Баланс", color = soft, size = 12.sp)
+                T(Money.format(rolled(a.available()), state.cur(a)), color = ink, size = if (compact) 22.sp else 30.sp, weight = FontWeight.Bold)
+                creditSplit(state, a)?.let { T(it, color = soft, size = 12.sp) }
+                a.maskedPan?.let { T("•••• " + it.takeLast(4), color = soft, size = 12.sp, modifier = Modifier.padding(top = 2.dp)) }
             }
-            Spacer(Modifier.weight(1f))
-            T("Баланс", color = Color.White.copy(alpha = 0.8f), size = 12.sp)
-            T(Money.format(rolled(a.available()), state.cur(a)), color = Color.White, size = if (compact) 22.sp else 30.sp, weight = FontWeight.Bold)
-            creditSplit(state, a)?.let { T(it, color = Color.White.copy(alpha = 0.85f), size = 12.sp) }
-            a.maskedPan?.let { T("•••• " + it.takeLast(4), color = Color.White.copy(alpha = 0.85f), size = 12.sp, modifier = Modifier.padding(top = 2.dp)) }
         }
     }
 }

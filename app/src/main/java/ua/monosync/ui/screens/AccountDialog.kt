@@ -115,8 +115,8 @@ fun AccountDialog(
                     )
                     SettingRow(
                         Icons.Rounded.Image, "Скін картки",
-                        ua.monosync.ui.components.Skins.preset(account.skin)?.title
-                            ?: ua.monosync.ui.components.Skins.flow(account.skin)?.title
+                        ua.monosync.common.Skins.preset(account.skin)?.title
+                            ?: ua.monosync.common.Skins.flow(account.skin)?.title
                             ?: if (account.skin != null) "Своє зображення на картці" else "Кольори, анімація або своє фото",
                         trailing = {
                             if (account.skin != null) TextButton(onClick = { onPreset(null) }) { Text("Прибрати") }

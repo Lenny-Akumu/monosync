@@ -23,6 +23,8 @@ class DemoActivity : Activity() {
             intent.getStringExtra("cash")?.let { repo.settings.setCashLook(it) }
             repo.settings.setSnow(false)
             if (intent.getBooleanExtra("token", false)) repo.secrets.setMonoToken("demo")
+            repo.settings.setAiProvider("claude")
+            repo.secrets.setAiKey("claude", "demo")
             val now = System.currentTimeMillis()
             repo.db.accounts().run {
                 upsert(AccountEntity("a", "Чорна", "a", "black", maskedPan = "444111******4417", balance = 248_055, creditLimit = 1_000_000, confirmed = true))

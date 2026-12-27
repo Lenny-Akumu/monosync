@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, master, 'claude/**' ]
+    branches: [ '**' ]
   workflow_dispatch:
 
 permissions:
@@ -56,14 +56,8 @@ jobs:
           path: out/*.apk
 
       - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: MonoSync 1.0.${{ github.run_number }}
-          target_commitish: ${{ github.sha }}
-          prerelease: ${{ github.ref_name != github.event.repository.default_branch }}
-          make_latest: ${{ github.ref_name == github.event.repository.default_branch }}
-          files: out/*.apk
-          body: |
-            Збірка з гілки `${{ github.ref_name }}`, коміт ${{ github.sha }}.
-            Завантаж APK на телефон і встанови. Оновлення ставляться поверх, дані зберігаються.
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          V: 1.0.${{ github.run_number }}
+        run: bash .github/scripts/publish.sh "v$V" "MonoSync $V" true "Завантаж APK на телефон і встанови. Оновлення ставляться поверх, дані зберігаються."

@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.common.Skins
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -127,13 +128,17 @@ private fun TilesTop(state: AppState, sel: Account, cards: List<Account>) {
             val t = tintOf(state, a)
             val shape = RoundedCornerShape(28.dp)
             CardMenu(state, a) {
-                Column(
+                val ink = Skins.ink(a.skin) ?: t.ink
+                Box(
                     Modifier.size(236.dp, 148.dp).border(3.dp, animateColorAsState(if (a.id == sel.id) p.ink else Color.Transparent).value, shape).padding(5.dp)
-                        .clip(RoundedCornerShape(23.dp)).background(t.main).tap(a.name, lift = true) { state.accountFilter = a.id }.padding(16.dp),
+                        .clip(RoundedCornerShape(23.dp)).background(t.main).tap(a.name, lift = true) { state.accountFilter = a.id },
                 ) {
-                    Row { T(a.name, color = t.ink, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); a.maskedPan?.let { T(it.takeLast(4), color = t.ink, weight = FontWeight.Medium) } }
-                    Spacer(Modifier.weight(1f))
-                    T(Money.format(a.available(), state.cur(a)), color = t.ink, size = 23.sp, weight = FontWeight.SemiBold)
+                    CardSkin(a.skin)
+                    Column(Modifier.fillMaxSize().padding(16.dp)) {
+                        Row { T(a.name, color = ink, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); a.maskedPan?.let { T(it.takeLast(4), color = ink, weight = FontWeight.Medium) } }
+                        Spacer(Modifier.weight(1f))
+                        T(Money.format(a.available(), state.cur(a)), color = ink, size = 23.sp, weight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -194,7 +199,7 @@ private fun CardTop(state: AppState, sel: Account, cards: List<Account>) {
                             Box(
                                 Modifier.border(2.dp, animateColorAsState(if (a.id == sel.id) p.ink else Color.Transparent).value, RoundedCornerShape(10.dp)).padding(4.dp)
                                     .size(46.dp, 29.dp).clip(RoundedCornerShape(6.dp)).background(tintOf(state, a).brush).tap(a.name) { state.accountFilter = a.id },
-                            )
+                            ) { CardSkin(a.skin, live = false) }
                         }
                     }
                 }
@@ -203,14 +208,15 @@ private fun CardTop(state: AppState, sel: Account, cards: List<Account>) {
             val hovered by source.collectIsHoveredAsState()
             val tilt by animateFloatAsState(if (hovered) 0f else -6f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
             val tint = tintOf(state, sel)
+            val ink = Skins.ink(sel.skin) ?: tint.ink
             CardMenu(state, sel) {
-                TiltedCard(tint, Modifier.width(card).cardGlow(tint.main).hoverable(source).tap("Редагувати картку") { state.editing = sel }, tilt) {
+                TiltedCard(tint, Modifier.width(card).cardGlow(tint.main).hoverable(source).tap("Редагувати картку") { state.editing = sel }, tilt, skin = sel.skin?.let { s -> { CardSkin(s) } }) {
                     Row(Modifier.fillMaxWidth().padding(20.dp)) {
-                        T(sel.name, color = tint.ink, size = 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        T(pan(sel).trim(), color = tint.ink, size = 18.sp, weight = FontWeight.SemiBold)
+                        T(sel.name, color = ink, size = 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        T(pan(sel).trim(), color = ink, size = 18.sp, weight = FontWeight.SemiBold)
                     }
                     CardChip(Modifier.align(Alignment.CenterStart).padding(start = 20.dp).width(card * 0.13f))
-                    T(state.cur(sel).code, color = tint.ink, weight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.BottomStart).padding(20.dp))
+                    T(state.cur(sel).code, color = ink, weight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.BottomStart).padding(20.dp))
                 }
             }
         }

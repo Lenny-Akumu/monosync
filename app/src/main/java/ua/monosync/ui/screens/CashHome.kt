@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.ui.components.AskAi
 import ua.monosync.ui.components.SyncButton
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -67,7 +68,7 @@ import ua.monosync.data.db.available
 import ua.monosync.data.db.cur
 import ua.monosync.data.db.isJar
 import ua.monosync.ui.components.CardSkin
-import ua.monosync.ui.components.Skins
+import ua.monosync.common.Skins
 import ua.monosync.ui.components.Text
 import ua.monosync.ui.components.TxRow
 import ua.monosync.ui.components.UpdateBanner
@@ -113,6 +114,7 @@ internal fun CashHome(
     onOpenInbox: () -> Unit,
     onAdd: () -> Unit,
     onAnalytics: () -> Unit,
+    onAskAi: (() -> Unit)?,
 ) {
     val scheme = MaterialTheme.colorScheme
     val card = settings.cashLook == Cash.CARD
@@ -200,6 +202,9 @@ internal fun CashHome(
             }
         }
 
+        if (onAskAi != null) item(key = "ai") {
+            AskAi(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp), onAskAi)
+        }
         if (jarsOpen && jars.isNotEmpty()) item(key = "jars") {
             Box(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp).animateItem()) { JarsDropdown(jars, actions, unfolded = true) }
         }

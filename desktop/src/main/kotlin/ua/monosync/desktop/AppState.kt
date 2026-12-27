@@ -111,17 +111,23 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun saveCard(a: Account) = updateDb { d -> d.copy(accounts = d.accounts.map { if (it.id == a.id) a else it }) }
 
     /** Editor save: blank name keeps the old one; a default name lets sync rename the card again. */
-    fun editCard(id: String, name: String, color: Int) = updateDb { d ->
-        d.copy(accounts = d.accounts.map { a ->
-            val n = name.trim()
-            when {
-                a.id != id -> a
-                n.isEmpty() -> a.copy(color = color)
-                a.isJar -> a.copy(name = n, color = color, renamed = a.renamed || n != a.name)
-                else -> a.copy(name = n, color = color, renamed = n != cardName(a.type, a.currency))
-            }
-        })
+    fun editCard(id: String, name: String, color: Int, skin: String? = null) {
+        updateDb { d ->
+            d.copy(accounts = d.accounts.map { a ->
+                val n = name.trim()
+                val b = a.copy(color = color, skin = skin)
+                when {
+                    a.id != id -> a
+                    n.isEmpty() -> b
+                    a.isJar -> b.copy(name = n, renamed = a.renamed || n != a.name)
+                    else -> b.copy(name = n, renamed = n != cardName(a.type, a.currency))
+                }
+            })
+        }
+        tidySkins()
     }
+
+    private fun tidySkins() = Pictures.keepOnly(db.accounts.mapNotNull { it.skin }.toSet())
 
     fun moveCard(id: String, delta: Int) {
         val list = cards.toMutableList()
@@ -188,7 +194,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     val categories: List<String> get() = (Mcc.groups.map { it.title } + "Інше" + prefs.categories).distinct()
 
-    fun resetData() { dropChat(); updateDb { Db() }; updatePrefs { it.copy(lastSync = 0, demo = false) } }
+    fun resetData() { dropChat(); updateDb { Db() }; tidySkins(); updatePrefs { it.copy(lastSync = 0, demo = false) } }
 
     fun loadDemo() {
         updateDb { Demo.db() }
@@ -250,12 +256,12 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             Account(
                 id = m.id, name = prev?.takeIf { it.renamed }?.name ?: cardName(m.type, m.currencyCode), currency = m.currencyCode,
                 balance = m.balance - m.creditLimit, creditLimit = m.creditLimit, maskedPan = m.maskedPan.firstOrNull(), type = m.type,
-                color = prev?.color ?: -1, hidden = prev?.hidden ?: false, order = prev?.order ?: (100 + i), renamed = prev?.renamed ?: false,
+                color = prev?.color ?: -1, skin = prev?.skin, hidden = prev?.hidden ?: false, order = prev?.order ?: (100 + i), renamed = prev?.renamed ?: false,
             )
         } + c.jars.mapIndexed { i, j ->
             val prev = old[j.id]
             Account(id = j.id, name = prev?.takeIf { it.renamed }?.name ?: j.title, currency = j.currencyCode, balance = j.balance, isJar = true, goal = j.goal,
-                color = prev?.color ?: -1, order = prev?.order ?: (100 + i), renamed = prev?.renamed ?: false)
+                color = prev?.color ?: -1, skin = prev?.skin, order = prev?.order ?: (100 + i), renamed = prev?.renamed ?: false)
         }
         d.copy(accounts = fresh + d.accounts.filter { it.isBank })
     }

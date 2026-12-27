@@ -2,7 +2,7 @@ name: Emulator smoke test
 
 on:
   push:
-    branches: [ 'claude/**' ]
+    branches: [ '**' ]
   workflow_dispatch:
 
 concurrency:

@@ -270,6 +270,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onOpenInbox = { go("inbox") },
                     onAdd = { newTxAt = System.currentTimeMillis() },
                     onAnalytics = { openTab("analytics") },
+                    onAskAi = if (settings.aiConfig(aiKeys).ready) ({ go("chat") }) else null,
                 )
             }
             composable("errors") {

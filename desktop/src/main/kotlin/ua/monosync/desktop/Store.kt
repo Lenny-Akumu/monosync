@@ -22,6 +22,8 @@ data class Account(
     val hidden: Boolean = false,
     val order: Int = 0,
     val renamed: Boolean = false,
+    /** "preset:<id>", "anim:<id>" or a path to an own picture. */
+    val skin: String? = null,
 ) {
     val isBank get() = id.startsWith("bank:")
 }

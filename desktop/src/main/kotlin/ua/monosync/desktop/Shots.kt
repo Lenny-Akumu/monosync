@@ -12,6 +12,9 @@ import java.io.File
 
 /** Renders every style and screen with demo data, for checks without a display. */
 object Shots {
+    /** Red, green, blue. */
+    private const val GIF = "R0lGODlhCAAFAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAACAAFAAAIDQABCBxIsKDBgwgJBgQAIfkEAQoAAQAsAAAAAAgABQCBAP8AAAAAAAAAAAAACA0AAQgcSLCgwYMICQYEACH5BAEKAAEALAAAAAAIAAUAgQAA/wAAAAAAAAAAAAgNAAEIHEiwoMGDCAkGBAA7"
+
     fun run(dir: String) {
         val out = File(dir).apply { mkdirs() }
         System.setProperty("monosync.dir", File(out, "data").absolutePath)
@@ -35,6 +38,7 @@ object Shots {
         state.setStyle(Style.PANES); state.screen = Screen.CARDS; state.editing = state.cards.first()
         shot(state, File(out, "editor.png"))
         state.editing = null
+        skins(state, out)
         dragCheck(state, File(out, "drag.png"))
         for (style in Style.entries) for (mode in listOf(Mode.LIGHT, Mode.DARK)) {
             state.setStyle(style); state.setMode(mode)
@@ -68,6 +72,28 @@ object Shots {
         shot(state, File(out, "en-classic-home.png"))
         state.setLang("uk")
         println("shots: ${out.listFiles { f -> f.extension == "png" }?.size}")
+    }
+
+    /** Phone skins on every kind of card, and a GIF that has to move. */
+    private fun skins(state: AppState, out: File) {
+        val gif = File(out, "skin.gif").apply { writeBytes(java.util.Base64.getDecoder().decode(GIF)) }
+        val own = Pictures.add(gif); gif.delete()
+        val film = Pictures.film(own) ?: error("GIF is not animated")
+        fun dot(i: Int) = org.jetbrains.skia.Bitmap.makeFromImage(film.frame(i)).getColor(0, 0)
+        check((0..2).map(::dot) == listOf(0xFFFF0000.toInt(), 0xFF00FF00.toInt(), 0xFF0000FF.toInt())) { "GIF frames are wrong" }
+        val was = state.cards
+        listOf("anim:ukraine", "preset:white", own, "anim:aurora").forEachIndexed { i, s -> was.getOrNull(i)?.let { state.editCard(it.id, it.name, it.color, s) } }
+        check(File(own).exists()) { "own skin was cleaned" }
+        state.setAiProvider("claude"); state.setAiKey("demo")
+        for (style in Style.entries) { state.setStyle(style); state.open(Screen.HOME); shot(state, File(out, "skins-${style.id}.png")) }
+        state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }; state.setStyle(Style.PREMIUM); shot(state, File(out, "skins-cash-card.png"))
+        state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.TILES) }
+        state.setStyle(Style.PANES); state.open(Screen.CARDS); shot(state, File(out, "skins-cards.png"))
+        state.editing = state.cards.first(); shot(state, File(out, "skins-editor-small.png"), 1100, 700); state.editing = null
+        was.forEach { state.editCard(it.id, it.name, it.color, it.skin) }
+        check(!File(own).exists()) { "unused skin was left on disk" }
+        state.setAiKey("")
+        println("SKINS OK")
     }
 
     /** Pulls the first card by its handle below the second one. */

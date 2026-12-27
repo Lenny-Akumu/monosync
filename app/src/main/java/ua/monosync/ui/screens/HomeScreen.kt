@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.ui.components.AskAi
 import ua.monosync.i18n.L10n
 import ua.monosync.common.DragColumn
 import androidx.compose.foundation.verticalScroll
@@ -166,7 +167,7 @@ import ua.monosync.ui.components.ProgressLine
 import ua.monosync.ui.components.SectionLabel
 import ua.monosync.ui.components.NotionLogo
 import ua.monosync.ui.components.CardSkin
-import ua.monosync.ui.components.Skins
+import ua.monosync.common.Skins
 import ua.monosync.ui.components.TxRow
 import ua.monosync.ui.components.dayOf
 import ua.monosync.ui.components.dayTitle
@@ -229,6 +230,7 @@ fun HomeScreen(
     unread: Int = 0,
     onOpenInbox: () -> Unit = {},
     onAdd: () -> Unit = {},
+    onAskAi: (() -> Unit)? = null,
     onAnalytics: () -> Unit = {},
 ) {
     val look = LocalLook.current
@@ -270,7 +272,7 @@ fun HomeScreen(
         CashHome(
             settings, visible, jars, unconfirmed, categories, spent, earned, mainCurrency, recent, recentByDay, accById, catById,
             pendingCount, unread, subscriptions, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
-            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onSeeAll, onOpenSubscriptions, onOpenInbox, onAdd, onAnalytics,
+            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onSeeAll, onOpenSubscriptions, onOpenInbox, onAdd, onAnalytics, onAskAi,
         )
         if (reorder) ReorderDialog(visible, jars, onSave = onReorder, onDismiss = { reorder = false })
         return
@@ -379,6 +381,8 @@ fun HomeScreen(
                     JarsDropdown(jars, actions)
                 }
             }
+
+            if (onAskAi != null) item(key = "ai") { AskAi(Modifier.padding(top = 10.dp), onAskAi) }
 
             item(key = "extras") {
                 Spacer(Modifier.height(10.dp))

@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.common.Skins
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -259,8 +260,8 @@ fun CardsScreen(state: AppState) {
                         Box(handle.fillMaxHeight().width(40.dp).pointerHoverIcon(PointerIcon.Hand), contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.DragIndicator, tr("Перетягнути"), tint = if (lifted) p.ink else p.sub)
                         }
-                        Box(Modifier.size(104.dp, 66.dp).clip(RoundedCornerShape(12.dp)).background(cardBrush(a, i)).padding(10.dp)) {
-                            T(state.cur(a).code, color = Color.White, size = 12.sp, weight = FontWeight.Bold)
+                        CardThumb(a, i, Modifier.size(104.dp, 66.dp).clip(RoundedCornerShape(12.dp)), live = true) {
+                            T(state.cur(a).code, color = Skins.ink(a.skin) ?: Color.White, size = 12.sp, weight = FontWeight.Bold, modifier = Modifier.padding(10.dp))
                         }
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -292,41 +293,35 @@ fun CardEditor(state: AppState, a: Account) {
     val p = LocalPal.current
     var name by remember(a.id) { mutableStateOf(a.name) }
     var look by remember(a.id) { mutableStateOf(a.color) }
+    var skin by remember(a.id) { mutableStateOf(a.skin) }
     val index = state.cards.indexOfFirst { it.id == a.id }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { state.editing = null }, contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(560.dp).clip(RoundedCornerShape(28.dp)).background(p.sheet)
+            Modifier.padding(vertical = 24.dp).width(580.dp).clip(RoundedCornerShape(28.dp)).background(p.sheet)
                 .clickable(interactionSource = null, indication = null) {}.padding(28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             T("Редагувати картку", size = 22.sp, weight = FontWeight.Bold)
-            val preview = a.copy(name = name.ifBlank { a.name }, color = look)
-            CardView(state, preview, index, Modifier.fillMaxWidth().height(190.dp))
+            val preview = a.copy(name = name.ifBlank { a.name }, color = look, skin = skin)
+            CardView(state, preview, index, Modifier.align(Alignment.CenterHorizontally).size(301.dp, 190.dp))
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             T("Назва", color = p.sub, size = 13.sp)
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).padding(14.dp)) {
                 BasicTextField(name, { name = it.take(32) }, singleLine = true, textStyle = TextStyle(color = p.ink, fontSize = 15.sp), cursorBrush = SolidColor(p.accent), modifier = Modifier.fillMaxWidth())
             }
-            T("Вигляд", color = p.sub, size = 13.sp)
-            FlowRowCompat {
-                cardLooks.forEachIndexed { i, (title, colors) ->
-                    val on = look == i || (look !in cardLooks.indices && lookOf(a, index) == colors)
-                    Box(
-                        Modifier.size(64.dp, 42.dp).clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(colors))
-                            .border(if (on) 3.dp else 0.dp, if (on) p.accent else Color.Transparent, RoundedCornerShape(10.dp)).clickable(onClickLabel = tr(title)) { look = i },
-                    )
-                }
-            }
+            SkinPicker(state, skin, look, { skin = it }, { look = it; skin = null })
             val others = state.cards.filter { it.id != a.id }
             if (others.isNotEmpty()) {
                 T("Поміняти місцями з", color = p.sub, size = 13.sp)
                 FlowRowCompat { others.forEach { o -> Chip(o.name, false) { state.swapCards(a.id, o.id) } } }
+            }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Btn(if (a.hidden) "Показувати на головній" else "Сховати з головної", { state.toggleHidden(a.id); state.editing = null })
                 Spacer(Modifier.weight(1f))
                 Btn("Скасувати", { state.editing = null })
                 Btn("Зберегти", {
-                    state.editCard(a.id, name, look)
+                    state.editCard(a.id, name, look, skin)
                     state.editing = null
                 }, primary = true)
             }

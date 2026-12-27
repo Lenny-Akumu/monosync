@@ -193,7 +193,7 @@ fun AccountScreen(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             item(key = "head") {
-                val headFg = ua.monosync.ui.components.Skins.ink(account.skin) ?: accent.second
+                val headFg = ua.monosync.common.Skins.ink(account.skin) ?: accent.second
                 Surface(shape = RoundedCornerShape(32.dp), color = accent.first, contentColor = headFg, modifier = Modifier.fillMaxWidth()) {
                     Box {
                     Box(Modifier.matchParentSize()) { CardSkin(account.skin) }

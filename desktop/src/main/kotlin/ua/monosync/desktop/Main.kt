@@ -1,5 +1,15 @@
 package ua.monosync.desktop
 
+import androidx.compose.ui.draw.shadow
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -52,10 +62,13 @@ fun App(state: AppState) {
                         } }
                     }
                 }
+                Column(Modifier.align(Alignment.BottomEnd).padding(24.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    UpdateBar(state, Modifier)
+                    AnimatedVisibility(state.aiConfig.ready && state.screen != Screen.AI, enter = fadeIn() + scaleIn(initialScale = 0.7f), exit = fadeOut() + scaleOut(targetScale = 0.7f)) { AiButton(state) }
+                }
                 state.editing?.let { e -> state.account(e.id)?.let { CardEditor(state, it) } }
                 if (state.askPeriod) PeriodDialog(state)
                 if (state.prefs.snow) Snowfall(p.dark)
-                UpdateBar(state, Modifier.align(Alignment.BottomEnd).padding(24.dp))
                 val msg = state.message
                 var last by remember { mutableStateOf("") }
                 LaunchedEffect(msg) { if (msg != null) { last = msg; delay(3500); if (state.message == msg) state.message = null } }
@@ -87,5 +100,13 @@ fun main(args: Array<String>) {
             window.minimumSize = java.awt.Dimension(1100, 700)
             App(state)
         }
+    }
+}
+
+@Composable
+private fun AiButton(state: AppState) {
+    val p = LocalPal.current
+    Box(Modifier.size(58.dp).shadow(12.dp, CircleShape).clip(CircleShape).background(p.accent).tap("Чат з ШІ", lift = true) { state.open(Screen.AI) }, contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.AutoAwesome, tr("Чат з ШІ"), tint = p.onAccent, modifier = Modifier.size(26.dp))
     }
 }

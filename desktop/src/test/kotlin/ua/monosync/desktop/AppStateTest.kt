@@ -87,7 +87,7 @@ class AppStateTest {
         s.mergeClient(c)
         assertEquals(listOf("a", "b"), s.cards.map { it.id })
         s.account("a")!!.let { assertEquals(500, it.balance); assertEquals(1500, it.available()); assertEquals("Чорна", it.name) }
-        s.editCard("b", "Щоденна", 5)
+        s.editCard("b", "Щоденна", 5, "anim:aurora")
         s.toggleHidden("a")
         s.moveCardTo("b", 0)
         s.mergeClient(c.copy(accounts = c.accounts.map { it.copy(balance = it.balance + 1) }))
