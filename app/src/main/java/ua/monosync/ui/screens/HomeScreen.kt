@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.ui.components.SyncButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -192,6 +193,8 @@ fun accentFor(acc: AccountEntity, cards: List<AccountEntity>): Pair<Color, Color
     }
 }
 
+val brandStyle = TextStyle(fontFamily = MonoRounded, fontWeight = FontWeight.Black, letterSpacing = (-0.3).sp)
+
 private data class MonthFlow(val spent: Long, val earned: Long)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -207,7 +210,7 @@ fun HomeScreen(
     monoRunning: Boolean,
     contentPadding: PaddingValues,
     monoQueued: Boolean = false,
-    onSync: () -> Unit,
+    onSync: (Int) -> Unit,
     onGrantListener: () -> Unit,
     onConfirmAccount: (AccountEntity) -> Unit,
     onOpenCard: (AccountEntity, String) -> Unit,
@@ -222,6 +225,8 @@ fun HomeScreen(
     onOpenSubscriptions: () -> Unit = {},
     unread: Int = 0,
     onOpenInbox: () -> Unit = {},
+    onAdd: () -> Unit = {},
+    onAnalytics: () -> Unit = {},
 ) {
     val look = LocalLook.current
     var reorder by rememberSaveable { mutableStateOf(false) }
@@ -259,10 +264,10 @@ fun HomeScreen(
     }
 
     if (look.premium) {
-        PremiumHome(
+        CashHome(
             settings, visible, jars, unconfirmed, categories, spent, earned, mainCurrency, recent, recentByDay, accById, catById,
             pendingCount, unread, subscriptions, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
-            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onSeeAll, onOpenSubscriptions, onOpenInbox,
+            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onSeeAll, onOpenSubscriptions, onOpenInbox, onAdd, onAnalytics,
         )
         if (reorder) ReorderDialog(visible, jars, onSave = onReorder, onDismiss = { reorder = false })
         return
@@ -274,8 +279,7 @@ fun HomeScreen(
                 Column {
                     Text(
                         "monosync",
-                        style = if (look.bento) TextStyle(fontFamily = look.display, fontSize = 22.sp, letterSpacing = (-0.3).sp)
-                        else TextStyle(fontFamily = MonoRounded, fontWeight = FontWeight.Black, fontSize = 26.sp, letterSpacing = (-0.3).sp),
+                        style = brandStyle.copy(fontSize = 26.sp),
                     )
                     if (!look.bento && visible.isNotEmpty()) {
                         Text(
@@ -300,24 +304,10 @@ fun HomeScreen(
                     }
                 }
                 NotionStatus(settings, pendingCount, onOpenNotion)
-                if (monoConnected) {
-                    val rotation = if (monoRunning) {
-                        val t = rememberInfiniteTransition(label = "sync")
-                        t.animateFloat(0f, -360f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "r").value
-                    } else 0f
-                    FilledTonalIconButton(
-                        onClick = onSync,
-                        shape = if (look.bento) CircleShape else RoundedCornerShape(14.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                        modifier = Modifier.padding(end = 8.dp),
-                    ) {
-                        when {
-                            monoRunning -> Icon(Icons.Rounded.Sync, "Синхронізація триває", Modifier.rotate(rotation))
-                            monoQueued -> Icon(Icons.Rounded.Schedule, "Синхронізація в черзі, чекає на мережу")
-                            else -> Icon(Icons.Rounded.Sync, "Синхронізувати")
-                        }
-                    }
-                }
+                if (monoConnected) SyncButton(
+                    monoRunning, monoQueued, if (look.bento) CircleShape else RoundedCornerShape(14.dp),
+                    MaterialTheme.colorScheme.surfaceContainerHigh, Modifier.padding(end = 8.dp), onSync = onSync,
+                )
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -437,18 +427,19 @@ fun groupShape(first: Boolean, last: Boolean) = RoundedCornerShape(
 private fun maskOf(acc: AccountEntity) = acc.maskedPan?.let { "•••• " + it.takeLast(4) }
 
 @Composable
-private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, actions: CardActions) {
+private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, actions: CardActions, wallet: Boolean = false) {
     val onOpen = actions.open
     val scheme = MaterialTheme.colorScheme
     val pager = rememberPagerState { cards.size }
     val monthName = monthLower(YearMonth.now())
     HorizontalPager(
         state = pager,
-        contentPadding = PaddingValues(end = if (cards.size > 1) 40.dp else 0.dp),
+        contentPadding = PaddingValues(end = if (cards.size > 1 && !wallet) 40.dp else 0.dp),
         pageSpacing = 12.dp,
         modifier = Modifier.fillMaxWidth(),
     ) { page ->
         val acc = cards[page]
+        if (wallet) { WalletCard(acc, page, actions); return@HorizontalPager }
         val (bg, fg0) = accentFor(acc, cards)
         val fg = Skins.ink(acc.skin) ?: fg0
         HoldBox(acc, actions, RoundedCornerShape(32.dp), Modifier.fillMaxWidth().height(196.dp)) {
@@ -593,10 +584,10 @@ private fun BentoStat(modifier: Modifier, label: String, value: String, valueCol
 }
 
 @Composable
-private fun JarsDropdown(jars: List<AccountEntity>, actions: CardActions) {
+internal fun JarsDropdown(jars: List<AccountEntity>, actions: CardActions, unfolded: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     val bento = LocalLook.current.bento
-    var open by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(unfolded) }
     val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
     val totals = remember(jars) {
         jars.groupBy { it.cur }.map { (c, l) -> Money.formatShort(l.sumOf { it.balance ?: 0 }, c) }.joinToString(" · ")
@@ -660,7 +651,7 @@ class CardActions(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HoldBox(acc: AccountEntity, actions: CardActions, shape: Shape, modifier: Modifier, content: @Composable () -> Unit) {
+internal fun HoldBox(acc: AccountEntity, actions: CardActions, shape: Shape, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     Box(
@@ -732,7 +723,7 @@ private fun ReorderDialog(cards: List<AccountEntity>, jars: List<AccountEntity>,
 }
 
 @Composable
-private fun UpcomingCard(subs: List<SubscriptionEntity>, onClick: () -> Unit) {
+internal fun UpcomingCard(subs: List<SubscriptionEntity>, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(24.dp),
@@ -762,7 +753,7 @@ private fun UpcomingCard(subs: List<SubscriptionEntity>, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NotionStatus(settings: AppSettings, pending: Int, onClick: () -> Unit) {
+internal fun NotionStatus(settings: AppSettings, pending: Int, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val money = LocalMoneyColors.current
     val look = LocalLook.current
@@ -784,7 +775,7 @@ private fun NotionStatus(settings: AppSettings, pending: Int, onClick: () -> Uni
     ) {
         FilledTonalIconButton(
             onClick = onClick,
-            shape = if (look.bento) CircleShape else RoundedCornerShape(14.dp),
+            shape = if (look.bento || look.premium) CircleShape else RoundedCornerShape(14.dp),
             colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = scheme.surfaceContainerHigh),
         ) {
             Icon(NotionLogo, label, tint = if (ok || pending > 0) scheme.onSurface else scheme.onSurfaceVariant)
@@ -824,7 +815,7 @@ fun ActionCard(
 }
 
 @Composable
-private fun EmptyHero(monoConnected: Boolean, onOpenBanks: () -> Unit, monoEnabled: Boolean) {
+internal fun EmptyHero(monoConnected: Boolean, onOpenBanks: () -> Unit, monoEnabled: Boolean) {
     val scheme = MaterialTheme.colorScheme
     Surface(shape = RoundedCornerShape(32.dp), color = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer) {
         Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -850,6 +841,7 @@ fun incomeColor() = LocalMoneyColors.current.income
 @Composable
 private fun HomeCards(style: String, cards: List<AccountEntity>, flows: Map<String, MonthFlow>, actions: CardActions) {
     when (style) {
+        CardStyle.WALLET -> CardCarousel(cards, flows, actions, wallet = true)
         CardStyle.BENTO -> BentoCards(cards, flows, actions)
         CardStyle.STRIP -> StripCards(cards, flows, actions)
         CardStyle.BANK -> BankCards(cards, flows, actions)
@@ -1031,257 +1023,7 @@ private fun FanCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, 
     }
 }
 
-private val premiumNum = TextStyle(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum", letterSpacing = (-1.5).sp)
-
-@Composable
-private fun PremiumHome(
-    settings: AppSettings,
-    visible: List<AccountEntity>,
-    jars: List<AccountEntity>,
-    unconfirmed: List<AccountEntity>,
-    categories: List<CategoryEntity>,
-    spent: Long,
-    earned: Long,
-    mainCurrency: Currency,
-    recent: List<TransactionEntity>,
-    recentByDay: Map<LocalDate, List<TransactionEntity>>,
-    accById: Map<String, AccountEntity>,
-    catById: Map<String, CategoryEntity>,
-    pendingCount: Int,
-    unread: Int,
-    subscriptions: List<SubscriptionEntity>,
-    listenerEnabled: Boolean,
-    monoConnected: Boolean,
-    monoRunning: Boolean,
-    monoQueued: Boolean,
-    contentPadding: PaddingValues,
-    actions: CardActions,
-    onSync: () -> Unit,
-    onGrantListener: () -> Unit,
-    onConfirmAccount: (AccountEntity) -> Unit,
-    onOpenTx: (TransactionEntity) -> Unit,
-    onOpenNotion: () -> Unit,
-    onOpenMono: () -> Unit,
-    onSeeAll: () -> Unit,
-    onOpenSubscriptions: () -> Unit,
-    onOpenInbox: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val list = rememberLazyListState()
-    val pager = rememberPagerState { visible.size.coerceAtLeast(1) }
-    val current = visible.getOrNull(pager.currentPage.coerceIn(0, (visible.size - 1).coerceAtLeast(0)))
-    val density = LocalDensity.current
-    val overHeader by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < with(density) { 200.dp.toPx() } } }
-    val view = LocalView.current
-    val darkTheme = scheme.surface.luminance() < 0.5f
-    DisposableEffect(overHeader, darkTheme) {
-        val window = (view.context as? android.app.Activity)?.window
-        val ctl = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
-        ctl?.isAppearanceLightStatusBars = !darkTheme && !overHeader
-        onDispose { ctl?.isAppearanceLightStatusBars = !darkTheme }
-    }
-
-    LazyColumn(
-        state = list,
-        modifier = Modifier.fillMaxSize().background(scheme.surface),
-        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 96.dp),
-    ) {
-        item(key = "head") {
-            Box(Modifier.fillMaxWidth()) {
-                Box(Modifier.matchParentSize()) {
-                    if (current?.skin != null) CardSkin(current.skin) else PremiumTexture()
-                }
-                Column(Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Гроші", color = Color.White, style = premiumNum.copy(fontSize = 28.sp, letterSpacing = (-0.8).sp), modifier = Modifier.weight(1f))
-                        GlassButton(onOpenInbox) {
-                            BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } }) {
-                                Icon(if (unread > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, "Сповіщення", tint = Color.White)
-                            }
-                        }
-                        NotionStatus(settings, pendingCount, onOpenNotion)
-                        if (monoConnected) GlassButton(onSync) {
-                            val rotation = if (monoRunning) {
-                                val t = rememberInfiniteTransition(label = "sync")
-                                t.animateFloat(0f, -360f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "r").value
-                            } else 0f
-                            Icon(if (monoQueued && !monoRunning) Icons.Rounded.Schedule else Icons.Rounded.Sync, "Синхронізувати", tint = Color.White, modifier = Modifier.rotate(rotation))
-                        }
-                    }
-                    Spacer(Modifier.height(if (visible.isEmpty()) 40.dp else 24.dp))
-                    Box(Modifier.fillMaxWidth().height(if (visible.isEmpty()) 28.dp else 92.dp)) {
-                        if (visible.isNotEmpty()) {
-                            HorizontalPager(
-                                state = pager,
-                                contentPadding = PaddingValues(horizontal = 18.dp),
-                                pageSpacing = 10.dp,
-                                modifier = Modifier.fillMaxSize(),
-                            ) { page ->
-                                val acc = visible[page]
-                                val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-                                HoldBox(acc, actions, shape, Modifier.fillMaxSize()) {
-                                    Row(
-                                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)).padding(horizontal = 18.dp, vertical = 16.dp),
-                                        verticalAlignment = Alignment.Top,
-                                    ) {
-                                        Icon(Icons.Rounded.CreditCard, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                        Text(
-                                            listOfNotNull(acc.maskedPan?.let { "•• " + it.takeLast(4) }, acc.name).joinToString(" · "),
-                                            color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f).padding(start = 8.dp),
-                                        )
-                                        Text(acc.cur.code, color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace))
-                                    }
-                                }
-                            }
-                        }
-                        Box(
-                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp)
-                                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(scheme.surface),
-                        )
-                    }
-                }
-            }
-        }
-
-        item(key = "update") { UpdateBanner(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) }
-        if (!listenerEnabled && settings.monoEnabled) item(key = "listener") {
-            ActionCard(
-                icon = Icons.Rounded.NotificationsActive,
-                title = "Дай доступ до сповіщень",
-                text = "Без цього MonoSync не бачить пушів Monobank, а читає він лише сповіщення Mono. Якщо перемикач сірий: Налаштування → Додатки → MonoSync → ⋮ → «Дозволити обмежені налаштування», і спробуй ще раз.",
-                action = "Відкрити налаштування",
-                onAction = onGrantListener,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-        }
-        items(unconfirmed, key = { "new_" + it.id }) { acc ->
-            ActionCard(
-                icon = Icons.Rounded.NewReleases,
-                title = if (acc.isJar) "Нова банка: ${acc.name}" else "Нова картка: ${acc.name}",
-                text = "${acc.cur.code}${acc.maskedPan?.let { " · ${it.takeLast(4)}" } ?: ""}. Підтверди її, і операції почнуть потрапляти в облік та Notion.",
-                action = "Підтвердити",
-                onAction = { onConfirmAccount(acc) },
-                tertiary = true,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-        }
-        if (visible.isEmpty() && jars.isEmpty() && unconfirmed.isEmpty()) item(key = "empty") {
-            Box(Modifier.padding(horizontal = 16.dp)) { EmptyHero(monoConnected && settings.monoEnabled, onOpenMono, settings.monoEnabled) }
-        }
-
-        if (current != null) item(key = "balance") {
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                Row(
-                    Modifier.clip(RoundedCornerShape(10.dp)).clickable { actions.open(current, Tabs.ALL) }.padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Баланс картки" + (current.maskedPan?.let { " •• " + it.takeLast(4) } ?: ""),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp))
-                }
-                FitLine(current.available?.let { Money.format(it, current.cur) } ?: "—", premiumNum.copy(fontSize = 56.sp), Modifier.padding(top = 2.dp, bottom = if (current.creditLimit > 0) 2.dp else 22.dp))
-                creditSplit(current)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 22.dp)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PremiumPill(Modifier.weight(1f), "Витрати") { actions.open(current, Tabs.OUT) }
-                    PremiumPill(Modifier.weight(1f), "Надходження") { actions.open(current, Tabs.IN) }
-                }
-            }
-        }
-
-        item(key = "status") {
-            val budget = remember(categories) { categories.sumOf { it.budget ?: 0L } }
-            val green = LocalMoneyColors.current.income
-            val red = LocalMoneyColors.current.warning
-            val (title, right, part, color) = if (budget > 0) {
-                val left = budget - spent
-                Quad("Бюджет місяця", if (left >= 0) "${Money.formatShort(left, mainCurrency)} лишилось" else "понад на ${Money.formatShort(-left, mainCurrency)}", spent.toFloat() / budget, if (left >= 0) green else red)
-            } else {
-                Quad("Цього місяця", "−${Money.formatShort(spent, mainCurrency)} · +${Money.formatShort(earned, mainCurrency)}", if (earned > 0) spent.toFloat() / earned else if (spent > 0) 1f else 0f, if (spent <= earned) green else red)
-            }
-            Surface(shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(10.dp, 16.dp).border(2.dp, color, RoundedCornerShape(3.dp)))
-                        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 10.dp).weight(1f))
-                        Text(right, style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum")), maxLines = 1)
-                    }
-                    Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(5.dp).clip(CircleShape).background(scheme.surfaceContainerHighest)) {
-                        Box(Modifier.fillMaxWidth(part.coerceIn(0.02f, 1f)).fillMaxHeight().clip(CircleShape).background(color))
-                    }
-                }
-            }
-        }
-
-        if (jars.isNotEmpty()) item(key = "jars") {
-            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { JarsDropdown(jars, actions) }
-        }
-        item(key = "soon") {
-            val soon = subscriptions.filter { it.nextCharge > System.currentTimeMillis() - 5 * 24 * 3600_000L && it.nextCharge < System.currentTimeMillis() + 7 * 24 * 3600_000L }.take(3)
-            if (soon.isNotEmpty()) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { UpcomingCard(soon, onOpenSubscriptions) }
-        }
-
-        if (recent.isEmpty()) item(key = "noops") {
-            Text(
-                "Тут з'являться операції, щойно Monobank надішле сповіщення",
-                style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(24.dp),
-            )
-        }
-        recentByDay.entries.forEachIndexed { i, (day, dayList) ->
-            item(key = "h_$day") {
-                Row(Modifier.padding(start = 20.dp, end = 8.dp, top = if (i == 0) 18.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(dayTitle(day), style = premiumNum.copy(fontSize = 19.sp, letterSpacing = (-0.4).sp), modifier = Modifier.weight(1f))
-                    if (i == 0) TextButton(onClick = onSeeAll) { Text("Усі") }
-                }
-            }
-            items(dayList, key = { it.id }) { tx ->
-                Box(Modifier.padding(horizontal = 16.dp).clip(groupShape(tx == dayList.first(), tx == dayList.last()))) {
-                    TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], settings.notionEnabled) { onOpenTx(tx) }
-                }
-            }
-        }
-        if (recent.size >= 40) item(key = "all") {
-            TextButton(onClick = onSeeAll, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Усі операції") }
-        }
-    }
-}
-
 private data class Quad(val a: String, val b: String, val c: Float, val d: Color)
-
-@Composable
-private fun GlassButton(onClick: () -> Unit, content: @Composable () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = Color.White.copy(alpha = 0.14f), modifier = Modifier.padding(end = 8.dp).size(42.dp)) {
-        Box(contentAlignment = Alignment.Center) { content() }
-    }
-}
-
-@Composable
-private fun PremiumPill(modifier: Modifier, label: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(27.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.height(54.dp)) {
-        Box(contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    }
-}
-
-@Composable
-private fun PremiumTexture() {
-    Canvas(Modifier.fillMaxSize()) {
-        drawRect(Color(0xFF1A1412))
-        fun blob(x: Float, y: Float, r: Float, c: Color) = drawCircle(
-            Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), center = Offset(size.width * x, size.height * y), radius = size.width * r),
-            radius = size.width * r, center = Offset(size.width * x, size.height * y),
-        )
-        blob(0.2f, 0.3f, 0.38f, Color(0xFF6B2A1A))
-        blob(0.75f, 0.6f, 0.42f, Color(0xFF3A1410))
-        blob(0.85f, 0.15f, 0.3f, Color(0xFF8A4A2A))
-        blob(0.4f, 0.95f, 0.45f, Color(0xFF2A0F0C))
-        blob(0.55f, 0.35f, 0.22f, Color(0xFF5A2418))
-    }
-}
 
 private val glassCards = listOf(
     listOf(Color(0xFF2C2C2E), Color(0xFF0B0B0C)),
@@ -1314,7 +1056,7 @@ private fun GlassHome(
     monoQueued: Boolean,
     contentPadding: PaddingValues,
     actions: CardActions,
-    onSync: () -> Unit,
+    onSync: (Int) -> Unit,
     onGrantListener: () -> Unit,
     onConfirmAccount: (AccountEntity) -> Unit,
     onOpenTx: (TransactionEntity) -> Unit,
@@ -1332,7 +1074,6 @@ private fun GlassHome(
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 110.dp.toPx() } } }
     val back = rememberLayerBackdrop()
     val headBack = rememberLayerBackdrop()
-    val title = TextStyle(fontWeight = FontWeight.Bold, fontSize = 34.sp, letterSpacing = (-0.6).sp)
     val group = RoundedCornerShape(26.dp)
 
     Box(Modifier.fillMaxSize()) {
@@ -1348,7 +1089,7 @@ private fun GlassHome(
                     }
                     Column(Modifier.fillMaxWidth().statusBarsPadding()) {
                         Spacer(Modifier.height(64.dp))
-                        Text("Гроші", style = title, modifier = Modifier.padding(horizontal = 20.dp))
+                        Text("monosync", style = brandStyle.copy(fontSize = 34.sp), modifier = Modifier.padding(horizontal = 20.dp))
                         if (visible.isNotEmpty()) Text(
                             monthTitle(YearMonth.now(), false) + " · " + Plural.uk(visible.size, "картка", "картки", "карток"),
                             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant,
@@ -1485,7 +1226,7 @@ private fun GlassHome(
         ) {
             AnimatedVisibility(scrolled, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
                 Box(Modifier.glass(back).height(48.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-                    Text("Гроші", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                    Text("monosync", style = brandStyle.copy(fontSize = 19.sp))
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -1496,13 +1237,7 @@ private fun GlassHome(
                     }
                 }
                 GlassNotion(settings, pendingCount, onOpenNotion)
-                if (monoConnected) IconButton(onClick = onSync) {
-                    val rotation = if (monoRunning) {
-                        val t = rememberInfiniteTransition(label = "sync")
-                        t.animateFloat(0f, -360f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "r").value
-                    } else 0f
-                    Icon(if (monoQueued && !monoRunning) Icons.Rounded.Schedule else Icons.Rounded.Sync, "Синхронізувати", modifier = Modifier.rotate(rotation))
-                }
+                if (monoConnected) SyncButton(monoRunning, monoQueued, CircleShape, Color.Transparent, size = 48.dp, onSync = onSync)
             }
         }
     }

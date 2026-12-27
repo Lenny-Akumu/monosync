@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ua.monosync.common.Cash
 import ua.monosync.data.AppSettings
 import ua.monosync.data.CardStyle
 import ua.monosync.data.HomeStyle
@@ -49,6 +50,7 @@ fun AppearanceScreen(
     onBack: () -> Unit,
     onHomeStyle: (String) -> Unit,
     onCardStyle: (String) -> Unit,
+    onCashLook: (String) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onSnow: (Boolean) -> Unit,
     onWinterIcon: (Boolean) -> Unit,
@@ -64,7 +66,7 @@ fun AppearanceScreen(
                 pair.forEach { (id, label) ->
                     Choice(Modifier.weight(1f), label, settings.homeStyle == id, { onHomeStyle(id) }, 120) {
                         when (id) {
-                            HomeStyle.PREMIUM -> premiumPic()
+                            HomeStyle.PREMIUM -> cashPic(settings.cashLook == Cash.CARD)
                             HomeStyle.GLASS -> glassPic()
                             else -> stylePic(id == HomeStyle.BENTO)
                         }
@@ -77,7 +79,11 @@ fun AppearanceScreen(
             Hint("Скло в стилі iPhone: картки гаманцем, плаваюча скляна панель вкладок і кнопки, що заломлюють усе під собою. Повний ефект заломлення працює на Android 13 і новіших, на старіших скло просто розмите.")
             Spacer(Modifier.height(8.dp))
         } else if (settings.homeStyle == HomeStyle.PREMIUM) {
-            Hint("У стилі Cash картки гортаються в шапці головної, а баланс вибраної картки показується великими цифрами під нею.")
+            SectionLabel("Вигляд Cash")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+                Choice(Modifier.weight(1f), "Світлі плитки", settings.cashLook == Cash.TILES, { onCashLook(Cash.TILES) }, 150) { cashPic(false) }
+                Choice(Modifier.weight(1f), "Чорний з карткою", settings.cashLook == Cash.CARD, { onCashLook(Cash.CARD) }, 150) { cashPic(true) }
+            }
             Spacer(Modifier.height(8.dp))
         } else {
         SectionLabel("Картки на головній")
@@ -156,20 +162,34 @@ private fun DrawScope.stylePic(bento: Boolean) {
     }
 }
 
-private fun DrawScope.premiumPic() {
-    val pw = size.height * 0.56f
+private fun DrawScope.cashPic(card: Boolean) {
+    val h = size.height
+    val pw = h * 0.56f
     val x0 = (size.width - pw) / 2
-    box(x0, 0f, pw, size.height, Color.White, 22f)
-    box(x0, 0f, pw, size.height * 0.42f, Color(0xFF3A1A12), 22f)
-    drawCircle(Color(0xFF8A4A2A).copy(alpha = 0.7f), pw * 0.25f, Offset(x0 + pw * 0.3f, size.height * 0.16f))
-    drawCircle(Color(0xFF6B2A1A).copy(alpha = 0.8f), pw * 0.2f, Offset(x0 + pw * 0.75f, size.height * 0.28f))
-    box(x0 + pw * 0.08f, size.height * 0.24f, pw * 0.84f, size.height * 0.14f, Color.Black.copy(alpha = 0.3f), 10f)
-    box(x0, size.height * 0.36f, pw, size.height * 0.64f, Color.White, 22f)
-    box(x0 + pw * 0.1f, size.height * 0.45f, pw * 0.7f, size.height * 0.1f, Color(0xFF111111), 6f)
-    box(x0 + pw * 0.1f, size.height * 0.6f, pw * 0.37f, size.height * 0.09f, Color(0xFFEFEFEC), 14f)
-    box(x0 + pw * 0.53f, size.height * 0.6f, pw * 0.37f, size.height * 0.09f, Color(0xFFEFEFEC), 14f)
-    box(x0 + pw * 0.1f, size.height * 0.74f, pw * 0.8f, size.height * 0.1f, Color(0xFFF6F6F4), 10f)
-    box(x0 + pw * 0.16f, size.height * 0.81f, pw * 0.4f, size.height * 0.015f, Color(0xFF18B04A), 3f)
+    val m = pw * 0.07f
+    if (card) {
+        box(x0, 0f, pw, h, Color.Black, 22f)
+        drawRoundRect(Color(0xFF3A3A3A), Offset(x0, 0f), Size(pw, h), CornerRadius(22f), style = Stroke(2f))
+        rotate(-6f, Offset(x0 + pw / 2, h * 0.24f)) { box(x0 + pw * 0.16f, h * 0.12f, pw * 0.68f, h * 0.24f, Cash.Green, 10f) }
+        box(x0 + pw * 0.2f, h * 0.44f, pw * 0.6f, h * 0.07f, Color.White, 6f)
+        repeat(4) { drawCircle(Color(0xFF2E2E2E), pw * 0.08f, Offset(x0 + pw * (0.17f + it * 0.22f), h * 0.6f)) }
+        box(x0 + m, h * 0.7f, pw - 2 * m, h * 0.26f, Color(0xFF1A1A1A), 14f)
+        repeat(2) { drawCircle(listOf(Color(0xFFD65A00), Color(0xFF7C4DFF))[it], pw * 0.05f, Offset(x0 + pw * 0.2f, h * (0.77f + it * 0.12f))) }
+    } else {
+        box(x0, 0f, pw, h, Color(0xFFE9E9E9), 22f)
+        box(x0 + m, m, pw - 2 * m, h * 0.36f, Color.White, 16f)
+        box(x0 + pw * 0.15f, h * 0.1f, pw * 0.6f, h * 0.08f, Cash.Ink, 6f)
+        box(x0 + pw * 0.15f, h * 0.26f, pw * 0.33f, h * 0.09f, Cash.Green, 20f)
+        box(x0 + pw * 0.52f, h * 0.26f, pw * 0.33f, h * 0.09f, Color(0xFFEDEDED), 20f)
+        val w = (pw - 3 * m) / 2
+        for (i in 0..3) {
+            val x = x0 + m + (i % 2) * (w + m)
+            val y = h * 0.43f + (i / 2) * (h * 0.27f)
+            box(x, y, w, h * 0.25f, Color.White, 14f)
+            box(x + w * 0.15f, y + h * 0.04f, w * 0.26f, h * 0.07f, Cash.Green, 6f)
+            box(x + w * 0.15f, y + h * 0.15f, w * 0.6f, h * 0.045f, Cash.Ink, 4f)
+        }
+    }
 }
 
 private fun DrawScope.glassPic() {
@@ -198,6 +218,10 @@ private fun DrawScope.cardPic(style: String, dark: Boolean) {
     val h = size.height
     val m = h * 0.12f
     when (style) {
+        CardStyle.WALLET -> {
+            box(w * 0.12f, m, w * 0.76f, h * 0.62f, if (dark) c[0] else Color(0xFF1C1C1E), 12f)
+            repeat(3) { drawCircle(if (it == 0) c[0] else c[0].copy(alpha = 0.35f), 4f, Offset(w / 2 + (it - 1) * 14f, h * 0.86f)) }
+        }
         CardStyle.BENTO -> {
             box(m, m, w * 0.5f, h - 2 * m, c[0])
             box(m + w * 0.53f, m, w * 0.47f - 2 * m, (h - 2 * m) * 0.47f, c[1])

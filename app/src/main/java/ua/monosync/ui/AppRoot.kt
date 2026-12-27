@@ -1,5 +1,7 @@
 package ua.monosync.ui
 
+import ua.monosync.common.Cash
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -188,12 +190,15 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
         restoreState = true
     }
 
+    val hasCards = remember(accounts) { homeCards(accounts, null).isNotEmpty() }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (isTab && !glass) {
                 val bento = LocalLook.current.bento
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                val cash = LocalLook.current.premium
+                val scheme = MaterialTheme.colorScheme
+                NavigationBar(containerColor = if (cash && settings.cashLook == Cash.CARD) Color(0xFF0D0D0D) else scheme.surfaceContainer) {
                     tabs.forEach { tab ->
                         val selected = route == tab.route
                         NavigationBarItem(
@@ -210,6 +215,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                             colors = if (bento) NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.onPrimary,
                                 indicatorColor = MaterialTheme.colorScheme.primary,
+                            ) else if (cash) NavigationBarItemDefaults.colors(
+                                selectedIconColor = scheme.onPrimaryContainer, selectedTextColor = scheme.onSurface, indicatorColor = scheme.primaryContainer,
                             ) else NavigationBarItemDefaults.colors(),
                         )
                     }
@@ -217,7 +224,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             }
         },
         floatingActionButton = {
-            AnimatedVisibility(!glass && (route == "home" || route == "transactions"), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+            AnimatedVisibility(!glass && (route == "home" && !(LocalLook.current.premium && hasCards) || route == "transactions"), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
                 ExtendedFloatingActionButton(
                     onClick = { newTxAt = System.currentTimeMillis() },
                     icon = { Icon(Icons.Rounded.Add, null) },
@@ -246,7 +253,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     monoRunning = monoRunning,
                     monoQueued = monoQueued,
                     contentPadding = padding,
-                    onSync = { vm.syncMono() },
+                    onSync = { vm.syncMono(days = it) },
                     onGrantListener = grantListener,
                     onConfirmAccount = { openAccountId = it.id },
                     onOpenCard = { acc, tab -> go("account/${android.net.Uri.encode(acc.id)}?tab=$tab") },
@@ -261,6 +268,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onOpenSubscriptions = { go("subscriptions") },
                     unread = unreadInbox,
                     onOpenInbox = { go("inbox") },
+                    onAdd = { newTxAt = System.currentTimeMillis() },
+                    onAnalytics = { openTab("analytics") },
                 )
             }
             composable("errors") {
@@ -367,6 +376,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onBack = { nav.popBackStack() },
                     onHomeStyle = { vm.setHomeStyle(it) },
                     onCardStyle = { vm.setCardStyle(it) },
+                    onCashLook = { vm.setCashLook(it) },
                     onDynamicColor = { vm.setDynamicColor(it) },
                     onSnow = { vm.setSnow(it) },
                     onWinterIcon = { vm.setWinterIcon(it) },

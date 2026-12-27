@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.core.History
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -32,14 +33,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import ua.monosync.common.BrandMark
 import ua.monosync.core.Money
 import kotlin.math.roundToInt
 
@@ -52,11 +56,15 @@ fun T(
     weight: FontWeight = FontWeight.Normal,
     maxLines: Int = 1,
     style: TextStyle = LocalTextStyle.current,
+    family: FontFamily? = null,
 ) {
     I18n.lang
+    val cash = LocalPal.current.cash
     Text(
         tr(text), modifier, color = if (color == Color.Unspecified) LocalPal.current.ink else color, fontSize = size, fontWeight = weight,
-        maxLines = maxLines, overflow = TextOverflow.Ellipsis, style = style.copy(fontFeatureSettings = "tnum"),
+        maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+        fontFamily = family ?: if (cash) Onest else null, letterSpacing = if (cash && family == null) (-0.01).em else TextUnit.Unspecified,
+        style = style.copy(fontFeatureSettings = "tnum"),
     )
 }
 
@@ -118,8 +126,12 @@ fun Sidebar(state: AppState) {
             .padding(horizontal = 14.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = align,
     ) {
-        Row(Modifier.padding(bottom = 14.dp).then(if (slim) Modifier else Modifier.fillMaxWidth().padding(start = 12.dp)), verticalAlignment = Alignment.CenterVertically) {
-            if (!slim) T(when (state.style) { Style.PREMIUM -> "Cash"; Style.GLASS -> "Гроші"; else -> "monosync" }, color = p.sideInk, size = 22.sp, weight = FontWeight.Black, modifier = Modifier.weight(1f))
+        if (slim) Icon(BrandMark, "monosync", tint = p.accent, modifier = Modifier.size(48.dp))
+        Row(Modifier.padding(bottom = 14.dp).then(if (slim) Modifier else Modifier.fillMaxWidth().padding(start = 4.dp)), verticalAlignment = Alignment.CenterVertically) {
+            if (!slim) {
+                Icon(BrandMark, null, tint = p.accent, modifier = Modifier.padding(end = 4.dp).size(40.dp))
+                T("monosync", color = p.sideInk, size = 23.sp, weight = FontWeight.Black, family = MonoRounded, modifier = Modifier.weight(1f))
+            }
             Box(Modifier.size(40.dp).clip(CircleShape).tap(if (slim) "Розгорнути меню" else "Згорнути меню") { state.toggleSide(slim) }, contentAlignment = Alignment.Center) {
                 Icon(if (slim) Icons.Rounded.Menu else Icons.Rounded.MenuOpen, tr(if (slim) "Розгорнути меню" else "Згорнути меню"), tint = p.sideSub, modifier = Modifier.size(22.dp))
             }
@@ -132,7 +144,7 @@ fun Sidebar(state: AppState) {
                 if (slim) Box(Modifier.size(48.dp).clip(CircleShape).background(fill).tap(s.title) { state.open(s) }, contentAlignment = Alignment.Center) {
                     Icon(screenIcon(s), tr(s.title), tint = ink)
                 } else Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(fill).tap { state.open(s) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(if (p.cash) 24.dp else 14.dp)).background(fill).tap { state.open(s) }.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(screenIcon(s), null, tint = ink, modifier = Modifier.size(20.dp))
@@ -201,17 +213,32 @@ fun SyncDot(state: AppState, slim: Boolean) {
     val p = LocalPal.current
     val text = state.syncStatus ?: if (state.prefs.demo) "Демо-дані" else if (state.prefs.lastSync > 0) "Оновлено ${timeOf(state.prefs.lastSync)}" else "Ще не синхронізовано"
     if (slim) {
-        IconBtn(Icons.Rounded.Sync, "Синхронізувати", { state.sync() }, tint = p.sideInk)
+        SyncBtn(state, p.sideInk)
         return
     }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { state.sync() }.padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(Icons.Rounded.Sync, tr("Синхронізувати"), tint = p.sideSub, modifier = Modifier.size(18.dp))
-        T(text, color = p.sideSub, size = 12.sp, maxLines = 2)
+    SyncMenu(state) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { state.sync() }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Rounded.Sync, tr("Синхронізувати"), tint = p.sideSub, modifier = Modifier.size(18.dp))
+            T(text, color = p.sideSub, size = 12.sp, maxLines = 2)
+        }
     }
 }
+
+val periods = listOf(1 to "За місяць", 3 to "За 3 місяці", 6 to "За 6 місяців")
+
+/** Right-click menu of a sync button: how far back to load. */
+@Composable
+fun SyncMenu(state: AppState, content: @Composable () -> Unit) = ContextMenuArea(items = {
+    listOf(ContextMenuItem(tr("Лише нове")) { state.sync() }) +
+        periods.map { (n, label) -> ContextMenuItem(tr(label)) { state.sync(History.days(n, true) ?: 0) } } +
+        ContextMenuItem(tr("Свій період…")) { state.askPeriod = true }
+}) { content() }
+
+@Composable
+fun SyncBtn(state: AppState, tint: Color = LocalPal.current.ink) = SyncMenu(state) { IconBtn(Icons.Rounded.Sync, "Синхронізувати", { state.sync() }, tint) }
 
 /** Right-click menu for a card: edit, move, hide, make primary. */
 @Composable

@@ -165,12 +165,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.settings.clearMono()
     }
 
-    fun syncMono(full: Boolean = false) {
+    fun syncMono(full: Boolean = false, days: Int = 0) {
         if (repo.secrets.monoToken.value == null) {
             _message.value = "Спершу додай токен Monobank у налаштуваннях"
             return
         }
-        SyncScheduler.monoNow(app, full = full)
+        // A plain tap must not cut off a long history load.
+        if (!full && days == 0 && monoRunning.value) {
+            _message.value = "Синхронізація триває"
+            return
+        }
+        SyncScheduler.monoNow(app, full = full, days = days)
         _message.value = "Синхронізація з Monobank запущена. Банк дозволяє 1 запит на хвилину, тому кілька карток займуть кілька хвилин"
     }
 
@@ -377,6 +382,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         repo.db.accounts().setSkin(account.id, path)
     }
+    fun setCashLook(v: String) = viewModelScope.launch { repo.settings.setCashLook(v) }
     fun setCardStyle(v: String) = viewModelScope.launch { repo.settings.setCardStyle(v) }
     fun setSnow(v: Boolean) = viewModelScope.launch { repo.settings.setSnow(v) }
     fun setWinterIcon(v: Boolean) = viewModelScope.launch {

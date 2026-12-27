@@ -18,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import ua.monosync.data.HomeStyle
 import ua.monosync.data.Settings
 import ua.monosync.BuildConfig
+import ua.monosync.common.Cash
 import kotlinx.coroutines.runBlocking
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -52,13 +53,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val bento = settings.homeStyle == HomeStyle.BENTO
-            val dark = bento || isSystemInDarkTheme()
+            val cash = settings.homeStyle == HomeStyle.PREMIUM
+            val dark = if (cash) settings.cashLook == Cash.CARD else bento || isSystemInDarkTheme()
             DisposableEffect(dark) {
                 val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(style, style)
                 onDispose { }
             }
-            MonoSyncTheme(dynamic = settings.dynamicColor, bento = bento, premium = settings.homeStyle == HomeStyle.PREMIUM, glass = settings.homeStyle == HomeStyle.GLASS) {
+            MonoSyncTheme(dynamic = settings.dynamicColor, bento = bento, premium = cash, glass = settings.homeStyle == HomeStyle.GLASS, dark = dark) {
                 Box(Modifier.fillMaxSize()) {
                     AppRoot(vm, deepLink.value, onDeepLinkHandled = { deepLink.value = null })
                     if (settings.snow) Snowfall(dark)

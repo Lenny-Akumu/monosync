@@ -1,6 +1,7 @@
 package ua.monosync.ui.theme
 
 import ua.monosync.R
+import ua.monosync.common.Cash
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -47,18 +48,18 @@ private val DarkFallback = darkColorScheme(
 )
 
 private val PremiumLight = lightColorScheme(
-    primary = Color(0xFF111111), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE7F8EC), onPrimaryContainer = Color(0xFF0E5A27),
-    secondary = Color(0xFF3A3A38), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFF2F2F0), onSecondaryContainer = Color(0xFF111111),
-    tertiary = Color(0xFF18B04A), onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFE7F8EC), onTertiaryContainer = Color(0xFF0E5A27),
-    background = Color.White, onBackground = Color(0xFF111111),
-    surface = Color.White, onSurface = Color(0xFF111111),
-    surfaceVariant = Color(0xFFF2F2F0), onSurfaceVariant = Color(0xFF6B6B66),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF6F6F4),
-    surfaceContainer = Color(0xFFF2F2F0), surfaceContainerHigh = Color(0xFFEFEFEC), surfaceContainerHighest = Color(0xFFE6E6E2),
-    outline = Color(0xFFC9C9C4), outlineVariant = Color(0xFFE6E6E2),
+    primary = Color(0xFF00802F), onPrimary = Color.White,
+    primaryContainer = Cash.Green, onPrimaryContainer = Cash.Ink,
+    secondary = Color(0xFF3A3A3A), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFEDEDED), onSecondaryContainer = Cash.Ink,
+    tertiary = Color(0xFF00802F), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFD9F9E4), onTertiaryContainer = Color(0xFF0B4A20),
+    background = Color(0xFFF3F3F3), onBackground = Cash.Ink,
+    surface = Color(0xFFF3F3F3), onSurface = Cash.Ink,
+    surfaceVariant = Color(0xFFEDEDED), onSurfaceVariant = Color(0xFF6B6B6B),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFEDEDED), surfaceContainerHighest = Color(0xFFE4E4E4),
+    outline = Color(0xFFB5B5B5), outlineVariant = Color(0xFFE6E6E6),
     error = Color(0xFFD92D20),
 )
 
@@ -95,19 +96,19 @@ private val GlassDark = darkColorScheme(
 )
 
 private val PremiumDark = darkColorScheme(
-    primary = Color.White, onPrimary = Color.Black,
-    primaryContainer = Color(0xFF123A22), onPrimaryContainer = Color(0xFFB8F5C9),
-    secondary = Color(0xFFD1D1D6), onSecondary = Color.Black,
-    secondaryContainer = Color(0xFF2C2C2E), onSecondaryContainer = Color.White,
-    tertiary = Color(0xFF30D158), onTertiary = Color.Black,
-    tertiaryContainer = Color(0xFF123A22), onTertiaryContainer = Color(0xFFB8F5C9),
+    primary = Cash.Green, onPrimary = Color.Black,
+    primaryContainer = Cash.Green, onPrimaryContainer = Color.Black,
+    secondary = Color(0xFFD1D1D1), onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF2E2E2E), onSecondaryContainer = Color.White,
+    tertiary = Cash.Green, onTertiary = Color.Black,
+    tertiaryContainer = Color(0xFF0E3A1D), onTertiaryContainer = Color(0xFFB8F5C9),
     background = Color.Black, onBackground = Color.White,
     surface = Color.Black, onSurface = Color.White,
-    surfaceVariant = Color(0xFF1C1C1E), onSurfaceVariant = Color(0xFF8E8E93),
-    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF1C1C1E),
-    surfaceContainer = Color(0xFF1C1C1E), surfaceContainerHigh = Color(0xFF2C2C2E), surfaceContainerHighest = Color(0xFF3A3A3C),
-    outline = Color(0xFF48484A), outlineVariant = Color(0xFF2C2C2E),
-    error = Color(0xFFFF453A),
+    surfaceVariant = Color(0xFF1A1A1A), onSurfaceVariant = Color(0xFF9A9A9A),
+    surfaceContainerLowest = Color(0xFF1A1A1A), surfaceContainerLow = Color(0xFF1A1A1A),
+    surfaceContainer = Color(0xFF1A1A1A), surfaceContainerHigh = Color(0xFF2E2E2E), surfaceContainerHighest = Color(0xFF3A3A3A),
+    outline = Color(0xFF5A5A5A), outlineVariant = Color(0xFF2E2E2E),
+    error = Color(0xFFFF6B5E),
 )
 
 private val BentoScheme = darkColorScheme(
@@ -154,6 +155,14 @@ private val AppTypography = Typography(
     labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
 )
 
+private fun Typography.with(f: FontFamily) = Typography(
+    displayLarge.copy(fontFamily = f), displayMedium.copy(fontFamily = f), displaySmall.copy(fontFamily = f),
+    headlineLarge.copy(fontFamily = f), headlineMedium.copy(fontFamily = f), headlineSmall.copy(fontFamily = f),
+    titleLarge.copy(fontFamily = f), titleMedium.copy(fontFamily = f), titleSmall.copy(fontFamily = f, fontWeight = FontWeight.SemiBold),
+    bodyLarge.copy(fontFamily = f), bodyMedium.copy(fontFamily = f), bodySmall.copy(fontFamily = f),
+    labelLarge.copy(fontFamily = f), labelMedium.copy(fontFamily = f), labelSmall.copy(fontFamily = f),
+)
+
 val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
@@ -167,6 +176,13 @@ val Numbers = TextStyle(fontFeatureSettings = "tnum")
 /** Rounded heavy face close to the mono wordmark (M PLUS Rounded 1c Black, OFL). */
 val MonoRounded = FontFamily(Font(R.font.mono_rounded, FontWeight.Black))
 
+val Onest = FontFamily(
+    Font(R.font.onest_400, FontWeight.Normal), Font(R.font.onest_500, FontWeight.Medium),
+    Font(R.font.onest_600, FontWeight.SemiBold), Font(R.font.onest_700, FontWeight.Bold),
+)
+
+private val CashTypography = AppTypography.with(Onest)
+
 val Unbounded = FontFamily(Font(R.font.unbounded_bold, FontWeight.Bold))
 
 @Immutable
@@ -175,8 +191,7 @@ data class Look(val bento: Boolean, val display: FontFamily, val premium: Boolea
 val LocalLook = staticCompositionLocalOf { Look(false, MonoRounded) }
 
 @Composable
-fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, premium: Boolean = false, glass: Boolean = false, content: @Composable () -> Unit) {
-    val dark = bento || isSystemInDarkTheme()
+fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, premium: Boolean = false, glass: Boolean = false, dark: Boolean = bento || isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val context = LocalContext.current
     val scheme = when {
         bento -> BentoScheme
@@ -190,7 +205,7 @@ fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, premium: Bool
     val money = if (glass) {
         MoneyColors(if (dark) Color(0xFF30D158) else Color(0xFF248A3D), scheme.onSurface, scheme.primary, if (dark) Color(0xFFFF453A) else Color(0xFFFF3B30))
     } else if (premium) {
-        MoneyColors(if (dark) Color(0xFF30D158) else Color(0xFF18B04A), scheme.onSurface, Color(0xFF5E9CFF), if (dark) Color(0xFFFF453A) else Color(0xFFD92D20))
+        MoneyColors(if (dark) Cash.Green else Color(0xFF00802F), scheme.onSurface, Color(0xFF5E9CFF), if (dark) Color(0xFFFF453A) else Color(0xFFD92D20))
     } else if (bento) {
         MoneyColors(Bento.Lime, scheme.onSurface, Bento.Sky, Bento.Coral)
     } else if (dark) {
@@ -199,6 +214,6 @@ fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, premium: Bool
         MoneyColors(Color(0xFF2E6B3A), scheme.onSurface, Color(0xFF415F91), Color(0xFFBA1A1A))
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalMoneyColors provides money, LocalLook provides Look(bento, if (bento) Unbounded else MonoRounded, premium, glass)) {
-        MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, content = content)
+        MaterialTheme(colorScheme = scheme, typography = if (premium) CashTypography else AppTypography, shapes = AppShapes, content = content)
     }
 }

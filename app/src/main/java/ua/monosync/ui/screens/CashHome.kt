@@ -1,0 +1,349 @@
+package ua.monosync.ui.screens
+
+import ua.monosync.ui.components.SyncButton
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import ua.monosync.common.Art
+import ua.monosync.common.BigSum
+import ua.monosync.common.CardChip
+import ua.monosync.common.Cash
+import ua.monosync.common.CashArt
+import ua.monosync.common.TiltedCard
+import ua.monosync.common.cardGlow
+import ua.monosync.common.cardTints
+import ua.monosync.common.quietCents
+import ua.monosync.core.Currency
+import ua.monosync.core.Money
+import ua.monosync.data.AppSettings
+import ua.monosync.data.db.AccountEntity
+import ua.monosync.data.db.CategoryEntity
+import ua.monosync.data.db.SubscriptionEntity
+import ua.monosync.data.db.TransactionEntity
+import ua.monosync.data.db.available
+import ua.monosync.data.db.cur
+import ua.monosync.data.db.isJar
+import ua.monosync.ui.components.CardSkin
+import ua.monosync.ui.components.Skins
+import ua.monosync.ui.components.Text
+import ua.monosync.ui.components.TxRow
+import ua.monosync.ui.components.UpdateBanner
+import ua.monosync.ui.components.dayTitle
+import ua.monosync.ui.theme.Onest
+import java.time.LocalDate
+import kotlin.math.abs
+
+private val bigNum = TextStyle(fontFamily = Onest, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.05).em)
+private const val DAY = 24 * 3600_000L
+
+@Composable
+internal fun CashHome(
+    settings: AppSettings,
+    visible: List<AccountEntity>,
+    jars: List<AccountEntity>,
+    unconfirmed: List<AccountEntity>,
+    categories: List<CategoryEntity>,
+    spent: Long,
+    earned: Long,
+    mainCurrency: Currency,
+    recent: List<TransactionEntity>,
+    recentByDay: Map<LocalDate, List<TransactionEntity>>,
+    accById: Map<String, AccountEntity>,
+    catById: Map<String, CategoryEntity>,
+    pendingCount: Int,
+    unread: Int,
+    subscriptions: List<SubscriptionEntity>,
+    listenerEnabled: Boolean,
+    monoConnected: Boolean,
+    monoRunning: Boolean,
+    monoQueued: Boolean,
+    contentPadding: PaddingValues,
+    actions: CardActions,
+    onSync: (Int) -> Unit,
+    onGrantListener: () -> Unit,
+    onConfirmAccount: (AccountEntity) -> Unit,
+    onOpenTx: (TransactionEntity) -> Unit,
+    onOpenNotion: () -> Unit,
+    onOpenMono: () -> Unit,
+    onSeeAll: () -> Unit,
+    onOpenSubscriptions: () -> Unit,
+    onOpenInbox: () -> Unit,
+    onAdd: () -> Unit,
+    onAnalytics: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val card = settings.cashLook == Cash.CARD
+    val pager = rememberPagerState { visible.size.coerceAtLeast(1) }
+    val current = visible.getOrNull(pager.currentPage.coerceIn(0, (visible.size - 1).coerceAtLeast(0)))
+    var jarsOpen by rememberSaveable { mutableStateOf(false) }
+    val side = if (card) 0.dp else 14.dp
+    val banner = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(scheme.background),
+        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + if (visible.isEmpty()) 96.dp else 14.dp),
+    ) {
+        item(key = "head") {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("monosync", style = brandStyle.copy(fontSize = 30.sp), maxLines = 1, modifier = Modifier.weight(1f))
+                HeadButton(onOpenInbox) {
+                    BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } }) {
+                        Icon(if (unread > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, "Сповіщення")
+                    }
+                }
+                NotionStatus(settings, pendingCount, onOpenNotion)
+                if (monoConnected) SyncButton(monoRunning, monoQueued, CircleShape, scheme.surfaceContainerHigh, Modifier.padding(end = 8.dp), onSync = onSync)
+            }
+        }
+
+        item(key = "update") { UpdateBanner(banner) }
+        if (!listenerEnabled && settings.monoEnabled) item(key = "listener") {
+            ActionCard(
+                icon = Icons.Rounded.NotificationsActive,
+                title = "Дай доступ до сповіщень",
+                text = "Без цього MonoSync не бачить пушів Monobank, а читає він лише сповіщення Mono. Якщо перемикач сірий: Налаштування → Додатки → MonoSync → ⋮ → «Дозволити обмежені налаштування», і спробуй ще раз.",
+                action = "Відкрити налаштування",
+                onAction = onGrantListener,
+                modifier = banner,
+            )
+        }
+        items(unconfirmed, key = { "new_" + it.id }) { acc ->
+            ActionCard(
+                icon = Icons.Rounded.NewReleases,
+                title = if (acc.isJar) "Нова банка: ${acc.name}" else "Нова картка: ${acc.name}",
+                text = "${acc.cur.code}${acc.maskedPan?.let { " · ${it.takeLast(4)}" } ?: ""}. Підтверди її, і операції почнуть потрапляти в облік та Notion.",
+                action = "Підтвердити",
+                onAction = { onConfirmAccount(acc) },
+                tertiary = true,
+                modifier = banner,
+            )
+        }
+        if (visible.isEmpty() && jars.isEmpty() && unconfirmed.isEmpty()) item(key = "empty") {
+            Box(Modifier.padding(horizontal = 14.dp)) { EmptyHero(monoConnected && settings.monoEnabled, onOpenMono, settings.monoEnabled) }
+        }
+
+        if (current != null) item(key = "balance") {
+            if (card) CardBalance(visible, pager, current, actions) else TileBalance(visible, pager, actions, onAdd)
+            if (visible.size > 1) Dots(visible.size, pager.currentPage)
+        }
+
+        if (card) item(key = "actions") {
+            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 22.dp, bottom = 22.dp)) {
+                RoundAction(Modifier.weight(1f), Icons.Rounded.Add, "Додати", onAdd)
+                if (current != null) RoundAction(Modifier.weight(1f), Icons.Rounded.Edit, "Вигляд") { actions.edit(current) }
+                RoundAction(Modifier.weight(1f), Icons.Rounded.Subscriptions, "Підписки", onOpenSubscriptions)
+                if (jars.isNotEmpty()) RoundAction(Modifier.weight(1f), Icons.Rounded.Savings, "Банки") { jarsOpen = !jarsOpen }
+                else RoundAction(Modifier.weight(1f), Icons.Rounded.PieChart, "Аналітика", onAnalytics)
+            }
+        } else item(key = "tiles") {
+            val budget = remember(categories) { categories.sumOf { it.budget ?: 0L } }
+            val subs = subscriptions.filter { it.currency == mainCurrency.iso }.sumOf { monthlyCost(it) }
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Tile(Modifier.weight(1f), Art.BARS, "Витрати", Money.formatShort(spent, mainCurrency), onAnalytics)
+                    if (jars.isNotEmpty()) Tile(
+                        Modifier.weight(1f), Art.JAR, "Банки",
+                        jars.groupBy { it.cur }.maxBy { it.value.size }.let { (c, l) -> Money.formatShort(l.sumOf { it.balance ?: 0 }, c) },
+                    ) { jarsOpen = !jarsOpen } else Tile(Modifier.weight(1f), Art.JAR, "Надійшло", Money.formatShort(earned, mainCurrency), onAnalytics)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (budget > 0) Tile(Modifier.weight(1f), Art.COIN, if (budget >= spent) "Лишилось" else "Понад бюджет", Money.formatShort(abs(budget - spent), mainCurrency), onAnalytics)
+                    else if (jars.isNotEmpty()) Tile(Modifier.weight(1f), Art.COIN, "Надійшло", Money.formatShort(earned, mainCurrency), onAnalytics)
+                    Tile(Modifier.weight(1f), Art.CALENDAR, "Підписки", Money.formatShort(subs, mainCurrency), onOpenSubscriptions)
+                }
+            }
+        }
+
+        if (jarsOpen && jars.isNotEmpty()) item(key = "jars") {
+            Box(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp).animateItem()) { JarsDropdown(jars, actions, unfolded = true) }
+        }
+        val now = System.currentTimeMillis()
+        val soon = subscriptions.filter { it.nextCharge > now - 5 * DAY && it.nextCharge < now + 7 * DAY }.take(3)
+        if (soon.isNotEmpty()) item(key = "soon") {
+            Box(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp)) { UpcomingCard(soon, onOpenSubscriptions) }
+        }
+
+        item(key = "ops") {
+            Row(
+                Modifier.padding(start = side, end = side, top = if (card) 0.dp else 12.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(scheme.surfaceContainerLow)
+                    .clickable(onClick = onSeeAll).padding(start = 20.dp, end = 16.dp, top = 22.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Операції", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Усі операції", tint = scheme.onSurfaceVariant)
+            }
+        }
+        val sheet = Modifier.padding(horizontal = side).fillMaxWidth().background(scheme.surfaceContainerLow)
+        if (recent.isEmpty()) item(key = "noops") {
+            Text(
+                "Тут з'являться операції, щойно Monobank надішле сповіщення",
+                style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, modifier = sheet.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+        }
+        recentByDay.forEach { (day, list) ->
+            item(key = "h_$day") {
+                Text(dayTitle(day), style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, modifier = sheet.padding(start = 20.dp, top = 12.dp, bottom = 2.dp))
+            }
+            items(list, key = { it.id }) { tx ->
+                Box(sheet) { TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], settings.notionEnabled) { onOpenTx(tx) } }
+            }
+        }
+        item(key = "end") {
+            val shape = if (card) RectangleShape else RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
+            Box(Modifier.padding(horizontal = side).fillMaxWidth().clip(shape).background(scheme.surfaceContainerLow).heightIn(min = 20.dp), contentAlignment = Alignment.Center) {
+                if (recent.size >= 40) TextButton(onClick = onSeeAll, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Text("Усі операції") }
+            }
+        }
+    }
+}
+
+private fun title(acc: AccountEntity) = acc.name + (acc.maskedPan?.let { " •• " + it.takeLast(4) } ?: "")
+
+private fun sum(acc: AccountEntity) = acc.available?.let { Money.format(it, acc.cur) } ?: "—"
+
+@Composable
+private fun TileBalance(cards: List<AccountEntity>, pager: PagerState, actions: CardActions, onAdd: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(30.dp)
+    val anyCredit = cards.any { creditSplit(it) != null }
+    HorizontalPager(pager, contentPadding = PaddingValues(horizontal = 14.dp), pageSpacing = 10.dp, modifier = Modifier.fillMaxWidth()) { page ->
+        val acc = cards[page]
+        val ink = Skins.ink(acc.skin) ?: scheme.onSurface
+        HoldBox(acc, actions, shape, Modifier.fillMaxWidth().background(scheme.surfaceContainerLow, shape)) {
+            if (acc.skin != null) Box(Modifier.matchParentSize()) { CardSkin(acc.skin) }
+            Column(Modifier.padding(20.dp)) {
+                Text(title(acc), color = ink, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BigSum(AnnotatedString(sum(acc)), bigNum.copy(color = ink, fontSize = 60.sp), Modifier.fillMaxWidth().padding(top = 6.dp))
+                if (anyCredit) Text(creditSplit(acc).orEmpty(), color = ink.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CashPill(Modifier.weight(1f), "Додати", scheme.primaryContainer, scheme.onPrimaryContainer, onAdd)
+                    CashPill(Modifier.weight(1f), "Операції", scheme.surfaceContainerHigh, scheme.onSurface) { actions.open(acc, Tabs.ALL) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardBalance(cards: List<AccountEntity>, pager: PagerState, current: AccountEntity, actions: CardActions) {
+    val scheme = MaterialTheme.colorScheme
+    val glow by animateColorAsState(cardTints[pager.currentPage % cardTints.size].main, label = "glow")
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        HorizontalPager(pager, modifier = Modifier.fillMaxWidth().cardGlow(glow, 0.56f)) { page ->
+            val acc = cards[page]
+            val tint = cardTints[page % cardTints.size]
+            val ink = Skins.ink(acc.skin) ?: tint.ink
+            val text = MaterialTheme.typography.titleMedium.copy(color = ink)
+            Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
+                TiltedCard(tint, Modifier.fillMaxWidth(0.76f), skin = acc.skin?.let { s -> { CardSkin(s) } }) {
+                    HoldBox(acc, actions, RectangleShape, Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().padding(18.dp)) {
+                            Row(Modifier.fillMaxWidth()) {
+                                Text(acc.name, style = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                acc.maskedPan?.let { Text("•• " + it.takeLast(4), style = text) }
+                            }
+                            CardChip(Modifier.align(Alignment.CenterStart).width(38.dp))
+                            Text(acc.cur.code, style = text, modifier = Modifier.align(Alignment.BottomStart))
+                        }
+                    }
+                }
+            }
+        }
+        BigSum(quietCents(sum(current), scheme.onSurfaceVariant), bigNum.copy(color = scheme.onSurface, fontSize = 60.sp), Modifier.fillMaxWidth().padding(horizontal = 24.dp), Alignment.Center)
+        if (cards.any { creditSplit(it) != null }) Text(
+            creditSplit(current).orEmpty(), color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun Dots(count: Int, selected: Int) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+        repeat(count) { Box(Modifier.size(if (it == selected) 18.dp else 6.dp, 6.dp).clip(CircleShape).background(if (it == selected) ink else ink.copy(alpha = 0.25f))) }
+    }
+}
+
+@Composable
+private fun HeadButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(end = 8.dp).size(40.dp)) {
+        Box(contentAlignment = Alignment.Center) { content() }
+    }
+}
+
+@Composable
+private fun CashPill(modifier: Modifier, label: String, bg: Color, fg: Color, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = CircleShape, color = bg, contentColor = fg, modifier = modifier.height(52.dp)) {
+        Box(contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+@Composable
+private fun RoundAction(modifier: Modifier, icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.size(58.dp)) {
+            Box(contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(26.dp)) }
+        }
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun Tile(modifier: Modifier, art: Art, title: String, value: String, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(onClick = onClick, shape = RoundedCornerShape(30.dp), color = scheme.surfaceContainerLow, modifier = modifier) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 20.dp)) {
+            CashArt(art, Modifier.size(46.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 18.dp))
+            BigSum(AnnotatedString(value), bigNum.copy(color = scheme.onSurface, fontSize = 27.sp), Modifier.fillMaxWidth().padding(top = 2.dp))
+        }
+    }
+}

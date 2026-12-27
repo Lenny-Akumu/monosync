@@ -1,5 +1,7 @@
 package ua.monosync.ui.components
 
+import ua.monosync.ui.theme.LocalLook
+import ua.monosync.common.avatarTint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -182,7 +184,8 @@ fun TxRow(
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = scheme.surfaceContainerLow),
         leadingContent = {
-            IconBadge(
+            if (LocalLook.current.premium) CashAvatar(tx, transferTo?.isJar == true || account?.isJar == true)
+            else IconBadge(
                 if (tx.kind == Kind.TRANSFER && (transferTo?.isJar == true || account?.isJar == true)) Icons.Rounded.Savings else iconFor(tx, category),
                 if (tx.kind == Kind.INCOME) scheme.tertiaryContainer else scheme.secondaryContainer,
                 if (tx.kind == Kind.INCOME) scheme.onTertiaryContainer else scheme.onSecondaryContainer,
@@ -193,7 +196,7 @@ fun TxRow(
         trailingContent = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    Money.format(tx.amount, tx.cur, signed = true),
+                    if (LocalLook.current.premium && tx.kind == Kind.EXPENSE) Money.format(-tx.amount, tx.cur) else Money.format(tx.amount, tx.cur, signed = true),
                     style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum")),
                     color = amountColor(tx),
                     fontWeight = FontWeight.SemiBold,
@@ -210,6 +213,15 @@ fun TxRow(
             }
         },
     )
+}
+
+@Composable
+private fun CashAvatar(tx: TransactionEntity, jar: Boolean) = Box(
+    Modifier.size(46.dp).clip(CircleShape).background(avatarTint(tx.description)),
+    contentAlignment = Alignment.Center,
+) {
+    if (tx.kind == Kind.TRANSFER) Icon(if (jar) Icons.Rounded.Savings else Icons.Rounded.SwapHoriz, null, tint = Color.White, modifier = Modifier.size(22.dp))
+    else Text(tx.description.trim().take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleMedium)
 }
 
 private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")

@@ -35,7 +35,17 @@ object Shots {
             state.setStyle(style); state.setMode(mode)
             for (screen in listOf(if (style == Style.PANES) Screen.OPS else Screen.HOME, Screen.ANALYTICS)) { state.open(screen); shot(state, File(out, "${style.id}-${mode.id}-${screen.name.lowercase()}.png")) }
         }
+        state.setMode(Mode.STYLE); state.setStyle(Style.PREMIUM)
+        state.setBudget("Продукти", 1500000); state.setBudget("Одяг", 2500000)
+        for (look in listOf(ua.monosync.common.Cash.TILES, ua.monosync.common.Cash.CARD)) {
+            state.updatePrefs { it.copy(cash = look) }
+            for (screen in listOf(Screen.HOME, Screen.OPS, Screen.SETTINGS)) { state.open(screen); shot(state, File(out, "cash-$look-${screen.name.lowercase()}.png")) }
+        }
+        state.setMode(Mode.LIGHT); state.open(Screen.HOME); shot(state, File(out, "cash-card-light.png"))
+        state.setMode(Mode.STYLE); shot(state, File(out, "cash-card-small.png"), 1100, 700)
+        state.setBudget("Одяг", null); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.TILES) }
         state.setMode(Mode.LIGHT); state.setStyle(Style.PANES)
+        state.askPeriod = true; shot(state, File(out, "period.png")); state.askPeriod = false
         state.setBudget("Продукти", 600000); state.setBudget("Транспорт", 100000)
         state.open(Screen.ANALYTICS)
         for (i in 1..4) { state.analyticsTab = i; shot(state, File(out, "tab-$i.png")) }
@@ -55,8 +65,8 @@ object Shots {
         println("shots: ${out.listFiles { f -> f.extension == "png" }?.size}")
     }
 
-    private fun shot(state: AppState, f: File) {
-        ImageComposeScene(1440, 900, Density(1f)) { App(state) }.use { scene ->
+    private fun shot(state: AppState, f: File, w: Int = 1440, h: Int = 900) {
+        ImageComposeScene(w, h, Density(1f)) { App(state) }.use { scene ->
             for (i in 0..24) scene.render(i * 100_000_000L)
             val img = scene.render(2_500_000_000)
             f.writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)

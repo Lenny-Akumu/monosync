@@ -295,7 +295,7 @@ interface InboxDao {
         RawNotificationEntity::class, SubscriptionEntity::class, InboxEntity::class,
     ],
     version = 10,
-    exportSchema = true,
+    exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun inbox(): InboxDao

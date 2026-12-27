@@ -128,9 +128,12 @@ object Updater {
     // linux
     private fun s(v: String) = "'" + v.replace("'", "'\\''") + "'"
 
+    /** With the launcher's own marker inherited, the new copy quits at once. */
+    private fun clean(b: ProcessBuilder) = b.apply { environment().remove("_JPACKAGE_LAUNCHER") }
+
     private fun relaunch(app: File, before: String = ""): Process {
         val script = "while kill -0 ${ProcessHandle.current().pid()} 2>/dev/null; do sleep 0.3; done\n$before\nexec ${s(app.path)}"
-        return ProcessBuilder("/bin/sh", "-c", script).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        return clean(ProcessBuilder("/bin/sh", "-c", script)).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
     }
 
     private fun system(app: File, file: File, vararg cmd: String) {
@@ -169,7 +172,7 @@ object Updater {
         val full = "\$ProgressPreference='SilentlyContinue'\n" +
             "Get-Process | Where-Object { \$_.Path -and \$_.Path.StartsWith(${q(root!!.path + "\\")}) } | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue\n" +
             "$script\nStart-Process ${q(app.path)}"
-        ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", Base64.getEncoder().encodeToString(full.toByteArray(Charsets.UTF_16LE)))
+        clean(ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", Base64.getEncoder().encodeToString(full.toByteArray(Charsets.UTF_16LE))))
             .directory(dir()).redirectErrorStream(true).redirectOutput(File(dir(), "install.log")).start()
     }
 

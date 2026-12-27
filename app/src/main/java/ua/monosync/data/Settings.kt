@@ -1,5 +1,6 @@
 package ua.monosync.data
 
+import ua.monosync.common.Cash
 import android.content.Context
 import ua.monosync.core.ai.AI_PROVIDERS
 import ua.monosync.core.ai.CLAUDE_MODELS
@@ -103,6 +104,7 @@ data class AppSettings(
     val eb: EbConfig = EbConfig(),
     val homeStyle: String = HomeStyle.CLASSIC,
     val cardStyle: String = CardStyle.AUTO,
+    val cashLook: String = Cash.TILES,
     val snow: Boolean = true,
     val winterIcon: Boolean = false,
 ) {
@@ -150,6 +152,7 @@ class Settings(private val context: Context) {
         val eb = stringPreferencesKey("eb_config")
         val homeStyle = stringPreferencesKey("home_style")
         val cardStyle = stringPreferencesKey("card_style")
+        val cashLook = stringPreferencesKey("cash_look")
         val notionFill = longPreferencesKey("notion_fill")
         val snow = booleanPreferencesKey("snow")
         val winterIcon = booleanPreferencesKey("winter_icon")
@@ -188,6 +191,7 @@ class Settings(private val context: Context) {
         eb = p[K.eb]?.let { runCatching { json.decodeFromString<EbConfig>(it) }.getOrNull() } ?: EbConfig(),
         homeStyle = (p[K.homeStyle] ?: HomeStyle.CLASSIC).let { if (it == HomeStyle.GLASS && !HomeStyle.glassReady) HomeStyle.CLASSIC else it },
         cardStyle = p[K.cardStyle] ?: CardStyle.AUTO,
+        cashLook = p[K.cashLook] ?: Cash.TILES,
         snow = p[K.snow] ?: true,
         winterIcon = p[K.winterIcon] ?: false,
     )
@@ -246,6 +250,7 @@ class Settings(private val context: Context) {
     suspend fun setAiParse(v: Boolean) = context.dataStore.edit { it[K.aiParse] = v }
 
     suspend fun setHomeStyle(v: String) = context.dataStore.edit { it[K.homeStyle] = v }
+    suspend fun setCashLook(v: String) = context.dataStore.edit { it[K.cashLook] = v }
     suspend fun setCardStyle(v: String) = context.dataStore.edit { it[K.cardStyle] = v }
     suspend fun setSnow(v: Boolean) = context.dataStore.edit { it[K.snow] = v }
     suspend fun setWinterIcon(v: Boolean) = context.dataStore.edit { it[K.winterIcon] = v }
@@ -371,6 +376,7 @@ class Secrets(context: Context) {
 
 object CardStyle {
     const val AUTO = "auto"
+    const val WALLET = "wallet"
     const val CAROUSEL = "carousel"
     const val BENTO = "bento"
     const val STRIP = "strip"
@@ -378,8 +384,9 @@ object CardStyle {
     const val SQUARE = "square"
     const val RINGS = "rings"
     const val FAN = "fan"
-    val all = listOf(AUTO, CAROUSEL, BENTO, STRIP, BANK, SQUARE, RINGS, FAN)
+    val all = listOf(AUTO, WALLET, CAROUSEL, BENTO, STRIP, BANK, SQUARE, RINGS, FAN)
     fun title(id: String) = when (id) {
+        WALLET -> "Повнорозмірні"
         CAROUSEL -> "Велика карусель"
         BENTO -> "Плитки бенто"
         STRIP -> "Міні-стрічка"
@@ -389,5 +396,5 @@ object CardStyle {
         FAN -> "Віяло"
         else -> "Як у стилі"
     }
-    fun resolve(id: String, bento: Boolean) = if (id == AUTO) (if (bento) BENTO else CAROUSEL) else id
+    fun resolve(id: String, bento: Boolean) = if (id == AUTO) (if (bento) BENTO else WALLET) else id
 }

@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.core.History
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import ua.monosync.common.*
 import ua.monosync.core.Money
 import java.time.YearMonth
 import kotlin.math.abs
@@ -84,14 +86,14 @@ fun TxRow(state: AppState, t: Tx, selected: Boolean = false, onClick: () -> Unit
             .tap(onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(p.panel2), contentAlignment = Alignment.Center) {
-            T(t.description.take(1).uppercase(), color = p.sub, weight = FontWeight.Bold)
+        Box(Modifier.size(if (p.cash) 42.dp else 36.dp).clip(CircleShape).background(if (p.cash) avatarTint(t.description) else p.panel2), contentAlignment = Alignment.Center) {
+            T(t.description.take(1).uppercase(), color = if (p.cash) Color.White else p.sub, size = if (p.cash) 17.sp else 14.sp, weight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f)) {
             T(t.description, weight = FontWeight.SemiBold)
             T("${tr(state.category(t))} · ${tr(dayTitle(state.day(t)))}, ${hm(t.time)}", color = p.sub, size = 12.sp)
         }
-        T(Money.format(t.amount, state.cur(t), signed = true), color = if (t.isIn) p.good else if (t.isTransfer) p.sub else p.ink, weight = FontWeight.SemiBold)
+        T(Money.format(if (p.cash && t.isOut) -t.amount else t.amount, state.cur(t), signed = !(p.cash && t.isOut)), color = if (t.isIn) p.good else if (t.isTransfer) p.sub else p.ink, weight = FontWeight.SemiBold)
     }
 }
 
@@ -113,7 +115,7 @@ fun OpsScreen(state: AppState) {
                     T(state.account(state.accountFilter)?.name ?: "Усі рахунки", color = p.sub, size = 13.sp)
                 }
                 IconBtn(Icons.Rounded.Add, "Додати операцію", { state.newTx() })
-                IconBtn(Icons.Rounded.Sync, "Синхронізувати", { state.sync() })
+                SyncBtn(state)
             }
             SearchBox(f.query, { state.ops = f.copy(query = it) }, Modifier.fillMaxWidth().padding(end = 12.dp))
             FlowRowCompat(Modifier.padding(vertical = 12.dp)) {
@@ -454,7 +456,17 @@ fun SettingsScreen(state: AppState) {
         Panel(Modifier.fillMaxWidth()) {
             T("Дизайн", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp))
             val system = isSystemInDarkTheme()
-            FlowRowCompat { Style.entries.forEach { s -> StyleTile(s, state.style == s, state.mode.dark(s, system)) { state.setStyle(s) } } }
+            FlowRowCompat { Style.entries.forEach { s -> StyleTile(s, state.style == s, state.mode.dark(s, system, state.prefs.cash)) { state.setStyle(s) } } }
+            AnimatedVisibility(state.style == Style.PREMIUM) {
+                Column {
+                    T("Вигляд Cash", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        listOf(Cash.TILES to "Світлі плитки", Cash.CARD to "Чорний з карткою").forEach { (id, title) ->
+                            CashTile(id, title, state.prefs.cash == id, state.mode.dark(Style.PREMIUM, system, id)) { state.updatePrefs { it.copy(cash = id) } }
+                        }
+                    }
+                }
+            }
             T("Тема", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Mode.entries.forEach { m -> Chip(m.title, state.mode == m) { state.setMode(m) } } }
         }
@@ -485,6 +497,13 @@ fun SettingsScreen(state: AppState) {
                 Btn("Зберегти й синхронізувати", { state.saveToken(token); state.sync() }, primary = true, icon = Icons.Rounded.Sync)
                 if (state.prefs.token != null) Btn("Видалити токен", { token = ""; state.saveToken("") })
             }
+            if (state.prefs.token != null) {
+                T("Завантажити історію", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    periods.forEach { (n, label) -> Chip(label, false) { state.sync(History.days(n, true) ?: 0) } }
+                    Chip("Свій період…", false) { state.askPeriod = true }
+                }
+            }
         }
         UpdatePanel(state)
         Panel(Modifier.fillMaxWidth()) {
@@ -495,6 +514,61 @@ fun SettingsScreen(state: AppState) {
                 Btn("Стерти все", { state.resetData() })
             }
         }
+    }
+}
+
+@Composable
+fun PeriodDialog(state: AppState) {
+    val p = LocalPal.current
+    var text by remember { mutableStateOf("") }
+    var months by remember { mutableStateOf(false) }
+    val days = History.days(text.toIntOrNull(), months)
+    val go = { if (days != null) { state.askPeriod = false; state.sync(days) } }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { state.askPeriod = false }, contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.width(400.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            T("Свій період", size = 20.sp, weight = FontWeight.Bold)
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).padding(14.dp)) {
+                if (text.isEmpty()) T("Скільки", color = p.sub)
+                BasicTextField(text, { v -> text = v.filter(Char::isDigit).take(3) }, singleLine = true, textStyle = TextStyle(color = p.ink, fontSize = 14.sp), cursorBrush = SolidColor(p.accent), modifier = Modifier.fillMaxWidth().onEnter { go() })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Днів", !months) { months = false }
+                Chip("Місяців", months) { months = true }
+            }
+            T("Не більше року. Monobank віддає місяць за хвилину на кожну картку", color = p.sub, size = 13.sp, maxLines = 2)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Btn("Завантажити", go, primary = days != null)
+                Btn("Скасувати", { state.askPeriod = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun CashTile(id: String, title: String, on: Boolean, dark: Boolean, onClick: () -> Unit) {
+    val p = LocalPal.current
+    val c = palFor(Style.PREMIUM, dark)
+    Column(
+        Modifier.width(220.dp).clip(RoundedCornerShape(18.dp)).border(if (on) 3.dp else 1.dp, if (on) p.accent else p.line, RoundedCornerShape(18.dp))
+            .tap(title, lift = true, onClick = onClick).padding(10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(10.dp)).background(c.bg).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (id == Cash.CARD) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { TiltedCard(cardTints[0], Modifier.width(104.dp)) {} }
+            else {
+                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(c.panel).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(64.dp, 14.dp).clip(RoundedCornerShape(4.dp)).background(c.ink))
+                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(9.dp)).background(c.accent))
+                }
+                Column(Modifier.width(56.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(Art.BARS, Art.JAR).forEach { a -> Box(Modifier.fillMaxWidth().height(41.dp).clip(RoundedCornerShape(10.dp)).background(c.panel), contentAlignment = Alignment.Center) { CashArt(a, Modifier.size(28.dp)) } }
+                }
+            }
+        }
+        T(title, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
