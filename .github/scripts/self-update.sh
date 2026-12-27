@@ -3,7 +3,6 @@ W=$(mktemp -d); mkdir "$W/rel" "$W/next" "$W/home"
 URL=http://127.0.0.1:8792/releases
 python3 .github/scripts/fake-releases.py "$W/rel" 8792 & SERVER=$!
 trap 'kill $SERVER' EXIT
-wait_for() { for _ in $(seq 60); do "$@" && return 0; sleep 1; done; return 1; }
 
 echo "== portable"
 tar -C "$W/next" -xzf out/MonoSync-linux-x64.tar.gz
@@ -13,8 +12,8 @@ mkdir "$W/мої програми"; tar -C "$W/мої програми" -xzf out
 A="$W/мої програми/MonoSync"
 XDG_CACHE_HOME="$W/home" xvfb-run -a bash -c '
   "$0/bin/MonoSync" --self-update "$1"
-  for _ in $(seq 40); do [ -f "$0/lib/app/marker" ] && pgrep -f "bin/MonoSync" >/dev/null && break; sleep 1; done
-  sleep 6; test -f "$0/lib/app/marker"; pgrep -af "bin/MonoSync"; pkill -f "bin/MonoSync"' "$A" "$URL"
+  for _ in $(seq 40); do [ -f "$0/lib/app/marker" ] && pgrep -x MonoSync >/dev/null && break; sleep 1; done
+  sleep 6; test -f "$0/lib/app/marker"; pgrep -ax MonoSync; pkill -x MonoSync' "$A" "$URL"
 test ! -e "$A/.old"; test ! -e "$A/.update"
 echo "PORTABLE UPDATED"
 
@@ -28,6 +27,7 @@ dpkg-query -W -f '${Version}\n' monosync | grep -q '^1.0.60000'
 echo "DEB UPDATED"
 
 echo "== arch"
+sudo chown -R "$(id -u)" arch
 sed -i 's/^pkgver=.*/pkgver=1.0.60000/' arch/PKGBUILD
 mkdir "$W/old"; mv arch/*.pkg.tar.zst "$W/old/"; sudo rm -rf arch/src arch/pkg
 docker run --rm --network host -v "$PWD/arch:/pkg" -v "$W:/w" archlinux:latest bash -ec "

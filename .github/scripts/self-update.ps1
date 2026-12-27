@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $w = Join-Path $env:RUNNER_TEMP 'upd'
 $rel = "$w\rel"; $url = 'http://127.0.0.1:8792/releases'
-New-Item -ItemType Directory -Force $rel, "$w\мої програми" | Out-Null
+New-Item -ItemType Directory -Force $rel, "$w\my apps" | Out-Null
 
 function Wait-For($what, $test) {
     foreach ($i in 1..120) { if (& $test) { Write-Host "$what UPDATED"; return }; Start-Sleep 1 }
@@ -18,7 +18,7 @@ Copy-Item (Get-ChildItem desktop\build\compose\binaries\main\msi\*60000*.msi) "$
 $server = Start-Process python -ArgumentList '.github\scripts\fake-releases.py', $rel, 8792 -PassThru -NoNewWindow
 Start-Sleep 3
 
-$app = "$w\мої програми\MonoSync"
+$app = "$w\my apps\MonoSync"
 Copy-Item -Recurse base $app
 $p = Start-Process "$app\MonoSync.exe" -ArgumentList '--self-update', $url -PassThru -Wait -NoNewWindow
 if ($p.ExitCode -ne 0) { throw 'portable: update failed to start' }

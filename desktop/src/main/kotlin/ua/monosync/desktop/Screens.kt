@@ -362,11 +362,15 @@ fun Bars(values: List<Pair<String, Long>>, modifier: Modifier = Modifier, curren
             val source = remember { MutableInteractionSource() }
             val hovered by source.collectIsHoveredAsState()
             Column(Modifier.weight(1f).fillMaxHeight().hoverable(source).tap { onClick(i) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                T(if (v > 0) Money.formatShort(v, if (values.size > 6) null else currency) else "", color = if (hovered) p.ink else p.sub, size = 11.sp, weight = if (hovered) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(bottom = 4.dp))
-                Box(
-                    Modifier.fillMaxWidth().fillMaxHeight(grown((v.toFloat() / max * 0.88f).coerceAtLeast(0.02f), i * 30)).clip(RoundedCornerShape(10.dp))
-                        .background(animateColorAsState(if (i == values.size - 1) p.accent else if (hovered) p.sub else p.panel2).value),
-                )
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                    val h = grown((v.toFloat() / max).coerceAtLeast(0.02f), i * 30)
+                    Spacer(Modifier.weight((1f - h).coerceAtLeast(0.001f)))
+                    T(if (v > 0) Money.formatShort(v, if (values.size > 6) null else currency) else "", color = if (hovered) p.ink else p.sub, size = 11.sp, weight = if (hovered) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(bottom = 4.dp))
+                    Box(
+                        Modifier.fillMaxWidth().weight(h.coerceAtLeast(0.001f)).clip(RoundedCornerShape(10.dp))
+                            .background(animateColorAsState(if (i == values.size - 1) p.accent else if (hovered) p.sub else p.panel2).value),
+                    )
+                }
                 T(label, color = p.sub, size = 11.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
