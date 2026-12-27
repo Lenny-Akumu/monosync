@@ -153,7 +153,15 @@ interface TransactionDao {
         "UPDATE transactions SET categoryId = :to, " +
             "syncState = CASE WHEN notionPageId IS NOT NULL THEN 'PENDING' ELSE syncState END WHERE categoryId = :from"
     )
-    suspend fun remapCategory(from: String, to: String?)
+    suspend fun remapMainCategory(from: String, to: String?)
+
+    @Query("UPDATE transactions SET receipt = REPLACE(receipt, :from, :to) WHERE receipt IS NOT NULL")
+    suspend fun replaceInReceipts(from: String, to: String)
+
+    suspend fun remapCategory(from: String, to: String?) {
+        remapMainCategory(from, to)
+        replaceInReceipts("\"c\":\"$from\"", if (to == null) "\"c\":null" else "\"c\":\"$to\"")
+    }
 
     @Query(
         "UPDATE transactions SET categoryId = :categoryId, " +
@@ -286,7 +294,7 @@ interface InboxDao {
         AccountEntity::class, TransactionEntity::class, CategoryEntity::class, RuleEntity::class,
         RawNotificationEntity::class, SubscriptionEntity::class, InboxEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -301,9 +309,15 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "monosync.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .fallbackToDestructiveMigration()
                 .build()
+    }
+}
+
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE transactions ADD COLUMN receipt TEXT")
     }
 }
 

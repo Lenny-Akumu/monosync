@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import ua.monosync.core.Currency
+import ua.monosync.core.Receipt
 
 object Kind {
     const val EXPENSE = "EXPENSE"
@@ -78,6 +79,7 @@ data class TransactionEntity(
     val userEdited: Boolean = false,
     val deleted: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
+    val receipt: String? = null,
 )
 
 @Entity(tableName = "categories")
@@ -157,3 +159,16 @@ val AccountEntity.available: Long? get() = balance?.let { it + creditLimit }
 val AccountEntity.isJar: Boolean get() = type == JAR_TYPE
 
 const val JAR_TYPE = "jar"
+
+private val receipts = android.util.LruCache<String, Receipt>(300)
+
+val TransactionEntity.bill: Receipt?
+    get() = receipt?.let { r -> receipts.get(r) ?: Receipt.fromJson(r)?.also { receipts.put(r, it) } }
+
+/** Expense by category, taken from the receipt when there is one. */
+val TransactionEntity.parts: Map<String?, Long>
+    get() = (if (kind == Kind.EXPENSE) bill else null)?.split(-amount, categoryId, cur) ?: mapOf(categoryId to -amount)
+
+/** Category to money spent and number of operations. */
+fun List<TransactionEntity>.spentByCategory(): Map<String?, Pair<Long, Int>> =
+    flatMap { it.parts.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, l) -> l.sum() to l.size }

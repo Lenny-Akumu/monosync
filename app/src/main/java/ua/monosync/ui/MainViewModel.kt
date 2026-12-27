@@ -7,7 +7,10 @@ import androidx.work.WorkInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ua.monosync.ai.ReceiptPhoto
 import ua.monosync.ai.RoomFinance
+import ua.monosync.core.Receipt
+import ua.monosync.core.ai.readReceipt
 import ua.monosync.ai.aiConfig
 import ua.monosync.core.ai.AiClient
 import ua.monosync.core.ai.AiException
@@ -514,6 +517,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             _chatLines.value = _chatLines.value + line
             _chatBusy.value = false
+        }
+    }
+
+    fun readReceipt(photo: android.net.Uri, onDone: (Result<Receipt>) -> Unit) = viewModelScope.launch {
+        val res = try {
+            val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
+            if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ в налаштуваннях")
+            Result.success(withContext(Dispatchers.IO) {
+                val jpeg = ReceiptPhoto.load(app, photo)
+                val cats = repo.db.categories().all().associate { it.name to it.id }
+                config.open().run { try { readReceipt(jpeg, cats) } finally { close() } }
+            })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+        withContext(Dispatchers.IO) { ReceiptPhoto.clear(app) }
+        onDone(res)
+    }
+
+    /** Emulator check: a drawn picture goes the whole way to a saved operation. */
+    fun smokeReceipt(onSaved: (Long) -> Unit) = viewModelScope.launch {
+        val f = java.io.File(app.cacheDir, "smoke.jpg")
+        val bmp = android.graphics.Bitmap.createBitmap(1200, 3000, android.graphics.Bitmap.Config.ARGB_8888)
+        f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }
+        readReceipt(android.net.Uri.fromFile(f)) { res ->
+            val r = res.getOrThrow()
+            viewModelScope.launch {
+                onSaved(repo.addManual(TransactionEntity(accountId = "", time = System.currentTimeMillis(), amount = -r.total, currency = 980, description = r.store.orEmpty(), kind = "EXPENSE", source = "MANUAL", receipt = r.toJson())))
+            }
         }
     }
 

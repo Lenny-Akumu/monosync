@@ -17,8 +17,8 @@ interface AiChat {
 interface AiClient {
     fun chat(system: String, tools: List<AiTool>): AiChat
 
-    /** One question answered with a JSON object, null when the model did not finish. */
-    fun json(system: String, user: String, schema: JsonObject): String?
+    /** One question, optionally about a JPEG, answered with a JSON object; null when the model did not finish. */
+    fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray? = null): String?
 
     fun models(): List<String>
     fun close()

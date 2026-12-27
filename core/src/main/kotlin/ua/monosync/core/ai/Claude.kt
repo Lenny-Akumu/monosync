@@ -10,6 +10,7 @@ import com.anthropic.errors.PermissionDeniedException
 import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.UnauthorizedException
 import com.anthropic.models.beta.AnthropicBeta
+import com.anthropic.models.beta.messages.BetaBase64ImageSource
 import com.anthropic.models.beta.messages.BetaCacheControlEphemeral
 import com.anthropic.models.beta.messages.BetaContentBlockParam
 import com.anthropic.models.beta.messages.BetaJsonOutputFormat
@@ -22,6 +23,7 @@ import com.anthropic.models.beta.messages.BetaToolResultBlockParam
 import com.anthropic.models.beta.messages.BetaToolUnion
 import com.anthropic.models.beta.messages.MessageCreateParams
 import java.time.Duration
+import java.util.Base64
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -70,11 +72,15 @@ class Claude(key: String, private val model: String, url: String) : AiClient {
 
     override fun close() = client.close()
 
-    override fun json(system: String, user: String, schema: JsonObject): String? {
+    override fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray?): String? {
         val format = BetaJsonOutputFormat.builder()
             .schema(BetaJsonOutputFormat.Schema.builder().apply { schema.forEach { (k, v) -> putAdditionalProperty(k, JsonValue.from(v.plain())) } }.build())
             .build()
-        val res = send(params(BetaOutputConfig.Effort.LOW, format).system(system).addUserMessage(user).build())
+        val image = jpeg?.let {
+            BetaBase64ImageSource.builder().mediaType(BetaBase64ImageSource.MediaType.IMAGE_JPEG).data(Base64.getEncoder().encodeToString(it)).build()
+        }
+        val blocks = listOfNotNull(image?.let { BetaContentBlockParam.ofImage(it) }, BetaContentBlockParam.ofText(user))
+        val res = send(params(BetaOutputConfig.Effort.LOW, format).system(system).addUserMessageOfContentBlockParams(blocks).build())
         if (res.stopReason().orElse(null) != BetaStopReason.END_TURN) return null
         return res.content().mapNotNull { it.text().orElse(null)?.text() }.lastOrNull()
     }

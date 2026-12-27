@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
+import ua.monosync.core.Receipt
+import android.net.Uri
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.Kind
@@ -103,7 +105,9 @@ fun TransactionSheet(
     notionCategories: Boolean = false,
     onCreateCategory: (String, Long?, String?, (String) -> Unit) -> Unit = { _, _, _, _ -> },
     onMarkSubscription: ((TransactionEntity) -> Unit)? = null,
+    onReceipt: (Uri, (Result<Receipt>) -> Unit) -> Unit = { _, _ -> },
 ) {
+    var receipt by rememberSaveable { mutableStateOf(initial.receipt) }
     var newCategory by rememberSaveable { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val usable = accounts.filter { !it.hidden }
@@ -146,6 +150,7 @@ fun TransactionSheet(
             categoryId = if (kind == Kind.EXPENSE) categoryId else null,
             comment = comment.trim().ifBlank { null },
             time = time,
+            receipt = if (kind == Kind.EXPENSE) receipt else null,
         )
     }
 
@@ -250,6 +255,27 @@ fun TransactionSheet(
                 }
             }
 
+            if (kind == Kind.EXPENSE) ReceiptBlock(
+                receipt = remember(receipt) { Receipt.fromJson(receipt) },
+                spent = amountMinor ?: 0,
+                currency = currency,
+                categories = categories,
+                mainCategory = categoryId,
+                read = onReceipt,
+                onChange = { r ->
+                    // A new operation is filled from the receipt, an existing one keeps what the bank said.
+                    if (r != null && isNew) {
+                        if (amountText.isBlank()) amountText = Money.toDecimal(r.total).toPlainString()
+                        if (description.isBlank()) description = r.store.orEmpty()
+                        r.date?.let { d -> runCatching { java.time.LocalDate.parse(d) }.getOrNull() }
+                            ?.takeIf { it < java.time.LocalDate.now() && it > java.time.LocalDate.now().minusYears(1) }
+                            ?.let { time = it.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+                    }
+                    if (r != null && categoryId == null) categoryId = r.split(r.total, null, currency).maxByOrNull { it.value }?.key
+                    receipt = r?.toJson()
+                },
+            )
+
             Group {
                 SettingRow(
                     Icons.Rounded.CreditCard,
@@ -335,7 +361,7 @@ fun TransactionSheet(
                 }
                 Button(
                     onClick = {
-                        build()?.let { onSave(it, it.categoryId != initial.categoryId); onDismiss() }
+                        build()?.let { onSave(it, it.categoryId != initial.categoryId && it.receipt == initial.receipt); onDismiss() }
                     },
                     enabled = (amountMinor ?: 0) > 0 && account != null && (kind != Kind.TRANSFER || transferId != null),
                     modifier = Modifier.weight(1f),

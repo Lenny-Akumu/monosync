@@ -43,6 +43,8 @@ import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.TransactionEntity
+import ua.monosync.data.db.bill
+import ua.monosync.data.db.parts
 import ua.monosync.data.db.cur
 import ua.monosync.ui.components.SectionLabel
 import ua.monosync.ui.components.SelectDialog
@@ -74,8 +76,9 @@ fun TransactionsScreen(
         transactions.filter { tx ->
             (kind == null || tx.kind == kind) &&
                 (accountId == null || tx.accountId == accountId || tx.transferAccountId == accountId) &&
-                (categoryId == null || tx.categoryId == categoryId) &&
+                (categoryId == null || categoryId in tx.parts) &&
                 (q.isEmpty() || tx.description.lowercase().contains(q) || (tx.comment?.lowercase()?.contains(q) ?: false) ||
+                    tx.bill?.items?.any { it.name.lowercase().contains(q) } == true ||
                     Money.format(tx.amount, null).contains(q))
         }
     }

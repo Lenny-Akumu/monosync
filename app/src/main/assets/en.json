@@ -963,5 +963,19 @@
 "Спитати": "Ask",
 "Безкоштовно й без інтернету: запусти програму та завантаж у ній модель, що вміє викликати інструменти.": "Free and offline: start the program and download a model in it that can call tools.",
 "Ключ зберігається тільки на цьому комп'ютері. Запити оплачуються за тарифами сервісу.": "The key is stored only on this computer. Requests are billed at the service's rates.",
-"GPT, Gemini, Grok, DeepSeek та інші: натисни, щоб вибрати": "GPT, Gemini, Grok, DeepSeek and more: click to choose"
+"GPT, Gemini, Grok, DeepSeek та інші: натисни, щоб вибрати": "GPT, Gemini, Grok, DeepSeek and more: click to choose",
+"Чек": "Receipt",
+"Чек · {}": "Receipt · {}",
+"{} позиція": "{} item",
+"{} позиції": "{} items",
+"{} позицій": "{} items",
+"Читаю чек…": "Reading the receipt…",
+"ШІ прочитає позиції й розкладе суму по категоріях. Фото надсилається у вибраний сервіс ШІ й не зберігається в застосунку.": "The AI reads the items and splits the amount by category. The photo is sent to the chosen AI service and isn't kept in the app.",
+"На телефоні немає застосунку камери": "There is no camera app on this phone",
+"Камера": "Camera",
+"Галерея": "Gallery",
+"Сума чека {} не збігається з операцією": "The receipt total {} doesn't match the transaction",
+"Щоб читати чеки, підключи ШІ в налаштуваннях": "To read receipts, connect an AI in settings",
+"Не вдалося відкрити фото": "Couldn't open the photo",
+"Не вдалося прочитати чек. Сфотографуй його рівно й ближче, щоб було видно всі рядки": "Couldn't read the receipt. Take a straight, closer photo with every line visible"
 }

@@ -3,6 +3,7 @@ package ua.monosync.core.ai
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -33,12 +34,12 @@ class OpenAi(private val base: String, private val key: String, private val mode
             .distinct()
     }
 
-    override fun json(system: String, user: String, schema: JsonObject): String? {
+    override fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray?): String? {
         val rules = "$system Reply with one JSON object only, no Markdown, matching this JSON Schema: $schema"
         val text = if (responses) {
-            answer(respond(buildJsonArray { add(message("user", user)) }, rules, emptyList()).arr("output"))
+            answer(respond(buildJsonArray { add(question(user, jpeg)) }, rules, emptyList()).arr("output"))
         } else {
-            complete(listOf(message("system", rules), message("user", user)), emptyList()).second.text()
+            complete(listOf(message("system", rules), question(user, jpeg)), emptyList()).second.text()
         }
         val from = text.indexOf('{')
         val to = text.lastIndexOf('}')
@@ -166,6 +167,21 @@ class OpenAi(private val base: String, private val key: String, private val mode
     }.replace(THINK, "")
 
     private fun message(role: String, text: String) = buildJsonObject { put("role", role); put("content", text) }
+
+    private fun question(text: String, jpeg: ByteArray?): JsonObject {
+        if (jpeg == null) return message("user", text)
+        val url = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(jpeg)
+        return buildJsonObject {
+            put("role", "user")
+            putJsonArray("content") {
+                add(buildJsonObject {
+                    if (responses) { put("type", "input_image"); put("image_url", url) }
+                    else { put("type", "image_url"); putJsonObject("image_url") { put("url", url) } }
+                })
+                add(buildJsonObject { put("type", if (responses) "input_text" else "text"); put("text", text) })
+            }
+        }
+    }
 
     private class HttpError(val code: Int, val text: String) : Exception() {
         fun toAi(): AiException {

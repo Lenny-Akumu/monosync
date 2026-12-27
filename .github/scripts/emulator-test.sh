@@ -57,8 +57,17 @@ echo "PNGB64-BEGIN ai-chat"; gzip -c $OUT/ai-chat.png | base64 -w0; echo; echo "
 set -x
 adb logcat -b crash -d | tail -60
 adb shell uiautomator dump /sdcard/ai.xml && adb pull /sdcard/ai.xml $OUT/ai.xml
+adb shell am start -W -n $ACT --es monosync.ai receipt
+sleep 12
+adb exec-out screencap -p > $OUT/receipt.png
+{ set +x; } 2>/dev/null
+echo "PNGB64-BEGIN receipt"; gzip -c $OUT/receipt.png | base64 -w0; echo; echo "PNGB64-END receipt"
+set -x
+adb logcat -b crash -d | tail -60
+adb shell uiautomator dump /sdcard/receipt.xml && adb pull /sdcard/receipt.xml $OUT/receipt.xml
 kill $FAKE
 cat $OUT/fake-ai.txt
 grep -q SMOKE-OK $OUT/ai.xml || { echo "AI SMOKE FAILED"; exit 1; }
+grep -q SMOKE-SHOP $OUT/receipt.xml || { echo "RECEIPT SMOKE FAILED"; exit 1; }
 echo "AI SMOKE PASSED"
 exit 0

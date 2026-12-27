@@ -78,6 +78,7 @@ import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.spentByCategory
 import ua.monosync.ui.components.FitLine
 import ua.monosync.ui.components.ProgressLine
 import ua.monosync.ui.components.TxRow
@@ -186,11 +187,11 @@ fun AnalyticsScreen(
         val cur = txs.filter { it.cur == currency }
         val prev = previous.filter { visible(it) && it.cur == currency }
         val expenses = cur.filter { it.kind == Kind.EXPENSE }
-        val prevByCat = prev.filter { it.kind == Kind.EXPENSE }.groupBy { it.categoryId }.mapValues { (_, l) -> l.sumOf { -it.amount } }
-        val cats = expenses.groupBy { it.categoryId }
-            .map { (id, l) -> Triple(id, l.sumOf { -it.amount }, l.size) }
+        val prevByCat = prev.filter { it.kind == Kind.EXPENSE }.spentByCategory()
+        val cats = expenses.spentByCategory()
+            .map { (id, v) -> Triple(id, v.first, v.second) }
             .sortedByDescending { it.second }
-            .mapIndexed { i, (id, v, n) -> CatStat(id?.let { catById[it] }, v, prevByCat[id] ?: 0, n, colors[i.coerceAtMost(colors.lastIndex)]) }
+            .mapIndexed { i, (id, v, n) -> CatStat(id?.let { catById[it] }, v, prevByCat[id]?.first ?: 0, n, colors[i.coerceAtMost(colors.lastIndex)]) }
         val budgetOk = budgetCurrency == null || budgetCurrency == currency
         val merchants = expenses.groupBy { it.description.trim() }
             .map { (name, l) -> Triple(name, l.size, l.sumOf { -it.amount }) }

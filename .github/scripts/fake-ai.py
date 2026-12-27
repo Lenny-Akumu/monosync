@@ -5,8 +5,21 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 ARGS = {"from": "2026-01-01", "to": "2026-01-31"}
 
 
+RECEIPT = {
+    "is_receipt": True, "store": "SMOKE-SHOP", "date": "2026-12-20", "currency": "UAH", "total": 160.5,
+    "items": [{"name": "Сир Гауда", "amount": 120.5, "category": ""}, {"name": "Мило", "amount": 40, "category": ""}],
+}
+
+
 def claude(body):
     last = body["messages"][-1]["content"]
+    if isinstance(last, list) and last[0].get("type") == "image":
+        size = len(last[0]["source"]["data"])
+        return f"image {size}", {
+            "id": "msg_2", "type": "message", "role": "assistant", "model": body["model"],
+            "content": [{"type": "text", "text": json.dumps(RECEIPT, ensure_ascii=False)}],
+            "stop_reason": "end_turn", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1},
+        }
     done = isinstance(last, list) and last[0].get("type") == "tool_result" and not last[0].get("is_error")
     content = [{"type": "text", "text": "SMOKE-OK"}] if done else [
         {"type": "thinking", "thinking": "", "signature": "s"},
