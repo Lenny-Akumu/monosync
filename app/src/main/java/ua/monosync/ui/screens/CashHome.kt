@@ -1,5 +1,9 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.ui.components.isWide
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Column
 import ua.monosync.ui.components.rememberPhoneLean
 import ua.monosync.common.glare
 import androidx.compose.ui.graphics.graphicsLayer
@@ -132,29 +136,28 @@ internal fun CashHome(
     val current = visible.getOrNull(pager.currentPage.coerceIn(0, (visible.size - 1).coerceAtLeast(0)))
     var jarsOpen by rememberSaveable { mutableStateOf(false) }
     val lean = rememberPhoneLean(settings.cardLean && current != null)
-    val side = if (card) 0.dp else 14.dp
+    val wide = isWide()
+    val sheetCard = !card || wide
+    val side = if (sheetCard) 14.dp else 0.dp
     val banner = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(scheme.background),
-        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + if (visible.isEmpty()) 96.dp else 14.dp),
-    ) {
-        item(key = "head") {
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BigSum(AnnotatedString("monosync"), brandStyle.copy(fontSize = 30.sp, color = scheme.onSurface), Modifier.weight(1f).padding(end = 8.dp))
-                HeadButton(onOpenInbox) {
-                    BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } }) {
-                        Icon(if (unread > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, "Сповіщення")
-                    }
+    val under = PaddingValues(bottom = contentPadding.calculateBottomPadding() + if (visible.isEmpty()) 96.dp else 14.dp)
+    val head = @Composable {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 6.dp, top = if (wide) 6.dp else 12.dp, bottom = if (wide) 6.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BigSum(AnnotatedString("monosync"), brandStyle.copy(fontSize = 30.sp, color = scheme.onSurface), Modifier.weight(1f).padding(end = 8.dp))
+            HeadButton(onOpenInbox) {
+                BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } }) {
+                    Icon(if (unread > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, "Сповіщення")
                 }
-                NotionStatus(settings, pendingCount, onOpenNotion)
-                if (monoConnected) SyncButton(monoRunning, monoQueued, CircleShape, scheme.surfaceContainerHigh, Modifier.padding(end = 8.dp), onSync = onSync)
             }
+            NotionStatus(settings, pendingCount, onOpenNotion)
+            if (monoConnected) SyncButton(monoRunning, monoQueued, CircleShape, scheme.surfaceContainerHigh, Modifier.padding(end = 8.dp), onSync = onSync)
         }
-
+    }
+    val top: LazyListScope.() -> Unit = {
         item(key = "update") { UpdateBanner(banner) }
         if (!listenerEnabled && settings.monoEnabled) item(key = "listener") {
             ActionCard(
@@ -187,7 +190,7 @@ internal fun CashHome(
         }
 
         if (card) item(key = "actions") {
-            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 22.dp, bottom = 22.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = if (wide) 14.dp else 22.dp, bottom = 22.dp)) {
                 RoundAction(Modifier.weight(1f), Icons.Rounded.Add, "Додати", main = true, onClick = onAdd)
                 if (current != null) RoundAction(Modifier.weight(1f), Icons.Rounded.Edit, "Вигляд") { actions.edit(current) }
                 RoundAction(Modifier.weight(1f), Icons.Rounded.Subscriptions, "Підписки", onClick = onOpenSubscriptions)
@@ -225,9 +228,11 @@ internal fun CashHome(
             Box(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp)) { UpcomingCard(soon, onOpenSubscriptions) }
         }
 
+    }
+    val ops: LazyListScope.() -> Unit = {
         item(key = "ops") {
             Row(
-                Modifier.padding(start = side, end = side, top = if (card) 0.dp else 12.dp).fillMaxWidth()
+                Modifier.padding(start = side, end = side, top = if (card || wide) 0.dp else 12.dp).fillMaxWidth()
                     .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(scheme.surfaceContainerLow)
                     .clickable(onClick = onSeeAll).padding(start = 20.dp, end = 16.dp, top = 22.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -252,11 +257,23 @@ internal fun CashHome(
             }
         }
         item(key = "end") {
-            val shape = if (card) RectangleShape else RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
+            val shape = if (!sheetCard) RectangleShape else RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
             Box(Modifier.padding(horizontal = side).fillMaxWidth().clip(shape).background(scheme.surfaceContainerLow).heightIn(min = 20.dp), contentAlignment = Alignment.Center) {
                 if (recent.size >= 40) TextButton(onClick = onSeeAll, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Text("Усі операції") }
             }
         }
+    }
+
+    if (wide) Column(Modifier.fillMaxSize().background(scheme.background)) {
+        head()
+        Row(Modifier.weight(1f)) {
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = under, content = top)
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = under, content = ops)
+        }
+    } else LazyColumn(Modifier.fillMaxSize().background(scheme.background), contentPadding = under) {
+        item(key = "head") { head() }
+        top()
+        ops()
     }
 }
 
@@ -301,15 +318,16 @@ private fun TileBalance(cards: List<AccountEntity>, pager: PagerState, actions: 
 @Composable
 private fun CardBalance(cards: List<AccountEntity>, pager: PagerState, current: AccountEntity, actions: CardActions, lean: State<Offset>?) {
     val scheme = MaterialTheme.colorScheme
+    val wide = isWide()
     val glow by animateColorAsState(cardTints[pager.currentPage % cardTints.size].main, label = "glow")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalPager(pager, modifier = Modifier.fillMaxWidth().cardGlow(glow, 0.56f)) { page ->
+        HorizontalPager(pager, modifier = Modifier.fillMaxWidth().cardGlow(glow, if (wide) 0.36f else 0.56f)) { page ->
             val acc = cards[page]
             val tint = cardTints[page % cardTints.size]
             val ink = Skins.ink(acc.skin) ?: tint.ink
             val text = MaterialTheme.typography.titleMedium.copy(color = ink)
-            Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
-                TiltedCard(tint, Modifier.fillMaxWidth(0.76f), skin = acc.skin?.let { s -> { CardSkin(s) } }, lean = lean?.let { l -> { l.value } }) {
+            Box(Modifier.fillMaxWidth().padding(vertical = if (wide) 20.dp else 26.dp), contentAlignment = Alignment.Center) {
+                TiltedCard(tint, Modifier.fillMaxWidth(if (wide) 0.66f else 0.76f), skin = acc.skin?.let { s -> { CardSkin(s) } }, lean = lean?.let { l -> { l.value } }) {
                     HoldBox(acc, actions, RectangleShape, Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize().padding(18.dp)) {
                             Row(Modifier.fillMaxWidth()) {
@@ -323,7 +341,7 @@ private fun CardBalance(cards: List<AccountEntity>, pager: PagerState, current: 
                 }
             }
         }
-        BigSum(quietCents(sum(current), scheme.onSurfaceVariant), bigNum.copy(color = scheme.onSurface, fontSize = 60.sp), Modifier.fillMaxWidth().padding(horizontal = 24.dp), Alignment.Center)
+        BigSum(quietCents(sum(current), scheme.onSurfaceVariant), bigNum.copy(color = scheme.onSurface, fontSize = if (wide) 44.sp else 60.sp), Modifier.fillMaxWidth().padding(horizontal = 24.dp), Alignment.Center)
         if (cards.any { creditSplit(it) != null }) Text(
             creditSplit(current).orEmpty(), color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),

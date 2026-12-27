@@ -1,5 +1,7 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.ui.components.isWide
+import ua.monosync.ui.components.SidePane
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -204,14 +206,15 @@ fun AnalyticsScreen(
         )
     }
 
+    val wide = isWide()
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        SidePane(Modifier.statusBarsPadding(), width = 250.dp, side = {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = if (wide) 4.dp else 12.dp, top = if (wide) 6.dp else 16.dp, bottom = if (wide) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Аналітика · ${panes[pane].label}", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
-                    Text(
+                    Text(if (wide) "Аналітика" else "Аналітика · ${panes[pane].label}", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+                    FitLine(
                         monthTitle(month),
-                        style = TextStyle(fontFamily = LocalLook.current.display, fontWeight = if (LocalLook.current.bento) FontWeight.Bold else FontWeight.Black, fontSize = 26.sp),
+                        TextStyle(fontFamily = LocalLook.current.display, fontWeight = if (LocalLook.current.bento) FontWeight.Bold else FontWeight.Black, fontSize = if (wide) 20.sp else 26.sp),
                     )
                 }
                 FilledTonalIconButton(onClick = { onMonth(month.minusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Попередній місяць") }
@@ -221,16 +224,18 @@ fun AnalyticsScreen(
                 }
             }
             if (currencies.size > 1) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = if (wide) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp)) {
                     currencies.forEachIndexed { i, c ->
-                        SegmentedButton(selected = c == currency, onClick = { currency = c }, shape = SegmentedButtonDefaults.itemShape(i, currencies.size)) { Text(c.code) }
+                        SegmentedButton(selected = c == currency, onClick = { currency = c }, shape = SegmentedButtonDefaults.itemShape(i, currencies.size), icon = { if (!wide) SegmentedButtonDefaults.Icon(c == currency) }) { Text(c.code) }
                     }
                 }
             }
-            AnimatedContent(pane, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "pane", modifier = Modifier.weight(1f)) { p ->
+            if (wide) PaneList(pane, { pane = it }, Modifier.padding(start = 12.dp, top = 4.dp, bottom = contentPadding.calculateBottomPadding() + 8.dp))
+        }) {
+            AnimatedContent(pane, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "pane") { p ->
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + if (wide) 16.dp else 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (p) {
@@ -243,11 +248,33 @@ fun AnalyticsScreen(
                 }
             }
         }
-        Box(
+        if (!wide) Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(contentPadding.calculateBottomPadding() + 110.dp)
                 .background(Brush.verticalGradient(listOf(scheme.surface.copy(alpha = 0f), scheme.surface))),
         )
-        PaneSwitcher(pane, { pane = it }, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = contentPadding.calculateBottomPadding() + 10.dp))
+        if (!wide) PaneSwitcher(pane, { pane = it }, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = contentPadding.calculateBottomPadding() + 10.dp))
+    }
+}
+
+@Composable
+private fun PaneList(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val bento = LocalLook.current.bento
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        panes.forEachIndexed { i, p ->
+            val on = i == selected
+            val fg = if (!on) scheme.onSurfaceVariant else if (bento) scheme.onPrimary else scheme.onSecondaryContainer
+            Row(
+                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp))
+                    .background(if (!on) Color.Transparent else if (bento) scheme.primary else scheme.secondaryContainer)
+                    .clickable(role = Role.Tab) { onSelect(i) }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(p.icon, null, tint = fg, modifier = Modifier.size(20.dp))
+                Text(p.label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
@@ -407,43 +434,56 @@ private fun BudgetPane(s: Stats) {
     }
     val ring = if (left < 0) money.warning else scheme.primary
     val track = scheme.surfaceContainerHighest
+    val wide = isWide()
     Panel {
-        Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(220.dp)) {
-                val w = 24.dp.toPx()
-                val box = Size(size.width - w, size.height - w)
-                drawArc(track, 0f, 360f, false, Offset(w / 2, w / 2), box, style = Stroke(w))
-                drawArc(ring, -90f, 360f * (s.spent.toFloat() / s.budget).coerceIn(0f, 1f), false, Offset(w / 2, w / 2), box, style = Stroke(w, cap = StrokeCap.Round))
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (left >= 0) "лишилось" else "перевищено на", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
-                FitLine(Money.formatShort(abs(left), s.currency), big(28).copy(color = if (left < 0) money.warning else scheme.onSurface, textAlign = TextAlign.Center), Modifier.width(150.dp))
-                Text("з ${Money.formatShort(s.budget, s.currency)}", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOfNotNull(
-                "${s.spent * 100 / s.budget}%" to "бюджету",
-                if (daysLeft > 0 && left > 0) Money.formatShort(left / daysLeft, s.currency) to "на день" else null,
-                if (daysLeft > 0) "ще $daysLeft" to Plural.form(daysLeft.toLong(), "день", "дні", "днів") else null,
-                forecast(s)?.let { Money.formatShort(it, s.currency) to "прогноз" },
-            ).forEach { (v, l) ->
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(scheme.surfaceContainerHigh).padding(horizontal = 4.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    FitLine(v, big(15).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth())
-                    FitLine(l, MaterialTheme.typography.labelSmall.copy(color = scheme.onSurfaceVariant, textAlign = TextAlign.Center), Modifier.fillMaxWidth())
+        val ringBox: @Composable (Modifier) -> Unit = { modifier ->
+            Box(modifier.height(if (wide) 190.dp else 230.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(if (wide) 184.dp else 220.dp)) {
+                    val w = 24.dp.toPx()
+                    val box = Size(size.width - w, size.height - w)
+                    drawArc(track, 0f, 360f, false, Offset(w / 2, w / 2), box, style = Stroke(w))
+                    drawArc(ring, -90f, 360f * (s.spent.toFloat() / s.budget).coerceIn(0f, 1f), false, Offset(w / 2, w / 2), box, style = Stroke(w, cap = StrokeCap.Round))
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (left >= 0) "лишилось" else "перевищено на", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                    FitLine(Money.formatShort(abs(left), s.currency), big(28).copy(color = if (left < 0) money.warning else scheme.onSurface, textAlign = TextAlign.Center), Modifier.width(if (wide) 124.dp else 150.dp))
+                    Text("з ${Money.formatShort(s.budget, s.currency)}", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
                 }
             }
+        }
+        val facts = listOfNotNull(
+            "${s.spent * 100 / s.budget}%" to "бюджету",
+            if (daysLeft > 0 && left > 0) Money.formatShort(left / daysLeft, s.currency) to "на день" else null,
+            if (daysLeft > 0) "ще $daysLeft" to Plural.form(daysLeft.toLong(), "день", "дні", "днів") else null,
+            forecast(s)?.let { Money.formatShort(it, s.currency) to "прогноз" },
+        )
+        val fact: @Composable (Pair<String, String>, Modifier) -> Unit = { (v, l), modifier ->
+            Column(
+                modifier.clip(RoundedCornerShape(16.dp)).background(scheme.surfaceContainerHigh).padding(horizontal = 4.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                FitLine(v, big(15).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth())
+                FitLine(l, MaterialTheme.typography.labelSmall.copy(color = scheme.onSurfaceVariant, textAlign = TextAlign.Center), Modifier.fillMaxWidth())
+            }
+        }
+        val gap = Arrangement.spacedBy(8.dp)
+        if (wide) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            ringBox(Modifier.width(190.dp))
+            Column(Modifier.weight(1f), verticalArrangement = gap) {
+                facts.chunked(2).forEach { pair -> Row(horizontalArrangement = gap) { pair.forEach { fact(it, Modifier.weight(1f)) } } }
+            }
+        } else {
+            ringBox(Modifier.fillMaxWidth())
+            Row(horizontalArrangement = gap) { facts.forEach { fact(it, Modifier.weight(1f)) } }
         }
     }
     Text("Бюджети категорій", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
     val tiles = s.cats.filter { (it.category?.budget ?: 0) > 0 } + s.cats.filter { (it.category?.budget ?: 0) <= 0 }
-    tiles.chunked(2).forEach { row ->
+    val inRow = if (wide) 3 else 2
+    tiles.chunked(inRow).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             row.forEach { c -> BudgetTile(c, s.currency, Modifier.weight(1f)) }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
+            repeat(inRow - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
@@ -701,6 +741,7 @@ private fun CalendarPane(
     var day by rememberSaveable(s.month) { mutableIntStateOf(defaultDay) }
     val max = (s.days.maxOrNull() ?: 0L).coerceAtLeast(1L)
     val heat = scheme.primary
+    val wide = isWide()
     val lead = s.month.atDay(1).dayOfWeek.value - 1
     Panel {
         PanelTitle("Календар витрат", "тапни день")
@@ -721,7 +762,7 @@ private fun CalendarPane(
                         val a = if (future || v == 0L) 0f else 0.18f + 0.82f * v / max
                         val fg = if (a > 0.55f) scheme.onPrimary else scheme.onSurface
                         Box(
-                            Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                            Modifier.weight(1f).aspectRatio(if (wide) 1.7f else 1f).clip(RoundedCornerShape(12.dp))
                                 .background(if (a > 0) heat.copy(alpha = a) else scheme.surfaceContainerHigh.copy(alpha = if (future) 0.4f else 1f))
                                 .clickable(enabled = !future, role = Role.Button) { day = d },
                             contentAlignment = Alignment.Center,

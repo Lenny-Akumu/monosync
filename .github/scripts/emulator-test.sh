@@ -137,10 +137,26 @@ adb shell am start -W -n $ACT --es open receipt; sleep 6; shot open-receipt
 timeout 20 adb shell pidof $PKG || { echo "OPEN CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
 # Budget page in Ukrainian: the longest labels in the narrowest tiles.
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
-adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 8
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
 adb shell input tap $(at "^Аналітика$"); sleep 3
 adb shell input tap $(at "^Бюджет$"); sleep 3; shot budget
 at "^лишилось$" || { echo "BUDGET PAGE MISSING"; exit 1; }
+# The same page after turning the phone, then every design on its side.
+adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 5; shot wide-budget
+at "^лишилось$" || { echo "BUDGET LOST ON ROTATION"; exit 1; }
+adb shell input tap $(at "^Календар$"); sleep 2; shot wide-calendar
+adb shell input tap $(at "^Операції$"); sleep 3; shot wide-operations
+adb shell input tap $(at "^Налаштування$"); sleep 3; shot wide-settings
+for look in "wide-card premium card" "wide-tiles premium tiles" "wide-classic classic tiles" "wide-bento bento tiles" "wide-glass glass tiles"; do
+  set -- $look
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true
+  sleep 9; shot $1
+  timeout 20 adb shell pidof $PKG || { echo "WIDE CRASHED: $1"; adb logcat -b crash -d | tail -80; exit 1; }
+done
+adb shell input tap $(at "^Аналітика$"); sleep 3; shot wide-glass-analytics
+adb shell settings put system user_rotation 0; sleep 3
+echo "WIDE OK"
 adb shell cmd locale set-app-locales $PKG --user 0 --locales en-US
 # Minified build against a fake AI server: SDK reflection has to survive R8.
 python3 .github/scripts/fake-ai.py > $OUT/fake-ai.txt 2>&1 &

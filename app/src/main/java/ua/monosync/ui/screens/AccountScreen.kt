@@ -1,5 +1,8 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import ua.monosync.ui.components.isWide
+import androidx.compose.foundation.lazy.LazyListScope
 import ua.monosync.data.db.available
 import ua.monosync.ui.components.CardSkin
 import androidx.compose.material.icons.rounded.Settings
@@ -188,10 +191,7 @@ fun AccountScreen(
             Text(account.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             IconButton(onClick = onEdit) { Icon(Icons.Rounded.Settings, "Налаштування картки") }
         }
-        LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
+        val top: LazyListScope.() -> Unit = {
             item(key = "head") {
                 val headFg = ua.monosync.common.Skins.ink(account.skin) ?: accent.second
                 Surface(shape = RoundedCornerShape(32.dp), color = accent.first, contentColor = headFg, modifier = Modifier.fillMaxWidth()) {
@@ -224,6 +224,8 @@ fun AccountScreen(
                 }
                 Spacer(Modifier.height(14.dp))
             }
+        }
+        val ops: LazyListScope.() -> Unit = {
             item(key = "tabs") {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(scheme.surfaceContainerHigh).padding(4.dp),
@@ -275,6 +277,15 @@ fun AccountScreen(
                     }
                 }
             }
+        }
+        val pad = PaddingValues(start = 16.dp, end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp)
+        val gap = Arrangement.spacedBy(2.dp)
+        if (isWide()) Row(Modifier.weight(1f)) {
+            LazyColumn(Modifier.weight(0.8f).fillMaxHeight(), contentPadding = pad, verticalArrangement = gap, content = top)
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = pad, verticalArrangement = gap, content = ops)
+        } else LazyColumn(contentPadding = pad, verticalArrangement = gap) {
+            top()
+            ops()
         }
     }
 

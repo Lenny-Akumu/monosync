@@ -1,5 +1,10 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import ua.monosync.ui.components.isWide
+import ua.monosync.ui.components.SidePane
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,7 +57,7 @@ import ua.monosync.ui.components.TxRow
 import ua.monosync.ui.components.dayOf
 import ua.monosync.ui.components.dayTitle
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TransactionsScreen(
     accounts: List<AccountEntity>,
@@ -83,11 +88,13 @@ fun TransactionsScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    val wide = isWide()
+    val scroll = rememberLazyListState()
+    SidePane(Modifier.statusBarsPadding(), side = {
         Text(
             "Операції",
             style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 20.dp, top = if (wide) 10.dp else 20.dp, bottom = 12.dp),
         )
         TextField(
             value = query,
@@ -107,33 +114,36 @@ fun TransactionsScreen(
             ),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            item { FilterChip(selected = kind == null, onClick = { kind = null }, label = { Text("Усі") }) }
-            item { FilterChip(selected = kind == Kind.EXPENSE, onClick = { kind = Kind.EXPENSE }, label = { Text("Витрати") }) }
-            item { FilterChip(selected = kind == Kind.INCOME, onClick = { kind = Kind.INCOME }, label = { Text("Надходження") }) }
-            item { FilterChip(selected = kind == Kind.TRANSFER, onClick = { kind = Kind.TRANSFER }, label = { Text("Перекази") }) }
-            item {
+        val chips = listOf<@Composable () -> Unit>(
+            { FilterChip(selected = kind == null, onClick = { kind = null }, label = { Text("Усі") }) },
+            { FilterChip(selected = kind == Kind.EXPENSE, onClick = { kind = Kind.EXPENSE }, label = { Text("Витрати") }) },
+            { FilterChip(selected = kind == Kind.INCOME, onClick = { kind = Kind.INCOME }, label = { Text("Надходження") }) },
+            { FilterChip(selected = kind == Kind.TRANSFER, onClick = { kind = Kind.TRANSFER }, label = { Text("Перекази") }) },
+            {
                 FilterChip(
                     selected = accountId != null,
                     onClick = { pickAccount = true },
                     label = { Text(accountId?.let { accById[it]?.name } ?: "Картка", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(Icons.Rounded.CreditCard, null) },
                 )
-            }
-            item {
+            },
+            {
                 FilterChip(
                     selected = categoryId != null,
                     onClick = { pickCategory = true },
                     label = { Text(categoryId?.let { catById[it]?.name } ?: "Категорія", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
-            }
-        }
-
+            },
+        )
+        if (wide) FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips.forEach { it() } }
+        else LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        ) { items(chips.size) { chips[it]() } }
+    }) {
         val grouped = remember(filtered) { filtered.groupBy { dayOf(it.time) } }
         LazyColumn(
+            state = scroll,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {

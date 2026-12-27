@@ -1,5 +1,11 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import ua.monosync.ui.components.barsAndCutout
+import ua.monosync.ui.components.isWide
+import androidx.compose.foundation.lazy.LazyListScope
 import ua.monosync.ui.components.AskAi
 import ua.monosync.i18n.L10n
 import ua.monosync.common.DragColumn
@@ -321,11 +327,7 @@ fun HomeScreen(
             scrollBehavior = scroll,
         )
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
+        val top: LazyListScope.() -> Unit = {
             item(key = "update") { UpdateBanner(Modifier.padding(bottom = 12.dp)) }
 
             if (!listenerEnabled && settings.monoEnabled) {
@@ -393,6 +395,8 @@ fun HomeScreen(
                 }
             }
 
+        }
+        val ops: LazyListScope.() -> Unit = {
             if (recent.isEmpty()) {
                 item {
                     Text(
@@ -421,6 +425,15 @@ fun HomeScreen(
                     TextButton(onClick = onSeeAll, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Усі операції") }
                 }
             }
+        }
+        val pad = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp)
+        val gap = Arrangement.spacedBy(2.dp)
+        if (isWide()) Row(Modifier.weight(1f)) {
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = pad, verticalArrangement = gap, content = top)
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = pad, verticalArrangement = gap, content = ops)
+        } else LazyColumn(Modifier.weight(1f), contentPadding = pad, verticalArrangement = gap) {
+            top()
+            ops()
         }
     }
     if (reorder) ReorderDialog(visible, jars, onSave = onReorder, onDismiss = { reorder = false })
@@ -1086,20 +1099,17 @@ private fun GlassHome(
     val back = rememberLayerBackdrop()
     val headBack = rememberLayerBackdrop()
     val group = RoundedCornerShape(26.dp)
+    val wide = isWide()
+    val sides = if (wide) Modifier.windowInsetsPadding(barsAndCutout.only(WindowInsetsSides.Horizontal)) else Modifier
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = list,
-            modifier = Modifier.fillMaxSize().layerBackdrop(back).background(scheme.background),
-            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
-        ) {
+        val wall = @Composable { GlassWallpaper(current?.let { glassCards[visible.indexOf(it).coerceAtLeast(0) % glassCards.size] }) }
+        val top: LazyListScope.() -> Unit = {
             item(key = "head") {
                 Box(Modifier.fillMaxWidth()) {
-                    Box(Modifier.matchParentSize().layerBackdrop(headBack)) {
-                        GlassWallpaper(current?.let { glassCards[visible.indexOf(it).coerceAtLeast(0) % glassCards.size] })
-                    }
-                    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-                        Spacer(Modifier.height(64.dp))
+                    if (!wide) Box(Modifier.matchParentSize().layerBackdrop(headBack)) { wall() }
+                    Column(if (wide) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().statusBarsPadding()) {
+                        Spacer(Modifier.height(if (wide) 10.dp else 64.dp))
                         Text("monosync", style = brandStyle.copy(fontSize = 34.sp), modifier = Modifier.padding(horizontal = 20.dp))
                         if (visible.isNotEmpty()) Text(
                             monthTitle(YearMonth.now(), false) + " · " + Plural.uk(visible.size, "картка", "картки", "карток"),
@@ -1195,6 +1205,8 @@ private fun GlassHome(
                 if (soon.isNotEmpty()) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { UpcomingCard(soon, onOpenSubscriptions) }
             }
 
+        }
+        val ops: LazyListScope.() -> Unit = {
             if (recent.isEmpty()) item(key = "noops") {
                 Text(
                     "Тут з'являться операції, щойно Monobank надішле сповіщення",
@@ -1230,12 +1242,23 @@ private fun GlassHome(
                 TextButton(onClick = onSeeAll, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Усі операції") }
             }
         }
+        val under = contentPadding.calculateBottomPadding() + 16.dp
+        if (wide) Box(Modifier.fillMaxSize().layerBackdrop(back).background(scheme.background)) {
+            Box(Modifier.matchParentSize().layerBackdrop(headBack)) { wall() }
+            Row(Modifier.fillMaxSize().then(sides).statusBarsPadding()) {
+                LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = under), content = top)
+                LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = list, contentPadding = PaddingValues(top = 48.dp, bottom = under), content = ops)
+            }
+        } else LazyColumn(Modifier.fillMaxSize().layerBackdrop(back).background(scheme.background), state = list, contentPadding = PaddingValues(bottom = under)) {
+            top()
+            ops()
+        }
 
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().then(sides).statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AnimatedVisibility(scrolled, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
+            AnimatedVisibility(scrolled && !wide, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
                 Box(Modifier.glass(back).height(48.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
                     Text("monosync", style = brandStyle.copy(fontSize = 19.sp))
                 }

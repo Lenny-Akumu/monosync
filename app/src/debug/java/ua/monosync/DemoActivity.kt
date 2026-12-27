@@ -35,6 +35,10 @@ class DemoActivity : Activity() {
                 upsert(AccountEntity("c", "Долар", "c", "black", currency = 840, balance = 84_210, confirmed = true, sortOrder = 2))
                 upsert(AccountEntity("j", "Відпустка", "j", "jar", balance = 1_842_300, goal = 4_000_000, confirmed = true))
             }
+            repo.db.categories().run {
+                val all = all()
+                if (all.isNotEmpty() && all.none { it.budget != null }) upsert(all.take(5).map { it.copy(budget = 350_000) })
+            }
             if (repo.db.transactions().byMonoId("d0") == null) listOf(
                 Triple("Сільпо", -48_600L, 5411), Triple("Aroma Kava", -9_500L, 5814), Triple("Uklon", -17_300L, 4121),
                 Triple("Зарплата", 4_250_000L, 0), Triple("Rozetka", -289_900L, 5732), Triple("Аптека 9-1-1", -36_250L, 5912), Triple("Netflix", -29_900L, 4899),

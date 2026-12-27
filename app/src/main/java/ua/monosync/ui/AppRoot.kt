@@ -1,5 +1,18 @@
 package ua.monosync.ui
 
+import ua.monosync.ui.components.barsAndCutout
+import ua.monosync.ui.components.isWide
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import ua.monosync.common.Cash
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
@@ -200,14 +213,23 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     }
 
     val hasCards = remember(accounts) { homeCards(accounts, null).isNotEmpty() }
+    val wide = isWide()
+    val rail = wide && isTab && !glass
+    val barColor = if (LocalLook.current.premium && settings.cashLook == Cash.CARD) Color(0xFF151918) else MaterialTheme.colorScheme.surfaceContainer
+    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    if (rail) SideRail(barColor, route) { openTab(it) }
     Scaffold(
+        // The glass home draws its wallpaper up to the edges and keeps clear of the camera itself.
+        modifier = Modifier.weight(1f).then(
+            if (wide && !(glass && route == "home")) Modifier.windowInsetsPadding(barsAndCutout.only(if (rail) WindowInsetsSides.End else WindowInsetsSides.Horizontal)) else Modifier,
+        ),
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (isTab && !glass) {
+            if (isTab && !glass && !wide) {
                 val bento = LocalLook.current.bento
                 val cash = LocalLook.current.premium
                 val scheme = MaterialTheme.colorScheme
-                NavigationBar(containerColor = if (cash && settings.cashLook == Cash.CARD) Color(0xFF151918) else scheme.surfaceContainer) {
+                NavigationBar(containerColor = barColor) {
                     tabs.forEach { tab ->
                         val selected = route == tab.route
                         NavigationBarItem(
@@ -582,10 +604,11 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 action = if (route == "home" || route == "transactions") Icons.Rounded.Add else null,
                 actionLabel = "Додати",
                 onAction = { newTxAt = System.currentTimeMillis() },
-                modifier = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                modifier = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (wide) 6.dp else 12.dp).widthIn(max = if (wide) 440.dp else 640.dp),
             )
         }
         }
+    }
     }
 
     UpdatePrompt()
@@ -658,4 +681,27 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onPreset = { vm.setCardPreset(fresh, it) },
         )
     } }
+}
+
+@Composable
+private fun SideRail(color: Color, route: String?, onOpen: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val look = LocalLook.current
+    NavigationRail(containerColor = color, windowInsets = barsAndCutout.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)) {
+        Spacer(Modifier.weight(1f))
+        tabs.forEach { tab ->
+            val selected = route == tab.route
+            NavigationRailItem(
+                selected = selected,
+                onClick = { onOpen(tab.route) },
+                icon = { Icon(if (selected) tab.selectedIcon else tab.icon, null) },
+                label = { FitText(tab.label, modifier = Modifier.widthIn(max = 74.dp)) },
+                colors = if (look.bento) NavigationRailItemDefaults.colors(selectedIconColor = scheme.onPrimary, indicatorColor = scheme.primary)
+                else if (look.premium) NavigationRailItemDefaults.colors(
+                    selectedIconColor = scheme.onPrimaryContainer, selectedTextColor = scheme.onSurface, indicatorColor = scheme.primaryContainer,
+                ) else NavigationRailItemDefaults.colors(),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+    }
 }
