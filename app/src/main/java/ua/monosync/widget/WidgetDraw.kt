@@ -33,8 +33,12 @@ internal object WidgetDraw {
         return b
     }
 
-    fun mask(context: Context, w: Float, h: Float, draw: Canvas.(Paint) -> Unit) =
-        bitmap(context, w, h) { it.draw(Paint(Paint.ANTI_ALIAS_FLAG).apply { color = -1 }) }
+    fun mask(context: Context, w: Float, h: Float, alpha: Float = 1f, draw: Canvas.(Paint) -> Unit) = bitmap(context, w, h) {
+        // A tint keeps only the mask's own transparency.
+        if (alpha < 1f) it.saveLayerAlpha(0f, 0f, w, h, (alpha * 255).toInt())
+        it.draw(Paint(Paint.ANTI_ALIAS_FLAG).apply { color = -1 })
+        if (alpha < 1f) it.restore()
+    }
 
     fun Canvas.arc(p: Paint, size: Float, stroke: Float, part: Float) {
         p.style = Paint.Style.STROKE

@@ -14,6 +14,7 @@ import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.cur
 import ua.monosync.data.db.isJar
 import ua.monosync.data.db.spentByCategory
+import ua.monosync.i18n.L10n
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -52,7 +53,7 @@ internal class WidgetPlans(
     private val scope: (TransactionEntity) -> Boolean,
 ) {
     private val uk = Locale.forLanguageTag("uk-UA")
-    private val dayFmt = DateTimeFormatter.ofPattern("d MMM", uk)
+    private val dayFmt = DateTimeFormatter.ofPattern("d MMM", L10n.locale)
     private val budgetCur = s.notionConfig?.currency?.let { Currency.byCode(it) } ?: Currency.UAH
 
     private val names = categories.associate { it.id to it.name }
@@ -247,7 +248,7 @@ internal class WidgetPlans(
         return WidgetData(
             label = "Бюджети",
             headline = "${used * 100 / limit}%",
-            caption = "${Money.formatShort(used, budgetCur)} з ${Money.formatShort(limit, budgetCur)}",
+            caption = "${Money.formatShort(used, budgetCur)} / ${Money.formatShort(limit, budgetCur)}",
             progress = used.toFloat() / limit,
             rows = items.map { (c, v, b) -> WidgetRow(c.name, "${Money.formatShort(v, budgetCur)} / ${Money.formatShort(b, budgetCur)}", progress = v.toFloat() / b) },
             art = WidgetArt.Rings(items.map { (c, v, b) -> Triple(c.name, v.toFloat() / b, "${v * 100 / b}%") }),
@@ -260,7 +261,7 @@ internal class WidgetPlans(
         return by.map { (id, v) -> WidgetRow(names[id] ?: "Інше", Money.formatShort(v.first, cur), progress = v.first.toFloat() / max) }
     }
 
-    private fun monthName(d: LocalDate) = d.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, uk).replaceFirstChar { it.uppercase() }
+    private fun monthName(d: LocalDate) = d.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, L10n.locale).replaceFirstChar { it.uppercase() }
 
     private companion object {
         val weekdays = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд")

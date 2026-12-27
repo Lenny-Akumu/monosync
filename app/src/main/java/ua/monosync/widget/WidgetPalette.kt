@@ -35,6 +35,7 @@ internal class Palette(
     val onAccent: ColorProvider,
     val track: ColorProvider,
     val warn: ColorProvider,
+    val trackAlpha: Float = 1f,
 )
 
 @Composable
@@ -50,7 +51,7 @@ internal fun palette(style: WidgetStyle, color: WidgetColor): Palette {
         }
         return Palette(
             null, ColorProvider(Color.White), ColorProvider(Color(0xDDFFFFFF)), ColorProvider(accent),
-            ColorProvider(Color(0xFF101010)), ColorProvider(Color(0x55FFFFFF)), ColorProvider(Color(0xFFFF8A80)),
+            ColorProvider(Color(0xFF101010)), ColorProvider(Color(0x55FFFFFF)), ColorProvider(Color(0xFFFF8A80)), trackAlpha = 0.33f,
         )
     }
     if (color == WidgetColor.SYSTEM) return when (style) {

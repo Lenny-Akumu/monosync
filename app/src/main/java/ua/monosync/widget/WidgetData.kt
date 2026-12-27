@@ -10,12 +10,12 @@ import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.cur
 import ua.monosync.data.db.spentByCategory
 import ua.monosync.data.db.isJar
+import ua.monosync.i18n.L10n
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
 enum class WidgetMode(val title: String, val hint: String, val usesAccount: Boolean = false, val allowsAll: Boolean = false) {
     DAY_LIMIT("Можна сьогодні", "Скільки ще можна витратити, щоб вкластись у бюджет"),
@@ -76,9 +76,8 @@ data class WidgetData(
 )
 
 object WidgetLoader {
-    private val uk = Locale.forLanguageTag("uk-UA")
-    private val dayFmt = DateTimeFormatter.ofPattern("d MMM", uk)
-    private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", uk)
+    private val dayFmt get() = DateTimeFormatter.ofPattern("d MMM", L10n.locale)
+    private val timeFmt get() = DateTimeFormatter.ofPattern("HH:mm", L10n.locale)
 
     suspend fun load(repo: Repository, mode: WidgetMode, accountId: String?, own: Long? = null): WidgetData {
         val s = repo.settings.current()
@@ -147,7 +146,7 @@ object WidgetLoader {
                 val weekStart = today.minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli()
                 val inMain = ex.filter { it.cur == main.first }
                 WidgetData(
-                    label = "$scopeName · ${today.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, uk)}",
+                    label = "$scopeName · ${today.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, L10n.locale)}",
                     headline = Money.format(main.second, main.first),
                     short = Money.formatShort(main.second, main.first),
                     caption = budget?.let { "з ${Money.formatShort(it, main.first)} бюджету" } ?: Plural.uk(ex.size, "покупка", "покупки", "покупок"),

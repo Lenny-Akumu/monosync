@@ -2,11 +2,15 @@ package ua.monosync
 
 import android.app.Activity
 import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.res.Configuration
 import android.os.Bundle
 import android.util.SizeF
+import android.util.Log
 import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
@@ -62,6 +66,7 @@ class WidgetsActivity : Activity() {
                     check(manager.bindAppWidgetIdIfAllowed(id, provider, options)) { "no grantbind" }
                     val view = host.createView(this@WidgetsActivity, id, manager.getAppWidgetInfo(id))
                     view.setPadding(0, 0, 0, 0)
+                    Log.i("monosync", "WIDGET-ID $id $mode")
                     row.addView(view, LinearLayout.LayoutParams(dp(w), dp(h)).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
                     val gid = glance.getGlanceIdBy(id)
                     updateAppWidgetState(this@WidgetsActivity, PreferencesGlanceStateDefinition, gid) {
@@ -74,6 +79,22 @@ class WidgetsActivity : Activity() {
                     }
                     BalanceWidget().update(this@WidgetsActivity, gid)
                 }
+            }
+        }
+    }
+
+    // What a launcher does when the theme changes: the same widgets, inflated again, nothing sent by the app.
+    override fun onConfigurationChanged(c: Configuration) {
+        super.onConfigurationChanged(c)
+        val manager = AppWidgetManager.getInstance(this)
+        val root = (findViewById<ViewGroup>(android.R.id.content)).getChildAt(0) as LinearLayout
+        for (r in 0 until root.childCount) {
+            val row = root.getChildAt(r) as LinearLayout
+            for (i in 0 until row.childCount) {
+                val old = row.getChildAt(i) as AppWidgetHostView
+                val view = host.createView(this, old.appWidgetId, manager.getAppWidgetInfo(old.appWidgetId)).apply { setPadding(0, 0, 0, 0) }
+                row.removeViewAt(i)
+                row.addView(view, i, old.layoutParams)
             }
         }
     }
@@ -98,8 +119,8 @@ class WidgetsActivity : Activity() {
         }
         repo.db.categories().upsert(
             listOf(
-                CategoryEntity("w1", "Продукти", 800_000), CategoryEntity("w2", "Кафе", 200_000), CategoryEntity("w3", "Транспорт", 150_000),
-                CategoryEntity("w4", "Здоров'я", 300_000), CategoryEntity("w5", "Техніка"),
+                CategoryEntity("w1", "Продукти", 1_600_000), CategoryEntity("w2", "Кафе", 700_000), CategoryEntity("w3", "Транспорт", 200_000),
+                CategoryEntity("w4", "Здоров'я", 900_000), CategoryEntity("w5", "Техніка"),
             ),
         )
         if (repo.db.transactions().byMonoId("w0") != null) return

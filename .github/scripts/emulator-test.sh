@@ -123,9 +123,17 @@ widgets big3 "--es rows 'BUDGETS:304x290;JAR:304x290'"
 widgets big4 "--es rows 'TIP:304x290;RATES:304x140;ACTIONS:304x140'"
 widgets huge "--es rows 'HEAT:304x560'"
 echo "WIDGETS OK"
+# Settings of a widget added from its own entry.
+adb logcat -c
+widgets setup "--es rows 'DAY_LIMIT:148x148'"
+ID=$(adb logcat -d -s monosync | sed -n 's/.*WIDGET-ID \([0-9]*\) DAY_LIMIT.*/\1/p' | tail -1)
+adb shell am start -W -n $PKG/ua.monosync.widget.WidgetConfigActivity --ei appWidgetId $ID; sleep 5; shot config
+adb shell input tap $(at "Violet|Фіолетовий"); sleep 1; shot config-color
+adb shell input tap $(at "^(Done|Готово)$"); sleep 5; shot widgets-setup-done
 # Buttons of the quick actions open their own places.
 adb shell am start -W -n $ACT --es open add; sleep 6; shot open-add
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open chat; sleep 8; shot open-chat
+adb shell am start -W -n $ACT --es open receipt; sleep 6; shot open-receipt
 timeout 20 adb shell pidof $PKG || { echo "OPEN CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
 # Minified build against a fake AI server: SDK reflection has to survive R8.
 python3 .github/scripts/fake-ai.py > $OUT/fake-ai.txt 2>&1 &

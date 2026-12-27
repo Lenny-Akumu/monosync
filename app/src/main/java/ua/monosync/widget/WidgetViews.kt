@@ -82,8 +82,8 @@ internal fun Line(
 )
 
 @Composable
-private fun Layer(w: Dp, h: Dp, color: ColorProvider, draw: Canvas.(Paint) -> Unit) = Image(
-    ImageProvider(WidgetDraw.mask(LocalContext.current, w.value, h.value, draw)), null,
+private fun Layer(w: Dp, h: Dp, color: ColorProvider, alpha: Float = 1f, draw: Canvas.(Paint) -> Unit) = Image(
+    ImageProvider(WidgetDraw.mask(LocalContext.current, w.value, h.value, alpha, draw)), null,
     GlanceModifier.size(w, h), ContentScale.FillBounds, ColorFilter.tint(color),
 )
 
@@ -172,23 +172,24 @@ internal fun ArtView(d: WidgetData, art: WidgetArt, size: DpSize, p: Palette) {
         }
 
         is WidgetArt.Rates -> Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            val fs = if (big) 24.sp else if (w >= 200.dp) 18.sp else 15.sp
+            val fs = if (big) 24.sp else if (w >= 200.dp) 18.sp else 13.sp
+            val price = w * (if (w >= 200.dp) 0.33f else 0.36f)
             if (h >= 60.dp) Row(GlanceModifier.fillMaxWidth()) {
                 Line(if (w >= 200.dp) d.label else "Курс", p.muted, 11.sp, modifier = GlanceModifier.defaultWeight())
-                Line("Купівля", p.muted, 10.sp, align = TextAlign.End, modifier = GlanceModifier.width(w * 0.33f))
-                Line("Продаж", p.muted, 10.sp, align = TextAlign.End, modifier = GlanceModifier.width(w * 0.33f))
+                Line("Купівля", p.muted, 10.sp, align = TextAlign.End, modifier = GlanceModifier.width(price))
+                Line("Продаж", p.muted, 10.sp, align = TextAlign.End, modifier = GlanceModifier.width(price))
             }
             art.rows.take(((h.value - 16) / (if (big) 48 else 34)).toInt().coerceIn(1, 6)).forEach { (cur, buy, sell) ->
                 Row(GlanceModifier.fillMaxWidth().padding(top = if (big) 14.dp else 8.dp)) {
                     Line(cur, p.accent, fs, bold = true, modifier = GlanceModifier.defaultWeight())
-                    Line(buy, p.fg, fs, bold = true, align = TextAlign.End, modifier = GlanceModifier.width(w * 0.33f))
-                    Line(sell, p.fg, fs, bold = true, align = TextAlign.End, modifier = GlanceModifier.width(w * 0.33f))
+                    Line(buy, p.fg, fs, bold = true, align = TextAlign.End, modifier = GlanceModifier.width(price))
+                    Line(sell, p.fg, fs, bold = true, align = TextAlign.End, modifier = GlanceModifier.width(price))
                 }
             }
         }
 
         is WidgetArt.Lines -> Column(GlanceModifier.fillMaxSize()) {
-            val chart = h - (if (big) 84.dp else 68.dp)
+            val chart = h - (if (big) 84.dp else if (w < 220.dp) 84.dp else 68.dp)
             Head(d, p, big = big)
             if (chart >= 20.dp) {
                 Spacer(GlanceModifier.height(6.dp))
@@ -212,14 +213,14 @@ internal fun ArtView(d: WidgetData, art: WidgetArt, size: DpSize, p: Palette) {
                 modifier = GlanceModifier.defaultWeight().padding(top = 4.dp),
             )
             if (ask) Box(GlanceModifier.size(w, 36.dp).clickable(openApp(if (art.ready) "chat" else "ai")), contentAlignment = Alignment.CenterStart) {
-                Layer(w, 36.dp, p.track) { drawRoundRect(0f, 0f, w.value, 36f, 18f, 18f, it) }
+                Layer(w, 36.dp, p.track, p.trackAlpha) { drawRoundRect(0f, 0f, w.value, 36f, 18f, 18f, it) }
                 Line(if (art.ready) "Запитати про гроші…" else "Підключити ШІ", p.fg, 13.sp, modifier = GlanceModifier.padding(start = 14.dp))
             }
         }
 
         is WidgetArt.Rings -> {
             val rows = if (h >= 190.dp) 2 else 1
-            val cols = (w.value / 72).toInt().coerceIn(1, 5)
+            val cols = (w.value / 64).toInt().coerceIn(1, 5)
             val head = h >= 100.dp
             val items = art.items.take(cols * rows)
             val space = (h - (if (head) 22.dp else 0.dp)) / rows
@@ -248,7 +249,7 @@ internal fun ArtView(d: WidgetData, art: WidgetArt, size: DpSize, p: Palette) {
 @Composable
 private fun Ring(s: Dp, used: Float, p: Palette, thick: Float = 0.085f, center: @Composable () -> Unit) = Box(GlanceModifier.size(s), contentAlignment = Alignment.Center) {
     val stroke = s.value * thick
-    Layer(s, s, p.track) { arc(it, s.value, stroke, 1f) }
+    Layer(s, s, p.track, p.trackAlpha) { arc(it, s.value, stroke, 1f) }
     if (used > 0f) Layer(s, s, if (used > 1f) p.warn else p.accent) { arc(it, s.value, stroke, used) }
     center()
 }
@@ -271,7 +272,7 @@ private fun JarPicture(w: Dp, h: Dp, fill: Float, p: Palette) = Box(GlanceModifi
 
 @Composable
 private fun ActionButton(@DrawableRes icon: Int, title: String, s: Dp, main: Boolean, p: Palette) = Box(GlanceModifier.size(s), contentAlignment = Alignment.Center) {
-    Layer(s, s, if (main) p.accent else p.track) { drawCircle(s.value / 2, s.value / 2, s.value / 2, it) }
+    Layer(s, s, if (main) p.accent else p.track, if (main) 1f else p.trackAlpha) { drawCircle(s.value / 2, s.value / 2, s.value / 2, it) }
     Image(ImageProvider(icon), tr(title), GlanceModifier.size(s * 0.48f), colorFilter = ColorFilter.tint(if (main) p.onAccent else p.fg))
 }
 
@@ -359,14 +360,14 @@ internal fun CardView(d: WidgetData, a: WidgetArt.Card, size: DpSize, p: Palette
     Box(modifier) {
         if (a.skin == null) Layer(w, h, p.accent) { drawRoundRect(0f, 0f, w.value, h.value, 24f, 24f, it) }
         else Image(ImageProvider(WidgetDraw.skin(LocalContext.current, w.value, h.value, a.skin)), null, GlanceModifier.size(w, h), ContentScale.FillBounds)
-        Column(GlanceModifier.fillMaxSize().padding(if (h < 90.dp) 10.dp else 16.dp)) {
+        Column(GlanceModifier.fillMaxSize().padding(if (w < 100.dp) 8.dp else if (h < 90.dp) 10.dp else 16.dp)) {
             if (h >= 64.dp) Row(GlanceModifier.fillMaxWidth()) {
                 Line(d.label, ink, 13.sp, bold = true, modifier = GlanceModifier.defaultWeight())
                 if (a.digits.isNotEmpty() && w >= 130.dp) Line("•• ${a.digits}", soft, 12.sp)
             }
             Spacer(GlanceModifier.defaultWeight())
-            Line(if (w >= 200.dp) d.headline else d.short, ink, if (w >= 200.dp && h >= 120.dp) 28.sp else if (w >= 120.dp) 20.sp else 15.sp, bold = true)
-            if (h >= 90.dp) d.caption?.let { Line(it, soft, 12.sp, lines = if (w >= 200.dp) 1 else 2) }
+            Line(if (w >= 200.dp) d.headline else d.short, ink, if (w >= 200.dp && h >= 120.dp) 28.sp else if (w >= 120.dp) 20.sp else if (d.short.length > 6) 11.sp else 15.sp, bold = true)
+            if (h >= 90.dp) d.caption?.let { Line(it, soft, 12.sp, lines = if (w >= 200.dp || h < 125.dp) 1 else 2) }
         }
     }
 }

@@ -120,7 +120,7 @@ class BalanceWidget : GlanceAppWidget() {
         val wide = size.width >= 100.dp
         Column(horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally) {
             if (size.height >= 56.dp) Line(d.label, p.muted, 10.sp, align = if (wide) TextAlign.Start else TextAlign.Center)
-            Line(if (wide) d.headline else d.short, p.fg, if (wide) 18.sp else 15.sp, bold = true, align = if (wide) TextAlign.Start else TextAlign.Center)
+            Line(if (wide) d.headline else d.short, p.fg, if (wide) 18.sp else if (d.short.length > 6) 12.sp else 15.sp, bold = true, align = if (wide) TextAlign.Start else TextAlign.Center)
             d.progress?.takeIf { size.height >= 72.dp }?.let { Progress(it, p, if (wide) GlanceModifier.fillMaxWidth() else GlanceModifier.width(size.width - 20.dp)) }
         }
     }
@@ -176,7 +176,8 @@ class BalanceWidget : GlanceAppWidget() {
         if (!roomy) return ArtView(d, art, size, p)
         val cols = if (size.width >= 350.dp) 2 else 1
         val big = size.height >= 340.dp && size.width >= 220.dp
-        val rowH = (if (big) 44 else 38) + (if (d.rows.any { it.progress != null }) 8 else 0)
+        val sub = size.width / cols >= 200.dp && d.rows.any { !it.sub.isNullOrBlank() }
+        val rowH = (if (sub) (if (big) 48 else 39) else (if (big) 31 else 25)) + (if (d.rows.any { it.progress != null }) 5 else 0)
         // The picture takes what the rows leave, but not less than half.
         val top = maxOf(size.height * 0.5f, size.height - 12.dp - (rowH * ((d.rows.size + cols - 1) / cols)).dp)
         val lines = ((size.height - top - 10.dp).value / rowH).toInt().coerceAtMost(MAX_BLOCKS * LINES_PER_BLOCK)
