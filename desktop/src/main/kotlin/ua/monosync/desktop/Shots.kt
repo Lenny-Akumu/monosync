@@ -1,5 +1,14 @@
 package ua.monosync.desktop
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import ua.monosync.common.Skins
+import ua.monosync.common.flowArt
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerButton
@@ -102,6 +111,12 @@ object Shots {
         was.forEach { state.editCard(it.id, it.name, it.color, it.skin) }
         check(!File(own).exists()) { "unused skin was left on disk" }
         state.setAiKey("")
+        for ((n, at) in listOf("a" to 0.6f, "b" to 2.4f)) ImageComposeScene(1290, 1040, Density(1f)) {
+            Skins.flows.forEachIndexed { i, f ->
+                androidx.compose.foundation.Canvas(Modifier.offset((10 + i % 5 * 256).dp, (10 + i / 5 * 206).dp).size(246.dp, 156.dp).clip(RoundedCornerShape(18.dp))) { flowArt(f, at) }
+                T(f.title, Modifier.offset((24 + i % 5 * 256).dp, (20 + i / 5 * 206).dp), color = f.ink, weight = FontWeight.Bold)
+            }
+        }.use { File(out, "live-skins-$n.png").writeBytes(it.render(0).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
         println("SKINS OK")
     }
 

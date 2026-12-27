@@ -9,13 +9,16 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import ua.monosync.common.STILL
 import ua.monosync.common.Skins
-import kotlin.math.cos
-import kotlin.math.sin
+import ua.monosync.common.flowArt
 import kotlin.math.sqrt
 
 /**
@@ -143,15 +146,7 @@ internal object WidgetDraw {
             p.shader = LinearGradient(0f, 0f, w, h, preset.colors.map { it.toArgb() }.toIntArray(), null, Shader.TileMode.CLAMP)
             c.drawRect(all, p)
         } else if (flow != null) {
-            c.drawColor(flow.base.toArgb())
-            val r = maxOf(w, h) * 0.62f
-            flow.blobs.forEachIndexed { i, col ->
-                val k = i + 1
-                val x = w * (0.5f + 0.48f * sin(0.6f * (1 + i % 3) + k * 1.7f))
-                val y = h * (0.5f + 0.55f * cos(0.6f * (1 + (i + 1) % 2) + k * 2.3f))
-                p.shader = RadialGradient(x, y, r, intArrayOf(col.toArgb(), col.copy(alpha = 0.55f).toArgb(), col.copy(alpha = 0f).toArgb()), null, Shader.TileMode.CLAMP)
-                c.drawCircle(x, y, r, p)
-            }
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(c), Size(w, h)) { flowArt(flow, STILL) }
         } else {
             val photo = photo(skin)
             if (photo == null) c.drawColor(0xFF2B2B2B.toInt()) else {
