@@ -218,7 +218,7 @@ private fun PhoneDot(state: AppState, slim: Boolean) {
     val sub = when {
         !on -> null
         state.phoneBusy -> "Синхронізую…"
-        state.prefs.phoneSeen > 0 -> "Синхронізовано ${timeOf(state.prefs.phoneSeen)}"
+        state.prefs.phoneSeen > 0 -> "Оновлено ${timeOf(state.prefs.phoneSeen)}"
         else -> "Чекаю на телефон"
     }
     val click = { if (on && state.prefs.phoneSeen > 0) state.open(Screen.SETTINGS) else state.pair() }

@@ -437,7 +437,7 @@ fun SubDialog(state: AppState, r: SubRow) {
     val save = { if (ok) { state.saveSub(r, name, amount!!, period); close() } }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { close() }, contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(440.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(24.dp),
+            Modifier.width(500.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             T("Підписка", size = 20.sp, weight = FontWeight.Bold)

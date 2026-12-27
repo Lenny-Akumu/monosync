@@ -38,8 +38,8 @@ fun CashDialog(state: AppState, box: Account?) {
         ) {
             T(if (box == null) "Додати готівку" else "Скільки готівки зараз?", size = 20.sp, weight = FontWeight.Bold)
             if (box == null) {
-                T(if (free.isEmpty()) "Картки для всіх валют уже є" else "Для кожної валюти буде окрема картка. Можна вибрати кілька", color = p.sub, size = 13.sp)
-                FlowRowCompat { free.forEach { c -> Chip("${c.code} ${c.symbol}", c in sums) { if (c in sums) sums.remove(c) else sums[c] = "" } } }
+                T(if (free.isEmpty()) "Картки для всіх валют уже є" else "Для кожної валюти буде окрема картка. Можна вибрати кілька", color = p.sub, size = 13.sp, maxLines = 2)
+                FlowRowCompat { free.forEach { c -> Chip(if (c.symbol == c.code) c.code else "${c.code} ${c.symbol}", c in sums) { if (c in sums) sums.remove(c) else sums[c] = "" } } }
             }
             parsed.keys.forEach { c ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
