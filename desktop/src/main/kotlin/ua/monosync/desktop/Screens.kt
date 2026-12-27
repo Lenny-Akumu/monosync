@@ -249,10 +249,10 @@ fun FlowRowCompat(modifier: Modifier = Modifier, content: @Composable () -> Unit
 fun CardsScreen(state: AppState) {
     val p = LocalPal.current
     Column(Modifier.fillMaxSize()) {
-        Header("Картки", "Затисни крапки й перетягни картку, щоб змінити порядок. Правий клік — меню.")
+        Header("Картки", "Затисни крапки й перетягни картку, щоб змінити порядок. Правий клік — меню.") {
+            Btn("Додати готівку", { state.askCash = "" }, icon = Icons.Rounded.Payments)
+        }
         val cards = state.cards
-        Btn("Додати готівку", { state.askCash = "" }, icon = Icons.Rounded.Payments)
-        Spacer(Modifier.height(14.dp))
         if (cards.isEmpty()) { Empty(state); return }
         val primary = state.homeCards.firstOrNull()?.id
         Box(Modifier.verticalScroll(rememberScrollState())) {

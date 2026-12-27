@@ -122,7 +122,7 @@ fun CardChoice(state: AppState, cards: List<Account>, sel: Account, modifier: Mo
                 ) {
                     CardThumb(a, state.cards.indexOfFirst { it.id == a.id }, Modifier.size(54.dp, 35.dp).clip(RoundedCornerShape(7.dp)))
                     Column(Modifier.weight(1f)) {
-                        T(a.name + (a.maskedPan?.let { " ·" + it.takeLast(4) } ?: ""), color = if (on) p.ink else p.sub, size = 13.sp, weight = FontWeight.SemiBold)
+                        T(a.name + (a.maskedPan?.let { " •• " + it.takeLast(4) } ?: ""), color = if (on) p.ink else p.sub, size = 13.sp, weight = FontWeight.SemiBold)
                         T(Money.formatShort(a.available(), state.cur(a)), size = 16.sp, weight = FontWeight.Bold)
                     }
                 }
