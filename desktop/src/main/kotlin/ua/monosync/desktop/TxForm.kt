@@ -1,0 +1,143 @@
+package ua.monosync.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ua.monosync.core.Money
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+
+@Composable
+private fun Label(text: String) = T(text, color = LocalPal.current.sub, size = 13.sp, modifier = Modifier.padding(top = 6.dp))
+
+@Composable
+fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
+    val p = LocalPal.current
+    val zone = ZoneId.systemDefault()
+    val was = remember(t.id) { Instant.ofEpochMilli(t.time).atZone(zone) }
+    var name by remember(t.id) { mutableStateOf(t.description) }
+    var sum by remember(t.id) { mutableStateOf(if (t.amount == 0L) "" else Money.toDecimal(abs(t.amount)).toPlainString()) }
+    var kind by remember(t.id) { mutableStateOf(t.kindNow) }
+    var incoming by remember(t.id) { mutableStateOf(t.amount > 0) }
+    var accountId by remember(t.id) { mutableStateOf(t.accountId) }
+    var otherId by remember(t.id) { mutableStateOf(t.transferId) }
+    var category by remember(t.id) { mutableStateOf(if (t.isOut || isNew) t.category else null) }
+    var comment by remember(t.id) { mutableStateOf(t.comment ?: "") }
+    var date by remember(t.id) { mutableStateOf(was.toLocalDate()) }
+    var clock by remember(t.id) { mutableStateOf(hm(t.time)) }
+    var calendar by remember(t.id) { mutableStateOf(false) }
+
+    val account = state.account(accountId)
+    val minor = Money.parseMinor(sum)?.takeIf { it > 0 }
+    val time = runCatching { LocalTime.parse(clock.trim().padStart(5, '0')) }.getOrNull()
+    val ready = minor != null && time != null && account != null && (kind != "transfer" || (otherId != null && otherId != accountId))
+
+    fun save() {
+        if (!ready) return
+        val sign = when (kind) { "income" -> 1; "transfer" -> if (incoming) 1 else -1; else -> -1 }
+        val sameTime = date == was.toLocalDate() && time!!.hour == was.hour && time.minute == was.minute
+        state.saveTx(t.copy(
+            description = name.trim().ifBlank { if (kind == "income") "Надходження" else "Витрата" }, amount = sign * minor!!, currency = account!!.currency,
+            accountId = accountId, kind = kind, transferId = if (kind == "transfer") otherId else null, category = if (kind == "expense") category else null,
+            comment = comment.trim().ifBlank { null }, time = if (sameTime) t.time else date.atTime(time).atZone(zone).toInstant().toEpochMilli(),
+            receipt = if (kind == "expense") t.receipt else null, edited = true,
+        ))
+        state.selectedTx = t.id
+        onDone()
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        T(if (isNew) "Нова операція" else "Редагування операції", size = 20.sp, weight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("expense" to "Витрата", "income" to "Надходження", "transfer" to "Переказ").forEach { (k, l) ->
+                Chip(l, kind == k) { kind = k; if (k == "income") incoming = true; if (k == "expense") incoming = false }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) { Label("Сума" + (account?.let { ", " + state.cur(it).symbol } ?: "")); Input(sum, { v -> sum = v.filter { it.isDigit() || it in ".," }.take(12) }, "0,00", Modifier.fillMaxWidth()) }
+            Column(Modifier.weight(2f)) { Label("Назва"); Input(name, { name = it.take(120) }, "Назва операції", Modifier.fillMaxWidth()) }
+        }
+        Label(if (kind == "transfer") (if (incoming) "На картку" else "З картки") else "Картка")
+        FlowRowCompat { state.cards.forEach { a -> Chip("${a.name} · ${state.cur(a).code}", a.id == accountId) { accountId = a.id } } }
+        if (kind == "transfer") {
+            Label(if (incoming) "З рахунку" else "На рахунок")
+            FlowRowCompat { (state.cards + state.jars).filter { it.id != accountId }.forEach { a -> Chip("${a.name} · ${state.cur(a).code}", a.id == otherId) { otherId = a.id } } }
+            Btn(if (incoming) "Гроші прийшли на цю картку" else "Гроші пішли з цієї картки", { incoming = !incoming }, icon = Icons.Rounded.SwapHoriz)
+        }
+        if (kind == "expense") { Label("Категорія"); CategoryPicker(state, category ?: state.category(t.copy(category = null, description = name, amount = -1, kind = null))) { category = it } }
+        Label("Дата й час")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Btn(DateTimeFormatter.ofPattern("d MMMM yyyy", I18n.locale).format(date), { calendar = !calendar }, icon = Icons.Rounded.CalendarMonth)
+            Input(clock, { v -> clock = v.filter { it.isDigit() || it == ':' }.take(5) }, "12:00", Modifier.width(90.dp))
+        }
+        if (calendar) DayPicker(date) { date = it; calendar = false }
+        Label("Коментар")
+        Input(comment, { comment = it.take(500) }, "Коментар", Modifier.fillMaxWidth(), lines = 3)
+        Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Btn(if (isNew) "Додати" else "Зберегти", ::save, primary = ready)
+            Btn("Скасувати", onDone)
+        }
+        if (!ready) T(if (minor == null) "Впиши суму" else if (time == null) "Час у форматі 14:30" else "Вибери рахунок", color = p.sub, size = 12.sp)
+    }
+}
+
+@Composable
+fun CategoryPicker(state: AppState, picked: String?, onPick: (String) -> Unit) {
+    var adding by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRowCompat {
+            state.categories.forEach { c -> Chip(c, c == picked) { onPick(c) } }
+            Chip("+ Нова", adding) { adding = !adding }
+        }
+        if (adding) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Input(name, { name = it.take(32) }, "Назва категорії", Modifier.width(260.dp))
+            Btn("Додати", { if (name.isNotBlank()) { onPick(state.addCategory(name)); name = ""; adding = false } }, primary = true)
+        }
+    }
+}
+
+@Composable
+private fun DayPicker(date: LocalDate, onPick: (LocalDate) -> Unit) {
+    val p = LocalPal.current
+    var ym by remember { mutableStateOf(YearMonth.from(date)) }
+    Panel(Modifier.width(330.dp), padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            T(DateTimeFormatter.ofPattern("LLLL yyyy", I18n.locale).format(ym).replaceFirstChar { it.uppercase() }, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            IconBtn(Icons.Rounded.ChevronLeft, "Попередній місяць", { ym = ym.minusMonths(1) })
+            IconBtn(Icons.Rounded.ChevronRight, "Наступний місяць", { ym = ym.plusMonths(1) })
+        }
+        (List(ym.atDay(1).dayOfWeek.value - 1) { 0 } + (1..ym.lengthOfMonth())).chunked(7).forEach { week ->
+            Row {
+                week.forEach { d ->
+                    if (d == 0) { Spacer(Modifier.weight(1f)); return@forEach }
+                    val on = ym.atDay(d) == date
+                    Box(Modifier.weight(1f).height(36.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(if (on) p.accent else Color.Transparent).tap { onPick(ym.atDay(d)) }, contentAlignment = Alignment.Center) {
+                            T("$d", color = if (on) p.onAccent else p.ink, size = 13.sp)
+                        }
+                    }
+                }
+                repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}

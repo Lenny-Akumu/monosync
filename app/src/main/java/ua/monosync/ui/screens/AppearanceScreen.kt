@@ -58,7 +58,7 @@ fun AppearanceScreen(
         SectionLabel("Стиль")
         listOf(
             HomeStyle.CLASSIC to "Класичний", HomeStyle.BENTO to "Бенто",
-            HomeStyle.PREMIUM to "Преміум", HomeStyle.GLASS to "Скло",
+            HomeStyle.PREMIUM to "Cash", HomeStyle.GLASS to "Скло",
         ).filter { it.first != HomeStyle.GLASS || HomeStyle.glassReady }.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                 pair.forEach { (id, label) ->
@@ -77,7 +77,7 @@ fun AppearanceScreen(
             Hint("Скло в стилі iPhone: картки гаманцем, плаваюча скляна панель вкладок і кнопки, що заломлюють усе під собою. Повний ефект заломлення працює на Android 13 і новіших, на старіших скло просто розмите.")
             Spacer(Modifier.height(8.dp))
         } else if (settings.homeStyle == HomeStyle.PREMIUM) {
-            Hint("У преміум-стилі картки гортаються в шапці головної, а баланс вибраної картки показується великими цифрами під нею.")
+            Hint("У стилі Cash картки гортаються в шапці головної, а баланс вибраної картки показується великими цифрами під нею.")
             Spacer(Modifier.height(8.dp))
         } else {
         SectionLabel("Картки на головній")

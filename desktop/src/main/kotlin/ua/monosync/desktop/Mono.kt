@@ -31,7 +31,9 @@ data class MonoItem(
     val description: String = "",
     val mcc: Int = 0,
     val amount: Long = 0,
+    /** Currency of the operation, the account may have another one. */
     val currencyCode: Int = 980,
+    val operationAmount: Long? = null,
     val balance: Long? = null,
     val comment: String? = null,
 )

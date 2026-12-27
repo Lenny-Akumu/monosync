@@ -38,6 +38,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.monosync.core.Charge
 import ua.monosync.core.Currency
+import ua.monosync.core.DetectedSubscription
+import ua.monosync.core.Period
+import ua.monosync.core.Money
+import ua.monosync.core.ai.readReceipt
 import ua.monosync.core.SubscriptionDetector
 import ua.monosync.core.ai.AI_PROVIDERS
 import ua.monosync.core.ai.AiAccount
@@ -56,17 +60,27 @@ class LocalFinance(private val state: AppState) : FinanceData {
     override suspend fun transactions(from: Long, to: Long): List<AiTx> {
         val names = state.db.accounts.associate { it.id to it.name }
         return state.db.txs.filter { it.time in from until to }
-            .map { AiTx(it.time, it.amount, state.cur(it), it.description, state.category(it), names[it.accountId], it.note ?: it.comment) }
+            .map { AiTx(it.time, it.amount, state.cur(it), it.description, state.category(it), names[it.accountId], it.note ?: it.comment, transfer = it.isTransfer,
+                parts = state.parts(it).mapKeys { e -> e.key }, items = state.bill(it)?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty()) }
     }
 
     override suspend fun subscriptions() = subscriptions(state.db)
         .map { AiSub(it.name, it.amountMinor, Currency.byIso(it.currencyIso) ?: Currency.UAH, it.period.name.lowercase(), it.nextCharge) }
 }
 
-fun subscriptions(db: Db) = SubscriptionDetector.detect(
-    db.txs.filter { it.amount < 0 }.map { Charge(it.description, it.time, -it.amount, it.currency, it.accountId, it.mcc == 4899) },
+fun subscriptions(db: Db): List<DetectedSubscription> { val found = SubscriptionDetector.detect(
+    db.txs.filter { it.isOut }.map { Charge(it.description, it.time, -it.amount, it.currency, it.accountId, it.mcc == 4899) },
     System.currentTimeMillis(),
 )
+    val own = db.subs.filter { k -> found.none { it.key == k } }.mapNotNull { k ->
+        val l = db.txs.filter { it.isOut && SubscriptionDetector.key(it.description) == k }
+        val t = l.maxByOrNull { it.time } ?: return@mapNotNull null
+        var next = t.time
+        while (next <= System.currentTimeMillis()) next = Period.MONTHLY.next(next, java.time.ZoneId.systemDefault())
+        DetectedSubscription(k, t.description, Period.MONTHLY, -t.amount, t.currency, t.accountId, t.time, next, l.size)
+    }
+    return found + own
+}
 
 /** Talks to a fake server from the packaged app: a missing Java module shows up only there. */
 fun aiCheck(url: String): Nothing {
@@ -77,8 +91,14 @@ fun aiCheck(url: String): Nothing {
         println("$p: ${res.getOrElse { it.stackTraceToString() }}")
         res.getOrNull() == "SMOKE-OK"
     }
-    println(if (ok) "AI CHECK PASSED" else "AI CHECK FAILED")
-    kotlin.system.exitProcess(if (ok) 0 else 1)
+    val receipt = runCatching {
+        val png = org.jetbrains.skia.Surface.makeRasterN32Premul(900, 2600).makeImageSnapshot().encodeToData()!!.bytes
+        AiConfig("claude", "k", "m", url).open().readReceipt(photoJpeg(png), emptyMap()).items.size
+    }
+    println("receipt: ${receipt.getOrElse { it.stackTraceToString() }}")
+    val all = ok && receipt.getOrNull() == 2
+    println(if (all) "AI CHECK PASSED" else "AI CHECK FAILED")
+    kotlin.system.exitProcess(if (all) 0 else 1)
 }
 
 private val questions = listOf("Скільки я витратив цього місяця й на що?", "Порівняй цей місяць з минулим", "Які підписки можна прибрати?", "Де я можу зекономити?")
@@ -215,7 +235,7 @@ private fun Pick(text: String, on: Boolean, icon: ImageVector? = null, onClick: 
 }
 
 @Composable
-private fun Input(value: String, onValue: (String) -> Unit, hint: String, modifier: Modifier, hidden: Boolean = false, lines: Int = 1) {
+internal fun Input(value: String, onValue: (String) -> Unit, hint: String, modifier: Modifier, hidden: Boolean = false, lines: Int = 1) {
     val p = LocalPal.current
     val shape = RoundedCornerShape(14.dp)
     Box(modifier.clip(shape).background(p.panel).border(1.dp, p.line, shape).padding(12.dp)) {

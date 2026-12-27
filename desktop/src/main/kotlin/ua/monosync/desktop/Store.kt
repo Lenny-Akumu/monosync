@@ -22,7 +22,9 @@ data class Account(
     val hidden: Boolean = false,
     val order: Int = 0,
     val renamed: Boolean = false,
-)
+) {
+    val isBank get() = id.startsWith("bank:")
+}
 
 @Serializable
 data class Tx(
@@ -37,7 +39,18 @@ data class Tx(
     val comment: String? = null,
     val note: String? = null,
     val category: String? = null,
-)
+    val receipt: String? = null,
+    val kind: String? = null,
+    val transferId: String? = null,
+    val opAmount: Long? = null,
+    val opCurrency: Int? = null,
+    val edited: Boolean = false,
+) {
+    val isTransfer get() = kind == "transfer"
+    val isOut get() = amount < 0 && !isTransfer
+    val isIn get() = amount > 0 && !isTransfer
+    val kindNow get() = kind ?: if (amount > 0) "income" else "expense"
+}
 
 @Serializable
 data class Prefs(
@@ -50,10 +63,17 @@ data class Prefs(
     val aiKeys: Map<String, String> = emptyMap(),
     val aiModels: Map<String, String> = emptyMap(),
     val aiUrl: String = "",
+    val mode: String = Mode.STYLE.id,
+    val snow: Boolean = true,
+    val winterIcon: Boolean = false,
+    val slim: Boolean? = null,
+    val categories: List<String> = emptyList(),
+    val closed: Set<String> = emptySet(),
+    val budgets: Map<String, Long> = emptyMap(),
 )
 
 @Serializable
-data class Db(val accounts: List<Account> = emptyList(), val txs: List<Tx> = emptyList())
+data class Db(val accounts: List<Account> = emptyList(), val txs: List<Tx> = emptyList(), val removed: Set<String> = emptySet(), val subs: Set<String> = emptySet())
 
 object Store {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }

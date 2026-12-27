@@ -193,7 +193,7 @@ fun SettingsScreen(
                 Icons.Rounded.Dashboard, "Оформлення",
                 when (settings.homeStyle) {
                     HomeStyle.BENTO -> "Бенто · " + CardStyle.title(settings.cardStyle)
-                    HomeStyle.PREMIUM -> "Преміум"
+                    HomeStyle.PREMIUM -> "Cash"
                     HomeStyle.GLASS -> "Скло"
                     else -> "Класичний · " + CardStyle.title(settings.cardStyle)
                 },
