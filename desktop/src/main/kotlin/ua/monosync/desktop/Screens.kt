@@ -110,11 +110,10 @@ fun Empty(state: AppState) {
     val p = LocalPal.current
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         T("Операцій поки немає", weight = FontWeight.SemiBold)
-        T("Встав токен Monobank у налаштуваннях, додай виписку іншого банку або глянь на демо-дані", color = p.sub, maxLines = 3)
+        T("Встав токен Monobank у налаштуваннях або додай виписку іншого банку", color = p.sub, maxLines = 3)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn("Налаштування", { state.open(Screen.SETTINGS) }, primary = true)
+            Btn("Налаштування", { state.open(Screen.SETTINGS); state.part = Part.LINKS }, primary = true)
             Btn("Мої банки", { state.open(Screen.BANKS) })
-            Btn("Демо-дані", { state.loadDemo() })
         }
     }
 }
@@ -295,90 +294,6 @@ fun JarBody(state: AppState, j: Account) {
 // ---------- settings ----------
 
 @Composable
-private fun SettingsTitle(text: String) = T(text, color = LocalPal.current.sub, size = 15.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
-
-@Composable
-fun SettingsScreen(state: AppState) {
-    val p = LocalPal.current
-    var token by remember { mutableStateOf(state.prefs.token ?: "") }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Header("Налаштування")
-        SettingsTitle("Копія й синхронізація")
-        Panel(Modifier.fillMaxWidth()) {
-            T("Monobank", weight = FontWeight.SemiBold)
-            T("Особистий токен з api.monobank.ua. Зберігається тільки на цьому комп'ютері.", color = p.sub, size = 13.sp, maxLines = 2, modifier = Modifier.padding(vertical = 8.dp))
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).padding(14.dp)) {
-                if (token.isEmpty()) T("Встав токен", color = p.sub)
-                BasicTextField(token, { token = it }, singleLine = true, textStyle = TextStyle(color = p.ink, fontSize = 14.sp), cursorBrush = SolidColor(p.accent),
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-            }
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Btn("Зберегти й синхронізувати", { state.saveToken(token); state.sync() }, primary = true, icon = Icons.Rounded.Sync)
-                if (state.prefs.token != null) Btn("Видалити токен", { token = ""; state.saveToken("") })
-            }
-            if (state.prefs.token != null) {
-                T("Завантажити історію", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    periods.forEach { (n, label) -> Chip(label, false) { state.sync(History.days(n, true) ?: 0) } }
-                    Chip("Свій період…", false) { state.askPeriod = true }
-                }
-            }
-        }
-        PhonePanel(state)
-        DrivePanel(state)
-        SettingsTitle("Вигляд")
-        Panel(Modifier.fillMaxWidth()) {
-            T("Дизайн", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp))
-            val system = isSystemInDarkTheme()
-            FlowRowCompat { Style.entries.forEach { s -> StyleTile(s, state.style == s, state.mode.dark(s, system, state.prefs.cash), state.accent) { state.setStyle(s) } } }
-            AnimatedVisibility(state.style == Style.PREMIUM) {
-                Column {
-                    T("Вигляд Cash", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        listOf(Cash.TILES to "Світлі плитки", Cash.CARD to "Чорний з карткою").forEach { (id, title) ->
-                            CashTile(id, title, state.prefs.cash == id, state.mode.dark(Style.PREMIUM, system, id)) { state.updatePrefs { it.copy(cash = id) } }
-                        }
-                    }
-                }
-            }
-            T("Акцентний колір", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 12.dp))
-            ua.monosync.common.AccentPicker(state.prefs.accent, palFor(state.style, p.dark).accent, state.systemAccent, pickerInk(), Modifier.widthIn(max = 1100.dp)) { c -> state.updatePrefs { it.copy(accent = c) } }
-            T("Тема", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Mode.entries.forEach { m -> Chip(m.title, state.mode == m) { state.setMode(m) } } }
-        }
-        Panel(Modifier.fillMaxWidth()) {
-            T("Зима", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Сніг", state.prefs.snow) { state.updatePrefs { it.copy(snow = !it.snow) } }
-                Chip("Зимова іконка", state.prefs.winterIcon) { state.updatePrefs { it.copy(winterIcon = !it.winterIcon) } }
-            }
-        }
-        Panel(Modifier.fillMaxWidth()) {
-            T("Мова", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Як у системі", state.prefs.lang == "system") { state.setLang("system") }
-                Chip("Українська", state.prefs.lang == "uk") { state.setLang("uk") }
-                Chip("English", state.prefs.lang == "en") { state.setLang("en") }
-            }
-        }
-        SettingsTitle("Застосунок")
-        Panel(Modifier.fillMaxWidth()) {
-            T("Нова операція", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp))
-            Chip("Пропонувати фото чека", state.prefs.askReceipt) { state.updatePrefs { it.copy(askReceipt = !it.askReceipt) } }
-        }
-        UpdatePanel(state)
-        Panel(Modifier.fillMaxWidth()) {
-            T("Дані", weight = FontWeight.SemiBold)
-            T("Папка: ${Store.dir.absolutePath}", color = p.sub, size = 13.sp, maxLines = 2, modifier = Modifier.padding(vertical = 8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SureBtn("Демо-дані", "Замінити мої дані на демо?", state.db.txs.isNotEmpty() && !state.prefs.demo) { state.loadDemo() }
-                SureBtn("Стерти все", "Точно стерти все?") { state.resetData() }
-            }
-        }
-    }
-}
-
-@Composable
 fun PeriodDialog(state: AppState) {
     val p = LocalPal.current
     var text by remember { mutableStateOf("") }
@@ -409,7 +324,7 @@ fun PeriodDialog(state: AppState) {
 }
 
 @Composable
-private fun CashTile(id: String, title: String, on: Boolean, dark: Boolean, onClick: () -> Unit) {
+internal fun CashTile(id: String, title: String, on: Boolean, dark: Boolean, onClick: () -> Unit) {
     val p = LocalPal.current
     val c = palFor(Style.PREMIUM, dark)
     Column(
@@ -438,7 +353,7 @@ fun StyleTile(s: Style, on: Boolean, dark: Boolean, accent: Color?, onClick: () 
     val p = LocalPal.current
     val sp = palFor(s, dark, accent)
     Column(
-        Modifier.width(150.dp).clip(RoundedCornerShape(18.dp)).border(if (on) 3.dp else 1.dp, if (on) p.accent else p.line, RoundedCornerShape(18.dp))
+        Modifier.width(143.dp).clip(RoundedCornerShape(18.dp)).border(if (on) 3.dp else 1.dp, if (on) p.accent else p.line, RoundedCornerShape(18.dp))
             .tap(s.title, lift = true, onClick = onClick).padding(10.dp),
     ) {
         Row(

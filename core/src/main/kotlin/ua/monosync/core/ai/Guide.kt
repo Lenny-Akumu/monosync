@@ -40,10 +40,11 @@ Pages in the side menu: Головна, Операції, Аналітика, П
 - Receipt photo: "Зберегти фото" or "Додати фото" on the receipt.
 - Edit or delete an operation: click it in Операції; details open on the right with "Редагувати", "Видалити", category, comment, receipt, "Це підписка", "Це кредит або частини".
 - Cards: page Картки: "Додати готівку", "Додати банк", drag to reorder, and the editor on the right with name, main card, hiding and skins (tabs Живі, Кольори, Своє фото або GIF).
+- Налаштування has four parts: Підключення (Monobank, phone, Google Drive), Фінанси (budgets, my banks, cards), Вигляд, Застосунок (AI, receipt photo, updates, files folder). There is no demo mode and no button that erases everything.
 - Look: Налаштування → Вигляд: designs Класичний, Бенто, Cash, Скло and Три панелі, each in light and dark theme, accent colour (ready, own or the system's), snow, winter icon, language.
-- Sync: the sync button takes new operations from Monobank; the right mouse button on it lets the user choose the period, up to a year. The token from api.monobank.ua goes into Налаштування → Monobank.
+- Sync: the sync button takes new operations from Monobank; the right mouse button on it lets the user choose the period, up to a year. The token from api.monobank.ua goes into Налаштування → Підключення → Monobank.
 - Other Ukrainian banks: page Мої банки → "Імпорт виписки" (Excel or CSV). Live reading of bank notifications works only on the phone and comes here by sync. European banks and Notion are connected on the phone.
-- Phone: Налаштування → Телефон → "Під'єднати телефон" shows a code to scan in the phone app; the data is then shared both ways over home Wi-Fi. A click on the phone's name at the bottom left starts a full sync.
+- Phone: Налаштування → Підключення → Телефон → "Під'єднати телефон" shows a code to scan in the phone app; the data is then shared both ways over home Wi-Fi. A click on the phone's name at the bottom left starts a full sync.
 - Subscriptions: right-click one to edit it.
 - Widgets and the scan with a camera exist only on the phone.
 - This chat: page ШІ. The list of chats is on the right, the paperclip or Ctrl+V adds photos, PDF, Excel, CSV and text, the microphone records your voice (it needs a key of Gemini, OpenAI, Groq or Mistral), Enter sends.

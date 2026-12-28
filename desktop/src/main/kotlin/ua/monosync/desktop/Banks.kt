@@ -32,7 +32,7 @@ fun BanksScreen(state: AppState) {
                 color = p.sub, size = 13.sp, maxLines = 5,
             )
         }
-        BankRow("Monobank", if (state.prefs.token != null) "Підключено через API" else "Потрібен токен") { Btn("Налаштування", { state.open(Screen.SETTINGS) }) }
+        BankRow("Monobank", if (state.prefs.token != null) "Підключено через API" else "Потрібен токен") { Btn("Налаштування", { state.open(Screen.SETTINGS); state.part = Part.LINKS }) }
         (known + customs).sortedByDescending { it.first in used }.forEach { (key, name) ->
             val accounts = used[key]
             val sub = accounts?.let { Plural.uk(it.size, "рахунок", "рахунки", "рахунків") + " · " + Plural.ops(counts[key] ?: 0) } ?: "XLSX або CSV"

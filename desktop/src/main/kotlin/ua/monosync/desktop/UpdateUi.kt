@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -71,8 +72,7 @@ private fun Actions(state: AppState, u: UpdateState, later: (() -> Unit)?) {
 fun UpdatePanel(state: AppState) {
     val p = LocalPal.current
     val u = state.update
-    Panel(Modifier.fillMaxWidth()) {
-        T("Оновлення", weight = FontWeight.SemiBold)
+    val idle = u !is UpdateState.Busy && u !is UpdateState.Available && !(u is UpdateState.Failed && u.release != null)
         val text = when (u) {
             is UpdateState.Available -> "Доступна версія ${u.release.name}"
             is UpdateState.Busy -> busyText(u)
@@ -81,12 +81,11 @@ fun UpdatePanel(state: AppState) {
             UpdateState.Latest -> "Встановлено найновішу версію"
             UpdateState.Idle -> "Нові версії перевіряються самі, поки застосунок відкритий"
         }
-        T("Версія ${Updater.versionName ?: "0"}", color = p.sub, size = 13.sp, modifier = Modifier.padding(top = 8.dp))
-        T(text, color = if (u is UpdateState.Failed) p.bad else p.sub, size = 13.sp, maxLines = 5, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+    SetPanel(Icons.Rounded.SystemUpdateAlt, Tint.Cold, "Оновлення", "Версія ${Updater.versionName ?: "0"}", end = { if (idle) Btn("Перевірити", { state.checkUpdate() }) }) {
+        T(text, color = if (u is UpdateState.Failed) p.bad else p.sub, size = 13.sp, maxLines = 5, modifier = Modifier.padding(top = 12.dp, bottom = if (idle) 0.dp else 12.dp))
         when {
             u is UpdateState.Busy -> Progress(u.progress)
             u is UpdateState.Available || (u is UpdateState.Failed && u.release != null) -> Actions(state, u, null)
-            else -> Btn("Перевірити оновлення", { state.checkUpdate() })
         }
     }
 }

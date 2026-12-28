@@ -193,10 +193,16 @@ internal fun Switcher(title: String, on: Boolean, enabled: Boolean = true, onCli
     val p = LocalPal.current
     Row(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).tap(enabled = enabled, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         T(title, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        val at by animatedDp(if (on) 18.dp else 0.dp)
-        Box(Modifier.size(42.dp, 24.dp).clip(CircleShape).background(animateColorAsState(if (on) p.accent else off(p)).value).padding(3.dp)) {
-            Box(Modifier.offset(x = at).size(18.dp).clip(CircleShape).background(if (on) p.onAccent else p.ink))
-        }
+        Toggle(on)
+    }
+}
+
+@Composable
+internal fun Toggle(on: Boolean) {
+    val p = LocalPal.current
+    val at by animatedDp(if (on) 18.dp else 0.dp)
+    Box(Modifier.size(42.dp, 24.dp).clip(CircleShape).background(animateColorAsState(if (on) p.accent else off(p)).value).padding(3.dp)) {
+        Box(Modifier.offset(x = at).size(18.dp).clip(CircleShape).background(if (on) p.onAccent else p.ink))
     }
 }
 

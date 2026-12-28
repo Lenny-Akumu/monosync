@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudSync
@@ -129,16 +130,15 @@ fun DrivePanel(state: AppState) {
     val d = state.drive
     val key = state.prefs.drive
     val clip = LocalClipboardManager.current
-    Panel(Modifier.fillMaxWidth()) {
-        T("Google Drive", weight = FontWeight.SemiBold)
-        T(
-            when {
-                key == null -> "Дані лежатимуть у прихованій папці monosync на твоєму Google Drive, а зміни самі з'являтимуться на інших пристроях, навіть у різних мережах. Телефон отримає доступ сам, коли відсканує код з ПК."
-                state.prefs.driveSeen > 0 -> "Під'єднано ${key.who}. Остання синхронізація: ${timeOf(state.prefs.driveSeen)}"
-                else -> "Під'єднано ${key.who}"
-            },
-            color = p.sub, size = 13.sp, maxLines = 4, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
-        )
+    SetPanel(
+        Icons.Rounded.CloudSync, Tint.Cash, "Google Drive",
+        when {
+            key == null -> "Дані лежатимуть у прихованій папці monosync на твоєму Google Drive, а зміни самі з'являтимуться на інших пристроях, навіть у різних мережах. Телефон отримає доступ сам, коли відсканує код з ПК."
+            state.prefs.driveSeen > 0 -> "Під'єднано ${key.who}. Остання синхронізація: ${timeOf(state.prefs.driveSeen)}"
+            else -> "Під'єднано ${key.who}"
+        },
+    ) {
+        Spacer(Modifier.height(14.dp))
         if (key == null && !d.ready && d.waiting == null) Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Input(state.prefs.driveId, { v -> state.updatePrefs { it.copy(driveId = v.trim()) } }, "Client ID", Modifier.fillMaxWidth())
             Input(state.prefs.driveSecret, { v -> state.updatePrefs { it.copy(driveSecret = v.trim()) } }, "Client secret", Modifier.fillMaxWidth(), hidden = true)

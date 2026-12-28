@@ -39,6 +39,8 @@ object Shots {
         state.updatePrefs { it.copy(snow = false) }
         homeCurrency(state, out)
         if (System.getProperty("shots.only") == "home") return
+        settings(state, out)
+        if (System.getProperty("shots.only") == "settings") return
         val plan = Style.entries.flatMap { s -> listOf(Screen.HOME, Screen.OPS, Screen.CARDS, Screen.ANALYTICS, Screen.SETTINGS).map { s to it } }
         for ((style, screen) in plan) {
             state.setStyle(style); state.screen = screen; state.editing = null
@@ -197,6 +199,16 @@ object Shots {
     }
 
     /** What the AI is going to save, in every state and design. */
+    private fun settings(state: AppState, out: File) {
+        state.open(Screen.SETTINGS)
+        for (style in listOf(Style.PREMIUM, Style.CLASSIC)) { state.setStyle(style); for (part in Part.entries) { state.part = part; shot(state, File(out, "set-${style.id}-${part.name.lowercase()}.png")) } }
+        for (style in listOf(Style.GLASS, Style.BENTO, Style.PANES)) { state.setStyle(style); shot(state, File(out, "set-${style.id}.png")) }
+        state.setStyle(Style.PREMIUM); state.part = Part.LINKS; shot(state, File(out, "set-small.png"), 1000, 700)
+        val token = state.prefs.token; state.updatePrefs { it.copy(token = "x") }; shot(state, File(out, "set-mono.png")); state.updatePrefs { it.copy(token = token) }
+        state.setMode(Mode.DARK); shot(state, File(out, "set-dark.png")); state.setMode(Mode.STYLE)
+        state.setStyle(Style.CLASSIC)
+    }
+
     /** The page counts in the currency of the chosen card; icons follow the names. */
     private fun homeCurrency(state: AppState, out: File) {
         val card = state.homeCards.first { it.currency != 980 }

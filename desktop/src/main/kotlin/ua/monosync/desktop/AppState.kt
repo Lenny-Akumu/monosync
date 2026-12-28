@@ -209,6 +209,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     /** The currency whose limits are being set up; null when the page is closed. */
+    var part by mutableStateOf(Part.LINKS)
     var budgetSetup by mutableStateOf<Currency?>(null)
     fun setLang(l: String) { updatePrefs { it.copy(lang = l) }; I18n.apply(l) }
 
@@ -455,6 +456,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         message = "Дані на цьому комп'ютері стерто"
     }
 
+    fun leaveDemo() { updateDb { Db() }; updatePrefs { it.copy(demo = false, lastSync = 0) } }
+
     fun loadDemo() {
         syncJob?.cancel()
         updateDb { Demo.db() }
@@ -478,7 +481,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     fun pair() {
-        if (prefs.demo) { updateDb { Db() }; updatePrefs { it.copy(demo = false, lastSync = 0) } }
+        if (prefs.demo) leaveDemo()
         if (prefs.linkKey == null) updatePrefs { it.copy(linkKey = Pairing.newKey(), phoneSeen = 0) }
         if (server == null) openLink()
         val port = server?.port
@@ -625,7 +628,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         if (syncing) return
         syncJob = scope.launch {
             try {
-                if (prefs.demo) { updateDb { Db() }; updatePrefs { it.copy(demo = false, lastSync = 0) } }
+                if (prefs.demo) leaveDemo()
                 val api = MonoApi(token)
                 syncStatus = "Отримую рахунки"
                 val client = withContext(Dispatchers.IO) { api.client() }
@@ -713,7 +716,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     /** Adds statement rows; a file that overlaps an earlier one brings no duplicates. */
     fun importRows(source: String, bank: String, rows: List<StatementRow>): Imported {
-        if (prefs.demo) { updateDb { Db() }; updatePrefs { it.copy(demo = false, lastSync = 0) } }
+        if (prefs.demo) leaveDemo()
         var added = 0; var skipped = 0
         // Banks export both newest and oldest first; same-day rows without a time keep the file's order.
         val ordered = (if (rows.first().time > rows.last().time) rows.reversed() else rows).sortedBy { it.time }

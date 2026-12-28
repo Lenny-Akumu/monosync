@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -115,17 +116,15 @@ internal fun adopt(list: List<Account>, fresh: List<Account>): Map<String, Strin
 fun PhonePanel(state: AppState) {
     val p = LocalPal.current
     val on = state.prefs.linkKey != null
-    Panel(Modifier.fillMaxWidth()) {
-        T(state.prefs.phoneName.ifBlank { "Телефон" }, weight = FontWeight.SemiBold)
-        T(
-            when {
-                !on -> "Операції, картки, категорії й бюджети стануть спільними з застосунком на Android. Дані йдуть напряму через домашню мережу й шифруються."
-                state.prefs.phoneSeen > 0 -> "Телефон під'єднано. Остання синхронізація: ${timeOf(state.prefs.phoneSeen)}"
-                else -> "Чекаю на телефон. Відскануй код у застосунку: Налаштування → Синхронізація з ПК"
-            },
-            color = p.sub, size = 13.sp, maxLines = 4, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    SetPanel(
+        Icons.Rounded.PhoneAndroid, Tint.Sync, state.prefs.phoneName.ifBlank { "Телефон" },
+        when {
+            !on -> "Операції, картки, категорії й бюджети стануть спільними з застосунком на Android. Дані йдуть напряму через домашню мережу й шифруються."
+            state.prefs.phoneSeen > 0 -> "Телефон під'єднано. Остання синхронізація: ${timeOf(state.prefs.phoneSeen)}"
+            else -> "Чекаю на телефон. Відскануй код у застосунку: Налаштування → Синхронізація з ПК"
+        },
+    ) {
+        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Btn(if (on) "Показати код" else "Під'єднати телефон", { state.pair() }, primary = !on, icon = Icons.Rounded.PhoneAndroid)
             if (on) Btn("Від'єднати", { state.unpair() })
         }
