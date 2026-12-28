@@ -154,6 +154,7 @@ N=$(at "^(Don.t allow|Не дозволяти)$") && adb shell input tap $N; sle
 timeout 20 adb shell pidof $PKG || { echo "OPEN CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
 fi
 if [ "$PART" = wide ]; then
+adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 # Budget page in Ukrainian: the longest labels in the narrowest tiles.
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
