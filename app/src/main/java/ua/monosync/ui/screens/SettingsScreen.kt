@@ -94,25 +94,17 @@ fun SettingsScreen(
     settings: AppSettings,
     listenerEnabled: Boolean,
     monoConnected: Boolean,
-    accountsCount: Int,
     contentPadding: PaddingValues,
     onGrantListener: () -> Unit,
     onMono: () -> Unit,
     onNotion: () -> Unit,
     onAi: () -> Unit,
     aiConnected: Boolean,
-    onAccounts: () -> Unit,
-    onJars: () -> Unit,
-    onLoans: () -> Unit = {},
-    jarsCount: Int,
-    onCategories: () -> Unit,
     onLog: () -> Unit,
     onPc: () -> Unit,
     pcName: String?,
     onErrors: () -> Unit = {},
     onAppearance: () -> Unit = {},
-    onSubscriptions: () -> Unit,
-    subscriptionsCount: Int,
     onDynamicColor: (Boolean) -> Unit,
     onHomeStyle: (String) -> Unit,
     onNotifyOnRecord: (Boolean) -> Unit,
@@ -121,7 +113,6 @@ fun SettingsScreen(
     drive: DriveKey? = null,
     driveStatus: PcStatus = PcStatus(),
     onDrive: () -> Unit = {},
-    onBudgets: () -> Unit = {},
     onAskReceipt: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -170,24 +161,6 @@ fun SettingsScreen(
                     trailing = chevron, onClick = onMono, tint = Tint.Cash,
                 )
             },
-            { SettingRow(Icons.Rounded.CreditCard, "Картки", "Знайдено: $accountsCount", trailing = chevron, onClick = onAccounts, tint = Tint.Cash) },
-            { SettingRow(Icons.Rounded.Savings, "Банки", if (jarsCount == 0) "Накопичення й цілі" else "Знайдено: $jarsCount", trailing = chevron, onClick = onJars, tint = Tint.Cash) },
-            { SettingRow(Icons.Rounded.Payments, "Кредити", "Кредити й оплата частинами", trailing = chevron, onClick = onLoans, tint = Tint.Cash) },
-        )
-
-        Section("Планування",
-            { SettingRow(Icons.Rounded.PieChart, "Бюджети", "Ліміти за категоріями на місяць", trailing = chevron, onClick = onBudgets, tint = Tint.Plan) },
-            {
-                SettingRow(
-                    Icons.Rounded.Subscriptions, "Підписки",
-                    if (subscriptionsCount == 0) "Регулярні списання й нагадування" else "Знайдено: $subscriptionsCount · нагадування " +
-                        if (!settings.subRemindersOn) "вимкнені"
-                        else if (settings.subRemindDays == 0) "у день списання"
-                        else "за ${Plural.days(settings.subRemindDays)}",
-                    trailing = chevron, onClick = onSubscriptions, tint = Tint.Plan,
-                )
-            },
-            { SettingRow(Icons.Rounded.Category, "Категорії та правила", "Звідки беруться категорії і чого навчився застосунок", trailing = chevron, onClick = onCategories, tint = Tint.Plan) },
         )
 
         Section("Копія й синхронізація",

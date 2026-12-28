@@ -254,7 +254,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun makePrimary(id: String) = moveCardTo(id, 0)
 
-    private fun reorder(ids: List<String>) = updateDb { d ->
+    internal fun reorder(ids: List<String>) = updateDb { d ->
         d.copy(accounts = d.accounts.map { a -> ids.indexOf(a.id).let { if (it >= 0) a.copy(order = it) else a } })
     }
 
@@ -345,7 +345,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     val categories: List<String> get() = (Mcc.groups.map { it.title } + "Інше" + prefs.categories).distinct()
 
-    fun resetData() { dropChat(); updateDb { Db() }; tidySkins(); updatePrefs { it.copy(lastSync = 0, demo = false) } }
+    fun resetData() { desk.wipe(); updateDb { Db() }; tidySkins(); updatePrefs { it.copy(lastSync = 0, demo = false) } }
 
     fun loadDemo() {
         updateDb { Demo.db() }
@@ -774,18 +774,13 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     // ai
-    var chatLines by mutableStateOf(listOf<ChatLine>())
-        internal set
-    var chatDraft by mutableStateOf("")
-    var chatBusy by mutableStateOf(false)
-        private set
+    private val ui = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val desk = ua.monosync.common.ChatDesk(ui, PcHost(this))
     var aiSetup by mutableStateOf(false)
     var aiModels by mutableStateOf(listOf<String>())
         private set
     var aiModelsStatus by mutableStateOf<String?>(null)
         private set
-    private var chat: Pair<AiClient, FinanceChat>? = null
-    private var chatJob: Job? = null
     private var modelsJob: Job? = null
 
     val aiConfig: AiConfig
@@ -793,12 +788,12 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             AiConfig(id, prefs.aiKeys[id].orEmpty(), prefs.aiModels[id] ?: if (id == "claude") CLAUDE_MODELS.first().first else "", if (id == "custom") prefs.aiUrl else "")
         }
 
-    fun setAiProvider(id: String) { updatePrefs { it.copy(aiProvider = id) }; dropChat(); loadAiModels() }
-    fun setAiModel(m: String) { updatePrefs { it.copy(aiModels = it.aiModels + (it.aiProvider to m.trim())) }; dropChat() }
-    fun setAiUrl(u: String) { updatePrefs { it.copy(aiUrl = u.trim()) }; dropChat(); loadAiModels() }
+    fun setAiProvider(id: String) { updatePrefs { it.copy(aiProvider = id) }; desk.rewire(); loadAiModels() }
+    fun setAiModel(m: String) { updatePrefs { it.copy(aiModels = it.aiModels + (it.aiProvider to m.trim())) }; desk.rewire() }
+    fun setAiUrl(u: String) { updatePrefs { it.copy(aiUrl = u.trim()) }; desk.rewire(); loadAiModels() }
     fun setAiKey(k: String) {
         updatePrefs { it.copy(aiKeys = if (k.isBlank()) it.aiKeys - it.aiProvider else it.aiKeys + (it.aiProvider to k.trim())) }
-        dropChat(); loadAiModels()
+        desk.rewire(); loadAiModels()
     }
 
     fun loadAiModels() {
@@ -816,26 +811,50 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         }
     }
 
-    fun askAi(question: String) {
-        val q = question.trim()
-        if (q.isEmpty() || chatBusy) return
-        val config = aiConfig
-        chatLines = chatLines + ChatLine(true, q)
-        chatBusy = true
-        chatJob = scope.launch {
-            val line = try {
-                if (!config.ready) throw AiException("Спершу додай ключ і вибери модель у налаштуваннях ШІ")
-                val c = withContext(Dispatchers.IO) { chat ?: config.open().let { it to FinanceChat(it, LocalFinance(this@AppState), device = ua.monosync.core.ai.Device.PC) } }.also { chat = it }
-                ChatLine(false, withContext(Dispatchers.IO) { c.second.ask(q) })
+    // files and voice
+    var mic by mutableStateOf(ua.monosync.common.MicState.OFF)
+        private set
+    var micLevel by mutableStateOf(0f)
+        private set
+    private var recorder: Recorder? = null
+
+    fun attach(open: () -> List<ua.monosync.core.ai.AiFile>) = ui.launch {
+        try {
+            withContext(Dispatchers.IO) { open() }.forEach(desk::attach)
+        } catch (e: AiException) {
+            message = e.message
+        }
+    }
+
+    /** Listens until the second press, then the words go to the box to be checked. */
+    fun talk() {
+        recorder?.let { it.stop(); return }
+        if (mic != ua.monosync.common.MicState.OFF) return
+        val config = ua.monosync.core.ai.voiceConfig(aiConfig, prefs.aiKeys, prefs.aiModels) ?: run { message = ua.monosync.core.ai.NO_VOICE; return }
+        val r = Recorder { v -> micLevel = v }
+        recorder = r; mic = ua.monosync.common.MicState.LISTEN
+        ui.launch {
+            try {
+                val wav = withContext(Dispatchers.IO) { r.record() }
+                recorder = null; mic = ua.monosync.common.MicState.WORK
+                val text = withContext(Dispatchers.IO) { config.open().run { try { hear(wav, I18n.lang) } finally { close() } } }
+                desk.draft = (desk.draft.trimEnd() + " " + text).trim()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ChatLine(false, e.message ?: e.javaClass.simpleName, error = true)
+                message = e.message ?: e.javaClass.simpleName
+            } finally {
+                recorder = null; mic = ua.monosync.common.MicState.OFF; micLevel = 0f
             }
-            ensureActive()
-            chatLines = chatLines + line
-            chatBusy = false
         }
+    }
+
+    internal fun bringBack(t: Tx) = updateDb { d -> d.copy(txs = (d.txs.filter { it.id != t.id } + t).sortedByDescending { it.time }, removed = d.removed - t.id) }
+
+    /** Puts back only the subscriptions that differ between two states. */
+    internal fun restoreSubs(was: Db, now: Db) = updateDb { d ->
+        val keys = (was.subInfo.keys + now.subInfo.keys).filter { was.subInfo[it] != now.subInfo[it] }
+        d.copy(subs = d.subs - (now.subs - was.subs) + (was.subs - now.subs), subInfo = d.subInfo - keys.toSet() + keys.mapNotNull { k -> was.subInfo[k]?.let { k to it } })
     }
 
     /** Does what a button under an answer says; forms still wait for the user to save them. */
@@ -859,6 +878,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 setBudget(c, a.amount, a.currency ?: Currency.UAH); message = "Ліміт збережено"
             } ?: run { message = "Немає такої категорії" }
             AppAction.Verb.SYNC -> sync()
+            AppAction.Verb.ASK -> desk.ask(a.label)
             AppAction.Verb.OPEN -> when (a.page) {
                 "home" -> open(Screen.HOME)
                 "operations" -> open(Screen.OPS)
@@ -873,15 +893,6 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 else -> open(Screen.SETTINGS)
             }
         }
-    }
-
-    fun dropChat() {
-        chatJob?.cancel()
-        chatBusy = false
-        val old = chat?.first
-        chat = null
-        chatLines = emptyList()
-        if (old != null) scope.launch(Dispatchers.IO) { runCatching { old.close() } }
     }
 
     // derived
@@ -934,8 +945,6 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun day(t: Tx): LocalDate = java.time.Instant.ofEpochMilli(t.time).atZone(ZoneId.systemDefault()).toLocalDate()
 }
-
-class ChatLine(val mine: Boolean, val text: String, val error: Boolean = false)
 
 data class Spot(val screen: Screen, val tab: Int, val ops: OpsFilter, val account: String?, val tx: String?, val back: Screen?, val setup: Currency? = null) {
     fun samePlace(o: Spot) = screen == o.screen && when (screen) {

@@ -19,7 +19,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /** Client for OpenAI and every service that copies its Chat Completions API. */
-class OpenAi(private val base: String, private val key: String, private val model: String, private val responses: Boolean) : AiClient {
+class OpenAi(private val base: String, private val key: String, private val model: String, private val responses: Boolean, private val voice: String? = null) : AiClient {
     @Volatile private var closed = false
     private var encrypted = true
 
@@ -37,9 +37,9 @@ class OpenAi(private val base: String, private val key: String, private val mode
     override fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray?): String? {
         val rules = "$system Reply with one JSON object only, no Markdown, matching this JSON Schema: $schema"
         val text = if (responses) {
-            answer(respond(buildJsonArray { add(question(user, jpeg)) }, rules, emptyList()).arr("output"))
+            answer(respond(buildJsonArray { add(question(user, listOfNotNull(jpeg))) }, rules, emptyList()).arr("output"))
         } else {
-            complete(listOf(message("system", rules), question(user, jpeg)), emptyList()).second.text()
+            complete(listOf(message("system", rules), question(user, listOfNotNull(jpeg))), emptyList()).second.text()
         }
         val from = text.indexOf('{')
         val to = text.lastIndexOf('}')
@@ -49,12 +49,15 @@ class OpenAi(private val base: String, private val key: String, private val mode
     override fun chat(system: String, tools: List<AiTool>): AiChat = object : AiChat {
         private val history = ArrayList<JsonElement>()
 
-        override fun reset() = history.clear()
+        override fun reset(turns: List<Pair<String, String>>) {
+            history.clear()
+            turns.forEach { (q, a) -> history += message("user", q); history += message("assistant", a) }
+        }
 
-        override suspend fun ask(question: String, run: ToolRunner): String {
+        override suspend fun ask(question: String, photos: List<ByteArray>, run: ToolRunner): String {
             val start = history.size
             try {
-                history += message("user", question)
+                history += question(question, photos)
                 repeat(MAX_STEPS) { (if (responses) stepResponses(run) else stepChat(run))?.let { return it.trim().ifEmpty { throw AiException(EMPTY) } } }
                 throw AiException(TOO_LONG)
             } catch (e: Throwable) {
@@ -168,16 +171,42 @@ class OpenAi(private val base: String, private val key: String, private val mode
 
     private fun message(role: String, text: String) = buildJsonObject { put("role", role); put("content", text) }
 
-    private fun question(text: String, jpeg: ByteArray?): JsonObject {
-        if (jpeg == null) return message("user", text)
-        val url = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(jpeg)
+    override fun hear(wav: ByteArray, lang: String): String {
+        val text = when (voice) {
+            null -> throw AiException(NO_VOICE)
+            "chat" -> complete(
+                listOf(buildJsonObject {
+                    put("role", "user")
+                    putJsonArray("content") {
+                        add(buildJsonObject { put("type", "text"); put("text", "Write down word for word what is said in the recording, in the language it is spoken in (most likely ${if (lang == "en") "English" else "Ukrainian"}). Write sums as digits. Reply with the words only; if nobody speaks, reply with a single dash.") })
+                        add(buildJsonObject { put("type", "input_audio"); putJsonObject("input_audio") { put("data", Base64.getEncoder().encodeToString(wav)); put("format", "wav") } })
+                    }
+                }),
+                emptyList(),
+            ).second.text()
+            else -> {
+                val fields = buildMap {
+                    put("model", voice); put("response_format", "json")
+                    // OpenAI's newer models take the language only as a list.
+                    if ("groq" in base || "mistral" in base) put("language", lang)
+                    if ("mistral" !in base) put("prompt", if (lang == "en") "Add an expense, card, cash, hryvnias." else "Додай витрату, картка, готівка, гривні, Сільпо, кава.")
+                }
+                (call("/audio/transcriptions", fields, wav) as? JsonObject)?.str("text").orEmpty()
+            }
+        }.trim()
+        return if (text.none { it.isLetterOrDigit() }) throw AiException("Не почув жодного слова, спробуй ще раз") else text
+    }
+
+    private fun question(text: String, photos: List<ByteArray>): JsonObject {
+        if (photos.isEmpty()) return message("user", text)
         return buildJsonObject {
             put("role", "user")
             putJsonArray("content") {
-                add(buildJsonObject {
+                photos.forEach { jpeg -> add(buildJsonObject {
+                    val url = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(jpeg)
                     if (responses) { put("type", "input_image"); put("image_url", url) }
                     else { put("type", "image_url"); putJsonObject("image_url") { put("url", url) } }
-                })
+                }) }
                 add(buildJsonObject { put("type", if (responses) "input_text" else "text"); put("text", text) })
             }
         }
@@ -203,7 +232,18 @@ class OpenAi(private val base: String, private val key: String, private val mode
         }
     }
 
-    private fun call(path: String, body: JsonObject?): JsonElement {
+    private fun call(path: String, fields: Map<String, String>, wav: ByteArray): JsonElement {
+        val line = "----monosync" + java.util.UUID.randomUUID().toString().replace("-", "")
+        val out = java.io.ByteArrayOutputStream()
+        fields.forEach { (k, v) -> out.write("--$line\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n$v\r\n".toByteArray()) }
+        out.write("--$line\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voice.wav\"\r\nContent-Type: audio/wav\r\n\r\n".toByteArray())
+        out.write(wav); out.write("\r\n--$line--\r\n".toByteArray())
+        return call(path, "multipart/form-data; boundary=$line", out.toByteArray())
+    }
+
+    private fun call(path: String, body: JsonObject?) = call(path, "application/json", body?.toString()?.toByteArray())
+
+    private fun call(path: String, type: String, body: ByteArray?): JsonElement {
         if (closed) throw AiException(NO_LINK)
         val (code, text) = try {
             val c = URL(base + path).openConnection() as HttpURLConnection
@@ -216,8 +256,8 @@ class OpenAi(private val base: String, private val key: String, private val mode
                 c.setRequestProperty("Accept", "application/json")
                 if (body != null) {
                     c.doOutput = true
-                    c.setRequestProperty("Content-Type", "application/json")
-                    c.outputStream.use { it.write(body.toString().toByteArray()) }
+                    c.setRequestProperty("Content-Type", type)
+                    c.outputStream.use { it.write(body) }
                 }
                 c.responseCode to (if (c.responseCode < 400) c.inputStream else c.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()
             } finally {

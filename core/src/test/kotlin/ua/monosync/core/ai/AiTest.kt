@@ -25,7 +25,7 @@ class AiTest {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { x ->
             val text = x.requestBody.readBytes().decodeToString()
-            seen += Req(x.requestURI.path, x.requestHeaders.getFirst("Authorization"), if (text.isEmpty()) JsonObject(emptyMap()) else Json.parseToJsonElement(text).jsonObject)
+            seen += Req(x.requestURI.path, x.requestHeaders.getFirst("Authorization"), if (!text.startsWith("{")) JsonObject(mapOf("raw" to kotlinx.serialization.json.JsonPrimitive(text))) else Json.parseToJsonElement(text).jsonObject)
             val (code, body) = replies.removeFirst()
             val bytes = body.toByteArray()
             x.responseHeaders.add("Content-Type", "application/json")
@@ -115,6 +115,27 @@ class AiTest {
         val sent = seen[1].body["messages"]!!.toString()
         assertTrue(sent.contains("\"signature\":\"s\"") && sent.contains("total_found\\\":1"))
         assertEquals(7, seen[0].body["tools"]!!.jsonArray.size)
+    }
+
+    @Test fun voiceAndPhotos() = runBlocking {
+        reply("""{"choices":[{"message":{"content":"додай каву 85"}}]}""")
+        assertEquals("додай каву 85", client("gemini").hear(byteArrayOf(1, 2), "uk"))
+        assertTrue("\"input_audio\":{\"data\":\"AQI=\",\"format\":\"wav\"}" in seen[0].body.toString())
+        reply("""{"text":"привіт"}""")
+        assertEquals("привіт", client("groq").hear(byteArrayOf(1, 2), "uk"))
+        assertEquals("/audio/transcriptions", seen[1].path)
+        assertTrue("whisper-large-v3-turbo" in seen[1].body.str("raw")!!)
+        reply("""{"text":" - "}"""); error { client("openai").hear(byteArrayOf(1), "uk") }
+        assertEquals(NO_VOICE, error { client("deepseek").hear(byteArrayOf(1), "uk") })
+        assertEquals("groq", voiceConfig(AiConfig("claude", "k", "m"), mapOf("claude" to "k", "groq" to "g"), emptyMap())?.provider)
+        assertNull(voiceConfig(AiConfig("claude", "k", "m"), mapOf("gemini" to "g"), emptyMap()))
+
+        val chat = client("claude").chat("s", emptyList())
+        chat.reset(listOf("q" to "a"))
+        reply("""{"id":"m","type":"message","role":"assistant","model":"m","content":[{"type":"text","text":"бачу"}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1}}""")
+        assertEquals("бачу", chat.ask("що це?", listOf(byteArrayOf(1))) { _, _ -> "" })
+        val sent = seen.last().body["messages"]!!.jsonArray
+        assertEquals(3, sent.size); assertTrue("image/jpeg" in sent[2].toString())
     }
 
     @Test fun claudeNoCredit() {

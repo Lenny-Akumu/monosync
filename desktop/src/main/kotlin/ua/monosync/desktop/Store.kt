@@ -122,6 +122,8 @@ object Store {
     fun save(p: Prefs) = write("prefs.json", json.encodeToString(p), secret = true)
     fun loadCloud(): ua.monosync.core.sync.CloudState = read("cloud.json") ?: ua.monosync.core.sync.CloudState()
     fun save(c: ua.monosync.core.sync.CloudState) = write("cloud.json", json.encodeToString(c))
+    fun loadChats(): List<ua.monosync.core.ai.Chat> = read("chats.json") ?: emptyList()
+    fun save(c: List<ua.monosync.core.ai.Chat>) = write("chats.json", json.encodeToString(c), secret = true)
     fun save(d: Db) = write("data.json", json.encodeToString(d))
 
     private inline fun <reified T> read(name: String): T? {

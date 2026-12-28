@@ -31,6 +31,7 @@ dependencies {
     implementation("com.anthropic:anthropic-java:3.24.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("org.apache.pdfbox:pdfbox:3.0.8")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
 }
 

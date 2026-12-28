@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.sp
 import ua.monosync.core.ai.Answer
 import ua.monosync.core.ai.Part
 
-class AnswerLook(val ink: Color, val sub: Color, val accent: Color, val box: Color, val bad: Color, val font: FontFamily? = null) {
+data class AnswerLook(val ink: Color, val sub: Color, val accent: Color, val box: Color, val bad: Color, val font: FontFamily? = null, val locale: java.util.Locale = java.util.Locale.ROOT, val tr: (String) -> String = { it }) {
     internal fun text(size: Int = 15, color: Color = ink, weight: FontWeight = FontWeight.Normal) =
         TextStyle(color = color, fontSize = size.sp, lineHeight = (size * 1.45f).sp, fontWeight = weight, fontFamily = font)
 }
@@ -96,9 +96,18 @@ fun RichAnswer(text: String, look: AnswerLook, modifier: Modifier = Modifier, ha
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ActionRow(p: Part.Buttons, look: AnswerLook, hands: Hands) = DisableSelection {
-    val card = p.account?.let(hands.card)
+    val asks = p.items.filter { it.verb == AppAction.Verb.ASK }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (asks.size < p.items.size) Buttons(p.account?.let(hands.card), p.items - asks.toSet(), look, hands)
+        if (asks.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { asks.forEach { a -> AskChip(a.label, look) { hands.run(a) } } }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun Buttons(card: (@Composable (Modifier) -> Unit)?, items: List<AppAction>, look: AnswerLook, hands: Hands) {
     val buttons: @Composable (Modifier) -> Unit = { m ->
-        p.items.forEachIndexed { i, a ->
+        items.forEachIndexed { i, a ->
             val main = i == 0
             Box(
                 m.clip(RoundedCornerShape(14.dp)).background(if (main) look.accent else look.sub.copy(alpha = 0.16f)).clickable { hands.run(a) }.padding(horizontal = 14.dp, vertical = 11.dp),

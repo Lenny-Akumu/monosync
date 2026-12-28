@@ -162,7 +162,7 @@ fun BudgetsScreen(
         }
         LazyVerticalGrid(
             GridCells.Adaptive(158.dp), Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + (ua.monosync.ui.components.LocalFinance.current ?: WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())),
             horizontalArrangement = Arrangement.spacedBy(11.dp), verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {

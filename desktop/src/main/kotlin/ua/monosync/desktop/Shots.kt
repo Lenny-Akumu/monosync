@@ -1,5 +1,8 @@
 package ua.monosync.desktop
 
+import ua.monosync.core.ai.ChatLine
+import ua.monosync.core.ai.Plan
+import ua.monosync.core.ai.Step
 import ua.monosync.core.Currency
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -40,11 +43,12 @@ object Shots {
         }
         state.screen = Screen.AI
         for (style in Style.entries) { state.setStyle(style); shot(state, File(out, "${style.id}-ai.png")) }
-        state.chatLines = listOf(ChatLine(true, "Скільки я витратив цього місяця?"), ChatLine(false, "Цього місяця 14 230 ₴. Найбільше пішло на продукти: 5 120 ₴."), ChatLine(true, "Де я можу зекономити?"), ChatLine(false, SAMPLE), ChatLine(false, "Немає зв'язку з ШІ", error = true))
+        state.desk.lines = listOf(ChatLine(true, "Скільки я витратив цього місяця?"), ChatLine(false, "Цього місяця 14 230 ₴. Найбільше пішло на продукти: 5 120 ₴."), ChatLine(true, "Де я можу зекономити?"), ChatLine(false, SAMPLE), ChatLine(false, "Немає зв'язку з ШІ", error = true))
         state.setStyle(Style.CLASSIC)
         shot(state, File(out, "ai-chat.png"))
-        state.chatLines = listOf(ChatLine(true, "Як додати витрату на мою єврову картку?"), ChatLine(false, HELP), ChatLine(true, "Запиши каву 85 грн з чорної і постав ліміт на кафе 2000"), ChatLine(false, NOTE))
+        state.desk.lines = listOf(ChatLine(true, "Як додати витрату на мою єврову картку?"), ChatLine(false, HELP), ChatLine(true, "Запиши каву 85 грн з чорної і постав ліміт на кафе 2000"), ChatLine(false, NOTE))
         state.setStyle(Style.PREMIUM); shot(state, File(out, "ai-help.png")); state.setMode(Mode.DARK); shot(state, File(out, "ai-help-dark.png")); state.setMode(Mode.STYLE); state.setStyle(Style.CLASSIC)
+        plans(state, out)
         chatCheck(state)
         ImageComposeScene(400, 1300, Density(1f)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalPal provides palFor(state.style)) { AiSetup(state, androidx.compose.ui.Modifier, open = true) }
@@ -187,18 +191,32 @@ object Shots {
         println("SKINS OK")
     }
 
+    /** What the AI is going to save, in every state and design. */
+    private fun plans(state: AppState, out: File) {
+        val coffee = Step(Step.Verb.ADD, "expense", 10_000, name = "Starbucks", category = "Кафе", rows = listOf(Step.Row("Назва", "Starbucks", own = true), Step.Row("Рахунок", "Чорна", own = true), Step.Row("Категорія", "Кафе"), Step.Row("Дата", "1767000000000", time = true)))
+        val limit = Step(Step.Verb.BUDGET, amount = 300_000, category = "Кафе", rows = listOf(Step.Row("Категорія", "Кафе")))
+        fun talk(p: Plan) = listOf(ChatLine(true, "додай платіж на 100 грн, купив каву у Starbucks"), ChatLine(false, "Перевір, чи все правильно", plan = p))
+        for (style in Style.entries) {
+            state.setStyle(style)
+            state.desk.lines = talk(Plan(listOf(coffee))); shot(state, File(out, "${style.id}-plan.png"))
+        }
+        state.desk.lines = talk(Plan(listOf(coffee, limit), Plan.State.DONE)) + talk(Plan(listOf(coffee), Plan.State.NO)) + talk(Plan(listOf(Step(Step.Verb.DELETE, amount = 10_000, name = "Starbucks"))))
+        state.setStyle(Style.CLASSIC); shot(state, File(out, "plan-states.png"))
+        state.desk.lines = emptyList()
+    }
+
     /** The wheel over the cards scrolls them, the arrow and a click choose. */
     /** The page is ready for typing at once and Enter sends; a button fills in the form. */
     @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
     private fun chatCheck(state: AppState) {
-        state.setAiKey("test"); state.chatDraft = "перевірка"
-        state.chatLines = emptyList(); state.open(Screen.AI)
+        state.setAiKey("test"); state.desk.draft = "перевірка"
+        state.desk.lines = emptyList(); state.open(Screen.AI)
         ImageComposeScene(1360, 860, Density(1f)) { App(state) }.use { scene ->
             repeat(20) { scene.render(it * 50_000_000L) }
             scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.Enter, androidx.compose.ui.input.key.KeyEventType.KeyDown))
         }
-        check(state.chatLines.firstOrNull()?.text == "перевірка" && state.chatDraft.isEmpty()) { "enter did not send" }
-        state.dropChat(); state.setAiKey("")
+        check(state.desk.lines.firstOrNull()?.text == "перевірка" && state.desk.draft.isEmpty()) { "enter did not send" }
+        state.desk.fresh(); state.setAiKey("")
         ua.monosync.core.ai.Answer.parse(NOTE).filterIsInstance<ua.monosync.core.ai.Part.Buttons>().single().items.forEach(state::act)
         val d = state.draft
         check(d != null && d.accountId == "demo-black" && d.amount == -8500L && d.description == "Кава") { "form got $d" }

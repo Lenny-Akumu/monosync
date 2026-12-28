@@ -11,6 +11,8 @@ RECEIPT = {
 }
 
 
+COFFEE = {"kind": "expense", "amount": 100, "currency": "UAH", "name": "SMOKE-CAFE", "category": "", "account": "", "to_account": "", "date": "", "time": "", "comment": ""}
+
 ANSWER = """SMOKE-OK: найпростіше зекономити на **підписках і розвагах**.
 
 ```chart
@@ -48,7 +50,10 @@ def claude(body):
             "stop_reason": "end_turn", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1},
         }
     done = isinstance(last, list) and last[0].get("type") == "tool_result" and not last[0].get("is_error")
-    content = [{"type": "text", "text": ANSWER}] if done else [
+    order = "купив каву" in str(last) or done and "add_operation" in json.dumps(body["messages"][-2])
+    content = [{"type": "text", "text": "Перевір, будь ласка."}] if done and order else [{"type": "text", "text": ANSWER}] if done else [
+        {"type": "tool_use", "id": "tu_2", "name": "add_operation", "input": COFFEE},
+    ] if order else [
         {"type": "thinking", "thinking": "", "signature": "s"},
         {"type": "tool_use", "id": "tu_1", "name": "spending_summary", "input": ARGS},
     ]

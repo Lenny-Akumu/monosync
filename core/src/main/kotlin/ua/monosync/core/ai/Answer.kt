@@ -101,7 +101,7 @@ object Answer {
         val o = runCatching { Json.parseToJsonElement(code) as JsonObject }.getOrNull() ?: return null
         o.arr("buttons")?.let { list ->
             val card = o.str("card")?.trim()?.takeIf { it.isNotEmpty() }
-            val all = list.mapNotNull { b -> (b as? JsonObject)?.let { AppAction.of(it, card) } }.take(4)
+            val all = list.mapNotNull { b -> (b as? JsonObject)?.let { AppAction.of(it, card) } }.take(7)
             return Part.Buttons(card, all).takeIf { all.isNotEmpty() || card != null }
         }
         val items = o.arr("items").orEmpty().mapNotNull { it as? JsonObject }

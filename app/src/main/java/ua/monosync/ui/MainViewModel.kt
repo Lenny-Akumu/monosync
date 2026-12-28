@@ -8,13 +8,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ua.monosync.ai.ReceiptPhoto
-import ua.monosync.ai.RoomFinance
 import ua.monosync.core.Receipt
 import ua.monosync.core.ai.readReceipt
 import ua.monosync.ai.aiConfig
-import ua.monosync.core.ai.AiClient
 import ua.monosync.core.ai.AiException
-import ua.monosync.core.ai.FinanceChat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -565,9 +562,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     val aiKeys = repo.secrets.aiKeys
-    fun setAiProvider(v: String) = viewModelScope.launch { repo.settings.setAiProvider(v); dropChat(); loadAiModels() }
-    fun setAiKey(provider: String, v: String?) { repo.secrets.setAiKey(provider, v); dropChat(); if (v != null) loadAiModels() }
-    fun setAiModel(provider: String, v: String) = viewModelScope.launch { repo.settings.setAiModel(provider, v); dropChat() }
+    fun setAiProvider(v: String) = viewModelScope.launch { repo.settings.setAiProvider(v); desk.rewire(); loadAiModels() }
+    fun setAiKey(provider: String, v: String?) { repo.secrets.setAiKey(provider, v); desk.rewire(); if (v != null) loadAiModels() }
+    fun setAiModel(provider: String, v: String) = viewModelScope.launch { repo.settings.setAiModel(provider, v); desk.rewire() }
     fun setAskReceipt(v: Boolean) = viewModelScope.launch { repo.settings.setAskReceipt(v) }
 
     /** Credits with their payments, and operations that look like one. */
@@ -596,7 +593,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAiUrl(v: String) {
         // Android blocks plain http, even at home.
         if (!v.trim().startsWith("https://")) { _message.value = "Адреса сервісу ШІ має починатися з https://"; return }
-        viewModelScope.launch { repo.settings.setAiUrl(v); dropChat(); loadAiModels() }
+        viewModelScope.launch { repo.settings.setAiUrl(v); desk.rewire(); loadAiModels() }
     }
 
     data class AiModels(val list: List<String> = emptyList(), val loading: Boolean = false, val error: String? = null)
@@ -621,13 +618,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    data class ChatLine(val mine: Boolean, val text: String, val error: Boolean = false)
-    private var chat: Pair<AiClient, FinanceChat>? = null
-    private var chatJob: Job? = null
-    private val _chatLines = MutableStateFlow<List<ChatLine>>(emptyList())
-    val chatLines: StateFlow<List<ChatLine>> = _chatLines.asStateFlow()
-    private val _chatBusy = MutableStateFlow(false)
-    val chatBusy: StateFlow<Boolean> = _chatBusy.asStateFlow()
+    val desk = ua.monosync.common.ChatDesk(viewModelScope, ua.monosync.ai.PhoneHost(app, repo, notion, ::status, ::afterChange))
+
+    fun attach(uris: List<android.net.Uri>) = viewModelScope.launch {
+        try {
+            withContext(Dispatchers.IO) { uris.map { ua.monosync.ai.aiFile(app, it) }.also { ReceiptPhoto.clear(app) } }.forEach(desk::attach)
+        } catch (e: AiException) {
+            _message.value = e.message
+        }
+    }
+
+    fun say(text: String) { _message.value = text }
 
     private suspend fun status(): Map<String, String> = repo.settings.current().let { s ->
         fun time(ms: Long) = if (ms <= 0) "never" else java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().take(16)
@@ -649,29 +650,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val main = repo.settings.current().budgetCur
         if (currency == null || currency == main) sendLimits(mapOf(c.id to amount)) else setLimits(currency, mapOf(c.id to amount))
         _message.value = "Ліміт збережено"
-    }
-
-    fun askAi(question: String) {
-        val q = question.trim()
-        if (q.isEmpty() || _chatBusy.value) return
-        _chatLines.value = _chatLines.value + ChatLine(true, q)
-        _chatBusy.value = true
-        chatJob = viewModelScope.launch {
-            val line = try {
-                val c = chat ?: withContext(Dispatchers.IO) {
-                    val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
-                    if (!config.ready) throw AiException("Спершу додай ключ і вибери модель у налаштуваннях ШІ")
-                    config.open().let { it to FinanceChat(it, RoomFinance(repo.db, repo.settings.current().budgetCur, ::status), device = ua.monosync.core.ai.Device.PHONE) }
-                }.also { chat = it }
-                ChatLine(false, withContext(Dispatchers.IO) { c.second.ask(q) })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ChatLine(false, ua.monosync.i18n.tr(e.message ?: e.javaClass.simpleName), error = true)
-            }
-            _chatLines.value = _chatLines.value + line
-            _chatBusy.value = false
-        }
     }
 
     suspend fun aiReady() = repo.settings.current().aiConfig(repo.secrets.aiKeys.value).ready
@@ -707,19 +685,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun resetChat() { chat?.second?.reset(); _chatLines.value = emptyList() }
-
-    private fun dropChat() {
-        chatJob?.cancel()
-        _chatBusy.value = false
-        val old = chat?.first
-        chat = null
-        _chatLines.value = emptyList()
-        // Closing sockets is network work, so not on the main thread.
-        if (old != null) app.scope.launch(Dispatchers.IO) { runCatching { old.close() } }
-    }
-
-    override fun onCleared() { dropChat(); super.onCleared() }
+    override fun onCleared() { desk.hangUp(); super.onCleared() }
 
     fun setUaBank(key: String, on: Boolean) = viewModelScope.launch { repo.settings.setUaBank(key, on) }
     fun setCustomBank(pkg: String, name: String?) = viewModelScope.launch { repo.settings.setCustomBank(pkg, name) }

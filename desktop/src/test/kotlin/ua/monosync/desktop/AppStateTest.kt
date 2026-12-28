@@ -3,6 +3,9 @@ package ua.monosync.desktop
 import ua.monosync.core.sync.*
 import org.junit.BeforeClass
 import org.junit.Test
+import ua.monosync.core.ai.ChatLine
+import ua.monosync.core.ai.Plan
+import ua.monosync.core.ai.Step
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -225,6 +228,66 @@ class AppStateTest {
         s.toggleSub(t)
         assertTrue(subscriptions(s.db).any { it.name == t.description })
         assertEquals("Нова", s.addCategory(" Нова ")); assertTrue("Нова" in s.categories)
+    }
+
+    /** Every confirmed change is saved, and undoing brings everything back. */
+    @Test fun chatCommands() = kotlinx.coroutines.runBlocking {
+        val s = fresh(); val h = PcHost(s)
+        val a = s.homeCards.first(); val other = s.cards.first { it.id != a.id }
+        val t = s.db.txs.first { it.isOut && it.accountId == a.id }
+        fun step(v: Step.Verb) = Step(v, op = t.id, account = a.id)
+        val sub = subRows(s.db).first { !it.hidden }.shown
+        val all = listOf(
+            step(Step.Verb.ADD).copy(amount = 100_00, name = "Кава", at = 5, category = "Продукти"),
+            step(Step.Verb.ADD).copy(kind = "transfer", amount = 5_00, name = "Переказ", at = 5, to = s.jars.first().id),
+            step(Step.Verb.EDIT).copy(amount = 777, name = "Інше"),
+            step(Step.Verb.DELETE), Step(Step.Verb.BUDGET, amount = 900, category = "Продукти"), Step(Step.Verb.CASH, amount = 50_00),
+            Step(Step.Verb.ACCOUNT, account = other.id, name = "Моя", main = true), Step(Step.Verb.CATEGORY, name = "Космос"),
+            step(Step.Verb.SUB), Step(Step.Verb.UNSUB, name = sub.name, currency = sub.currencyIso), Step(Step.Verb.SETTING, key = "snow", value = "off"),
+        )
+        for (p in all) {
+            val db = s.db; val prefs = s.prefs
+            val undo = h.apply(p)
+            assertTrue(s.db != db || s.prefs != prefs, p.verb.name)
+            when (p.verb) {
+                Step.Verb.EDIT -> s.db.txs.first { it.id == t.id }.let { assertEquals(-777L to "Інше", it.amount to it.description) }
+                Step.Verb.ACCOUNT -> { assertEquals(other.id, s.homeCards.first().id); assertEquals("Моя", s.homeCards.first().name) }
+                Step.Verb.CASH -> assertEquals(50_00L, s.cards.first { it.isCash }.balance)
+                Step.Verb.UNSUB -> assertTrue(subscriptions(s.db).none { it.name == sub.name })
+                else -> Unit
+            }
+            undo()
+            assertEquals(db.txs.sortedBy { it.id }, s.db.txs.sortedBy { it.id }, p.verb.name)
+            assertEquals(db.accounts.map { Triple(it.id, it.name, it.balance) }, s.db.accounts.sortedBy { x -> db.accounts.indexOfFirst { it.id == x.id } }.map { Triple(it.id, it.name, it.balance) }, p.verb.name)
+            assertEquals(db.subs to db.subInfo, s.db.subs to s.db.subInfo, p.verb.name)
+            assertEquals(s.cards.map { it.id }.filter { !it.startsWith("cash") }.first(), db.accounts.filter { !it.isJar }.minByOrNull { it.order }!!.id, p.verb.name)
+            assertEquals(prefs, s.prefs, p.verb.name)
+        }
+        assertTrue(runCatching { h.apply(step(Step.Verb.DELETE).copy(op = "none")) }.isFailure)
+        assertEquals(44 + 4, Recorder.wav(ByteArray(4)).size)
+    }
+
+    @Test fun chatConfirm() = kotlinx.coroutines.runBlocking {
+        val s = fresh(); val n = s.db.txs.size
+        suspend fun until(f: () -> Boolean) = kotlinx.coroutines.withTimeout(5000) { while (!f()) kotlinx.coroutines.delay(10) }
+        val step = Step(Step.Verb.ADD, amount = 1_00, name = "Кава", account = s.homeCards.first().id, at = System.currentTimeMillis())
+        s.desk.lines = listOf(ChatLine(true, "додай"), ChatLine(false, "Перевір", plan = Plan(listOf(step))))
+        s.desk.ask("так"); until { s.desk.canUndo(1) }
+        assertEquals(n + 1, s.db.txs.size)
+        s.desk.confirm(1); kotlinx.coroutines.delay(100); assertEquals(n + 1, s.db.txs.size)
+        until { s.desk.chats.isNotEmpty() }
+        s.desk.back(1); until { s.db.txs.size == n }
+        assertEquals(Plan.State.UNDONE, s.desk.lines[1].plan!!.state)
+        s.desk.lines = s.desk.lines + ChatLine(false, "Ще", plan = Plan(listOf(step.copy(account = "gone"))))
+        kotlinx.coroutines.delay(100); s.desk.confirm(2); until { s.desk.lines.last().error }
+        assertEquals(Plan.State.WAIT, s.desk.lines[2].plan!!.state)
+        s.desk.lines = s.desk.lines.dropLast(1); kotlinx.coroutines.delay(100)
+        s.desk.ask("ні"); assertEquals(2, s.desk.fixing); assertEquals(n, s.db.txs.size)
+        val c = s.desk.chats.first(); s.desk.fresh(); assertTrue(s.desk.lines.isEmpty())
+        s.desk.open(c); assertEquals(3, s.desk.lines.size)
+        kotlinx.coroutines.delay(300)
+        assertEquals("додай", Store.loadChats().single().title)
+        s.resetData(); kotlinx.coroutines.delay(300); assertTrue(Store.loadChats().isEmpty())
     }
 
     @Test fun newestRelease() {

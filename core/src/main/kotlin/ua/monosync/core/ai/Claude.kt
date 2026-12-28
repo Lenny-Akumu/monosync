@@ -72,14 +72,15 @@ class Claude(key: String, private val model: String, url: String) : AiClient {
 
     override fun close() = client.close()
 
+    private fun photo(jpeg: ByteArray): BetaContentBlockParam = BetaContentBlockParam.ofImage(
+        BetaBase64ImageSource.builder().mediaType(BetaBase64ImageSource.MediaType.IMAGE_JPEG).data(Base64.getEncoder().encodeToString(jpeg)).build(),
+    )
+
     override fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray?): String? {
         val format = BetaJsonOutputFormat.builder()
             .schema(BetaJsonOutputFormat.Schema.builder().apply { schema.forEach { (k, v) -> putAdditionalProperty(k, JsonValue.from(v.plain())) } }.build())
             .build()
-        val image = jpeg?.let {
-            BetaBase64ImageSource.builder().mediaType(BetaBase64ImageSource.MediaType.IMAGE_JPEG).data(Base64.getEncoder().encodeToString(it)).build()
-        }
-        val blocks = listOfNotNull(image?.let { BetaContentBlockParam.ofImage(it) }, BetaContentBlockParam.ofText(user))
+        val blocks = listOfNotNull(jpeg?.let(::photo), BetaContentBlockParam.ofText(user))
         val res = send(params(BetaOutputConfig.Effort.LOW, format).system(system).addUserMessageOfContentBlockParams(blocks).build())
         if (res.stopReason().orElse(null) != BetaStopReason.END_TURN) return null
         return res.content().mapNotNull { it.text().orElse(null)?.text() }.lastOrNull()
@@ -89,12 +90,16 @@ class Claude(key: String, private val model: String, url: String) : AiClient {
         private val history = ArrayList<BetaMessageParam>()
         private val defs = tools.map { BetaToolUnion.ofBetaTool(it.toBeta()) }
 
-        override fun reset() = history.clear()
+        override fun reset(turns: List<Pair<String, String>>) {
+            history.clear()
+            turns.forEach { (q, a) -> history += BetaMessageParam.ofUser(q); history += BetaMessageParam.ofAssistant(a) }
+        }
 
-        override suspend fun ask(question: String, run: ToolRunner): String {
+        override suspend fun ask(question: String, photos: List<ByteArray>, run: ToolRunner): String {
             val start = history.size
             try {
-                history += BetaMessageParam.ofUser(question)
+                history += if (photos.isEmpty()) BetaMessageParam.ofUser(question)
+                else BetaMessageParam.ofUserOfContentBlockParams(photos.map(::photo) + BetaContentBlockParam.ofText(question))
                 repeat(MAX_STEPS) {
                     val res = send(params(BetaOutputConfig.Effort.MEDIUM).system(system).tools(defs).messages(history).build())
                     history += res.toParam()

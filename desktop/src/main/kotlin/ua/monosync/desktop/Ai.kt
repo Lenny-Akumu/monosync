@@ -5,8 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -59,21 +57,42 @@ import ua.monosync.core.Budgets
 import ua.monosync.common.AnswerLook
 import ua.monosync.common.RichAnswer
 import ua.monosync.core.ai.FinanceData
+import ua.monosync.core.ai.ChatLine
+import ua.monosync.common.Arrive
+import ua.monosync.common.ChatBar
+import ua.monosync.common.ChatList
+import ua.monosync.common.ChatStart
+import ua.monosync.common.FileChip
+import ua.monosync.common.PlanCard
+import ua.monosync.common.Thinking
+import ua.monosync.common.doubtText
+import ua.monosync.common.send
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import ua.monosync.core.ai.aiProvider
 
 class LocalFinance(private val state: AppState) : FinanceData {
     override suspend fun accounts() = state.db.accounts.filter { !it.hidden }
-        .map { AiAccount(it.name, if (it.isJar) "jar" else "card", it.balance, it.creditLimit, state.cur(it)) }
+        .map { AiAccount(it.name, if (it.isJar) "jar" else if (it.isCash) "cash" else "card", it.balance, it.creditLimit, state.cur(it), it.id, it.id == state.homeCards.firstOrNull()?.id, it.maskedPan?.takeLast(4)) }
 
     override suspend fun transactions(from: Long, to: Long): List<AiTx> {
         val names = state.db.accounts.associate { it.id to it.name }
         return state.db.txs.filter { it.time in from until to }
             .map { AiTx(it.time, it.amount, state.cur(it), it.description, state.category(it), names[it.accountId], it.note ?: it.comment, transfer = it.isTransfer,
-                parts = state.parts(it).mapKeys { e -> e.key }, items = state.bill(it)?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty()) }
+                parts = state.parts(it).mapKeys { e -> e.key }, items = state.bill(it)?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty(), id = it.id) }
     }
 
     override suspend fun subscriptions() = subscriptions(state.db)
         .map { AiSub(it.name, it.amountMinor, Currency.byIso(it.currencyIso) ?: Currency.UAH, it.period.name.lowercase(), it.nextCharge) }
+
+    override suspend fun categories() = state.categories.associateWith { it }
+    override suspend fun options() = state.options()
+    override suspend fun budgetCurrency() = state.budgetCurrencies.first()
 
     override suspend fun loans() = loanStates(state.db)
 
@@ -145,82 +164,105 @@ fun aiCheck(url: String): Nothing {
         AiConfig("claude", "k", "m", url).open().readReceipt(photoJpeg(png), emptyMap()).items.size
     }
     println("receipt: ${receipt.getOrElse { it.stackTraceToString() }}")
-    val all = ok && receipt.getOrNull() == 2
+    val pdf = runCatching {
+        val out = java.io.ByteArrayOutputStream()
+        org.apache.pdfbox.pdmodel.PDDocument().use { it.addPage(org.apache.pdfbox.pdmodel.PDPage()); it.save(out) }
+        aiFile("a.pdf", out.toByteArray()).photos.size
+    }
+    println("pdf: ${pdf.getOrElse { it.stackTraceToString() }}")
+    val all = ok && receipt.getOrNull() == 2 && pdf.getOrNull() == 1
     println(if (all) "AI CHECK PASSED" else "AI CHECK FAILED")
     kotlin.system.exitProcess(if (all) 0 else 1)
 }
 
-private val questions = listOf("Скільки я витратив цього місяця й на що?", "Порівняй цей місяць з минулим", "Які підписки можна прибрати?", "Де я можу зекономити?")
+@Composable
+internal fun answerLook(): AnswerLook {
+    val p = LocalPal.current
+    return AnswerLook(p.ink, p.sub, p.accent, p.panel2, p.bad, if (p.cash) Onest else null, I18n.locale, ::tr)
+}
 
 @Composable
 fun AiScreen(state: AppState) {
     val ready = state.aiConfig.ready
-    LaunchedEffect(Unit) { state.aiSetup = !ready; state.loadAiModels() }
+    LaunchedEffect(Unit) { state.aiSetup = !ready; state.loadAiModels(); state.desk.load() }
     val setup = state.aiSetup
+    val list = setup || CHATS !in state.prefs.closed
+    val p = LocalPal.current
     Column(Modifier.fillMaxSize()) {
         Header("ШІ-помічник", aiProvider(state.prefs.aiProvider).title + state.aiConfig.model.let { if (it.isEmpty()) "" else " · $it" }) {
-            if (state.chatLines.isNotEmpty()) IconBtn(Icons.Rounded.Refresh, "Новий чат", { state.dropChat() })
-            IconBtn(Icons.Rounded.Tune, "Налаштування ШІ", { state.aiSetup = !setup }, tint = if (setup) LocalPal.current.accent else LocalPal.current.ink)
+            IconBtn(Icons.Rounded.Add, "Новий чат", { state.desk.fresh() })
+            IconBtn(Icons.Rounded.Forum, if (list && !setup) "Сховати список чатів" else "Список чатів", { if (setup) { state.aiSetup = false; if (CHATS in state.prefs.closed) state.toggleSection(CHATS) } else state.toggleSection(CHATS) }, tint = if (list && !setup) p.accent else p.ink)
+            IconBtn(Icons.Rounded.Tune, "Налаштування ШІ", { state.aiSetup = !setup }, tint = if (setup) p.accent else p.ink)
         }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Row(Modifier.weight(1f)) {
             Chat(state, Modifier.weight(1f).fillMaxHeight())
-            if (setup) AiSetup(state, Modifier.width(360.dp).fillMaxHeight())
+            AnimatedVisibility(list, enter = expandHorizontally(tween(260)) + fadeIn(tween(260)), exit = shrinkHorizontally(tween(220)) + fadeOut(tween(160))) {
+                AnimatedContent(setup, Modifier.padding(start = 20.dp).fillMaxHeight(), transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }) { s ->
+                    if (s) AiSetup(state, Modifier.width(360.dp).fillMaxHeight())
+                    else Panel(Modifier.width(290.dp).fillMaxHeight(), padding = 14.dp) { ChatList(state.desk, answerLook(), Modifier.fillMaxSize()) }
+                }
+            }
         }
     }
 }
 
+private const val CHATS = "ai-chats"
+private val photo: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap? = { b -> runCatching { org.jetbrains.skia.Image.makeFromEncoded(b).toComposeImageBitmap() }.getOrNull() }
+
 @Composable
 private fun Chat(state: AppState, modifier: Modifier) {
     val p = LocalPal.current
+    val desk = state.desk
+    val look = answerLook()
     val focus = remember { FocusRequester() }
-    val list = rememberLazyListState()
-    fun send() { if (state.chatDraft.isNotBlank() && !state.chatBusy) { state.askAi(state.chatDraft); state.chatDraft = "" } }
+    val list = remember(desk.id) { LazyListState(desk.lines.size) }
     val ready = state.aiConfig.ready
-    LaunchedEffect(ready, state.chatBusy, state.chatLines.size, state.draft == null) { if (ready && state.draft == null) runCatching { focus.requestFocus() } }
+    LaunchedEffect(ready, desk.busy, desk.lines.size, desk.fixing, state.mic, state.draft == null) { if (ready && state.draft == null) runCatching { focus.requestFocus() } }
     val hands = remember(state) {
         Hands(
             card = { name -> AppAction.find(state.cards + state.jars, name) { it.name }?.let { a -> { m -> MiniCard(state, a, m) } } },
             label = { a -> if (a.verb == AppAction.Verb.BUDGET) "${tr("Ліміт")} · ${tr(a.category!!)}: ${Money.formatShort(a.amount!!, a.currency ?: Currency.UAH)}" else tr(a.label) }, run = state::act,
         )
     }
-    LaunchedEffect(state.chatLines.size, state.chatBusy) { if (state.chatLines.isNotEmpty()) list.scrollToItem(state.chatLines.size) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (state.chatLines.isEmpty()) item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    T(
-                        "Спитай що завгодно про свої гроші. ШІ бачить картки, операції, категорії й підписки в застосунку. Те, що він читає для відповіді, надсилається в сервіс ${aiProvider(state.prefs.aiProvider).title}.",
-                        color = p.sub, maxLines = 6,
-                    )
-                    questions.forEach { q -> Chip(q, false) { state.askAi(tr(q)) } }
-                }
-            }
-            items(state.chatLines) { l ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (l.mine) Arrangement.End else Arrangement.Start) {
-                    Box(
-                        Modifier.widthIn(max = if (l.mine || l.error) 620.dp else 700.dp).then(if (l.mine || l.error || l.text.length < 60) Modifier else Modifier.fillMaxWidth()).clip(RoundedCornerShape(if (l.mine || l.error) 18.dp else 24.dp))
-                            .background(when { l.mine -> p.accent; l.error -> Color(0xFFB3261E); else -> p.panel }).padding(horizontal = if (l.mine || l.error) 16.dp else 20.dp, vertical = if (l.mine || l.error) 11.dp else 16.dp),
-                    ) {
-                        val color = when { l.mine -> p.onAccent; l.error -> Color.White; else -> p.ink }
-                        SelectionContainer {
-                            if (l.mine || l.error) Text(if (l.error) tr(l.text) else l.text, color = color, fontSize = 15.sp, lineHeight = 22.sp, fontFamily = if (p.cash) Onest else null)
-                            else RichAnswer(l.text, AnswerLook(p.ink, p.sub, p.accent, p.panel2, p.bad, if (p.cash) Onest else null), hands = hands)
-                        }
-                    }
-                }
-            }
-            if (state.chatBusy) item { T("Думаю…", color = p.sub) }
-            item { Spacer(Modifier.height(2.dp)) }
+    val known = remember(desk.id) { desk.lines.size }
+    LaunchedEffect(desk.id, desk.lines.size, desk.busy) { if (desk.lines.size > known || desk.busy) list.animateScrollToItem(desk.lines.size) }
+    Column(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+        LazyColumn(Modifier.weight(1f).widthIn(max = 860.dp).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (desk.lines.isEmpty()) item { ChatStart(desk, look.copy(box = p.panel), aiProvider(state.prefs.aiProvider).title, Modifier.widthIn(max = 620.dp).padding(top = 24.dp)) }
+            itemsIndexed(desk.lines, key = { i, _ -> "${desk.id}/$i" }) { i, l -> Arrive(i >= known) { Bubble(state, i, l, look, hands) { focus.requestFocus() } } }
+            if (desk.busy) item("busy") { Thinking(look.copy(box = p.panel)) }
+            item("end") { Spacer(Modifier.height(2.dp)) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Input(
-                state.chatDraft, { state.chatDraft = it }, "Питання…",
-                Modifier.weight(1f).onPreviewKeyEvent { e ->
-                    if ((e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.isShiftPressed) { if (e.type == KeyEventType.KeyDown) send(); true } else false
-                },
-                lines = 5, focus = focus,
-            )
-            Btn("Спитати", { send() }, primary = true, icon = Icons.Rounded.ArrowUpward)
+        ChatBar(
+            desk, look.copy(box = p.panel), "Напиши або скажи, що зробити…", state.mic, state.micLevel, photo,
+            onClip = { pickFiles().takeIf { it.isNotEmpty() }?.let { f -> state.attach { f.map(::aiFile) } } }, onMic = state::talk,
+            modifier = Modifier.widthIn(max = 860.dp).fillMaxWidth(),
+            field = Modifier.focusRequester(focus).onPreviewKeyEvent { e ->
+                when {
+                    (e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.isShiftPressed -> { if (e.type == KeyEventType.KeyDown) desk.send(); true }
+                    e.key == Key.V && (e.isCtrlPressed || e.isMetaPressed) && e.type == KeyEventType.KeyDown -> pasted()?.let { state.attach(it); true } ?: false
+                    else -> false
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun Bubble(state: AppState, i: Int, l: ChatLine, look: AnswerLook, hands: Hands, focus: () -> Unit) {
+    val p = LocalPal.current
+    val desk = state.desk
+    if (l.mine || l.error) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), if (l.mine) Alignment.End else Alignment.Start) {
+        l.files.forEachIndexed { n, f -> FileChip(f, l.photos.getOrNull(n).takeIf { l.files.size == l.photos.size }, look, photo) }
+        if (l.text.isNotEmpty()) Box(Modifier.widthIn(max = 620.dp).clip(RoundedCornerShape(20.dp, 20.dp, if (l.mine) 6.dp else 20.dp, if (l.mine) 20.dp else 6.dp)).background(if (l.mine) p.accent else Color(0xFFB3261E)).padding(horizontal = 16.dp, vertical = 11.dp)) {
+            SelectionContainer { Text(if (l.error) tr(l.text) else l.text, color = if (l.mine) p.onAccent else Color.White, fontSize = 15.sp, lineHeight = 22.sp, fontFamily = if (p.cash) Onest else null) }
+        }
+    } else Column(Modifier.widthIn(max = 720.dp), Arrangement.spacedBy(10.dp)) {
+        if (l.text.isNotEmpty()) Box(Modifier.then(if (l.text.length < 60) Modifier else Modifier.fillMaxWidth()).clip(RoundedCornerShape(24.dp, 24.dp, 24.dp, 6.dp)).background(p.panel).padding(horizontal = 20.dp, vertical = 16.dp)) {
+            SelectionContainer { RichAnswer(l.text, look, hands = hands) }
+        }
+        l.plan?.let { plan ->
+            PlanCard(plan, look.copy(box = p.panel), desk.fixing == i, desk.canUndo(i), { desk.confirm(i) }, { desk.decline(i) }, { desk.back(i) }, { d -> desk.draft = tr(doubtText(d)); focus() }, { desk.leaveIt() }, Modifier.widthIn(max = 520.dp))
         }
     }
 }

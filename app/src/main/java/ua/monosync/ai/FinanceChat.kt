@@ -10,7 +10,8 @@ import ua.monosync.core.ai.AiSub
 import ua.monosync.core.ai.AiTx
 import ua.monosync.core.ai.FinanceData
 import ua.monosync.data.AppSettings
-import ua.monosync.data.db.AppDatabase
+import ua.monosync.data.Repository
+import ua.monosync.data.db.isCash
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.bill
 import ua.monosync.data.db.cur
@@ -31,10 +32,18 @@ fun AppSettings.aiConfig(keys: Map<String, String>) = AiConfig(
     },
 )
 
-class RoomFinance(private val db: AppDatabase, private val main: Currency, private val about: suspend () -> Map<String, String> = { emptyMap() }) : FinanceData {
+class RoomFinance(private val repo: Repository, private val about: suspend () -> Map<String, String> = { emptyMap() }) : FinanceData {
+    private val db get() = repo.db
     override suspend fun status() = about() + ("categories" to db.categories().all().joinToString { it.name })
 
-    override suspend fun accounts() = db.accounts().all().filter { !it.hidden }.map { AiAccount(it.name, it.type ?: "card", it.balance, it.creditLimit, it.cur) }
+    override suspend fun accounts() = db.accounts().all().filter { !it.hidden }.let { l ->
+        val main = repo.settings.current().primaryAccountId
+        l.map { AiAccount(it.name, if (it.isCash) "cash" else it.type ?: "card", it.balance, it.creditLimit, it.cur, it.id, it.id == main, it.maskedPan?.takeLast(4)) }
+    }
+
+    override suspend fun categories() = db.categories().all().associate { it.name to it.id }
+    override suspend fun options() = repo.settings.current().options()
+    override suspend fun budgetCurrency() = repo.settings.current().budgetCur
 
     override suspend fun transactions(from: Long, to: Long): List<AiTx> {
         val accounts = db.accounts().all().associate { it.id to it.name }
@@ -43,7 +52,7 @@ class RoomFinance(private val db: AppDatabase, private val main: Currency, priva
             AiTx(
                 it.time, it.amount, currency(it.currency), it.description, cats[it.categoryId], accounts[it.accountId], it.comment, it.kind == Kind.TRANSFER,
                 parts = it.parts.entries.groupBy({ p -> cats[p.key] }, { p -> p.value }).mapValues { p -> p.value.sum() },
-                items = it.bill?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty(),
+                items = it.bill?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty(), id = it.id.toString(),
             )
         }
     }
@@ -58,6 +67,7 @@ class RoomFinance(private val db: AppDatabase, private val main: Currency, priva
     )
 
     override suspend fun budgets(): List<AiBudget> {
+        val main = repo.settings.current().budgetCur
         val from = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val spent = db.transactions().range(from, Long.MAX_VALUE).filter { it.kind == Kind.EXPENSE }.groupBy { it.cur }.mapValues { it.value.spentByCategory() }
         return db.categories().all().flatMap { c -> c.limits(main).map { (cur, v) -> AiBudget(c.name, v, spent[cur]?.get(c.id)?.first ?: 0, cur) } }

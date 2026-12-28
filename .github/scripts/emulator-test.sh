@@ -190,11 +190,11 @@ at "^Літера$" || adb shell input tap $(seek "^через ") ; sleep 3; sho
 at "^Літера$" || { echo "SUB ICONS MISSING"; exit 1; }
 echo "SUB ICONS OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 7
-adb shell input tap $(at "^Операції$"); sleep 3
+adb shell input tap $(at "^Фінанси$"); sleep 3
 adb shell input tap $(seek "^На картку Долар$"); sleep 3; shot move
 at "^Зараховано$" && at "^1 . = 48,78 ₴$" || { echo "TRANSFER CARDS MISSING"; exit 1; }
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 7
-adb shell input tap $(at "^Операції$"); sleep 3
+adb shell input tap $(at "^Фінанси$"); sleep 3
 adb shell input tap $(seek "^Поповнення «Відпустка»$"); sleep 5; shot jar-move
 at "^Поповнено$" && at "^46%$" || { echo "JAR MISSING IN TRANSFER"; exit 1; }
 adb shell am start -W -n $ACT --es open jars; sleep 4
@@ -234,7 +234,7 @@ C=$(at "^Біла$"); adb shell input swipe 280 ${C#* } 30 ${C#* } 300; sleep 1;
 at "^Готівка$" || { echo "CASH CHIP MISSING"; exit 1; }
 adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2
 adb shell am start -W -n $ACT; sleep 3
-adb shell input tap $(at "^Операції$"); sleep 3; shot cash-operations
+adb shell input tap $(at "^Фінанси$"); sleep 3; shot cash-operations
 grep -q "→ Готівка" $OUT/ui.xml || { adb shell uiautomator dump /sdcard/ui.xml; adb pull /sdcard/ui.xml $OUT/ui.xml; }
 grep -q "→ Готівка" $OUT/ui.xml || { echo "ATM NOT MOVED TO CASH"; exit 1; }
 adb shell am start -W -n $ACT --es confirm_account cash:UAH; sleep 4; shot cash-account
@@ -242,7 +242,7 @@ echo "CASH OK"
 # A MoneyGram top-up asks whether it was own cash.
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez moneygram true; sleep 12; shot cash-in
 adb shell input tap $(at "^Списати з готівки$"); sleep 3
-adb shell input tap $(at "^Операції$"); sleep 3; shot cash-in-done
+adb shell input tap $(at "^Фінанси$"); sleep 3; shot cash-in-done
 at "Готівка → |→ Чорна" || { echo "TOP-UP NOT MOVED FROM CASH"; exit 1; }
 echo "CASH IN OK"
 # Exchange with a PC: rows, edits, deletions, categories and budgets, both ways.
@@ -271,7 +271,7 @@ adb shell input tap $(seek "^Бюджет$"); sleep 3
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 5; shot wide-budget
 at "^лишилось$" || { echo "BUDGET LOST ON ROTATION"; exit 1; }
 adb shell input tap $(at "^Календар$"); sleep 2; shot wide-calendar
-adb shell input tap $(at "^Операції$"); sleep 3; shot wide-operations
+adb shell input tap $(at "^Фінанси$"); sleep 3; shot wide-operations
 adb shell input tap $(at "^Налаштування$"); sleep 3; shot wide-settings
 for look in "wide-card premium card" "wide-tiles premium tiles" "wide-classic classic tiles" "wide-bento bento tiles" "wide-glass glass tiles"; do
   set -- $look
@@ -291,7 +291,7 @@ for look in "phone-card premium card" "phone-glass glass tiles"; do
   sleep 9; shot $1
   adb shell input tap $(at "^Аналітика$"); sleep 3
   adb shell input tap $(at "^Бюджет$"); sleep 2; shot $1-budget
-  adb shell input tap $(at "^Операції$"); sleep 3; shot $1-operations
+  adb shell input tap $(at "^Фінанси$"); sleep 3; shot $1-operations
   timeout 20 adb shell pidof $PKG || { echo "WIDE CRASHED: $1"; adb logcat -b crash -d | tail -80; exit 1; }
 done
 adb shell wm size reset; adb shell wm density reset
@@ -321,6 +321,14 @@ adb shell uiautomator dump /sdcard/ai.xml && adb pull /sdcard/ai.xml $OUT/ai.xml
 adb shell input tap $(at "^Записати каву$"); sleep 4; shot ai-form
 adb shell uiautomator dump /sdcard/form.xml >/dev/null; adb shell cat /sdcard/form.xml | grep -q 'text="85' || { echo "CHAT BUTTON FAILED"; exit 1; }
 adb shell input keyevent BACK; sleep 2
+adb shell am start -W -n $ACT --es monosync.ai "купив\\ каву\\ за\\ 100"
+sleep 8; shot ai-plan
+adb shell input tap $(at "^(Так, все ок|Yes, all good)$"); sleep 3; shot ai-done
+at "^(Відмінити|Undo)$" || { echo "CHAT COMMAND FAILED"; exit 1; }
+adb shell input tap $(at "^(Список чатів|Chat list)$"); sleep 2; shot ai-chats
+adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 2
+adb shell input tap $(at "^(Фінанси|Finances)$"); sleep 3; shot ai-operation
+at "^SMOKE-CAFE$" || { echo "CHAT OPERATION NOT SAVED"; exit 1; }
 adb shell am start -W -n $ACT --es monosync.ai receipt
 sleep 12
 adb exec-out screencap -p > $OUT/receipt.png

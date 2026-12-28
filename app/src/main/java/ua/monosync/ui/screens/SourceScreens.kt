@@ -70,6 +70,7 @@ import ua.monosync.data.remote.NotionDataSource
 import ua.monosync.ui.Busy
 import ua.monosync.ui.NotionDiscovery
 import ua.monosync.ui.components.Group
+import ua.monosync.ui.components.LocalFinance
 import ua.monosync.ui.components.GroupDivider
 import ua.monosync.ui.components.NotionLogo
 import ua.monosync.ui.components.SectionLabel
@@ -84,7 +85,7 @@ import java.time.ZoneId
 fun SubScreenBar(title: String, onBack: () -> Unit, busy: Busy = Busy.Idle) {
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") } },
+        navigationIcon = { if (LocalFinance.current == null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") } },
         actions = {
             if (busy is Busy.Working) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(22.dp), strokeWidth = 2.5.dp)
         },
@@ -99,7 +100,7 @@ fun SubScreenWith(bar: @Composable () -> Unit, content: @Composable ColumnScope.
     Column(Modifier.fillMaxSize()) {
         bar()
         Column(
-            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).then(LocalFinance.current?.let { Modifier.padding(bottom = it) } ?: Modifier.navigationBarsPadding()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             content = content,
         )

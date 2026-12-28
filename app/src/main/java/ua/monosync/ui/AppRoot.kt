@@ -7,6 +7,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -32,13 +33,17 @@ import androidx.compose.runtime.key
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import ua.monosync.ui.components.FinanceMenu
+import ua.monosync.ui.components.LocalFinance
+import ua.monosync.ui.components.financePages
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.Settings
@@ -122,9 +127,10 @@ import ua.monosync.ui.screens.TransactionsScreen
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
+private const val FINANCE = "finance"
 private val tabs = listOf(
     Tab("home", "Головна", Icons.Outlined.Home, Icons.Rounded.Home),
-    Tab("transactions", "Операції", Icons.AutoMirrored.Outlined.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong),
+    Tab(FINANCE, "Фінанси", Icons.Outlined.AccountBalanceWallet, Icons.Rounded.AccountBalanceWallet),
     Tab("analytics", "Аналітика", Icons.Outlined.PieChart, Icons.Rounded.PieChart),
     Tab("settings", "Налаштування", Icons.Outlined.Settings, Icons.Rounded.Settings),
 )
@@ -191,27 +197,41 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
         }
     }
 
+    /** The page of "Фінанси" that is open, null outside of it. */
+    val money = route?.substringBefore('?')?.takeIf { r -> financePages.any { it.route == r } }
+    var lastMoney by rememberSaveable { mutableStateOf("transactions") }
+    LaunchedEffect(money) { if (money != null) lastMoney = money }
+    val tabRoute = if (money != null) FINANCE else route
+    val isTab = tabs.any { it.route == tabRoute }
+    // Only the state of a tab is kept: anything else would come back in place of the tab under it.
+    fun openTab(r: String) = nav.navigate(if (r == FINANCE) lastMoney else r) {
+        popUpTo(nav.graph.findStartDestination().id) { saveState = isTab }
+        launchSingleTop = true
+        restoreState = '?' !in r
+    }
+    fun go(r: String) = if (r == "settings" || financePages.any { it.route == r.substringBefore('?') }) openTab(r) else nav.navigate(r) { launchSingleTop = true }
+
     val navReady = nav.currentBackStackEntryAsState().value != null
     LaunchedEffect(deepLink, accounts, recent, navReady) {
         if (!navReady) return@LaunchedEffect
         when (deepLink) {
             is DeepLink.Account -> accounts.firstOrNull { it.id == deepLink.id }?.let { openAccountId = it.id; onDeepLinkHandled() }
             is DeepLink.Transaction -> recent.firstOrNull { it.id == deepLink.id }?.let { openTxId = it.id; onDeepLinkHandled() }
-            DeepLink.Subscriptions -> { nav.navigate("subscriptions") { launchSingleTop = true }; onDeepLinkHandled() }
-            is DeepLink.Inbox -> { vm.markInboxRead(deepLink.id); nav.navigate("inbox") { launchSingleTop = true }; onDeepLinkHandled() }
+            DeepLink.Subscriptions -> { go("subscriptions"); onDeepLinkHandled() }
+            is DeepLink.Inbox -> { vm.markInboxRead(deepLink.id); go("inbox"); onDeepLinkHandled() }
             is DeepLink.Open -> if (navReady) {
                 openTxId = null
                 when (deepLink.what) {
                     "add", "receipt" -> { scanNew = deepLink.what == "receipt"; pickNew = false; asked = scanNew; openTxId = null; newTxAt = System.currentTimeMillis() }
-                    "chat" -> nav.navigate(if (vm.aiReady()) "chat" else "ai") { launchSingleTop = true }
-                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "subscriptions", "drive", "settings" -> nav.navigate(deepLink.what) { launchSingleTop = true }
+                    "chat" -> go(if (vm.aiReady()) "chat" else "ai")
+                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "subscriptions", "drive", "settings" -> go(deepLink.what)
                 }
                 onDeepLinkHandled()
             }
             is DeepLink.Ask -> { 
                 vm.setAiKey("claude", "smoke")
                 if (deepLink.question == "receipt") vm.smokeReceipt { openTxId = it }
-                else { vm.setCash(mapOf(Currency.UAH to 248_055L)) {}; vm.askAi(deepLink.question); nav.navigate("chat") { launchSingleTop = true } }
+                else { vm.setCash(mapOf(Currency.UAH to 248_055L)) {}; vm.desk.ask(deepLink.question); go("chat") }
                 onDeepLinkHandled()
             }
             null -> Unit
@@ -223,26 +243,18 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
         Unit
     }
 
-    fun go(r: String) = nav.navigate(r) { launchSingleTop = true }
     var bankApps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
 
-    val isTab = tabs.any { it.route == route }
     val categoryCurrency = settings.budgetCur
 
     val glass = LocalLook.current.glass
     val glassBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
     // Sub-screens keep their parent tab selected: the glass bar reports index changes as taps.
-    val routeTab = tabs.indexOfFirst { it.route == route }
+    val routeTab = tabs.indexOfFirst { it.route == tabRoute }
     val lastTab = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     if (routeTab >= 0) lastTab.intValue = routeTab
     val tabIndex = androidx.compose.runtime.rememberUpdatedState(if (routeTab >= 0) routeTab else lastTab.intValue)
     val selectedTab = remember { { tabIndex.value } }
-
-    fun openTab(r: String) = nav.navigate(r) {
-        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
-    }
 
     val hasCards = remember(accounts) { homeCards(accounts, null).isNotEmpty() }
     /** The card shown on the home page is the one to add to, the form can still change it. */
@@ -261,6 +273,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             AppAction.Verb.CARD -> if (acc != null) openAccountId = acc.id else go("accounts")
             AppAction.Verb.BUDGET -> vm.setLimit(a.category, a.amount ?: 0, a.currency)
             AppAction.Verb.SYNC -> vm.syncMono()
+            AppAction.Verb.ASK -> vm.desk.ask(a.label)
             AppAction.Verb.OPEN -> when (val p = a.page.orEmpty()) {
                 "home", "analytics" -> openTab(p)
                 "operations" -> openTab("transactions")
@@ -276,7 +289,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val rail = wide && isTab && !glass
     val barColor = if (LocalLook.current.premium && settings.cashLook == Cash.CARD) Color(0xFF151918) else MaterialTheme.colorScheme.surfaceContainer
     Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    if (rail) SideRail(barColor, route) { openTab(it) }
+    if (rail) SideRail(barColor, tabRoute) { openTab(it) }
     Scaffold(
         // The glass home draws its wallpaper up to the edges and keeps clear of the camera itself.
         modifier = Modifier.weight(1f).then(
@@ -284,22 +297,20 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
         ),
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (isTab && !glass && !wide) {
+            if (isTab && !glass) Column {
+                AnimatedVisibility(money != null) {
+                    FinanceMenu(money ?: lastMoney, ::openTab, if (wide) Modifier.background(barColor).navigationBarsPadding() else Modifier, back = barColor)
+                }
+                if (wide) return@Column
                 val bento = LocalLook.current.bento
                 val cash = LocalLook.current.premium
                 val scheme = MaterialTheme.colorScheme
                 NavigationBar(containerColor = barColor) {
                     tabs.forEach { tab ->
-                        val selected = route == tab.route
+                        val selected = tabRoute == tab.route
                         NavigationBarItem(
                             selected = selected,
-                            onClick = {
-                                nav.navigate(tab.route) {
-                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { if (!selected) openTab(tab.route) },
                             icon = { Icon(if (selected) tab.selectedIcon else tab.icon, null) },
                             label = { FitText(tab.label) },
                             colors = if (bento) NavigationBarItemDefaults.colors(
@@ -323,14 +334,17 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             }
         },
     ) { outer ->
-        val padding = if (glass && isTab) PaddingValues(top = outer.calculateTopPadding(), bottom = outer.calculateBottomPadding() + 92.dp) else outer
+        val padding = if (glass && isTab) PaddingValues(top = outer.calculateTopPadding(), bottom = outer.calculateBottomPadding() + if (money != null && !wide) 152.dp else 92.dp) else outer
         Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize().then(
                 if (glass) Modifier.layerBackdrop(glassBackdrop).background(MaterialTheme.colorScheme.background) else Modifier,
             ),
         ) {
-        NavHost(nav, startDestination = "home") {
+        NavHost(
+            nav, startDestination = "home",
+            enterTransition = { fadeIn(tween(220)) }, exitTransition = { fadeOut(tween(140)) },
+        ) {
             composable("home") {
                 HomeScreen(
                     settings = settings,
@@ -448,30 +462,21 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 val driveStatus by vm.driveStatus.collectAsStateWithLifecycle()
                 SettingsScreen(
                     drive = drive, driveStatus = driveStatus, onDrive = { go("drive") },
-                    onBudgets = { go("budgets") },
                     onAskReceipt = { vm.setAskReceipt(it) },
                     settings = settings,
                     listenerEnabled = listener,
                     monoConnected = monoToken != null,
-                    accountsCount = accounts.count { !it.isJar },
                     contentPadding = padding,
                     onGrantListener = grantListener,
                     onMono = { go("banks") },
                     onNotion = { go("notion") },
                     onAi = { go("ai") },
                     aiConnected = settings.aiConfig(aiKeys).ready,
-                    onAccounts = { go("accounts") },
-                    onLoans = { go("loans") },
-                    onJars = { go("jars") },
-                    jarsCount = accounts.count { it.isJar && !it.hidden },
-                    onCategories = { go("categories") },
                     onLog = { go("log") },
                     onPc = { go("pc") },
                     pcName = pairing?.let { it.name.ifBlank { "ПК" } },
                     onErrors = { go("errors") },
                     onAppearance = { go("appearance") },
-                    onSubscriptions = { go("subscriptions") },
-                    subscriptionsCount = subscriptions.size,
                     onDynamicColor = { vm.setDynamicColor(it) },
                     onHomeStyle = { vm.setHomeStyle(it) },
                     onNotifyOnRecord = { vm.setNotifyOnRecord(it) },
@@ -556,25 +561,25 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onCreateTemplate = { page, cur -> vm.createNotionTemplate(page, cur) },
                 )
             }
-            composable("accounts") {
+            composable("accounts") { InFinance(padding) {
                 AccountsScreen(settings, accounts, onBack = { nav.popBackStack() }, onOpen = { openAccountId = it.id }, onAddCash = { cashFor = "" }, onBank = { go("banks") }, onOrder = { vm.reorderAccounts(it) })
-            }
-            composable("loans") {
+            } }
+            composable("loans") { InFinance(padding) {
                 val loans by vm.loans.collectAsStateWithLifecycle()
                 ua.monosync.ui.screens.LoansScreen(
                     loans.first, loans.second, accounts,
                     ua.monosync.common.LoanActions({ newLoan() }, { loanFor = it }, { vm.payLoan(it) }, { h -> newLoan(h.title, h.payment, h.currency, h.first, h.parts) }, { vm.saveLoan(ua.monosync.core.Loans.skip(it)) }),
                     onBack = { nav.popBackStack() },
                 )
-            }
-            composable("jars") {
+            } }
+            composable("jars") { InFinance(padding) {
                 val halfYear by vm.halfYear.collectAsStateWithLifecycle()
                 JarsScreen(accounts, halfYear, onBack = { nav.popBackStack() }, onTint = { a, skin -> vm.setCardPreset(a, skin) }, onOpen = { go("account/${android.net.Uri.encode(it.id)}") })
-            }
+            } }
             composable(
                 "budgets?cur={cur}&fill={fill}",
                 listOf(navArgument("cur") { type = NavType.IntType; defaultValue = 0 }, navArgument("fill") { type = NavType.BoolType; defaultValue = false }),
-            ) { entry ->
+            ) { entry -> InFinance(padding) {
                 val halfYear by vm.halfYear.collectAsStateWithLifecycle()
                 BudgetsScreen(
                     categories = categories, accounts = accounts, transactions = halfYear, main = settings.budgetCur,
@@ -582,8 +587,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onBack = { nav.popBackStack() }, onLimits = { c, l -> vm.setLimits(c, l) }, onLeave = { vm.sendLimits(it) },
                     onNewCategory = { go("categories") },
                 )
-            }
-            composable("categories") {
+            } }
+            composable("categories") { InFinance(padding) {
                 val rules by vm.rules.collectAsStateWithLifecycle()
                 CategoriesScreen(
                     categories = categories,
@@ -596,7 +601,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onUpdate = { vm.updateCategory(it) },
                     onDelete = { vm.deleteCategory(it) },
                 )
-            }
+            } }
             composable("ai") {
                 val aiModels by vm.aiModels.collectAsStateWithLifecycle()
                 androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadAiModels() }
@@ -615,11 +620,9 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 )
             }
             composable("chat") {
-                val lines by vm.chatLines.collectAsStateWithLifecycle()
-                val chatBusy by vm.chatBusy.collectAsStateWithLifecycle()
-                ChatScreen(aiProvider(settings.aiProvider).title, lines, chatBusy, accounts, ::act, onBack = { nav.popBackStack() }, onSend = { vm.askAi(it) }, onReset = { vm.resetChat() })
+                ChatScreen(aiProvider(settings.aiProvider).title, vm.desk, accounts, ::act, onBack = { nav.popBackStack() }, onFiles = { vm.attach(it) }, onSay = { vm.say(it) }, onSetup = { go("ai") })
             }
-            composable("banks") {
+            composable("banks") { InFinance(padding) {
                 val ebSession by vm.ebSession.collectAsStateWithLifecycle()
                 BanksScreen(
                     settings = settings,
@@ -640,7 +643,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                         onDismiss = { bankApps = null },
                     )
                 }
-            }
+            } }
             composable("ua/{source}") { entry ->
                 val source = entry.arguments?.getString("source")?.let { android.net.Uri.decode(it) } ?: return@composable
                 val pkg = source.removePrefix("app:").takeIf { source.startsWith("app:") }
@@ -691,7 +694,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onDisconnect = { vm.disconnectEb() },
                 )
             }
-            composable("subscriptions") {
+            composable("subscriptions") { InFinance(padding) {
                 SubscriptionsScreen(
                     settings = settings,
                     subscriptions = subscriptions,
@@ -705,7 +708,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     transactions = recent,
                     onAdd = { vm.markAsSubscription(it) },
                 )
-            }
+            } }
             composable("log") {
                 val log by vm.rawLog.collectAsStateWithLifecycle()
                 LogScreen(log, onBack = { nav.popBackStack() }, onClear = { vm.clearLog() })
@@ -718,16 +721,25 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             exit = fadeOut() + androidx.compose.animation.slideOutVertically { it },
             modifier = Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter),
         ) {
-            GlassTabBar(
-                backdrop = glassBackdrop,
-                tabs = tabs.map { GlassTab(it.label, it.selectedIcon) },
-                selected = selectedTab,
-                onSelect = { i -> if (isTab) tabs.getOrNull(i)?.let { if (it.route != route) openTab(it.route) } },
-                action = if (route == "home" || route == "transactions") Icons.Rounded.Add else null,
-                actionLabel = "Додати",
-                onAction = ::addTx,
-                modifier = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (wide) 6.dp else 12.dp).widthIn(max = if (wide) minOf(440, LocalConfiguration.current.screenWidthDp - 290).dp else 640.dp),
-            )
+            Column {
+                AnimatedVisibility(money != null && !wide) {
+                    FinanceMenu(money ?: lastMoney, ::openTab, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).widthIn(max = 640.dp), glassBackdrop)
+                }
+                GlassTabBar(
+                    backdrop = glassBackdrop,
+                    tabs = tabs.map { GlassTab(it.label, it.selectedIcon) },
+                    selected = selectedTab,
+                    onSelect = { i -> if (isTab) tabs.getOrNull(i)?.let { if (it.route != tabRoute) openTab(it.route) } },
+                    action = if (route == "home" || route == "transactions") Icons.Rounded.Add else null,
+                    actionLabel = "Додати",
+                    onAction = ::addTx,
+                    modifier = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (wide) 6.dp else 12.dp).widthIn(max = if (wide) minOf(440, LocalConfiguration.current.screenWidthDp - 290).dp else 640.dp),
+                )
+            }
+        }
+        if (glass && wide) androidx.compose.animation.AnimatedVisibility(money != null, Modifier.align(Alignment.BottomStart), enter = fadeIn(), exit = fadeOut()) {
+            val width = LocalConfiguration.current.screenWidthDp
+            FinanceMenu(money ?: lastMoney, ::openTab, Modifier.navigationBarsPadding().padding(start = 16.dp, bottom = 12.dp).width((width - minOf(440, width - 290) - 90).coerceAtLeast(180).dp), glassBackdrop)
         }
         }
     }
@@ -838,6 +850,11 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     } }
     cashFor?.let { id -> CashDialog(accounts.firstOrNull { it.id == id }, accounts, { vm.setCash(it) }, { cashFor = null }) }
 }
+
+/** A page that keeps its content above the menus of "Фінанси". */
+@Composable
+private fun InFinance(padding: PaddingValues, content: @Composable () -> Unit) =
+    androidx.compose.runtime.CompositionLocalProvider(LocalFinance provides padding.calculateBottomPadding(), content = content)
 
 @Composable
 private fun SideRail(color: Color, route: String?, onOpen: (String) -> Unit) {

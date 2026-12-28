@@ -10,8 +10,10 @@ class AiTool(val name: String, val description: String, val schema: JsonObject)
 typealias ToolRunner = suspend (name: String, input: JsonObject) -> String
 
 interface AiChat {
-    suspend fun ask(question: String, run: ToolRunner): String
-    fun reset()
+    suspend fun ask(question: String, photos: List<ByteArray> = emptyList(), run: ToolRunner): String
+
+    /** Starts over, optionally from questions and answers of an older chat. */
+    fun reset(turns: List<Pair<String, String>> = emptyList())
 }
 
 interface AiClient {
@@ -19,6 +21,9 @@ interface AiClient {
 
     /** One question, optionally about a JPEG, answered with a JSON object; null when the model did not finish. */
     fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray? = null): String?
+
+    /** Words from a WAV recording. */
+    fun hear(wav: ByteArray, lang: String): String = throw AiException(NO_VOICE)
 
     fun models(): List<String>
     fun close()
@@ -33,6 +38,8 @@ class AiProvider(
     val keyUrl: String?,
     val api: AiApi = AiApi.CHAT,
     val local: Boolean = false,
+    /** Model that turns speech into text; "chat" when the chat model does it itself. */
+    val voice: String? = null,
 ) {
     val custom get() = id == "custom"
     val needsKey get() = !local && !custom
@@ -47,13 +54,13 @@ val CLAUDE_MODELS = listOf(
 
 val AI_PROVIDERS = listOf(
     AiProvider("claude", "Claude", "https://api.anthropic.com", "https://platform.claude.com/settings/keys", AiApi.CLAUDE),
-    AiProvider("openai", "OpenAI (GPT)", "https://api.openai.com/v1", "https://platform.openai.com/api-keys", AiApi.RESPONSES),
-    AiProvider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "https://aistudio.google.com/apikey"),
+    AiProvider("openai", "OpenAI (GPT)", "https://api.openai.com/v1", "https://platform.openai.com/api-keys", AiApi.RESPONSES, voice = "gpt-transcribe"),
+    AiProvider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "https://aistudio.google.com/apikey", voice = "chat"),
     AiProvider("xai", "xAI Grok", "https://api.x.ai/v1", "https://console.x.ai"),
     AiProvider("deepseek", "DeepSeek", "https://api.deepseek.com", "https://platform.deepseek.com/api_keys"),
-    AiProvider("mistral", "Mistral", "https://api.mistral.ai/v1", "https://console.mistral.ai/api-keys"),
+    AiProvider("mistral", "Mistral", "https://api.mistral.ai/v1", "https://console.mistral.ai/api-keys", voice = "voxtral-mini-latest"),
     AiProvider("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "https://openrouter.ai/keys"),
-    AiProvider("groq", "Groq", "https://api.groq.com/openai/v1", "https://console.groq.com/keys"),
+    AiProvider("groq", "Groq", "https://api.groq.com/openai/v1", "https://console.groq.com/keys", voice = "whisper-large-v3-turbo"),
     AiProvider("qwen", "Qwen (Alibaba)", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "https://www.alibabacloud.com/help/en/model-studio/get-api-key"),
     AiProvider("kimi", "Kimi (Moonshot)", "https://api.moonshot.ai/v1", "https://platform.kimi.ai"),
     AiProvider("glm", "GLM (Z.ai)", "https://api.z.ai/api/paas/v4", "https://z.ai/manage-apikey/apikey-list"),
@@ -85,11 +92,16 @@ data class AiConfig(val provider: String, val key: String, val model: String, va
         checkUrl(base)
         return when (p.api) {
             AiApi.CLAUDE -> Claude(key, model, base)
-            AiApi.RESPONSES -> OpenAi(base, key, model, responses = true)
-            AiApi.CHAT -> OpenAi(base, key, model, responses = false)
+            AiApi.RESPONSES -> OpenAi(base, key, model, responses = true, voice = p.voice)
+            AiApi.CHAT -> OpenAi(base, key, model, responses = false, voice = p.voice)
         }
     }
 }
+
+/** Who listens: the chosen service, or another one the user already gave a key for. */
+fun voiceConfig(now: AiConfig, keys: Map<String, String>, models: Map<String, String>): AiConfig? =
+    now.takeIf { it.ready && aiProvider(it.provider).voice != null }
+        ?: AI_PROVIDERS.filter { it.voice != null }.map { AiConfig(it.id, keys[it.id].orEmpty(), models[it.id] ?: if (it.voice == "chat") "" else "-") }.firstOrNull { it.ready }
 
 /** Plain http would leak the key, so it is only allowed inside the home network. */
 internal fun checkUrl(url: String) {
@@ -110,4 +122,5 @@ internal const val TOO_MANY = "Забагато запитів до ШІ, спр
 internal const val NO_MODEL = "Ця модель недоступна з твоїм ключем, вибери іншу"
 internal const val REFUSED = "ШІ відмовився відповідати на це питання"
 internal const val TOO_LONG = "ШІ не впорався за кілька кроків, спробуй спитати простіше"
+const val NO_VOICE = "Цей сервіс ШІ не розпізнає голос. Додай ключ Gemini, OpenAI, Groq або Mistral"
 internal const val EMPTY = "ШІ нічого не відповів"

@@ -25,7 +25,7 @@ class TipWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
         if (!config.ready) return@withContext Result.success()
         try {
             val client = config.open()
-            val text = try { FinanceChat(client, RoomFinance(repo.db, repo.settings.current().budgetCur), rich = false).ask(question()) } finally { client.close() }
+            val text = try { FinanceChat(client, RoomFinance(repo), rich = false).ask(question()) } finally { client.close() }
             text.trim().trim('"', '«', '»', '*').take(300).takeIf { it.isNotBlank() }?.let {
                 repo.settings.setTip(it)
                 BalanceWidget.refresh(applicationContext)

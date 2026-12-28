@@ -1,5 +1,39 @@
 package ua.monosync.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import ua.monosync.ai.ReceiptPhoto
+import ua.monosync.ai.Voice
+import ua.monosync.ai.rememberVoice
+import ua.monosync.common.Arrive
+import ua.monosync.common.ChatBar
+import ua.monosync.common.ChatDesk
+import ua.monosync.common.ChatList
+import ua.monosync.common.ChatStart
+import ua.monosync.common.FileChip
+import ua.monosync.common.PlanCard
+import ua.monosync.common.Thinking
+import ua.monosync.common.doubtText
+import ua.monosync.core.ai.AiFile
+import ua.monosync.core.ai.ChatLine
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.text.font.FontWeight
@@ -27,22 +61,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -188,19 +216,20 @@ private fun ModelPicker(current: String, models: MainViewModel.AiModels, onModel
     if (shown.size > 30) Text("Показано 30 з ${shown.size}, звузь пошук", color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-private val suggestions = listOf(
-    "Скільки я витратив цього місяця й на що?",
-    "Порівняй цей місяць з минулим",
-    "Які підписки можна прибрати?",
-    "Де я можу зекономити?",
-)
+private val photo: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap? = { b ->
+    val o = android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }
+    android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, o)?.asImageBitmap()
+}
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(provider: String, lines: List<MainViewModel.ChatLine>, busy: Boolean, accounts: List<AccountEntity>, onAct: (AppAction) -> Unit, onBack: () -> Unit, onSend: (String) -> Unit, onReset: () -> Unit) {
-    var input by rememberSaveable { mutableStateOf("") }
-    val list = rememberLazyListState()
+fun ChatScreen(provider: String, desk: ChatDesk, accounts: List<AccountEntity>, onAct: (AppAction) -> Unit, onBack: () -> Unit, onFiles: (List<Uri>) -> Unit, onSay: (String) -> Unit, onSetup: () -> Unit) {
+    val list = remember(desk.id) { LazyListState(desk.lines.size) }
     val scheme = MaterialTheme.colorScheme
-    val look = AnswerLook(scheme.onSurface, scheme.onSurfaceVariant, scheme.primary, scheme.surfaceContainerHigh, LocalMoneyColors.current.warning, MaterialTheme.typography.bodyLarge.fontFamily)
+    val look = AnswerLook(
+        scheme.onSurface, scheme.onSurfaceVariant, scheme.primary, scheme.surfaceContainerHigh, LocalMoneyColors.current.warning, MaterialTheme.typography.bodyLarge.fontFamily,
+        ua.monosync.i18n.L10n.locale, ua.monosync.i18n.L10n::tr,
+    )
     val act by rememberUpdatedState(onAct)
     val hands = remember(accounts) {
         Hands(
@@ -209,53 +238,83 @@ fun ChatScreen(provider: String, lines: List<MainViewModel.ChatLine>, busy: Bool
             run = { act(it) },
         )
     }
-    LaunchedEffect(lines.size, busy) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size) }
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { SubScreenBar("Чат про фінанси", onBack) }
-            if (lines.isNotEmpty()) IconButton(onClick = onReset, enabled = !busy) { Icon(Icons.Rounded.Refresh, null) }
+    val known = remember(desk.id) { desk.lines.size }
+    val focus = remember { FocusRequester() }
+    val keys = LocalSoftwareKeyboardController.current
+    var chats by rememberSaveable { mutableStateOf(false) }
+    val (voice, listen) = rememberVoice(desk, onSay)
+    LaunchedEffect(Unit) { desk.load() }
+    LaunchedEffect(desk.id, desk.lines.size, desk.busy) { if (desk.lines.size > known || desk.busy) list.animateScrollToItem(desk.lines.size) }
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, ua.monosync.i18n.tr("Назад")) }
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text("ШІ-помічник", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                androidx.compose.material3.Text(provider, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1)
+            }
+            IconButton(onClick = onSetup) { Icon(Icons.Rounded.Tune, ua.monosync.i18n.tr("Налаштування ШІ")) }
+            if (desk.lines.isNotEmpty()) IconButton(onClick = { desk.fresh() }) { Icon(Icons.Rounded.Add, ua.monosync.i18n.tr("Новий чат")) }
+            IconButton(onClick = { keys?.hide(); chats = true }) { Icon(Icons.Rounded.Forum, ua.monosync.i18n.tr("Список чатів")) }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (lines.isEmpty()) item {
-                Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Спитай що завгодно про свої гроші. ШІ бачить картки, операції, категорії й підписки в застосунку. Те, що він читає для відповіді, надсилається в сервіс $provider.", color = scheme.onSurfaceVariant)
-                    suggestions.forEach { s ->
-                        AssistChip(onClick = { onSend(ua.monosync.i18n.tr(s)) }, label = { Text(s) })
-                    }
-                }
-            }
-            items(lines) { l ->
-                val rich = !l.mine && !l.error
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (l.mine) Arrangement.End else Arrangement.Start) {
-                    Surface(
-                        shape = RoundedCornerShape(if (rich) 26.dp else 20.dp),
-                        color = when { l.error -> scheme.errorContainer; l.mine -> scheme.primaryContainer; else -> scheme.surfaceContainerLow },
-                        modifier = if (rich) Modifier.widthIn(max = 620.dp).then(if (l.text.length < 40) Modifier else Modifier.fillMaxWidth()) else Modifier.widthIn(max = 320.dp),
-                    ) {
-                        SelectionContainer {
-                            if (rich) RichAnswer(l.text, look, Modifier.padding(horizontal = 18.dp, vertical = 16.dp), hands)
-                            else androidx.compose.material3.Text(l.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-                        }
-                    }
-                }
-            }
-            if (busy) item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text("Думаю…", color = scheme.onSurfaceVariant)
-                }
-            }
-            item { Spacer(Modifier.height(4.dp)) }
+        LazyColumn(Modifier.weight(1f).widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 14.dp), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (desk.lines.isEmpty()) item { ChatStart(desk, look.copy(box = scheme.surfaceContainerLow), provider, Modifier.padding(top = 14.dp)) }
+            itemsIndexed(desk.lines, key = { i, _ -> "${desk.id}/$i" }) { i, l -> Arrive(i >= known) { Bubble(desk, i, l, look, hands) { focus.requestFocus(); keys?.show() } } }
+            if (desk.busy) item("busy") { Thinking(look.copy(box = scheme.surfaceContainerLow)) }
+            item("end") { Spacer(Modifier.height(4.dp)) }
         }
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("Питання…") }, maxLines = 4, shape = RoundedCornerShape(24.dp),
+        AttachBar(desk, look, voice, listen, onFiles, onSay, Modifier.widthIn(max = 760.dp).padding(horizontal = 12.dp, vertical = 10.dp), Modifier.focusRequester(focus))
+    }
+    if (chats) ModalBottomSheet(onDismissRequest = { chats = false }) {
+        ChatList(desk, look, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { chats = false }
+    }
+}
+
+@Composable
+private fun AttachBar(desk: ChatDesk, look: AnswerLook, voice: Voice, listen: () -> Unit, onFiles: (List<Uri>) -> Unit, onSay: (String) -> Unit, modifier: Modifier, field: Modifier) {
+    val context = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    var shot by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let { onFiles(listOf(Uri.parse(it))) } }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(AiFile.MAX_FILES)) { if (it.isNotEmpty()) onFiles(it) }
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onFiles(it.take(AiFile.MAX_FILES)) }
+    fun snap() {
+        val uri = ReceiptPhoto.newFile(context)
+        shot = uri.toString()
+        runCatching { camera.launch(uri) }.onFailure { onSay("На телефоні немає застосунку камери") }
+    }
+    val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) snap() else onSay("Дозволь доступ до камери, щоб зробити фото") }
+    ChatBar(
+        desk, look, "Напиши або скажи…", voice.state, voice.level, photo, onClip = { menu = true }, onMic = listen, modifier = modifier, field = field,
+    ) {
+        DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(20.dp)) {
+            DropdownMenuItem({ Text("Камера") }, {
+                menu = false
+                if (context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) snap() else allow.launch(android.Manifest.permission.CAMERA)
+            }, leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) })
+            DropdownMenuItem({ Text("Галерея") }, { menu = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, leadingIcon = { Icon(Icons.Rounded.AddPhotoAlternate, null) })
+            DropdownMenuItem({ Text("Файл") }, { menu = false; runCatching { files.launch(arrayOf("*/*")) } }, leadingIcon = { Icon(Icons.Rounded.Description, null) })
+        }
+    }
+}
+
+@Composable
+private fun Bubble(desk: ChatDesk, i: Int, l: ChatLine, look: AnswerLook, hands: Hands, focus: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    if (l.mine || l.error) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), if (l.mine) Alignment.End else Alignment.Start) {
+        l.files.forEachIndexed { n, f -> FileChip(f, l.photos.getOrNull(n).takeIf { l.files.size == l.photos.size }, look, photo) }
+        if (l.text.isNotEmpty()) Surface(
+            shape = RoundedCornerShape(20.dp, 20.dp, if (l.mine) 6.dp else 20.dp, if (l.mine) 20.dp else 6.dp), modifier = Modifier.widthIn(max = 320.dp),
+            color = if (l.error) scheme.errorContainer else scheme.primaryContainer,
+        ) { SelectionContainer { androidx.compose.material3.Text(if (l.error) ua.monosync.i18n.tr(l.text) else l.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) } }
+    } else Column(Modifier.widthIn(max = 620.dp), Arrangement.spacedBy(10.dp)) {
+        if (l.text.isNotEmpty()) Surface(shape = RoundedCornerShape(24.dp, 24.dp, 24.dp, 6.dp), color = scheme.surfaceContainerLow, modifier = if (l.text.length < 40) Modifier else Modifier.fillMaxWidth()) {
+            SelectionContainer { RichAnswer(l.text, look, Modifier.padding(horizontal = 18.dp, vertical = 16.dp), hands) }
+        }
+        l.plan?.let { p ->
+            PlanCard(
+                p, look.copy(box = scheme.surfaceContainerLow), desk.fixing == i, desk.canUndo(i), { desk.confirm(i) }, { desk.decline(i) }, { desk.back(i) },
+                { d -> desk.draft = ua.monosync.i18n.tr(doubtText(d)); focus() }, { desk.leaveIt() }, Modifier.widthIn(max = 520.dp),
             )
-            Spacer(Modifier.size(8.dp))
-            FilledIconButton(onClick = { onSend(input); input = "" }, enabled = input.isNotBlank() && !busy) {
-                Icon(Icons.AutoMirrored.Rounded.Send, null)
-            }
         }
     }
 }

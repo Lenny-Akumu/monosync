@@ -16,7 +16,7 @@ data class AppAction(
     val category: String? = null,
     val currency: Currency? = null,
 ) {
-    enum class Verb { ADD, SCAN, OPERATIONS, CARD, BUDGET, SYNC, OPEN }
+    enum class Verb { ADD, SCAN, OPERATIONS, CARD, BUDGET, SYNC, OPEN, ASK }
 
     companion object {
         val PAGES = mapOf(
@@ -35,6 +35,7 @@ data class AppAction(
                 "budget" -> Verb.BUDGET
                 "sync" -> Verb.SYNC
                 "open" -> Verb.OPEN
+                "ask" -> Verb.ASK
                 else -> return null
             }
             val page = text("page")?.lowercase()
@@ -45,9 +46,10 @@ data class AppAction(
                 Verb.OPEN -> if (page !in PAGES) return null
                 Verb.BUDGET -> if (amount == null || category == null) return null
                 Verb.CARD -> if (account == null) return null
+                Verb.ASK -> if (text("label") == null) return null
                 else -> Unit
             }
-            val label = text("label", 40) ?: when (verb) {
+            val label = text("label", if (verb == Verb.ASK) 70 else 40) ?: when (verb) {
                 Verb.ADD -> "Додати операцію"
                 Verb.SCAN -> "Сканувати чек"
                 Verb.OPERATIONS -> "Показати операції"
@@ -55,6 +57,7 @@ data class AppAction(
                 Verb.BUDGET -> "Поставити ліміт"
                 Verb.SYNC -> "Синхронізувати"
                 Verb.OPEN -> PAGES.getValue(page!!)
+                Verb.ASK -> ""
             }
             return AppAction(
                 verb, label, page, account, text("kind")?.lowercase()?.takeIf { it == "expense" || it == "income" || it == "transfer" }, amount, text("name", 120), category,
