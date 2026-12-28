@@ -9,7 +9,9 @@ import ua.monosync.core.Currency
 import ua.monosync.core.Money
 import ua.monosync.core.ai.AppAction
 import ua.monosync.data.db.AccountEntity
+import ua.monosync.data.db.available
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.isJar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
