@@ -30,6 +30,19 @@ class LoansTest {
         assertTrue(s.done); assertEquals(null, s.next); assertEquals(1, s.ops.size); assertEquals(0, s.due(YearMonth.of(2026, 6)))
     }
 
+    @Test fun typedNumberWins() {
+        val ops = (3..12).map { LoanOp(day(it, 15), "Rozetka", 100_000, 980) }
+        val end = LocalDate.of(2026, 12, 20)
+        fun paid(l: Loan, more: List<LoanOp> = emptyList()) = Loans.all(listOf(l), ops + more, end).single().paidCount
+        val auto = tv.copy(before = 1)
+        assertEquals(10, paid(auto))
+        val typed = Loans.withPaid(auto.copy(marks = listOf(LoanMark(day(11, 1), 100_000))), 7, end)
+        assertEquals(7, paid(typed)); assertEquals(0, paid(Loans.withPaid(auto, 0, end)))
+        assertEquals(8, paid(typed, listOf(LoanOp(end.toEpochDay() + 5, "Rozetka", 100_000, 980))))
+        assertEquals(8, paid(typed.copy(marks = listOf(LoanMark(end.toEpochDay(), 100_000)))))
+        assertEquals(10, paid(Loans.withPaid(typed, null, end)))
+    }
+
     @Test fun twoLoansOfOneShop() {
         val ops = (3..5).flatMap { m -> listOf(LoanOp(day(m, 15), "Rozetka", 100_000, 980), LoanOp(day(m, 15), "Rozetka", 100_000, 980)) }
         assertEquals(listOf(3, 3), Loans.all(listOf(tv, tv.copy(id = "b")), ops, today).map { it.paidCount })

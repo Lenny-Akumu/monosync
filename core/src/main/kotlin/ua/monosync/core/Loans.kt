@@ -25,6 +25,8 @@ data class Loan(
     val parts: Boolean = true,
     /** Payments made before the ones seen in operations. */
     val before: Int = 0,
+    /** When [before] was typed: operations up to this day are already in it. */
+    val since: Long = 0,
     /** Keys of operations that pay it, see [SubscriptionDetector.key]. */
     val match: Set<String> = emptySet(),
     /** Payments noted by hand. */
@@ -74,6 +76,10 @@ object Loans {
 
     fun total(l: Loan): Long = (l.payment * l.count).let { t -> if (abs(t - l.sum) <= l.count * 100L) l.sum else t }
 
+    /** The user's own number of payments wins over the counted one; null goes back to counting. */
+    fun withPaid(l: Loan, paid: Int?, today: LocalDate): Loan =
+        if (paid == null) l.copy(before = 0, since = 0) else l.copy(before = paid.coerceIn(0, l.count), since = today.toEpochDay(), marks = emptyList())
+
     /** Equal monthly payment for a yearly [rate] in percent. */
     fun annuity(sum: Long, count: Int, rate: Double): Long {
         if (count <= 0) return 0
@@ -90,7 +96,7 @@ object Loans {
         val live = loans.filter { !it.gone }
         val mine = live.associate { it.id to ArrayList<LoanOp>() }
         ops.sortedBy { it.day }.forEach { op ->
-            live.filter { l -> op.currency == l.currency && op.key in l.match && op.day >= l.first - 20 && fits(l, op) && mine.getValue(l.id).sumOf { it.amount } + l.before * l.payment < total(l) - l.payment / 50 }
+            live.filter { l -> op.currency == l.currency && op.key in l.match && op.day >= l.first - 20 && (l.since == 0L || op.day > l.since) && fits(l, op) && mine.getValue(l.id).sumOf { it.amount } + l.before * l.payment < total(l) - l.payment / 50 }
                 .minWithOrNull(compareBy({ l -> mine.getValue(l.id).any { op.day - it.day < 20 } }, { abs(it.payment - op.amount) }))
                 ?.let { mine.getValue(it.id) += op }
         }

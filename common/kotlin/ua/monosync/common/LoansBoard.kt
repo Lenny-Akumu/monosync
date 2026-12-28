@@ -215,8 +215,8 @@ fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: Bo
     var own by remember { mutableStateOf(loan.payment > 0) }
     var rate by remember { mutableStateOf("") }
     var first by remember { mutableStateOf(LocalDate.ofEpochDay(loan.first).format(dates)) }
-    val seen = (state?.paidCount ?: 0) - loan.before
-    var paid by remember { mutableStateOf(state?.paidCount?.takeIf { it > 0 }?.toString() ?: "") }
+    val was = remember { state?.paidCount?.takeIf { it > 0 }?.toString() ?: "" }
+    var paid by remember { mutableStateOf(was) }
     var color by remember { mutableStateOf(loan.color?.let(Accent::parse)) }
 
     val n = count.toIntOrNull()?.takeIf { it in 1..600 }
@@ -255,7 +255,7 @@ fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: Bo
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             field("Перший платіж", first, "15.01.2027", Modifier.weight(1f)) { v -> first = v.filter { it.isDigit() || it in "./" }.take(10) }
-            field("Уже сплачено платежів", paid, "0", Modifier.weight(1f)) { paid = it.filter(Char::isDigit).take(3) }
+            field("Уже сплачено платежів", paid, if (loan.match.isEmpty()) "0" else look.tr("Порахує сам"), Modifier.weight(1f)) { paid = it.filter(Char::isDigit).take(3) }
         }
         if (pay != null && n != null) {
             val total = Loans.total(Loan("", "", cur, s ?: pay * n, pay, n, 0))
@@ -267,9 +267,9 @@ fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: Bo
         FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             look.button("Зберегти", ok) {
                 if (ok) onSave(
-                    loan.copy(
+                    (if (paid == was) loan else Loans.withPaid(loan.copy(count = n!!), paid.toIntOrNull(), LocalDate.now())).copy(
                         name = name.trim(), parts = parts, currency = cur, sum = s ?: (pay!! * n!!), count = n!!, payment = pay!!, first = day!!.toEpochDay(),
-                        before = ((paid.toIntOrNull() ?: 0) - seen).coerceIn(0, n), color = color?.let(Accent::hex),
+                        color = color?.let(Accent::hex),
                     ),
                 )
             }
