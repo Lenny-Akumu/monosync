@@ -82,6 +82,8 @@ data class Snapshot(
     val loans: Map<String, Loan> = emptyMap(),
     /** What the AI has learned about own categories, see [ua.monosync.core.ai.SortBook]. */
     val sorting: Map<String, String> = emptyMap(),
+    /** Icons chosen for categories, by name; empty in a patch takes the choice away. */
+    val catIcons: Map<String, String> = emptyMap(),
 ) {
     fun rev(): String = MessageDigest.getInstance("SHA-256").digest(syncJson.encodeToString(this).toByteArray()).joinToString("") { "%02x".format(it) }
 }
@@ -105,9 +107,11 @@ data class Patch(
     val loans: Map<String, Loan> = emptyMap(),
     /** What the AI has learned about own categories, see [ua.monosync.core.ai.SortBook]. */
     val sorting: Map<String, String> = emptyMap(),
+    /** Icons chosen for categories, by name; empty in a patch takes the choice away. */
+    val catIcons: Map<String, String> = emptyMap(),
 ) {
     val isEmpty get() = this == Patch()
-    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + moreBudgets.size + subs.size + unsubs.size + subInfo.size + subIcons.size + loans.size + sorting.size
+    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + moreBudgets.size + subs.size + unsubs.size + subInfo.size + subIcons.size + loans.size + sorting.size + catIcons.size
 }
 
 /** What the phone remembers of the last sync: which rows are the same and how both sides looked. */

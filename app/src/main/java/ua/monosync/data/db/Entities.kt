@@ -99,6 +99,8 @@ data class CategoryEntity(
     val sortOrder: Int = 0,
     /** Limits in other currencies: "978:6000,840:2000". */
     val moreBudgets: String? = null,
+    /** The chosen picture, see [ua.monosync.common.CatIcons]. */
+    val icon: String? = null,
 )
 
 fun CategoryEntity.limits(main: Currency): Map<Currency, Long> = buildMap {

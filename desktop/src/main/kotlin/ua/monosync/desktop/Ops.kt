@@ -3,6 +3,7 @@ package ua.monosync.desktop
 import kotlinx.coroutines.delay
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -37,6 +38,7 @@ import ua.monosync.common.ReceiptAsk
 import ua.monosync.common.ReceiptScan
 import ua.monosync.core.CashBox
 import ua.monosync.core.Currency
+import ua.monosync.common.CatIcons
 import ua.monosync.core.Mcc
 import ua.monosync.core.Money
 import ua.monosync.core.SubscriptionDetector
@@ -44,28 +46,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-fun categoryIcon(title: String): ImageVector = when (Mcc.groups.firstOrNull { it.title == title }?.key) {
-    "groceries" -> Icons.Rounded.LocalGroceryStore
-    "cafe" -> Icons.Rounded.LocalCafe
-    "taxi" -> Icons.Rounded.LocalTaxi
-    "transport" -> Icons.Rounded.DirectionsBus
-    "fuel" -> Icons.Rounded.LocalGasStation
-    "health" -> Icons.Rounded.LocalHospital
-    "clothes" -> Icons.Rounded.Checkroom
-    "fun" -> Icons.Rounded.SportsEsports
-    "digital" -> Icons.Rounded.Subscriptions
-    "mobile" -> Icons.Rounded.Smartphone
-    "utilities", "home" -> Icons.Rounded.Home
-    "travel" -> Icons.Rounded.Flight
-    "electronics" -> Icons.Rounded.Devices
-    "beauty" -> Icons.Rounded.Face
-    "education" -> Icons.Rounded.School
-    "pets" -> Icons.Rounded.Pets
-    "gifts" -> Icons.Rounded.Redeem
-    "transfers" -> Icons.Rounded.SwapHoriz
-    "cash" -> Icons.Rounded.LocalAtm
-    else -> Icons.Rounded.Category
-}
+fun AppState.catIcon(title: String) = CatIcons.of(db.catIcons[title], Mcc.groups.firstOrNull { it.title == title }?.key, title)
+fun AppState.categoryIcon(title: String): ImageVector = catIcon(title)?.image ?: Icons.Rounded.Category
 
 fun categoryTint(title: String): Color = groupTint(Mcc.groups.firstOrNull { it.title == title }?.key, title)
 
@@ -79,7 +61,7 @@ private fun TxAvatar(state: AppState, t: Tx, size: Dp) {
     val c = state.category(t)
     if (t.isTransfer) Avatar(Icons.Rounded.SwapHoriz, p.panel2, size, p.ink)
     else if (t.isIn) Avatar(Icons.Rounded.CallReceived, Color(0xFF0B7A37), size)
-    else Avatar(categoryIcon(c), categoryTint(c), size)
+    else Avatar(state.categoryIcon(c), categoryTint(c), size)
 }
 
 @Composable
@@ -428,12 +410,12 @@ private fun CategoriesBox(state: AppState, s: MonthSums, small: Boolean, modifie
                     list.forEach { (c, v) ->
                         val on = f.category == c
                         @Composable fun line(m: Modifier) = Box(m.height(6.dp).clip(CircleShape).background(p.panel2)) { Box(Modifier.fillMaxWidth(grown(v.toFloat() / max)).fillMaxHeight().clip(CircleShape).background(categoryTint(c))) }
-                        Row(
+                        ContextMenuArea(items = { listOf(MenuItem(tr("Змінити іконку"), Icons.Rounded.Edit) { state.editingIcon = c }) }) { Row(
                             Modifier.fillMaxWidth().height(tall).clip(RoundedCornerShape(14.dp)).background(if (on) p.panel2 else Color.Transparent)
                                 .tap { state.ops = f.copy(kind = "all", category = if (on) null else c, from = f.from ?: s.ym.atDay(1), to = f.to ?: s.ym.atEndOfMonth()) }.padding(horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (small) 9.dp else 12.dp),
                         ) {
-                            Avatar(categoryIcon(c), categoryTint(c), if (small) 24.dp else 34.dp)
+                            Avatar(state.categoryIcon(c), categoryTint(c), if (small) 24.dp else 34.dp)
                             if (small) {
                                 T(c, size = 13.sp, modifier = Modifier.width(92.dp)); line(Modifier.weight(1f))
                                 T(Money.formatShort(v, s.currency), size = 13.sp, weight = FontWeight.SemiBold)
@@ -441,7 +423,7 @@ private fun CategoriesBox(state: AppState, s: MonthSums, small: Boolean, modifie
                                 Row { T(c, modifier = Modifier.weight(1f)); T(Money.formatShort(v, s.currency), weight = FontWeight.SemiBold) }
                                 line(Modifier.padding(top = 7.dp).fillMaxWidth())
                             }
-                        }
+                        } }
                     }
                 }
             }

@@ -33,13 +33,21 @@ class MonoSyncApp : Application(), coil.ImageLoaderFactory {
         private set
     lateinit var drive: ua.monosync.data.DriveSync
         private set
+    lateinit var phoneAi: ua.monosync.ai.device.PhoneAi
+        private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_BACKGROUND) scope.launch(Dispatchers.IO) { phoneAi.model.unloadIfFree() }
+    }
 
     override fun onCreate() {
         super.onCreate()
         ua.monosync.i18n.L10n.init(this)
         ua.monosync.common.decodePicture = { b -> ua.monosync.ui.components.decodeAndroid(b) }
         repo = Repository(this, AppDatabase.create(this), Settings(this), Secrets(this))
+        phoneAi = ua.monosync.ai.device.PhoneAi(this, repo.settings, scope)
         repo.sorter.watch(scope)
         notion = NotionSync(repo)
         pc = PcSync(this, repo).also { it.watch(scope) }

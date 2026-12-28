@@ -18,3 +18,6 @@
 -dontwarn io.opentelemetry.**
 -dontwarn io.swagger.**
 -keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
+-keep class com.google.ai.edge.litertlm.** { *; }
+-dontwarn com.google.ai.edge.litertlm.**
+-dontwarn org.tensorflow.lite.**

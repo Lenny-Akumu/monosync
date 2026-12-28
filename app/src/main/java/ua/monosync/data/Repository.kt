@@ -616,9 +616,9 @@ class Repository(
             ?: group?.let { g -> cats.firstOrNull { it.groupKey == g.key }?.id }
     }
 
-    suspend fun addLocalCategory(name: String, budget: Long?, groupKey: String?): String {
+    suspend fun addLocalCategory(name: String, budget: Long?, groupKey: String?, icon: String? = null): String {
         val id = "user:" + java.util.UUID.randomUUID().toString()
-        db.categories().upsert(listOf(CategoryEntity(id, name.trim(), budget, groupKey, fromNotion = false, sortOrder = -1)))
+        db.categories().upsert(listOf(CategoryEntity(id, name.trim(), budget, groupKey, fromNotion = false, sortOrder = -1, icon = icon)))
         return id
     }
 

@@ -44,7 +44,8 @@ class Merge(
         val subIcons = LinkedHashMap<String, String>()
         val loans = LinkedHashMap<String, Loan>()
         val sorting = LinkedHashMap<String, String>()
-        fun done() = Patch(accounts, txs, renamed, removed, categories, dropped, budgets, moreBudgets, subs, unsubs, subInfo, subIcons, loans, sorting)
+        val catIcons = LinkedHashMap<String, String>()
+        fun done() = Patch(accounts, txs, renamed, removed, categories, dropped, budgets, moreBudgets, subs, unsubs, subInfo, subIcons, loans, sorting, catIcons)
     }
 
     private val outPhone = Out()
@@ -286,6 +287,12 @@ class Merge(
             if (v != p) outPhone.subIcons[k] = v
             if (v != c) outPc.subIcons[k] = v
         }
+        (phone.catIcons.keys + pc.catIcons.keys).forEach { k ->
+            val p = phone.catIcons[k].orEmpty(); val c = pc.catIcons[k].orEmpty()
+            val v = pick(p, c, state?.let { it.phone.catIcons[k].orEmpty() to it.pc.catIcons[k].orEmpty() }) { p.ifEmpty { c } } ?: return@forEach
+            if (v != p) outPhone.catIcons[k] = v
+            if (v != c) outPc.catIcons[k] = v
+        }
         (phone.sorting.keys + pc.sorting.keys).forEach { k ->
             val p = phone.sorting[k].orEmpty(); val c = pc.sorting[k].orEmpty()
             val v = pick(p, c, state?.let { it.phone.sorting[k].orEmpty() to it.pc.sorting[k].orEmpty() }) { p.ifEmpty { c } }?.ifEmpty { null } ?: return@forEach
@@ -333,7 +340,7 @@ internal fun Snapshot.plus(p: Patch, rows: Map<String, String>): Snapshot {
     return copy(
         accounts = acc.values.toList(), txs = list.values.toList(), categories = categories + p.categories - p.dropped,
         budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
-        subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans, sorting = sorting + p.sorting,
+        subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans, sorting = sorting + p.sorting, catIcons = (catIcons + p.catIcons).filterValues { it.isNotEmpty() },
     )
 }
 
@@ -348,6 +355,6 @@ internal fun Snapshot.take(p: Patch): Snapshot {
     return copy(
         accounts = acc.values.toList(), txs = list.values.toList(), removed = removed + p.removed - p.txs.mapTo(HashSet()) { it.id }, categories = categories + p.categories - p.dropped,
         budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 },
-        subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans, sorting = sorting + p.sorting,
+        subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans, sorting = sorting + p.sorting, catIcons = (catIcons + p.catIcons).filterValues { it.isNotEmpty() },
     )
 }

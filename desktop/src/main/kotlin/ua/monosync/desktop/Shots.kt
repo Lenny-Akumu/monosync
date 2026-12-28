@@ -37,6 +37,8 @@ object Shots {
         state.setLang("uk")
         state.loadDemo(); state.message = null
         state.updatePrefs { it.copy(snow = false) }
+        homeCurrency(state, out)
+        if (System.getProperty("shots.only") == "home") return
         val plan = Style.entries.flatMap { s -> listOf(Screen.HOME, Screen.OPS, Screen.CARDS, Screen.ANALYTICS, Screen.SETTINGS).map { s to it } }
         for ((style, screen) in plan) {
             state.setStyle(style); state.screen = screen; state.editing = null
@@ -195,6 +197,17 @@ object Shots {
     }
 
     /** What the AI is going to save, in every state and design. */
+    /** The page counts in the currency of the chosen card; icons follow the names. */
+    private fun homeCurrency(state: AppState, out: File) {
+        val card = state.homeCards.first { it.currency != 980 }
+        for (style in Style.entries) { state.setStyle(style); state.open(Screen.HOME); state.accountFilter = card.id; shot(state, File(out, "home-cur-${style.id}.png")) }
+        state.setStyle(Style.PREMIUM)
+        for (look in listOf(ua.monosync.common.Cash.CARD, ua.monosync.common.Cash.TILES)) { state.updatePrefs { it.copy(cash = look) }; state.accountFilter = card.id; shot(state, File(out, "home-cur-$look.png")) }
+        state.accountFilter = null
+        state.editingIcon = "Продукти"; shot(state, File(out, "icons.png")); state.editingIcon = null
+        state.setStyle(Style.CLASSIC)
+    }
+
     private fun plans(state: AppState, out: File) {
         val coffee = Step(Step.Verb.ADD, "expense", 10_000, name = "Starbucks", category = "Кафе", rows = listOf(Step.Row("Назва", "Starbucks", own = true), Step.Row("Рахунок", "Чорна", own = true), Step.Row("Категорія", "Кафе"), Step.Row("Дата", "1767000000000", time = true)))
         val limit = Step(Step.Verb.BUDGET, amount = 300_000, category = "Кафе", rows = listOf(Step.Row("Категорія", "Кафе")))

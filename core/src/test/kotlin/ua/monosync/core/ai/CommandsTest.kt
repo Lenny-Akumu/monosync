@@ -53,6 +53,11 @@ class CommandsTest {
         assertTrue("no account in USD" in why("add_operation", "amount" to 3, "currency" to "USD"))
     }
 
+    @Test fun forgivesTheCurrencyAfterTheName() {
+        run("add_operation", "kind" to "expense", "amount" to 100, "name" to "Starbucks", "account" to "Біла (UAH)").getOrThrow()
+        assertEquals("w", c.steps.single().account)
+    }
+
     @Test fun refusesNonsense() {
         why("add_operation", "amount" to 0); why("add_operation", "amount" to 1e12); why("add_operation", "amount" to "NaN")
         assertTrue("future" in why("add_operation", "amount" to 5, "date" to LocalDate.now().plusDays(3).toString()))

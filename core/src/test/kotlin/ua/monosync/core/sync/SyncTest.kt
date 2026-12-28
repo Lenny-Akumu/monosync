@@ -71,6 +71,16 @@ class SyncTest {
         assertEquals("own:2", w.phone.accounts[0].skin)
     }
 
+    @Test fun categoryIconsTravel() {
+        val w = world()
+        w.phone = w.phone.copy(catIcons = mapOf("Вейпи" to "vape"))
+        w.settle()
+        assertEquals("vape", w.pc.catIcons["Вейпи"])
+        w.pc = w.pc.copy(catIcons = emptyMap())
+        w.settle()
+        assertTrue(w.phone.catIcons.isEmpty())
+    }
+
     @Test fun tagsPhotosAndSortingTravel() {
         val w = world(listOf(tx("1", "a", 0, -100).copy(category = "Готівка")), listOf(tx("a", "a", 0, -100).copy(category = "Готівка")))
         w.settle()

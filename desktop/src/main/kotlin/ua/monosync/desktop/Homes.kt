@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ua.monosync.core.Currency
 import ua.monosync.core.Money
 import java.time.YearMonth
 
@@ -56,17 +57,37 @@ private fun SearchHeader(state: AppState, title: String, sub: String) {
 
 fun monthTitle() = java.time.format.DateTimeFormatter.ofPattern("LLLL", I18n.locale).format(YearMonth.now()).replaceFirstChar { it.uppercase() }
 
+/** Whose spending the main page counts: the currency of the chosen card until another one is picked. */
+@Composable
+internal fun rememberHomeCur(state: AppState): MutableState<Currency> {
+    val card = state.account(state.accountFilter)?.takeIf { !it.isJar } ?: state.homeCards.firstOrNull()
+    return remember(card?.id) { mutableStateOf(card?.let(state::cur) ?: Currency.UAH) }
+}
+
+@Composable
+internal fun HomeCurPills(state: AppState, on: MutableState<Currency>) {
+    val list = state.homeCards.map(state::cur).distinct().sortedBy { it.ordinal }
+    if (list.size > 1) CurrencyPills(list, on.value) { on.value = it }
+}
+
+@Composable
+private fun PanelHead(state: AppState, title: String, on: MutableState<Currency>) = Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    T(title, weight = FontWeight.SemiBold, size = 16.sp, modifier = Modifier.weight(1f))
+    HomeCurPills(state, on)
+}
+
 @Composable
 private fun ClassicHome(state: AppState) {
+    val cur = rememberHomeCur(state)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SearchHeader(state, "Головна", "${monthTitle()} · ${ua.monosync.core.Plural.uk(state.homeCards.size, "картка", "картки", "карток")}")
         CardsStrip(state, 300.dp, 180.dp)
         Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             RecentPanel(state, Modifier.weight(1.5f))
             Panel(Modifier.weight(1f)) {
-                T("Витрати за місяць", weight = FontWeight.SemiBold, size = 16.sp)
-                T(Money.format(rolled(state.spentIn(YearMonth.now()))), size = 28.sp, weight = FontWeight.Bold, modifier = Modifier.tap("Операції") { state.drill(OpsFilter.month(YearMonth.now(), currency = 980)) }.padding(vertical = 8.dp))
-                CategoryBars(state, YearMonth.now())
+                PanelHead(state, "Витрати за місяць", cur)
+                T(Money.format(rolled(state.spentIn(YearMonth.now(), cur.value.iso)), cur.value), size = 28.sp, weight = FontWeight.Bold, modifier = Modifier.tap("Операції") { state.drill(OpsFilter.month(YearMonth.now(), currency = cur.value.iso)) }.padding(vertical = 8.dp))
+                CategoryBars(state, YearMonth.now(), c = cur.value)
             }
         }
     }
@@ -81,13 +102,14 @@ private fun CardsStrip(state: AppState, w: androidx.compose.ui.unit.Dp, h: andro
 
 @Composable
 private fun BentoHome(state: AppState) {
+    val cur = rememberHomeCur(state)
     val p = LocalPal.current
-    val total = state.cards.filter { it.currency == 980 }.sumOf { it.available() }
+    val total = state.cards.filter { it.currency == cur.value.iso }.sumOf { it.available() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 T(monthTitle() + " ${YearMonth.now().year}", color = p.sub, size = 13.sp)
-                T(Money.format(rolled(total)), size = 52.sp, weight = FontWeight.Black)
+                T(Money.format(rolled(total), cur.value), size = 52.sp, weight = FontWeight.Black)
             }
             Btn("Картки", { state.open(Screen.CARDS) }, icon = Icons.Rounded.Edit)
             Spacer(Modifier.width(10.dp))
@@ -97,9 +119,9 @@ private fun BentoHome(state: AppState) {
         CardsStrip(state, 320.dp, 190.dp)
         Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Panel(Modifier.weight(1f).height(420.dp)) {
-                T("Витрати за рік", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 14.dp))
+                PanelHead(state, "Витрати за рік", cur)
                 val months = (11 downTo 0).map { YearMonth.now().minusMonths(it.toLong()) }
-                Bars(months.map { monthLabel(it) to state.spentIn(it) }, Modifier.fillMaxSize()) { state.drill(OpsFilter.month(months[it], currency = 980)) }
+                Bars(months.map { monthLabel(it) to state.spentIn(it, cur.value.iso) }, Modifier.fillMaxSize(), cur.value) { state.drill(OpsFilter.month(months[it], currency = cur.value.iso)) }
             }
             RecentPanel(state, Modifier.weight(1f), count = 7)
         }
@@ -108,13 +130,14 @@ private fun BentoHome(state: AppState) {
 
 @Composable
 private fun GlassHome(state: AppState) {
+    val cur = rememberHomeCur(state)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SearchHeader(state, "Огляд", "${monthTitle()} · ${ua.monosync.core.Plural.uk(state.homeCards.size, "картка", "картки", "карток")}")
         CardsStrip(state, 290.dp, 180.dp)
         Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             RecentPanel(state, Modifier.weight(1.4f), title = "Останні операції")
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Panel(Modifier.fillMaxWidth()) { T("Категорії", weight = FontWeight.SemiBold); CategoryBars(state, YearMonth.now(), 4) }
+                Panel(Modifier.fillMaxWidth()) { PanelHead(state, "Категорії", cur); CategoryBars(state, YearMonth.now(), 4, cur.value) }
                 state.jars.take(2).forEach { j -> Panel(Modifier.fillMaxWidth().tap(lift = true) { state.drill(OpsFilter(query = j.name)) }) { JarBody(state, j) } }
             }
         }

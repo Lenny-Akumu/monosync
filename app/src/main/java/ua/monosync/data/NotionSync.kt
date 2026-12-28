@@ -154,6 +154,7 @@ class NotionSync(private val repo: Repository) {
                     fromNotion = true,
                     sortOrder = i,
                     moreBudgets = known[r.id]?.moreBudgets ?: named[r.title.trim().lowercase()]?.moreBudgets,
+                    icon = known[r.id]?.icon ?: named[r.title.trim().lowercase()]?.icon,
                 )
             }
             if (cats.isNotEmpty()) {
@@ -189,7 +190,7 @@ class NotionSync(private val repo: Repository) {
         val targetId = same?.id ?: runCatching { createCategory(own.name, own.budget) }.getOrNull() ?: return null
         db.withTransaction {
             if (same == null) db.categories().upsert(listOf(own.copy(id = targetId, fromNotion = true)))
-            else if (own.moreBudgets != null && same.moreBudgets == null) db.categories().upsert(listOf(same.copy(moreBudgets = own.moreBudgets)))
+            else db.categories().upsert(listOf(same.copy(moreBudgets = same.moreBudgets ?: own.moreBudgets, icon = same.icon ?: own.icon)))
             db.transactions().remapCategory(own.id, targetId)
             db.rules().remap(own.id, targetId)
             db.categories().delete(own.id)

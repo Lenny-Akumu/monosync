@@ -227,6 +227,10 @@ adb shell input keyevent 4; sleep 1; adb shell input tap $(at "^Зберегти
 at "Вейпи, " || at ", Вейпи" || { echo "CATEGORIES NOT SAVED"; exit 1; }
 timeout 20 adb shell pidof $PKG || { echo "OPERATION CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
 echo "OPERATION OK"
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez vape true; sleep 8
+adb shell am start -W -n $ACT --es open categories; sleep 3; shot categories
+adb shell input tap $(at "^Вейпи$"); sleep 3; shot category-icons
+at "^Сигарети$" || { echo "CATEGORY ICONS MISSING"; exit 1; }
 # A credit: empty page, the form, the card with payments.
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open loans; sleep 8; shot loans-empty
 adb shell input tap $(at "^Додати$"); sleep 3; shot loan-form
@@ -367,6 +371,17 @@ at "^(Remove receipt|Прибрати чек)$" || { echo "RECEIPT DID NOT OPEN"
 adb shell input swipe 280 300 40 300 200; sleep 2; shot receipt-photo
 at "^(Receipt photo|Фото чека)$" || { echo "RECEIPT PHOTO MISSING"; exit 1; }
 echo "AI SMOKE PASSED"
+# The model inside the phone: a tiny one is downloaded, checked and asked.
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open ai; sleep 6; shot device-pick
+at "^(AI on the phone|ШІ на телефоні)$" || { adb shell input tap $(at "GPT, Gemini"); sleep 2; }
+adb shell input tap $(at "^(AI on the phone|ШІ на телефоні)$"); sleep 3; shot device-offer
+adb shell input tap $(at "^(Download, |Завантажити, )"); sleep 2
+adb shell input tap $(at "^(Download now|Завантажити зараз)$"); sleep 4; shot device-loading
+for i in $(seq 24); do sleep 10; at "^(Runs on|Працює на)" && break; done
+shot device-ready; adb logcat -d | grep -E "monosync|litert|FATAL|WM-Worker" | tail -40
+at "^(Runs on|Працює на)" || { echo "DEVICE AI FAILED"; exit 1; }
+adb logcat -d | grep "self test on CPU" || { echo "DEVICE AI SILENT"; exit 1; }
+echo "DEVICE AI PASSED"
 # The same through the sensor, swinging both ways.
 adb shell settings put global animator_duration_scale 1
 adb shell am force-stop ua.monosync.app.debug

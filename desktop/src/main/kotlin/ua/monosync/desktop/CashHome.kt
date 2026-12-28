@@ -89,7 +89,7 @@ private fun tintOf(state: AppState, a: Account): CardTint {
     else cardTint(state.cards.indexOfFirst { it.id == a.id }.coerceAtLeast(0))
 }
 
-private fun subsMonthly(state: AppState): Long = subscriptions(state.db).filter { it.currencyIso == 980 }.fold(0L) { sum, s ->
+private fun subsMonthly(state: AppState, c: Currency): Long = subscriptions(state.db).filter { it.currencyIso == c.iso }.fold(0L) { sum, s ->
     val cost = kotlin.math.abs(s.amountMinor)
     sum + when (s.period) { Period.WEEKLY -> cost * 52 / 12; Period.MONTHLY -> cost; Period.YEARLY -> cost / 12 }
 }
@@ -107,13 +107,15 @@ private fun TilesTop(state: AppState, sel: Account, cards: List<Account>) {
             Pill("Редагувати", Modifier.weight(1f)) { state.editing = sel }
         }
     }
-    val hasJars = state.jars.isNotEmpty()
+    val cur = rememberHomeCur(state)
+    val c = cur.value
+    val jars = state.jars.filter { it.currency == c.iso }
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        SpendPanel(state, Modifier.weight(1.35f).height(286.dp))
-        if (hasJars) Panel(Modifier.weight(1f).height(286.dp).tap(lift = true) { state.open(Screen.JARS) }, padding = 22.dp) {
-            TileHead("Банки", state.jars.filter { it.currency == 980 }.sumOf { it.balance }, Art.JAR)
+        SpendPanel(state, cur, Modifier.weight(1.35f).height(286.dp))
+        if (jars.isNotEmpty()) Panel(Modifier.weight(1f).height(286.dp).tap(lift = true) { state.open(Screen.JARS) }, padding = 22.dp) {
+            TileHead("Банки", jars.sumOf { it.balance }, c, Art.JAR)
             Spacer(Modifier.weight(1f))
-            state.jars.take(2).forEach { j ->
+            jars.take(2).forEach { j ->
                 Column(Modifier.padding(top = 12.dp)) {
                     Row { T(j.name, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); T(Money.formatShort(j.balance, state.cur(j)), weight = FontWeight.SemiBold) }
                     j.goal?.takeIf { it > 0 }?.let { g -> Line((j.balance.toFloat() / g).coerceIn(0f, 1f), Modifier.padding(top = 8.dp)) }
@@ -144,12 +146,12 @@ private fun TilesTop(state: AppState, sel: Account, cards: List<Account>) {
 }
 
 @Composable
-private fun TileHead(title: String, sum: Long, art: Art, sub: String? = null) {
+private fun TileHead(title: String, sum: Long, c: Currency, art: Art, sub: String? = null) {
     val p = LocalPal.current
     Row {
         Column(Modifier.weight(1f)) {
             T(title, weight = FontWeight.SemiBold, size = 15.sp)
-            Big(Money.formatShort(rolled(sum)), 34, Modifier.fillMaxWidth().padding(top = 6.dp))
+            Big(Money.formatShort(rolled(sum), c), 34, Modifier.fillMaxWidth().padding(top = 6.dp))
             sub?.let { T(it, color = p.sub, size = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
         }
         CashArt(art, Modifier.size(60.dp))
@@ -165,15 +167,20 @@ private fun Line(part: Float, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SpendPanel(state: AppState, modifier: Modifier, head: Boolean = true) {
+private fun SpendPanel(state: AppState, cur: MutableState<Currency>, modifier: Modifier, head: Boolean = true) {
+    val c = cur.value
     val now = YearMonth.now()
-    val budget = state.prefs.budgets.values.sum()
+    val budget = state.budgets(c).values.sum()
     Panel(modifier, padding = 22.dp) {
-        if (head) Box(Modifier.tap("Аналітика") { state.open(Screen.ANALYTICS) }) {
-            TileHead("Витрати за місяць", state.spentIn(now), Art.BARS, if (budget > 0) "з ${Money.formatShort(budget)} бюджету" else null)
-        } else T("Витрати за пів року", weight = FontWeight.SemiBold, size = 16.sp)
+        if (head) Row {
+            Box(Modifier.weight(1f).tap("Аналітика") { state.open(Screen.ANALYTICS) }) { TileHead("Витрати за місяць", state.spentIn(now, c.iso), c, Art.BARS, if (budget > 0) "з ${Money.formatShort(budget, c)} бюджету" else null) }
+            Box(Modifier.padding(start = 12.dp)) { HomeCurPills(state, cur) }
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            T("Витрати за пів року", weight = FontWeight.SemiBold, size = 16.sp, modifier = Modifier.weight(1f))
+            HomeCurPills(state, cur)
+        }
         val months = (5 downTo 0).map { now.minusMonths(it.toLong()) }
-        Bars(months.map { monthLabel(it) to state.spentIn(it) }, Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp)) { state.drill(OpsFilter.month(months[it], currency = 980)) }
+        Bars(months.map { monthLabel(it) to state.spentIn(it, c.iso) }, Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp), c) { state.drill(OpsFilter.month(months[it], currency = c.iso)) }
     }
 }
 
@@ -208,23 +215,26 @@ private fun CardTop(state: AppState, sel: Account, cards: List<Account>) {
         }
     }
     if (cards.size > 1) CardChoice(state, cards, sel)
-    val budget = state.prefs.budgets.values.sum()
-    val spent = state.spentIn(YearMonth.now())
+    val cur = rememberHomeCur(state)
+    val c = cur.value
+    val jars = state.jars.filter { it.currency == c.iso }
+    val budget = state.budgets(c).values.sum()
+    val spent = state.spentIn(YearMonth.now(), c.iso)
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        SmallTile(Modifier.weight(1f), Art.BARS, "Витрати", spent) { state.drill(OpsFilter.month(YearMonth.now(), currency = 980)) }
-        if (budget > 0) SmallTile(Modifier.weight(1f), Art.COIN, if (budget >= spent) "Лишилось" else "Понад бюджет", kotlin.math.abs(budget - spent)) { state.analyticsTab = 1; state.open(Screen.ANALYTICS) }
-        if (state.jars.isNotEmpty()) SmallTile(Modifier.weight(1f), Art.JAR, "Банки", state.jars.filter { it.currency == 980 }.sumOf { it.balance }) { state.open(Screen.JARS) }
-        SmallTile(Modifier.weight(1f), Art.CALENDAR, "Підписки", remember(state.db) { subsMonthly(state) }) { state.open(Screen.SUBS) }
+        SmallTile(Modifier.weight(1f), Art.BARS, "Витрати", spent, c) { state.drill(OpsFilter.month(YearMonth.now(), currency = c.iso)) }
+        if (budget > 0) SmallTile(Modifier.weight(1f), Art.COIN, if (budget >= spent) "Лишилось" else "Понад бюджет", kotlin.math.abs(budget - spent), c) { state.analyticsTab = 1; state.open(Screen.ANALYTICS) }
+        if (jars.isNotEmpty()) SmallTile(Modifier.weight(1f), Art.JAR, "Банки", jars.sumOf { it.balance }, c) { state.open(Screen.JARS) }
+        SmallTile(Modifier.weight(1f), Art.CALENDAR, "Підписки", remember(state.db, c) { subsMonthly(state, c) }, c) { state.open(Screen.SUBS) }
     }
-    SpendPanel(state, Modifier.fillMaxWidth().height(230.dp), head = false)
+    SpendPanel(state, cur, Modifier.fillMaxWidth().height(230.dp), head = false)
 }
 
 @Composable
-private fun SmallTile(modifier: Modifier, art: Art, title: String, sum: Long, onClick: () -> Unit) {
+private fun SmallTile(modifier: Modifier, art: Art, title: String, sum: Long, c: Currency, onClick: () -> Unit) {
     val p = LocalPal.current
     Panel(modifier.tap(title, lift = true, onClick = onClick), padding = 18.dp) {
         CashArt(art, Modifier.size(54.dp))
         T(title, color = p.sub, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
-        Big(Money.formatShort(rolled(sum), Currency.UAH), 27, Modifier.fillMaxWidth().padding(top = 3.dp))
+        Big(Money.formatShort(rolled(sum), c), 27, Modifier.fillMaxWidth().padding(top = 3.dp))
     }
 }

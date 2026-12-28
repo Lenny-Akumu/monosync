@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) Updater.launchAutoCheck(this, start = true)
         if (BuildConfig.DEBUG) {
             // Debug: glass is selectable; emulator tests force a style via an extra.
             HomeStyle.glassReady = true

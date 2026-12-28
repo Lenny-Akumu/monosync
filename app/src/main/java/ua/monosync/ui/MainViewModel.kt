@@ -473,14 +473,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun observeTx(id: Long) = repo.observeTx(id)
     fun setDynamicColor(v: Boolean) = viewModelScope.launch { repo.settings.setDynamicColor(v) }
     fun setNotifyOnRecord(v: Boolean) = viewModelScope.launch { repo.settings.setNotifyOnRecord(v) }
-    fun createCategory(name: String, budget: Long?, groupKey: String?, onCreated: (String) -> Unit = {}) = work("Створюю категорію…") {
+    fun createCategory(name: String, budget: Long?, groupKey: String?, icon: String? = null, onCreated: (String) -> Unit = {}) = work("Створюю категорію…") {
         val clean = name.trim()
         val id = if (notion.canWriteCategories()) {
             val pageId = notion.createCategory(clean, budget)
-            repo.db.categories().upsert(listOf(CategoryEntity(pageId, clean, budget, groupKey, fromNotion = true, sortOrder = -1)))
+            repo.db.categories().upsert(listOf(CategoryEntity(pageId, clean, budget, groupKey, fromNotion = true, sortOrder = -1, icon = icon)))
             pageId
         } else {
-            repo.addLocalCategory(clean, budget, groupKey)
+            repo.addLocalCategory(clean, budget, groupKey, icon)
         }
         onCreated(id)
         _message.value = "Категорію «$clean» створено"
@@ -612,7 +612,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _aiModels.value = AiModels(loading = true)
             val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
             // The model is not picked yet, so only the address and the key matter.
-            if (config.provider == "claude" || !config.copy(model = "-").ready) { _aiModels.value = AiModels(); return@launch }
+            if (config.provider == "claude" || ua.monosync.core.ai.aiProvider(config.provider).device || !config.copy(model = "-").ready) { _aiModels.value = AiModels(); return@launch }
             _aiModels.value = try {
                 AiModels(withContext(Dispatchers.IO) { config.open().run { try { models() } finally { close() } } })
             } catch (e: CancellationException) {
@@ -632,6 +632,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _message.value = e.message
         }
     }
+
+    val phoneAi get() = app.phoneAi
 
     private suspend fun status(): Map<String, String> = repo.settings.current().let { s ->
         fun time(ms: Long) = if (ms <= 0) "never" else java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().take(16)

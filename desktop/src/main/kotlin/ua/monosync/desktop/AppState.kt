@@ -124,6 +124,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             askPeriod -> askPeriod = false
             editingJar != null -> editingJar = null
             editingLoan != null -> editingLoan = null
+            editingIcon != null -> editingIcon = null
             editingSub != null -> editingSub = null
             addSub -> addSub = false
             editing != null -> editing = null
@@ -134,7 +135,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun goForward() {
         track(spot)
-        if (askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || editingSub != null || addSub || editing != null || draft != null || cashQuestion() != null) return
+        if (askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null || cashQuestion() != null) return
         next.removeLastOrNull()?.let { past.addLast(spot); show(it) }
     }
 
@@ -348,6 +349,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun toggleSub(t: Tx) = updateDb { d -> SubscriptionDetector.key(t.description).let { k -> d.copy(subs = if (k in d.subs) d.subs - k else d.subs + k) } }
 
+    var editingIcon by mutableStateOf<String?>(null)
+    fun setCatIcon(name: String, icon: String?) = updateDb { d -> d.copy(catIcons = if (icon == null) d.catIcons - name else d.catIcons + (name to icon)) }
     var editingSub by mutableStateOf<SubRow?>(null)
     var addSub by mutableStateOf(false)
     var cardOn by mutableStateOf<String?>(null)
@@ -878,7 +881,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             val res = runCatching { Updater.latest() }
             val r = res.getOrNull()
             if (r != null && r.code > Updater.version!!) {
-                if (update !is UpdateState.Available) updateHidden = false
+                if ((update as? UpdateState.Available)?.release?.code != r.code) updateHidden = false
                 update = UpdateState.Available(r)
             } else if (!quiet) update = if (res.isFailure) UpdateState.Failed("Не вдалося перевірити оновлення") else UpdateState.Latest
         }

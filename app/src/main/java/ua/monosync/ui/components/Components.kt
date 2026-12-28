@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ua.monosync.common.CatIcons
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
 import ua.monosync.data.db.AccountEntity
@@ -96,36 +97,13 @@ import java.util.Locale
 
 val Uk: Locale get() = ua.monosync.i18n.L10n.locale
 
-fun iconForGroup(key: String?): ImageVector = when (key) {
-    "groceries" -> Icons.Rounded.LocalGroceryStore
-    "cafe" -> Icons.Rounded.LocalCafe
-    "taxi" -> Icons.Rounded.LocalTaxi
-    "transport" -> Icons.Rounded.DirectionsBus
-    "fuel" -> Icons.Rounded.LocalGasStation
-    "health" -> Icons.Rounded.LocalHospital
-    "clothes" -> Icons.Rounded.Checkroom
-    "fun" -> Icons.Rounded.SportsEsports
-    "digital" -> Icons.Rounded.Subscriptions
-    "mobile" -> Icons.Rounded.Smartphone
-    "utilities" -> Icons.Rounded.Home
-    "travel" -> Icons.Rounded.Flight
-    "home" -> Icons.Rounded.Home
-    "electronics" -> Icons.Rounded.Devices
-    "beauty" -> Icons.Rounded.Face
-    "education" -> Icons.Rounded.School
-    "pets" -> Icons.Rounded.Pets
-    "gifts" -> Icons.Rounded.Redeem
-    "transfers" -> Icons.Rounded.SwapHoriz
-    "cash" -> Icons.Rounded.LocalAtm
-    "bills" -> Icons.Rounded.Receipt
-    "energy" -> Icons.Rounded.Bolt
-    else -> Icons.Rounded.Category
-}
+fun CategoryEntity.art() = CatIcons.of(icon, groupKey, name)
+fun CategoryEntity.image(): ImageVector = art()?.image ?: Icons.Rounded.Category
 
 fun iconFor(tx: TransactionEntity, category: CategoryEntity?): ImageVector = when (tx.kind) {
     Kind.INCOME -> Icons.Rounded.Payments
     Kind.TRANSFER -> Icons.Rounded.SwapHoriz
-    else -> if (category != null) iconForGroup(category.groupKey) else Icons.Rounded.AttachMoney
+    else -> if (category != null) category.image() else Icons.Rounded.AttachMoney
 }
 
 @Composable

@@ -108,6 +108,7 @@ data class Db(val accounts: List<Account> = emptyList(), val txs: List<Tx> = emp
     val subIcons: Map<String, String> = emptyMap(),
     val loans: Map<String, ua.monosync.core.Loan> = emptyMap(),
     val sorting: Map<String, String> = emptyMap(),
+    val catIcons: Map<String, String> = emptyMap(),
     val id: String = java.util.UUID.randomUUID().toString())
 
 object Store {

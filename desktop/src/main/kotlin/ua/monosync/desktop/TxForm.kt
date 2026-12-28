@@ -152,7 +152,7 @@ private fun ReceiptPart(state: AppState, r: Receipt?, cur: Currency, main: Strin
         r.items.forEach { i ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val c = i.category ?: main
-                Avatar(categoryIcon(c ?: ""), categoryTint(c ?: ""), 22.dp)
+                Avatar(state.categoryIcon(c ?: ""), categoryTint(c ?: ""), 22.dp)
                 T(i.name, size = 13.sp, modifier = Modifier.weight(1f))
                 T(c ?: "Без категорії", color = p.sub, size = 12.sp)
                 T(Money.format(i.amount, r.currency ?: cur), size = 13.sp, weight = FontWeight.SemiBold)
@@ -182,6 +182,7 @@ fun CategoryPicker(state: AppState, picked: String?, tags: List<String>, auto: B
                 ) {
                     if (main) Icon(Icons.Rounded.Star, tr("Головна категорія"), tint = ink, modifier = Modifier.size(16.dp))
                     else if (on) Icon(Icons.Rounded.StarBorder, null, tint = ink, modifier = Modifier.size(18.dp).clip(CircleShape).tap("Зробити головною") { SortBook.lead(picked, tags, c).let { onPick(it.first, it.second) } })
+                    else state.catIcon(c)?.let { Icon(it.image, null, tint = ink, modifier = Modifier.size(16.dp)) }
                     T(c, color = ink, size = 13.sp, weight = FontWeight.Medium)
                 }
             }

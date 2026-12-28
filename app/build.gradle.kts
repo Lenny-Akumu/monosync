@@ -73,12 +73,23 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES,LICENSE*,NOTICE*,INDEX.LIST}"
+        // The NPU drivers load these libraries by path.
+        jniLibs.useLegacyPackaging = true
+        jniLibs.pickFirsts += "**/libLiteRt.so"
+        jniLibs.excludes += listOf("Prepare", "Gpu", "Dsp", "V73", "V75").flatMap { listOf("**/libQnn$it*.so", "**/libQnnHtp$it*.so") } + "**/libLiteRtCompilerPlugin*.so" + "**/armeabi-v7a/libLiteRt*.so"
         resources.excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     }
 }
 
+// The on-device AI on x86 is only for the emulator test.
+androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { it.packaging.jniLibs.excludes.add("**/x86_64/lib*[lL]ite*.so") }
+
+// The newer library is only for running: this compiler cannot inline from it.
+configurations.configureEach { if (name.endsWith("CompileClasspath")) resolutionStrategy.force("org.jetbrains.kotlin:kotlin-stdlib:2.1.0") }
+
 kotlin {
-    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+    // LiteRT-LM is compiled by a newer Kotlin.
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17); freeCompilerArgs.add("-Xskip-metadata-version-check") }
 }
 
 dependencies {
@@ -116,5 +127,10 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-gif:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0") { exclude("com.google.ai.edge.litert", "litert-api") }
+    implementation("com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.5.0")
+    implementation("com.google.ai.edge.litert:litert-npu-runtime-qualcomm:2.5.0")
+    implementation("com.qualcomm.qti:qnn-runtime:2.50.0")
 }

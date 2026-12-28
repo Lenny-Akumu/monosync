@@ -107,7 +107,7 @@ internal fun BudgetSetup(state: AppState, c: Currency) {
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Panel(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
-                    LazyColumn(Modifier.weight(1f)) { items(names, { "${c.iso} $it" }) { LimitRow(it, limits[it] ?: 0, usual[it] ?: 0, scale, c, wide) { v -> state.setBudget(it, v, c) } } }
+                    LazyColumn(Modifier.weight(1f)) { items(names, { "${c.iso} $it" }) { LimitRow(state, it, limits[it] ?: 0, usual[it] ?: 0, scale, c, wide) { v -> state.setBudget(it, v, c) } } }
                 }
                 if (wide) Column(Modifier.width(330.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) { Total(state, c, limits); Others(state, c, Modifier.weight(1f)) }
             }
@@ -141,12 +141,12 @@ private fun CurrencySwitch(state: AppState, c: Currency) {
 }
 
 @Composable
-private fun LimitRow(name: String, limit: Long, usual: Long, scale: Long, c: Currency, wide: Boolean, onLimit: (Long) -> Unit) {
+private fun LimitRow(state: AppState, name: String, limit: Long, usual: Long, scale: Long, c: Currency, wide: Boolean, onLimit: (Long) -> Unit) {
     val p = LocalPal.current
     var drag by remember { mutableStateOf<Long?>(null) }
     val v = drag ?: limit
     Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(categoryTint(name)), contentAlignment = Alignment.Center) { Icon(categoryIcon(name), null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+        Box(Modifier.size(44.dp).clip(CircleShape).background(categoryTint(name)).tap("Змінити іконку") { state.editingIcon = name }, contentAlignment = Alignment.Center) { Icon(state.categoryIcon(name), null, tint = Color.White, modifier = Modifier.size(22.dp)) }
         Column(Modifier.width(if (wide) 170.dp else 130.dp)) {
             T(name, size = 15.sp, weight = FontWeight.SemiBold)
             T(if (usual > 0) "зазвичай ${Money.formatShort(usual, c)}" else "витрат не було", color = p.sub, size = 12.sp)

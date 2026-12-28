@@ -84,6 +84,8 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -142,7 +144,8 @@ import ua.monosync.i18n.tr
 import ua.monosync.ui.components.Text
 import ua.monosync.ui.components.Uk
 import ua.monosync.ui.components.dayOf
-import ua.monosync.ui.components.iconForGroup
+import ua.monosync.ui.components.art
+import ua.monosync.ui.components.image
 import ua.monosync.ui.components.isWide
 import ua.monosync.ui.components.timeOf
 
@@ -185,7 +188,7 @@ fun TransactionSheet(
     onDismiss: () -> Unit,
     budgetCurrency: Currency = Currency.UAH,
     notionCategories: Boolean = false,
-    onCreateCategory: (String, Long?, String?, (String) -> Unit) -> Unit = { _, _, _, _ -> },
+    onCreateCategory: (String, Long?, String?, String?, (String) -> Unit) -> Unit = { _, _, _, _, _ -> },
     onMarkSubscription: ((TransactionEntity) -> Unit)? = null,
     receipts: ReceiptTools = ReceiptTools(),
     sorting: SortTools = SortTools(),
@@ -295,6 +298,7 @@ fun TransactionSheet(
     val dim by animateFloatAsState(if (panel == null || panel == Panel.SUM) 1f else 0.42f, label = "dim")
     val view = LocalView.current
     var from by remember { mutableStateOf(Offset(0.85f, 0.4f)) }
+    val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val wide = isWide()
 
@@ -491,9 +495,10 @@ fun TransactionSheet(
 
     ModalBottomSheet(
         onDismissRequest = { close(initial.photo) }, sheetState = sheet, containerColor = scheme.surfaceContainerLow,
-        sheetMaxWidth = if (wide) 900.dp else 640.dp, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = panel == null),
+        sheetMaxWidth = if (wide) 900.dp else 640.dp, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
     ) {
-        BackHandler(panel != null) { panel = null }
+        // The sheet reads its own back setting only once, when it opens.
+        BackHandler { if (panel != null) panel = null else scope.launch { sheet.hide() }.invokeOnCompletion { close(initial.photo) } }
         val body: @Composable () -> Unit = {
             AnimatedContent(panel, transitionSpec = { (slideInVertically(tween(260)) { it / 5 } + fadeIn(tween(200))) togetherWith fadeOut(tween(90)) }, label = "panel") { p -> if (p == null) tiles() else open(p) }
         }
@@ -518,7 +523,7 @@ fun TransactionSheet(
     if (addCash) CashDialog(null, accounts, { sums -> onAddCash(sums) { accountId = it; panel = null } }, { addCash = false })
     if (newCategory) CategoryDialog(
         initial = null, currency = budgetCurrency, toNotion = notionCategories,
-        onSave = { name, budget, group -> onCreateCategory(name, budget, group) { id -> if (id != categoryId && id !in tags) tap(id) } },
+        onSave = { name, budget, group, icon -> onCreateCategory(name, budget, group, icon) { id -> if (id != categoryId && id !in tags) tap(id) } },
         onDelete = null, onDismiss = { newCategory = false },
     )
     if (pickDay) {
@@ -706,8 +711,8 @@ private fun CategoryPanel(
                             ) {
                                 when {
                                     c == null -> Icon(Icons.Rounded.Add, null, modifier = Modifier.size(25.dp))
-                                    c.groupKey == null -> Text(c.name.trim().take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge)
-                                    else -> Icon(iconForGroup(c.groupKey), null, tint = Color.White, modifier = Modifier.size(25.dp))
+                                    c.art() == null -> Text(c.name.trim().take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge)
+                                    else -> Icon(c.image(), null, tint = Color.White, modifier = Modifier.size(25.dp))
                                 }
                             }
                             if (state > 0) Box(Modifier.align(Alignment.TopEnd).offset(5.dp, (-3).dp).size(24.dp).clip(CircleShape).background(scheme.surfaceContainerLow).padding(2.dp).clip(CircleShape).background(scheme.primary), contentAlignment = Alignment.Center) {

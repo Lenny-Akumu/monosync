@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import ua.monosync.common.*
+import ua.monosync.core.Currency
 import ua.monosync.core.Money
 import java.time.YearMonth
 import kotlin.math.abs
@@ -202,16 +203,41 @@ fun Bars(values: List<Pair<String, Long>>, modifier: Modifier = Modifier, curren
 fun monthLabel(ym: YearMonth) = java.time.format.DateTimeFormatter.ofPattern("LLL", I18n.locale).format(ym)
 
 @Composable
-fun CategoryBars(state: AppState, ym: YearMonth, limit: Int = 6) {
+fun CategoryBars(state: AppState, ym: YearMonth, limit: Int = 6, c: Currency = Currency.UAH) {
     val p = LocalPal.current
-    val cats = remember(state.db, ym, limit) { state.byCategory(ym).take(limit) }
+    val cats = remember(state.db, ym, limit, c) { state.byCategory(ym, c.iso).take(limit) }
     val max = (cats.maxOfOrNull { it.second } ?: 1L).coerceAtLeast(1)
     if (cats.isEmpty()) T("Витрат за цей місяць ще немає", color = p.sub)
-    cats.forEach { (c, v) ->
-        Column(Modifier.clip(RoundedCornerShape(10.dp)).tap { state.drill(OpsFilter.month(ym, "out", c, 980)) }.padding(vertical = 6.dp)) {
-            Row { T(c, size = 13.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f)); T(Money.format(v), size = 13.sp, color = p.sub) }
+    cats.forEach { (n, v) ->
+        Column(Modifier.clip(RoundedCornerShape(10.dp)).tap { state.drill(OpsFilter.month(ym, "out", n, c.iso)) }.padding(vertical = 6.dp)) {
+            Row { T(n, size = 13.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f)); T(Money.format(v, c), size = 13.sp, color = p.sub) }
             Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(p.panel2)) {
                 Box(Modifier.fillMaxWidth(grown(v.toFloat() / max)).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(p.accent))
+            }
+        }
+    }
+}
+
+@Composable
+fun IconDialog(state: AppState, name: String) {
+    val p = LocalPal.current
+    val close = { state.editingIcon = null }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { close() }, contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.padding(vertical = 16.dp).size(560.dp, 620.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Avatar(state.categoryIcon(name), categoryTint(name), 48.dp)
+                Column {
+                    T(name, size = 20.sp, weight = FontWeight.Bold)
+                    T("Іконка категорії", color = p.sub, size = 13.sp)
+                }
+            }
+            ua.monosync.common.CatIconGrid(state.catIcon(name)?.id, pickerInk(), p.accent, p.onAccent, Modifier.weight(1f)) { state.setCatIcon(name, it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Btn("Готово", close, primary = true)
+                if (name in state.db.catIcons) Btn("Повернути звичайну", { state.setCatIcon(name, null) })
             }
         }
     }

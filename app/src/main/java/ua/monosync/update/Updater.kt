@@ -58,9 +58,10 @@ object Updater {
 
     @Volatile private var lastAuto = 0L
 
-    fun launchAutoCheck(context: Context) {
+    /** Every start checks; coming back to an open app checks once in a while. */
+    fun launchAutoCheck(context: Context, start: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (now - lastAuto < 10 * 60_000L) return
+        if (now - lastAuto < if (start) 5_000L else 10 * 60_000L) return
         lastAuto = now
         val app = context.applicationContext
         scope.launch { check(quiet = true)?.let { UpdateWorker.notifyOnce(app, it) } }

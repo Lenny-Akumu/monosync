@@ -41,7 +41,7 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
     private suspend fun account(name: String?, currency: Currency?, jars: Boolean = false): AiAccount {
         val all = data.accounts()
         val fit = all.filter { jars || it.type != "jar" }
-        if (name != null) return AppAction.find(fit, name) { it.name } ?: AppAction.find(all, name) { it.name }?.let { fail("«${it.name}» is a jar: operations go to cards and cash") }
+        if (name != null) return AppAction.find(fit, name) { it.name } ?: AppAction.find(fit, name.substringBefore(" (")) { it.name } ?: AppAction.find(all, name) { it.name }?.let { fail("«${it.name}» is a jar: operations go to cards and cash") }
             ?: fail("no single account called «$name». Accounts: ${all.joinToString { it.name }}. Ask the user which one if it is not clear")
         val same = fit.filter { currency == null || it.currency == currency }
         return same.firstOrNull { it.main } ?: same.firstOrNull { it.type != "cash" } ?: same.firstOrNull() ?: fail("the user has no account in ${currency?.code ?: "any currency"}; ask which card to use or give the amount in its currency")

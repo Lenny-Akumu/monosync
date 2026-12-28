@@ -67,6 +67,7 @@ fun App(state: AppState) {
                     }
                 }
                 state.editing?.let { e -> state.account(e.id)?.let { CardEditor(state, it) } }
+                state.editingIcon?.let { IconDialog(state, it) }
                 state.editingSub?.let { SubDialog(state, it) }
                 if (state.addSub) AddSubDialog(state)
                 state.editingLoan?.let { l -> key(l.id) { LoanDialog(state, l) } }
@@ -119,7 +120,7 @@ fun main(args: Array<String>) {
         ) {
             LaunchedEffect(Unit) {
                 state.quit = { state.flush(); exitApplication() }
-                while (true) { state.checkUpdate(quiet = true); delay(6 * 3600_000L) }
+                while (true) { state.checkUpdate(quiet = true); delay(30 * 60_000L) }
             }
             window.minimumSize = java.awt.Dimension(1100, 700)
             LaunchedEffect(Unit) { snapshotFlow { state.spot }.collect(state::track) }

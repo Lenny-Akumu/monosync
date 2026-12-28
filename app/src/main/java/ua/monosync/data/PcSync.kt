@@ -268,6 +268,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                 val was = (charged.firstOrNull { SubscriptionDetector.root(SubscriptionDetector.key(it.description)) == root } ?: charged.singleOrNull())?.let { -it.amount }
                 s.key to SSub(s.name, s.amount, s.currency, s.period, s.dismissed, was)
             },
+            catIcons = cats.mapNotNull { c -> c.icon?.let { c.name.trim() to it } }.toMap(),
             subIcons = db.subscriptions().all().mapNotNull { s -> s.icon?.let { s.key to it } }.toMap(),
             loans = repo.allLoans().associateBy { it.id },
             sorting = repo.sorter.book.value.map,
@@ -316,6 +317,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
         }
         p.budgets.forEach { (n, v) -> limit(n, Currency.UAH, v) }
         p.moreBudgets.forEach { (k, v) -> Currency.byIso(k.substringBefore('|').toIntOrNull())?.let { limit(k.substringAfter('|'), it, v) } }
+        p.catIcons.forEach { (n, v) -> category(n).let { id -> db.categories().all().firstOrNull { it.id == id } }?.let { db.categories().upsert(listOf(it.copy(icon = v.ifEmpty { null }))) } }
 
         val rows = HashMap<String, String>()
         p.txs.forEach { t ->

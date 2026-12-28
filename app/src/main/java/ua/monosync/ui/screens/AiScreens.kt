@@ -112,6 +112,7 @@ fun AiScreen(
     connected: Boolean,
     hasKey: Boolean,
     models: MainViewModel.AiModels,
+    phone: ua.monosync.ai.device.PhoneAi,
     onBack: () -> Unit,
     onProvider: (String) -> Unit,
     onKey: (String?) -> Unit,
@@ -125,7 +126,10 @@ fun AiScreen(
     var picking by rememberSaveable { mutableStateOf(false) }
     val done = @Composable { Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) }
     SubScreen("ШІ-помічник", onBack) {
-        Hint("ШІ відповідає на питання про твої фінанси й розпізнає сповіщення банків, з якими не впорались правила. Вибери сервіс і встав свій ключ API. Запити оплачуються за тарифами сервісу.")
+        Hint(
+            if (provider.device) "ШІ відповідає на питання про твої фінанси, читає чеки й розпізнає сповіщення банків, з якими не впорались правила."
+            else "ШІ відповідає на питання про твої фінанси й розпізнає сповіщення банків, з якими не впорались правила. Вибери сервіс і встав свій ключ API. Запити оплачуються за тарифами сервісу.",
+        )
         if (connected) {
             Group {
                 SettingRow(
@@ -134,13 +138,13 @@ fun AiScreen(
                 )
                 GroupDivider()
                 SettingRow(
-                    Icons.Rounded.AutoAwesome, "Розпізнавати незнайомі сповіщення", "Текст сповіщення банку надсилається вибраному ШІ, якщо застосунок не зміг його прочитати",
+                    Icons.Rounded.AutoAwesome, "Розпізнавати незнайомі сповіщення", if (provider.device) "Сповіщення банку, яке застосунок не зміг прочитати, розбирає ШІ на телефоні" else "Текст сповіщення банку надсилається вибраному ШІ, якщо застосунок не зміг його прочитати",
                     trailing = { Switch(checked = settings.aiParse, onCheckedChange = onParse) },
                     onClick = { onParse(!settings.aiParse) },
                 )
                 GroupDivider()
                 SettingRow(
-                    Icons.Rounded.Category, "Розкладати по моїх категоріях", "ШІ вивчає створені тобою категорії й пропонує їх для схожих магазинів. Надсилаються назви магазинів, їхні типи й товари з чеків, без сум і рахунків",
+                    Icons.Rounded.Category, "Розкладати по моїх категоріях", if (provider.device) "ШІ на телефоні вивчає створені тобою категорії й пропонує їх для схожих магазинів" else "ШІ вивчає створені тобою категорії й пропонує їх для схожих магазинів. Надсилаються назви магазинів, їхні типи й товари з чеків, без сум і рахунків",
                     trailing = { Switch(checked = settings.aiSort, onCheckedChange = onSort) },
                     onClick = { onSort(!settings.aiSort) },
                 )
@@ -149,16 +153,17 @@ fun AiScreen(
         SectionLabel("Сервіс")
         Group {
             // Servers on this device make no sense on a phone.
-            (if (picking) AI_PROVIDERS.filter { !it.local && !it.device } else listOf(provider)).forEachIndexed { i, p ->
+            (if (picking) AI_PROVIDERS.filter { !it.local && (!it.device || ua.monosync.BuildConfig.SMOKE) } else listOf(provider)).forEachIndexed { i, p ->
                 if (i > 0) GroupDivider()
                 SettingRow(
-                    null, p.title, if (!picking) "GPT, Gemini, Grok, DeepSeek та інші: натисни, щоб вибрати" else if (p.custom) "Будь-який сервіс, сумісний з OpenAI" else null,
+                    null, p.title, if (p.device) PHONE_AI_PROMISE else if (!picking) "GPT, Gemini, Grok, DeepSeek та інші: натисни, щоб вибрати" else if (p.custom) "Будь-який сервіс, сумісний з OpenAI" else null,
                     trailing = { if (picking) { if (p.id == provider.id) done() } else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
                     onClick = { if (picking && p.id != provider.id) onProvider(p.id); picking = !picking },
                 )
             }
         }
         if (picking) return@SubScreen
+        if (provider.device) { PhoneAiCard(phone); return@SubScreen }
         key(provider.id) {
             if (provider.custom) {
                 var url by rememberSaveable { mutableStateOf(settings.aiUrl) }

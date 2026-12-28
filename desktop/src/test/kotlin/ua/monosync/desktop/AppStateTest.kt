@@ -534,4 +534,11 @@ class AppStateTest {
         assertEquals(id, tx("a").photo)
         assertTrue(java.io.File(Pictures.box.path(id)!!).isFile)
     }
+
+    @Test fun iconsFollowTheName() {
+        val all = ua.monosync.common.CatIcons.all
+        assertEquals(all.size, all.map { it.id }.toSet().size)
+        listOf("Сигарети" to "smoking", "Вейпи" to "vape", "Пиво з друзями" to "beer", "Кава" to "cafe", "Кіт" to "pets", "Подарунки мамі" to "gifts", "Донати ЗСУ" to "donate", "Барбер" to "haircut", "Бар" to "cocktail", "Діти" to "kids", "Піца" to "pizza", "Будинок" to "home").forEach { (n, id) -> assertEquals(id, ua.monosync.common.CatIcons.guess(n)?.id, n) }
+        assertNull(ua.monosync.common.CatIcons.guess("Щось своє"))
+    }
 }

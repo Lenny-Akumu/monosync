@@ -28,6 +28,7 @@ object Notifier {
     private const val CH_ALERTS = "alerts"
     private const val CH_SYNC = "history"
     private const val ID_HISTORY = 7301
+    private const val ID_MODEL = 7302
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -85,6 +86,19 @@ object Notifier {
             .build()
         return if (Build.VERSION.SDK_INT >= 29) androidx.work.ForegroundInfo(ID_HISTORY, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         else androidx.work.ForegroundInfo(ID_HISTORY, n)
+    }
+
+    fun modelProgress(context: Context, percent: Int): androidx.work.ForegroundInfo {
+        createChannels(context)
+        val n = NotificationCompat.Builder(context, CH_SYNC)
+            .setSmallIcon(R.drawable.ic_stat_mono)
+            .setContentTitle(ua.monosync.i18n.tr("Завантажую ШІ на телефон"))
+            .setContentText("$percent%")
+            .setContentIntent(open(context, null))
+            .setOngoing(true).setSilent(true).setProgress(100, percent, false)
+            .build()
+        return if (Build.VERSION.SDK_INT >= 29) androidx.work.ForegroundInfo(ID_MODEL, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else androidx.work.ForegroundInfo(ID_MODEL, n)
     }
 
     fun newAccount(context: Context, account: AccountEntity) {

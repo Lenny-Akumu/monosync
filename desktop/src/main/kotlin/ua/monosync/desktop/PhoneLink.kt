@@ -58,7 +58,7 @@ fun snapshotOf(db: Db, prefs: Prefs): Snapshot {
                 t.category, joined(t), t.receipt, t.balance?.let { it - (credit[t.accountId] ?: 0) }, t.edited, tags = t.tags, photo = t.photo,
             )
         },
-        removed = db.removed, categories = prefs.categories.toSet(), budgets = prefs.budgets, moreBudgets = prefs.moreBudgets, subs = db.subs, subInfo = db.subInfo, subIcons = db.subIcons, loans = db.loans, sorting = db.sorting,
+        removed = db.removed, categories = prefs.categories.toSet(), budgets = prefs.budgets, moreBudgets = prefs.moreBudgets, subs = db.subs, subInfo = db.subInfo, subIcons = db.subIcons, loans = db.loans, sorting = db.sorting, catIcons = db.catIcons,
     )
 }
 
@@ -94,7 +94,7 @@ fun Db.with(p: Patch): Db {
             edited = s.edited || t?.edited == true || (t != null && !same), tags = s.tags, photo = s.photo,
         )
     }
-    return copy(accounts = list, txs = old.values.sortedByDescending { it.time }, removed = removed + p.removed - p.txs.mapTo(HashSet()) { it.id }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans, sorting = sorting + p.sorting)
+    return copy(accounts = list, txs = old.values.sortedByDescending { it.time }, removed = removed + p.removed - p.txs.mapTo(HashSet()) { it.id }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans, sorting = sorting + p.sorting, catIcons = (catIcons + p.catIcons).filterValues { it.isNotEmpty() })
 }
 
 fun Prefs.with(p: Patch): Prefs {

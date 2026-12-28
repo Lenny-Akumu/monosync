@@ -86,7 +86,7 @@ import ua.monosync.data.db.spentByCategory
 import ua.monosync.ui.components.FitLine
 import ua.monosync.ui.components.Text
 import ua.monosync.ui.components.dayOf
-import ua.monosync.ui.components.iconForGroup
+import ua.monosync.ui.components.image
 import ua.monosync.ui.theme.LocalLook
 import ua.monosync.ui.theme.LocalMoneyColors
 import java.time.YearMonth
@@ -179,7 +179,7 @@ fun BudgetsScreen(
             }
             items(rows, key = { it.id }) { c ->
                 val v = limitOf(c, cur)
-                val icon = iconForGroup(c.groupKey)
+                val icon = c.image()
                 val tint = groupTint(c.groupKey, c.name)
                 if (v > 0) Envelope(c.name, icon, tint, v, usual[c.id] ?: 0, cur, onLess = { set(mapOf(c.id to Budgets.less(v))) }, onMore = { set(mapOf(c.id to Budgets.more(v))) }, onType = { typing = c.id })
                 else EmptyEnvelope(c.name, icon, tint, usual[c.id] ?: 0, cur) { val u = usual[c.id] ?: 0; if (u > 0) set(mapOf(c.id to Budgets.suggest(u))) else typing = c.id }

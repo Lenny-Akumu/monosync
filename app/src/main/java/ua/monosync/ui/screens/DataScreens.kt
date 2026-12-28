@@ -68,7 +68,7 @@ import ua.monosync.ui.components.GroupDivider
 import ua.monosync.ui.components.SectionLabel
 import ua.monosync.ui.components.SettingRow
 import ua.monosync.ui.components.dateTimeOf
-import ua.monosync.ui.components.iconForGroup
+import ua.monosync.ui.components.image
 
 @Composable
 fun CategoriesScreen(
@@ -78,7 +78,7 @@ fun CategoriesScreen(
     currency: Currency,
     onBack: () -> Unit,
     onDeleteRule: (String) -> Unit,
-    onCreate: (name: String, budget: Long?, groupKey: String?) -> Unit,
+    onCreate: (name: String, budget: Long?, groupKey: String?, icon: String?) -> Unit,
     onUpdate: (CategoryEntity) -> Unit,
     onDelete: (CategoryEntity) -> Unit,
 ) {
@@ -101,7 +101,7 @@ fun CategoriesScreen(
             categories.forEachIndexed { i, c ->
                 if (i > 0) GroupDivider()
                 SettingRow(
-                    iconForGroup(c.groupKey), c.name,
+                    c.image(), c.name,
                     listOfNotNull(
                         when {
                             c.fromNotion -> "Notion"
@@ -143,7 +143,7 @@ fun CategoriesScreen(
             initial = c,
             currency = currency,
             toNotion = notionConnected,
-            onSave = { name, budget, group -> onUpdate(c.copy(name = name, budget = budget, groupKey = group)) },
+            onSave = { name, budget, group, icon -> onUpdate(c.copy(name = name, budget = budget, groupKey = group, icon = icon)) },
             onDelete = if (c.fromNotion) null else ({ onDelete(c) }),
             onDismiss = { editingId = null },
         )

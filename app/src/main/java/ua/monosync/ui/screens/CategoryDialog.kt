@@ -1,20 +1,14 @@
 package ua.monosync.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import ua.monosync.ui.components.Text
@@ -24,31 +18,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ua.monosync.core.Currency
 import ua.monosync.core.Mcc
 import ua.monosync.core.Money
 import ua.monosync.data.db.CategoryEntity
-import ua.monosync.ui.components.iconForGroup
+import ua.monosync.common.CatIconGrid
+import ua.monosync.common.CatIcons
+import ua.monosync.ui.theme.pickerInk
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoryDialog(
     initial: CategoryEntity?,
     currency: Currency,
     toNotion: Boolean,
-    onSave: (name: String, budget: Long?, groupKey: String?) -> Unit,
+    onSave: (name: String, budget: Long?, groupKey: String?, icon: String?) -> Unit,
     onDelete: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf(initial?.name ?: "") }
     var budget by rememberSaveable { mutableStateOf(initial?.budget?.let { Money.toDecimal(it).toPlainString() } ?: "") }
-    var group by rememberSaveable { mutableStateOf(initial?.groupKey) }
+    var icon by rememberSaveable { mutableStateOf(initial?.icon) }
+    val shown = CatIcons.of(icon, initial?.groupKey, name)?.id
+    val group = initial?.groupKey ?: shown?.takeIf { s -> Mcc.groups.any { it.key == s } }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
 
@@ -77,23 +71,7 @@ fun CategoryDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text("Іконка", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Mcc.groups.forEach { g ->
-                        val selected = g.key == group
-                        Box(
-                            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) scheme.primaryContainer else scheme.surfaceContainerHighest)
-                                .selectable(selected = selected, role = Role.RadioButton) { group = if (selected) null else g.key },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                iconForGroup(g.key), g.title,
-                                tint = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                }
+                CatIconGrid(shown, pickerInk(), scheme.primary, scheme.onPrimary, Modifier.fillMaxWidth().height(260.dp)) { icon = it }
                 Text(
                     when {
                         initial?.fromNotion == true -> "Зміни назви й бюджету збережуться і в Notion."
@@ -112,7 +90,7 @@ fun CategoryDialog(
             TextButton(
                 enabled = name.isNotBlank(),
                 onClick = {
-                    onSave(name.trim(), budget.takeIf { it.isNotBlank() }?.let { Money.parseMinor(it) }, group)
+                    onSave(name.trim(), budget.takeIf { it.isNotBlank() }?.let { Money.parseMinor(it) }, group, icon)
                     onDismiss()
                 },
             ) { Text(if (initial == null) "Створити" else "Зберегти") }
