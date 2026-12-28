@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.CreditScore
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
@@ -94,6 +95,7 @@ fun SubscriptionsScreen(
     onRefresh: () -> Unit,
     onUpdate: (SubscriptionEntity) -> Unit,
     onDismiss: (SubscriptionEntity) -> Unit,
+    onLoan: (SubscriptionEntity) -> Unit,
     transactions: List<TransactionEntity> = emptyList(),
     onAdd: (TransactionEntity) -> Unit = {},
 ) {
@@ -180,7 +182,7 @@ fun SubscriptionsScreen(
         )
     }
     editingId?.let { id -> subscriptions.firstOrNull { it.id == id } }?.let { sub ->
-        SubscriptionDialog(sub, onSave = onUpdate, onNotSubscription = { onDismiss(sub) }, onClose = { editingId = null })
+        SubscriptionDialog(sub, onSave = onUpdate, onNotSubscription = { onDismiss(sub) }, onLoan = { onLoan(sub) }, onClose = { editingId = null })
     }
 }
 
@@ -189,6 +191,7 @@ private fun SubscriptionDialog(
     sub: SubscriptionEntity,
     onSave: (SubscriptionEntity) -> Unit,
     onNotSubscription: () -> Unit,
+    onLoan: () -> Unit,
     onClose: () -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf(sub.name) }
@@ -230,6 +233,11 @@ private fun SubscriptionDialog(
                     Icons.Rounded.NotificationsActive, "Нагадувати", "Наступне списання ${dueText(sub)}",
                     trailing = { Switch(checked = remind, onCheckedChange = { remind = it }) },
                     onClick = { remind = !remind },
+                )
+                SettingRow(
+                    Icons.Rounded.CreditScore, "Це кредит/ОЧ", "Перенести в кредити та оплату частинами",
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                    onClick = { onClose(); onLoan() },
                 )
                 TextButton(onClick = { onNotSubscription(); onClose() }) {
                     Text("Це не підписка", color = MaterialTheme.colorScheme.error)

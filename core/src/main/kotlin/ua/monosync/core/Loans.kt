@@ -110,5 +110,11 @@ object Loans {
             }.sortedByDescending { it.last }
     }
 
+    /** A credit that was taken for a subscription: starts with the first similar payment. */
+    fun ofSub(name: String, keys: Set<String>, amount: Long, currency: Int, next: Long, ops: List<LoanOp>): Loan {
+        val own = ops.filter { it.currency == currency && it.key in keys && abs(it.amount - amount) <= maxOf(amount / 20, 100) }
+        return Loan("loan:" + java.util.UUID.randomUUID(), name.take(40), currency, 0, amount, 0, own.minOfOrNull { it.day } ?: next, own.isEmpty() || own.none { creditWords.containsMatchIn(it.title) }, match = keys.filterTo(HashSet()) { it.isNotEmpty() })
+    }
+
     fun skip(h: LoanHint) = Loan("skip:" + h.key, h.title, h.currency, 0, 0, 0, 0, match = setOf(h.key), gone = true)
 }

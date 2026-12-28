@@ -193,7 +193,7 @@ class AiTest {
     @Test fun urls() {
         for (ok in listOf("https://x.com/v1", "http://localhost:1", "http://192.168.1.5:11434/v1", "http://pc.local/v1")) checkUrl(ok)
         for (bad in listOf("http://x.com/v1", "http://10.evil.com", "http://192.168.1.5.evil.com", "http://8.8.8.8", "ftp://localhost", "abc", "")) error { checkUrl(bad) }
-        AI_PROVIDERS.filter { !it.custom }.forEach { checkUrl(it.url) }
+        AI_PROVIDERS.filter { !it.custom && !it.device }.forEach { checkUrl(it.url) }
         assertEquals(AI_PROVIDERS.size, AI_PROVIDERS.map { it.id }.toSet().size)
     }
 }

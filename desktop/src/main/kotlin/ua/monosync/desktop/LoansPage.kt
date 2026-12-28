@@ -33,9 +33,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-private fun ops(db: Db): List<LoanOp> = ZoneId.systemDefault().let { z -> db.txs.filter { it.isOut }.map { LoanOp(Instant.ofEpochMilli(it.time).atZone(z).toLocalDate().toEpochDay(), it.description, -it.amount, it.currency) } }
+internal fun loanOps(db: Db): List<LoanOp> = ZoneId.systemDefault().let { z -> db.txs.filter { it.isOut }.map { LoanOp(Instant.ofEpochMilli(it.time).atZone(z).toLocalDate().toEpochDay(), it.description, -it.amount, it.currency) } }
 
-fun loanStates(db: Db): List<LoanState> = if (db.loans.isEmpty()) emptyList() else Loans.all(db.loans.values, ops(db), LocalDate.now())
+fun loanStates(db: Db): List<LoanState> = if (db.loans.isEmpty()) emptyList() else Loans.all(db.loans.values, loanOps(db), LocalDate.now())
 
 @Composable
 fun boardLook(): BoardLook {
@@ -47,7 +47,7 @@ fun boardLook(): BoardLook {
 @Composable
 fun LoansScreen(state: AppState) {
     val list = remember(state.db) { loanStates(state.db) }
-    val hints = remember(state.db) { Loans.hints(state.db.loans.values, ops(state.db), LocalDate.now()) }
+    val hints = remember(state.db) { Loans.hints(state.db.loans.values, loanOps(state.db), LocalDate.now()) }
     val debts = state.cards.filter { it.creditLimit > 0 && it.balance < 0 }.map { CardDebt(it.name, -it.balance, it.creditLimit, state.cur(it)) }
     Column(Modifier.fillMaxSize()) {
         Header("Кредити", list.count { !it.done }.takeIf { it > 0 }?.let { Plural.uk(it, "кредит", "кредити", "кредитів") }) {

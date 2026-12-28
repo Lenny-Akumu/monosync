@@ -232,7 +232,19 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     var editingLoan by mutableStateOf<ua.monosync.core.Loan?>(null)
-    fun saveLoan(l: ua.monosync.core.Loan) = updateDb { it.copy(loans = it.loans + (l.id to l)) }
+    private var loanSub: Pair<String, SubRow>? = null
+
+    /** The payment turned out to be a credit; the subscription goes away once the credit is saved. */
+    fun subToLoan(r: SubRow) {
+        val s = r.shown
+        val l = ua.monosync.core.Loans.ofSub(s.name, setOf(r.found.key), s.amountMinor, s.currencyIso, r.due.toEpochDay(), loanOps(db))
+        loanSub = l.id to r
+        editingLoan = l
+    }
+    fun saveLoan(l: ua.monosync.core.Loan) {
+        updateDb { it.copy(loans = it.loans + (l.id to l)) }
+        loanSub?.takeIf { it.first == l.id }?.let { saveSub(it.second, hidden = true); loanSub = null }
+    }
     fun newLoan(title: String = "", payment: Long = 0, currency: Int = 980, first: Long = java.time.LocalDate.now().plusMonths(1).toEpochDay(), parts: Boolean = true) {
         val key = ua.monosync.core.SubscriptionDetector.key(title)
         editingLoan = ua.monosync.core.Loan("loan:" + java.util.UUID.randomUUID(), title.take(40), currency, 0, payment, 0, first, parts, match = setOf(key).filterTo(HashSet()) { it.isNotEmpty() })

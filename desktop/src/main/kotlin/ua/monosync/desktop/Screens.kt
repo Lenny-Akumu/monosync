@@ -246,6 +246,7 @@ fun SubDialog(state: AppState, r: SubRow) {
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Btn("Зберегти", save, primary = ok)
                 Btn("Скасувати", close)
+                Btn("Це кредит/ОЧ", { close(); state.subToLoan(r) })
                 Btn("Це не підписка", { state.hideSub(r); close() })
             }
         }

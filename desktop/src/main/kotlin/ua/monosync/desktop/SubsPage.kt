@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.CreditScore
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Undo
@@ -42,7 +43,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 private val SubRow.cur get() = Currency.byIso(shown.currencyIso) ?: Currency.UAH
-private val SubRow.due: LocalDate get() = Instant.ofEpochMilli(shown.nextCharge).atZone(ZoneId.systemDefault()).toLocalDate()
+internal val SubRow.due: LocalDate get() = Instant.ofEpochMilli(shown.nextCharge).atZone(ZoneId.systemDefault()).toLocalDate()
 
 private fun totals(rows: List<SubRow>, v: (SubRow) -> Long) = rows.groupBy { it.cur }.map { (c, l) -> c to l.sumOf(v) }.sortedBy { it.first.ordinal }
 
@@ -169,6 +170,7 @@ private fun SubItem(state: AppState, r: SubRow) {
         else listOf(
             MenuItem(tr("Редагувати"), Icons.Rounded.Edit) { state.editingSub = r },
             MenuItem(tr("Показати операції"), Icons.Rounded.ReceiptLong, onClick = ops),
+            MenuItem(tr("Це кредит/ОЧ"), Icons.Rounded.CreditScore) { state.subToLoan(r) },
             MenuItem(tr("Це не підписка"), Icons.Rounded.Block, bad = true) { state.hideSub(r) },
         )
     }) {

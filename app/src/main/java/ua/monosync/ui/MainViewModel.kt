@@ -577,6 +577,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ua.monosync.core.Loans.all(l, ops, today) to ua.monosync.core.Loans.hints(l, ops, today)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<ua.monosync.core.LoanState>() to emptyList())
 
+    /** The credit form filled in from a payment that was taken for a subscription. */
+    fun loanOf(s: ua.monosync.data.db.SubscriptionEntity, done: (ua.monosync.core.Loan) -> Unit) = viewModelScope.launch { done(repo.loanOf(s)) }
+
     fun saveLoan(l: ua.monosync.core.Loan) = viewModelScope.launch { repo.saveLoan(l) }
 
     fun payLoan(s: ua.monosync.core.LoanState) =

@@ -17,6 +17,9 @@ interface AiChat {
 }
 
 interface AiClient {
+    /** Has little room for text: gets short instructions, fewer tools and shorter lists. */
+    val small: Boolean get() = false
+
     fun chat(system: String, tools: List<AiTool>): AiChat
 
     /** One question, optionally about a JPEG, answered with a JSON object; null when the model did not finish. */
@@ -29,7 +32,13 @@ interface AiClient {
     fun close()
 }
 
-enum class AiApi { CLAUDE, RESPONSES, CHAT }
+enum class AiApi { CLAUDE, RESPONSES, CHAT, DEVICE }
+
+/** The model inside the phone, set by the app that has one. */
+object DeviceAi {
+    const val ID = "phone"
+    @Volatile var open: (() -> AiClient)? = null
+}
 
 class AiProvider(
     val id: String,
@@ -42,7 +51,8 @@ class AiProvider(
     val voice: String? = null,
 ) {
     val custom get() = id == "custom"
-    val needsKey get() = !local && !custom
+    val needsKey get() = !local && !custom && !device
+    val device get() = api == AiApi.DEVICE
 }
 
 /** Model id to label; the first one is the default. */
@@ -53,6 +63,7 @@ val CLAUDE_MODELS = listOf(
 )
 
 val AI_PROVIDERS = listOf(
+    AiProvider(DeviceAi.ID, "ШІ на телефоні", "", null, AiApi.DEVICE),
     AiProvider("claude", "Claude", "https://api.anthropic.com", "https://platform.claude.com/settings/keys", AiApi.CLAUDE),
     AiProvider("openai", "OpenAI (GPT)", "https://api.openai.com/v1", "https://platform.openai.com/api-keys", AiApi.RESPONSES, voice = "gpt-transcribe"),
     AiProvider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "https://aistudio.google.com/apikey", voice = "chat"),
@@ -80,7 +91,7 @@ val AI_PROVIDERS = listOf(
     AiProvider("custom", "Інший сервіс", "", null),
 )
 
-fun aiProvider(id: String) = AI_PROVIDERS.firstOrNull { it.id == id } ?: AI_PROVIDERS.first()
+fun aiProvider(id: String) = AI_PROVIDERS.firstOrNull { it.id == id } ?: AI_PROVIDERS.first { it.api == AiApi.CLAUDE }
 
 data class AiConfig(val provider: String, val key: String, val model: String, val url: String = "") {
     val ready: Boolean
@@ -88,12 +99,13 @@ data class AiConfig(val provider: String, val key: String, val model: String, va
 
     fun open(): AiClient {
         val p = aiProvider(provider)
+        if (p.device) return DeviceAi.open?.invoke() ?: throw AiException(NO_DEVICE_MODEL)
         val base = (if (p.custom || url.isNotBlank()) url else p.url).trim().trimEnd('/')
         checkUrl(base)
         return when (p.api) {
             AiApi.CLAUDE -> Claude(key, model, base)
             AiApi.RESPONSES -> OpenAi(base, key, model, responses = true, voice = p.voice)
-            AiApi.CHAT -> OpenAi(base, key, model, responses = false, voice = p.voice)
+            else -> OpenAi(base, key, model, responses = false, voice = p.voice)
         }
     }
 }
@@ -123,4 +135,5 @@ internal const val NO_MODEL = "Ця модель недоступна з тво�
 internal const val REFUSED = "ШІ відмовився відповідати на це питання"
 internal const val TOO_LONG = "ШІ не впорався за кілька кроків, спробуй спитати простіше"
 const val NO_VOICE = "Цей сервіс ШІ не розпізнає голос. Додай ключ Gemini, OpenAI, Groq або Mistral"
+const val NO_DEVICE_MODEL = "Модель ШІ ще не завантажено на цей телефон"
 internal const val EMPTY = "ШІ нічого не відповів"

@@ -177,6 +177,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     var newTxFrom by remember { mutableStateOf<AppAction?>(null) }
     var findOps by remember { mutableStateOf<AppAction?>(null) }
     var loanFor by remember { mutableStateOf<ua.monosync.core.Loan?>(null) }
+    var loanSub by remember { mutableStateOf<ua.monosync.data.db.SubscriptionEntity?>(null) }
     fun newLoan(title: String = "", payment: Long = 0, currency: Int = 980, first: Long = java.time.LocalDate.now().plusMonths(1).toEpochDay(), parts: Boolean = true) {
         val key = ua.monosync.core.SubscriptionDetector.key(title)
         loanFor = ua.monosync.core.Loan("loan:" + java.util.UUID.randomUUID(), title.take(40), currency, 0, payment, 0, first, parts, match = if (key.isEmpty()) emptySet() else setOf(key))
@@ -724,6 +725,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onRefresh = { vm.refreshSubscriptions() },
                     onUpdate = { vm.updateSubscription(it) },
                     onDismiss = { vm.dismissSubscription(it) },
+                    onLoan = { s -> vm.loanOf(s) { loanFor = it; loanSub = s } },
                     transactions = recent,
                     onAdd = { vm.markAsSubscription(it) },
                 )
@@ -850,7 +852,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     loanFor?.let { l -> key(l.id) {
         val states by vm.loans.collectAsStateWithLifecycle()
         val now = states.first.firstOrNull { it.loan.id == l.id }
-        ua.monosync.ui.screens.LoanDialog(l, now, now != null, accounts, { loanFor = null }) { saved -> vm.saveLoan(saved) }
+        ua.monosync.ui.screens.LoanDialog(l, now, now != null, accounts, { loanFor = null; loanSub = null }) { saved -> vm.saveLoan(saved); loanSub?.let { vm.dismissSubscription(it) } }
     } }
     openAccount?.let { fresh -> key(fresh.id) {
         AccountDialog(

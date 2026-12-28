@@ -290,7 +290,7 @@ internal fun AiSetup(state: AppState, modifier: Modifier, open: Boolean = false)
             Pick(provider.title, on = true, icon = if (picking) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore) { picking = !picking }
             if (!picking) T("GPT, Gemini, Grok, DeepSeek та інші: натисни, щоб вибрати", color = p.sub, size = 12.sp, maxLines = 2)
             if (picking) {
-                AI_PROVIDERS.filter { it.id != provider.id }.forEach { Pick(it.title, on = false) { picking = false; state.setAiProvider(it.id) } }
+                AI_PROVIDERS.filter { it.id != provider.id && !it.device }.forEach { Pick(it.title, on = false) { picking = false; state.setAiProvider(it.id) } }
                 return@Column
             }
             key(provider.id) {

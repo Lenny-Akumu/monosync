@@ -1356,6 +1356,14 @@ class Repository(
 
     suspend fun allLoans(): List<Loan> = db.loans().all().mapNotNull(::loanOf)
 
+    suspend fun loanOf(s: SubscriptionEntity): Loan {
+        val key = SubscriptionDetector.key(s.name)
+        val ops = loanOps(db.transactions().range(0, Long.MAX_VALUE))
+        // The stored key has the sum after it when one merchant has several subscriptions.
+        val keys = ops.mapTo(HashSet()) { it.key }.filterTo(HashSet()) { it == key || it == s.key || s.key.startsWith("$it ") && it.isNotEmpty() }
+        return ua.monosync.core.Loans.ofSub(s.name, keys.ifEmpty { hashSetOf(key) }, s.amount, s.currency, Instant.ofEpochMilli(s.nextCharge).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay(), ops)
+    }
+
     suspend fun saveLoan(l: Loan) {
         db.loans().upsert(LoanEntity(l.id, Json.encodeToString(Loan.serializer(), l)))
         // A credit is not a subscription.

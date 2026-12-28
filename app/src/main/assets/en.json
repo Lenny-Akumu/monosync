@@ -1597,5 +1597,9 @@
 "Збільшити": "Zoom in",
 "Зберегти фото чека": "Keep the receipt photo",
 "Можна вибрати кілька. Головна, із зіркою, рахується в аналітиці й лімітах.": "You can pick several. The main one, with a star, counts in analytics and limits.",
-"Схоже на «{}». Додати категорію?": "Looks like “{}”. Add the category?"
+"Схоже на «{}». Додати категорію?": "Looks like “{}”. Add the category?",
+"Це кредит/ОЧ": "It's a credit/instalments",
+"Перенести в кредити та оплату частинами": "Move to credits and instalments",
+"ШІ на телефоні": "AI on the phone",
+"Модель ШІ ще не завантажено на цей телефон": "The AI model isn't downloaded to this phone yet"
 }

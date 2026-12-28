@@ -72,7 +72,7 @@ class Reply(val text: String, val plan: Plan?, val cut: String? = null)
 /** The model answers from local data through read-only tools; with [device] it also knows the app and can prepare changes. */
 class FinanceChat(private val client: AiClient, private val data: FinanceData, rich: Boolean = true, device: Device? = null) {
     private val zone = ZoneId.systemDefault()
-    private val chat = client.chat(SYSTEM + (if (device == null) READ else WRITE) + (if (rich) LOOK else PLAIN) + device?.let(::guide).orEmpty(), if (device == null) TOOLS else TOOLS + STATUS + Commands.TOOLS)
+    private val chat = if (client.small) client.chat(Small.SYSTEM, if (device == null) Small.TOOLS.filter { it.name in READING } else Small.TOOLS) else client.chat(SYSTEM + (if (device == null) READ else WRITE) + (if (rich) LOOK else PLAIN) + device?.let(::guide).orEmpty(), if (device == null) TOOLS else TOOLS + STATUS + Commands.TOOLS)
 
     private val commands = Commands(data, zone).takeIf { device != null }
     private var photos = emptyList<ByteArray>()
@@ -90,7 +90,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
     fun note(text: String) { notes += "[$text]\n" }
 
     // The date goes with the question: the system prompt must stay the same for the whole chat.
-    suspend fun ask(question: String): String = chat.ask("Today is ${LocalDate.now(zone)}.\n\n$question") { name, input -> run(name, input) }
+    suspend fun ask(question: String): String = chat.ask("Today is ${LocalDate.now(zone)}.\n\n$question") { name, input -> tool(name, input) }
 
     suspend fun talk(question: String, files: List<AiFile> = emptyList()): Reply {
         val c = commands ?: return Reply(ask(question), null)
@@ -109,7 +109,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
         }
         var cut: String? = null
         val said = try {
-            chat.ask(text, pages) { name, input -> run(name, input) }
+            chat.ask(text, pages) { name, input -> tool(name, input) }
         } catch (e: AiException) {
             // The changes are ready even if the model said nothing after that.
             if (c.steps.isEmpty()) throw e
@@ -120,17 +120,22 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
         known = brief; notes = ""
         // A broken answer is not in the history the model keeps.
         if (said.isEmpty() && plan != null) { known = ""; note("The user asked: $question. Prepared and shown: ${plan.brief(zone)}") }
-        return Reply(said, plan, cut)
+        return Reply(if (client.small && plan != null) Small.ready(question) else said, plan, cut)
     }
+
+    private suspend fun tool(name: String, input: JsonObject) = run(name, input).let { if (client.small) Small.trim(it) else it }
 
     private suspend fun run(name: String, input: JsonObject): String {
         fun day(k: String, fallback: LocalDate) = runCatching { LocalDate.parse(input.str(k)) }.getOrDefault(fallback)
         val today = LocalDate.now(zone)
-        val from = day("from", today.withDayOfMonth(1))
-        val to = day("to", today)
+        val span = Small.days(input.str("period"), today)
+        val from = span?.first ?: day("from", today.withDayOfMonth(1))
+        val to = span?.second ?: day("to", today)
         suspend fun txs() = data.transactions(from.atStartOfDay(zone).toInstant().toEpochMilli(), to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
         return when (name) {
             "list_accounts" -> JsonArray(
+                (if (client.small) data.accounts().filter { it.balance != null }.groupBy { (when (it.type) { "jar" -> "all jars"; "cash" -> "all cash"; else -> "all cards" }) to it.currency }
+                    .map { (k, l) -> buildJsonObject { put("total", k.first); put("currency", k.second.code); put("balance", Money.format(l.sumOf { it.balance!! }, k.second)) } } else emptyList()) +
                 data.accounts().map {
                     buildJsonObject {
                         put("name", it.name)
@@ -155,17 +160,25 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
                             put("received", Money.format(all.filter { it.amount > 0 }.sumOf { it.amount }, c))
                             putJsonObject("by_category") { out.flatMap { it.parts.entries }.groupBy({ it.key ?: "Uncategorized" }, { it.value }).mapValues { it.value.sum() }.entries
                                 .sortedByDescending { it.value }.forEach { (k, v) -> put(k, Money.format(v, c)) } }
-                            putJsonObject("top_merchants") { totals { it.description }.take(10).forEach { (k, v) -> put(k, Money.format(v.first, c) + " ×" + v.second) } }
+                            putJsonObject("top_merchants") { totals { it.description }.take(if (client.small) 5 else 10).forEach { (k, v) -> put(k, Money.format(v.first, c) + " ×" + v.second) } }
                         }
                     }
                 }.toString()
             }
             "search_transactions" -> {
                 val q = input.str("query").orEmpty().trim().lowercase()
-                val limit = input.str("limit")?.toDoubleOrNull()?.toInt()?.coerceIn(1, 100) ?: 30
-                val list = txs().filter { t -> q.isEmpty() || (listOfNotNull(t.description, t.comment, t.category) + t.parts.keys.filterNotNull() + t.items + t.tags).any { q in it.lowercase() } }
+                val limit = input.str("limit")?.toDoubleOrNull()?.toInt()?.coerceIn(1, 100) ?: if (client.small) 10 else 30
+                fun fit(t: AiTx) = q.isEmpty() || (listOfNotNull(t.description, t.comment, t.category) + t.parts.keys.filterNotNull() + t.items + t.tags).any { q in it.lowercase() }
+                val list = txs().filter(::fit).ifEmpty { if (client.small && q.isNotEmpty()) data.transactions(0, Long.MAX_VALUE).filter(::fit) else emptyList() }
                 buildJsonObject {
                     put("total_found", list.size)
+                    if (client.small) {
+                        if (list.isEmpty()) {
+                            put("hint", "No such word. Answer with the category that means the same, spending by category in this period:")
+                            txs().filter { it.amount < 0 && !it.transfer }.groupBy { it.currency }.forEach { (c, l) -> l.flatMap { it.parts.entries }.groupBy({ it.key }, { it.value }).forEach { (k, v) -> k?.let { put(it, Money.format(v.sum(), c)) } } }
+                        }
+                        list.filter { it.amount < 0 && !it.transfer }.groupBy { it.currency }.forEach { (c, l) -> put("total_spent_" + c.code, Money.format(-l.sumOf { it.amount }, c)) }
+                    }
                     put(
                         "items",
                         JsonArray(
@@ -215,7 +228,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
                 },
             ).toString()
             "monthly_totals" -> {
-                val months = input.str("months")?.toDoubleOrNull()?.toInt()?.coerceIn(1, 12) ?: 6
+                val months = input.str("months")?.toDoubleOrNull()?.toInt()?.coerceIn(1, if (client.small) 3 else 12) ?: if (client.small) 3 else 6
                 val first = YearMonth.now(zone).minusMonths(months - 1L)
                 val list = data.transactions(first.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(), Long.MAX_VALUE).filter { !it.transfer }
                 val by = list.groupBy { YearMonth.from(Instant.ofEpochMilli(it.time).atZone(zone)) }
@@ -228,7 +241,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
                                     put("spent", Money.format(-all.filter { it.amount < 0 }.sumOf { it.amount }, c))
                                     put("received", Money.format(all.filter { it.amount > 0 }.sumOf { it.amount }, c))
                                     putJsonObject("by_category") { all.filter { it.amount < 0 }.flatMap { it.parts.entries }.groupBy({ it.key ?: "Uncategorized" }, { it.value }).mapValues { it.value.sum() }.entries
-                                        .sortedByDescending { it.value }.take(12).forEach { (k, v) -> put(k, Money.format(v, c)) } }
+                                        .sortedByDescending { it.value }.take(if (client.small) 5 else 12).forEach { (k, v) -> put(k, Money.format(v, c)) } }
                                 }
                             }
                         }
@@ -290,6 +303,8 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
         """.trimIndent()
 
         val STATUS = AiTool("app_status", "How this app is set up right now: version, language, design, connected banks and services, last sync, errors. Use it for questions like \"is Drive connected?\" or \"why is there no sync?\".", schema())
+
+        val READING = setOf("list_accounts", "spending_summary", "search_transactions", "monthly_totals", "list_budgets", "list_subscriptions", "list_credits")
 
         val TOOLS = listOf(
             AiTool("list_accounts", "The user's cards, accounts and jars with current balances and credit limits.", schema()),
