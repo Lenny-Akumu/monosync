@@ -265,7 +265,7 @@ fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: Bo
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             title()
             if (scan != null) ScanRow(scan, filled, look)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     look.button("Частинами", parts) { parts = true }
                     look.button("Кредит", !parts) { parts = false }
