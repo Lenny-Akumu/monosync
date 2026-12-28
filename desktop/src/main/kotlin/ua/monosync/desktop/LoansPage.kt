@@ -74,11 +74,9 @@ fun LoanDialog(state: AppState, loan: Loan) {
     val used = (state.cards.map { state.cur(it) } + (Currency.byIso(loan.currency) ?: Currency.UAH)).distinct().sortedBy { it.ordinal }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { close() }, contentAlignment = Alignment.Center) {
         Column(
-            Modifier.padding(vertical = 16.dp).width(540.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.padding(vertical = 16.dp).width(540.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(24.dp),
         ) {
-            T(if (loan.id in state.db.loans) "Змінити кредит" else "Новий кредит", size = 20.sp, weight = FontWeight.Bold)
-            LoanForm(loan, now, used, boardLook(), scan = scan, onRemove = if (loan.id in state.db.loans) ({ state.saveLoan(loan.copy(gone = true)); close() }) else null, onClose = close) { state.saveLoan(it); close() }
+            LoanForm(loan, now, used, boardLook(), scan = scan, title = { T(if (loan.id in state.db.loans) "Змінити кредит" else "Новий кредит", size = 20.sp, weight = FontWeight.Bold) }, onRemove = if (loan.id in state.db.loans) ({ state.saveLoan(loan.copy(gone = true)); close() }) else null, onClose = close) { state.saveLoan(it); close() }
         }
     }
 }

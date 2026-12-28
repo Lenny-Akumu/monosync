@@ -1754,7 +1754,6 @@
 "Бюджети, картки, банки": "Budgets, cards, banks",
 "Порахує сам": "Automatic",
 "ШІ читає скріншот…": "The AI is reading the screenshot…",
-"Дані зі скріншота внесено. Перевір і збережи. Не все влізло? Додай ще один": "Filled in from the screenshot. Check and save. Didn't all fit? Add another one",
 "Зніми екран із деталями кредиту в банку, а ШІ сам заповнить дані та історію платежів": "Take a screenshot of the credit details in your bank, and the AI will fill in the data and the payment history",
 "Вибрати скріншот": "Choose screenshot",
 "Вставити": "Paste",
@@ -1765,5 +1764,7 @@
 "Щоб читати скріншоти, підключи ШІ в налаштуваннях": "To read screenshots, connect an AI in Settings",
 "Щоб читати скріншоти, підключи ШІ на його вкладці": "To read screenshots, connect an AI on its tab",
 "У буфері немає зображення": "There is no image in the clipboard",
-"На скріншоті не видно кредиту. Відкрий у банку деталі кредиту або графік платежів і зніми екран": "No credit is visible in the screenshot. Open the credit details or the payment schedule in your bank and take a screenshot"
+"На скріншоті не видно кредиту. Відкрий у банку деталі кредиту або графік платежів і зніми екран": "No credit is visible in the screenshot. Open the credit details or the payment schedule in your bank and take a screenshot",
+"Дані зі скріншота внесено. Перевір і збережи": "Filled in from the screenshot. Check and save",
+"Ще один скріншот": "Another screenshot"
 }

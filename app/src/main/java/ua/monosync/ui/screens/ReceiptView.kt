@@ -255,7 +255,7 @@ fun ReceiptViewer(
 
 /** The dialog can be taller than the screen, so the free space is counted from the real one. */
 @Composable
-private fun Modifier.onScreen(): Modifier {
+internal fun Modifier.onScreen(): Modifier {
     val screen = generateSequence(LocalContext.current) { (it as? ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? Activity }?.window?.decorView ?: return this
     val density = LocalDensity.current
     var pad by remember { mutableStateOf(IntRect.Zero) }

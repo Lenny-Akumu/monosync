@@ -1,5 +1,9 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -72,9 +76,11 @@ fun LoansScreen(list: List<LoanState>, hints: List<LoanHint>, accounts: List<Acc
 
 @Composable
 private fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) =
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp).widthIn(max = 460.dp)) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) { content() }
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().clickable(null, null, onClick = onDismiss).onScreen().imePadding(), contentAlignment = Alignment.Center) {
+            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 460.dp).clickable(null, null) {}) {
+                Column(Modifier.padding(20.dp)) { content() }
+            }
         }
     }
 
@@ -82,14 +88,13 @@ private fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) =
 fun LoanDialog(loan: Loan, state: LoanState?, known: Boolean, accounts: List<AccountEntity>, ready: Boolean, read: (Uri, (Result<LoanShot>) -> Unit) -> Unit, onConnect: () -> Unit, onDismiss: () -> Unit, onSave: (Loan) -> Unit) = Sheet(onDismiss) {
     var shot by remember { mutableStateOf<LoanShot?>(null) }
     val photo = rememberPhotoSource(false, false) { uri, done -> read(uri) { r -> r.onSuccess { shot = it }; done(r.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }) } }
-    Text(if (known) "Змінити кредит" else "Новий кредит", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 14.dp))
     val used = (accounts.filter { !it.hidden }.map { it.cur } + (Currency.byIso(loan.currency) ?: Currency.UAH)).distinct().sortedBy { it.ordinal }
-    LoanForm(loan, state, used, boardLook(), scan = LoanScan(photo.busy, photo.error, ready, shot, photo.gallery, onConnect), onRemove = if (known) ({ onSave(loan.copy(gone = true)); onDismiss() }) else null, onClose = onDismiss) { onSave(it); onDismiss() }
+    LoanForm(loan, state, used, boardLook(), scan = LoanScan(photo.busy, photo.error, ready, shot, photo.gallery, onConnect), title = { Text(if (known) "Змінити кредит" else "Новий кредит", style = MaterialTheme.typography.titleLarge) }, onRemove = if (known) ({ onSave(loan.copy(gone = true)); onDismiss() }) else null, onClose = onDismiss) { onSave(it); onDismiss() }
 }
 
 /** [onPhoto] gets true for the camera and false for the gallery. */
 @Composable
-fun ReceiptDialog(ready: Boolean, onDismiss: () -> Unit, onNever: () -> Unit, onPhoto: (Boolean) -> Unit, onConnect: () -> Unit, onManual: () -> Unit) = Sheet(onDismiss) {
+fun ReceiptDialog(ready: Boolean, onDismiss: () -> Unit, onNever: () -> Unit, onPhoto: (Boolean) -> Unit, onConnect: () -> Unit, onManual: () -> Unit) = Sheet(onDismiss) { Column(Modifier.verticalScroll(rememberScrollState())) {
     ReceiptAsk(
         boardLook(), ready,
         onCamera = { if (it) onNever(); onPhoto(true) },
@@ -97,4 +102,4 @@ fun ReceiptDialog(ready: Boolean, onDismiss: () -> Unit, onNever: () -> Unit, on
         onConnect = { if (it) onNever(); onConnect() },
         onManual = { if (it) onNever(); onManual() },
     )
-}
+} }

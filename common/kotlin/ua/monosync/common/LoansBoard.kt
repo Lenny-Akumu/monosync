@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -207,13 +209,14 @@ private fun plain(v: Long) = if (v <= 0) "" else Money.toDecimal(v).stripTrailin
 /** Fills the form from a screenshot; [paste] is there when the clipboard can hold one. */
 class LoanScan(val busy: Boolean, val error: String?, val ready: Boolean, val shot: LoanShot?, val pick: () -> Unit, val connect: () -> Unit, val paste: (() -> Unit)? = null)
 
-/** Adds or changes a credit; [state] is how it goes now. */
+/** Adds or changes a credit; [state] is how it goes now. The fields scroll, the buttons stay in sight. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: BoardLook, modifier: Modifier = Modifier, scan: LoanScan? = null, onRemove: (() -> Unit)?, onClose: () -> Unit, onSave: (Loan) -> Unit) {
+fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: BoardLook, modifier: Modifier = Modifier, scan: LoanScan? = null, title: @Composable () -> Unit = {}, onRemove: (() -> Unit)?, onClose: () -> Unit, onSave: (Loan) -> Unit) {
     var base by remember { mutableStateOf(loan) }
     var filled by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf(false) }
+    var tints by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(loan.name) }
     var parts by remember { mutableStateOf(loan.parts) }
     var cur by remember { mutableStateOf(loan.currency) }
@@ -247,7 +250,7 @@ fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: Bo
         name = l.name; parts = l.parts; cur = l.currency; sum = plain(l.sum); count = if (l.count > 0) "${l.count}" else ""; payment = plain(l.payment); own = l.payment > 0; rate = ""
         first = LocalDate.ofEpochDay(l.first).format(dates)
         was = if (l.count > 0) "${stateOf(l).paidCount}" else ""; paid = was
-        filled = true; opened = true
+        filled = true
     }
 
     @Composable
@@ -258,37 +261,42 @@ fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: Bo
             BasicTextField(value, onValue, Modifier.fillMaxWidth(), singleLine = true, textStyle = look.text.copy(color = look.ink, fontSize = 16.sp), cursorBrush = SolidColor(look.accent))
         }
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (scan != null) ScanRow(scan, filled, look)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            look.button("Частинами", parts) { parts = true }
-            look.button("Кредит", !parts) { parts = false }
+    Column(modifier) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            title()
+            if (scan != null) ScanRow(scan, filled, look)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                look.button("Частинами", parts) { parts = true }
+                look.button("Кредит", !parts) { parts = false }
+                if (currencies.size > 1) currencies.forEach { c -> look.button(c.symbol, c.iso == cur) { cur = c.iso } }
+            }
+            field("Назва", name, if (parts) "Наприклад, ноутбук" else "Наприклад, авто") { name = it.take(40) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                field(if (parts) "Ціна, $symbol" else "Сума кредиту, $symbol", sum, "0", Modifier.weight(1f)) { sum = digits(it) }
+                field("Платежів усього", count, "10", Modifier.weight(1f)) { count = it.filter(Char::isDigit).take(3) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                field(if (parts) "Комісія на місяць, %" else "Ставка на рік, %", rate, "0", Modifier.weight(1f)) { rate = digits(it).take(5); own = false }
+                field("Платіж, $symbol", if (own) payment else worked?.let(::plain) ?: "", "0", Modifier.weight(1f)) { payment = digits(it); own = payment.isNotEmpty() }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                field("Перший платіж", first, "15.01.2027", Modifier.weight(1f)) { v -> first = v.filter { it.isDigit() || it in "./" }.take(10) }
+                field("Уже сплачено платежів", paid, if (loan.match.isEmpty()) "0" else look.tr("Порахує сам"), Modifier.weight(1f)) { paid = it.filter(Char::isDigit).take(3) }
+            }
+            if (pay != null && n != null) {
+                val total = Loans.total(Loan("", "", cur, s ?: pay * n, pay, n, 0))
+                val over = total - (s ?: total)
+                look.say(look.tr("Усього ${Money.formatShort(total, Currency.byIso(cur) ?: Currency.UAH)}") + if (over > 0) ", " + look.tr("переплата ${Money.formatShort(over, Currency.byIso(cur) ?: Currency.UAH)}") else "", 14, if (over > 0) look.bad else look.good, FontWeight.SemiBold)
+            }
+            if (ok) Schedule(remember(base, count, payment, sum, first, paid, cur) { stateOf(draft()) }, opened, look) { opened = !opened }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(look.soft).clickable { tints = !tints }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                look.say("Колір", 15, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Box(Modifier.size(18.dp).clip(CircleShape).background(color ?: jarTint(2)))
+                look.say(if (tints) "  ▴" else "  ▾", 13, look.sub)
+            }
+            if (tints) TintPicker(color, jarTint(2), PickerInk(look.text, look.ink, look.sub, look.soft, look.tr)) { color = it }
         }
-        field("Назва", name, if (parts) "Наприклад, ноутбук" else "Наприклад, авто") { name = it.take(40) }
-        if (currencies.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            currencies.forEach { c -> look.button("${c.code} ${c.symbol}", c.iso == cur) { cur = c.iso } }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            field(if (parts) "Ціна, $symbol" else "Сума кредиту, $symbol", sum, "0", Modifier.weight(1f)) { sum = digits(it) }
-            field("Платежів усього", count, "10", Modifier.weight(1f)) { count = it.filter(Char::isDigit).take(3) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            field(if (parts) "Комісія на місяць, %" else "Ставка на рік, %", rate, "0", Modifier.weight(1f)) { rate = digits(it).take(5); own = false }
-            field("Платіж, $symbol", if (own) payment else worked?.let(::plain) ?: "", "0", Modifier.weight(1f)) { payment = digits(it); own = payment.isNotEmpty() }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            field("Перший платіж", first, "15.01.2027", Modifier.weight(1f)) { v -> first = v.filter { it.isDigit() || it in "./" }.take(10) }
-            field("Уже сплачено платежів", paid, if (loan.match.isEmpty()) "0" else look.tr("Порахує сам"), Modifier.weight(1f)) { paid = it.filter(Char::isDigit).take(3) }
-        }
-        if (pay != null && n != null) {
-            val total = Loans.total(Loan("", "", cur, s ?: pay * n, pay, n, 0))
-            val over = total - (s ?: total)
-            look.say(look.tr("Усього ${Money.formatShort(total, Currency.byIso(cur) ?: Currency.UAH)}") + if (over > 0) ", " + look.tr("переплата ${Money.formatShort(over, Currency.byIso(cur) ?: Currency.UAH)}") else "", 14, if (over > 0) look.bad else look.good, FontWeight.SemiBold)
-        }
-        if (ok) Schedule(remember(base, count, payment, sum, first, paid, cur) { stateOf(draft()) }, opened, look) { opened = !opened }
-        look.say("Колір", 13, look.sub)
-        TintPicker(color, jarTint(2), PickerInk(look.text, look.ink, look.sub, look.soft, look.tr)) { color = it }
-        FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             look.button("Зберегти", ok) {
                 if (ok) onSave(draft())
             }
@@ -305,13 +313,13 @@ private fun ScanRow(scan: LoanScan, filled: Boolean, look: BoardLook) =
         val text = when {
             scan.busy -> "ШІ читає скріншот…"
             scan.error != null -> scan.error
-            filled -> "Дані зі скріншота внесено. Перевір і збережи. Не все влізло? Додай ще один"
+            filled -> "Дані зі скріншота внесено. Перевір і збережи"
             else -> "Зніми екран із деталями кредиту в банку, а ШІ сам заповнить дані та історію платежів"
         }
         look.say(text, 14, if (scan.error != null && !scan.busy) look.bad else look.ink, lines = 5)
         if (!scan.busy) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (scan.ready) {
-                look.button("Вибрати скріншот", !filled, onClick = scan.pick)
+                look.button(if (filled) "Ще один скріншот" else "Вибрати скріншот", !filled, onClick = scan.pick)
                 scan.paste?.let { look.button("Вставити", false, onClick = it) }
             } else look.button("Підключити ШІ", true, onClick = scan.connect)
         }
