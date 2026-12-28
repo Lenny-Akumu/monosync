@@ -102,7 +102,7 @@ fun LoansBoard(list: List<LoanState>, debts: List<CardDebt>, hints: List<LoanHin
     val now = YearMonth.now()
     fun by(v: (LoanState) -> Long) = live.groupBy { it.cur }.map { (c, l) -> c to l.sumOf(v) }.sortedBy { it.first.ordinal }
     fun date(d: LocalDate) = DateTimeFormatter.ofPattern(if (d.year == now.year) "d MMMM" else "d MMMM yyyy", look.locale).format(d)
-    fun month(d: LocalDate) = DateTimeFormatter.ofPattern("LLLL yyyy", look.locale).format(d)
+    fun month(d: LocalDate) = DateTimeFormatter.ofPattern("LLL yyyy", look.locale).format(d)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
         hints.forEach { h ->
@@ -130,7 +130,7 @@ fun LoansBoard(list: List<LoanState>, debts: List<CardDebt>, hints: List<LoanHin
                 Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEach { (title, values, color) ->
                         Panel(look, look.panel, Modifier.weight(1f).fillMaxHeight()) {
-                            look.say(title, 13, look.sub)
+                            look.say(title, 13, look.sub, lines = 2)
                             values.forEach { look.num(it, if (values.size > 1) 17 else if (wide) 21 else 19, color ?: look.ink) }
                         }
                     }
@@ -185,7 +185,7 @@ private fun LoanPanel(s: LoanState, tint: Color, wide: Boolean, look: BoardLook,
         LoanSteps(if (s.done) 1f else s.paid.toFloat() / s.total.coerceAtLeast(1), l.count, tint, look.soft, Modifier.padding(vertical = 14.dp).fillMaxWidth().height(if (wide) 14.dp else 11.dp))
         if (!s.done) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                look.say((if (s.late) look.tr("Прострочено з ${date(s.next!!)}") else date(s.next!!)) + " · " + Money.formatShort(s.nextSum, s.cur), 15, if (s.late) look.bad else look.ink, FontWeight.SemiBold)
+                look.say((if (s.late) look.tr("Прострочено з ${date(s.next!!)}") else date(s.next!!)) + " · " + Money.formatShort(s.nextSum, s.cur), 15, if (s.late) look.bad else look.ink, FontWeight.SemiBold, lines = 2)
                 look.say("${s.paidCount} з ${l.count} платежів", 13, look.sub)
                 if (s.overpay > 0) look.say("Переплата ${Money.formatShort(s.overpay, s.cur)}", 13, look.sub)
             }

@@ -619,7 +619,7 @@ internal fun JarsDropdown(jars: List<AccountEntity>, actions: CardActions, unfol
     var open by rememberSaveable { mutableStateOf(unfolded) }
     val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
     val totals = remember(jars) {
-        jars.groupBy { it.cur }.map { (c, l) -> Money.formatShort(l.sumOf { it.balance ?: 0 }, c) }.joinToString(" · ")
+        jars.groupBy { it.cur }.map { (c, l) -> Money.formatShort(l.sumOf { it.balance ?: 0 }, c) }
     }
     val tnum = if (bento) TextStyle(fontFamily = LocalLook.current.display, fontSize = 17.sp, fontFeatureSettings = "tnum")
     else MaterialTheme.typography.titleMedium.merge(TextStyle(fontFeatureSettings = "tnum"))
@@ -645,7 +645,7 @@ internal fun JarsDropdown(jars: List<AccountEntity>, actions: CardActions, unfol
                 Text("Банки", style = MaterialTheme.typography.titleSmall)
                 Text(Plural.uk(jars.size, "банка", "банки", "банок"), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
             }
-            Text(totals, style = tnum, maxLines = 1)
+            Column(horizontalAlignment = Alignment.End) { totals.forEach { Text(it, style = tnum, maxLines = 1) } }
             Icon(Icons.Rounded.KeyboardArrowDown, if (open) "Згорнути" else "Розгорнути", Modifier.padding(start = 6.dp).rotate(turn))
         }
         if (open) {
