@@ -628,8 +628,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun say(text: String) { _message.value = text }
-
     private suspend fun status(): Map<String, String> = repo.settings.current().let { s ->
         fun time(ms: Long) = if (ms <= 0) "never" else java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().take(16)
         fun on(v: Boolean) = if (v) "connected" else "not connected"
