@@ -237,6 +237,7 @@ fun HomeScreen(
     onOpenTx: (TransactionEntity) -> Unit,
     onOpenNotion: () -> Unit,
     onOpenMono: () -> Unit,
+    onRestore: (() -> Unit)?,
     onSeeAll: () -> Unit,
     subscriptions: List<SubscriptionEntity> = emptyList(),
     onOpenSubscriptions: () -> Unit = {},
@@ -276,7 +277,7 @@ fun HomeScreen(
         GlassHome(
             settings, visible, jars, unconfirmed, categories, spent, earned, mainCurrency, recent, recentByDay, accById, catById,
             pendingCount, unread, subscriptions, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
-            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onSeeAll, onOpenSubscriptions, onOpenInbox,
+            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onRestore, onSeeAll, onOpenSubscriptions, onOpenInbox,
         )
         if (reorder) ReorderDialog(visible, jars, onSave = onReorder, onDismiss = { reorder = false })
         return
@@ -286,7 +287,7 @@ fun HomeScreen(
         CashHome(
             settings, visible, jars, unconfirmed, categories, spent, earned, mainCurrency, recent, recentByDay, accById, catById,
             pendingCount, unread, subscriptions, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
-            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onSeeAll, onOpenSubscriptions, onOpenInbox, onAdd, onAnalytics, onAskAi,
+            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onRestore, onSeeAll, onOpenSubscriptions, onOpenInbox, onAdd, onAnalytics, onAskAi,
         )
         if (reorder) ReorderDialog(visible, jars, onSave = onReorder, onDismiss = { reorder = false })
         return
@@ -365,7 +366,7 @@ fun HomeScreen(
 
             if (visible.isEmpty() && jars.isEmpty() && unconfirmed.isEmpty()) {
                 item {
-                    EmptyHero(monoConnected && settings.monoEnabled, onOpenMono, settings.monoEnabled)
+                    EmptyHero(monoConnected && settings.monoEnabled, onOpenMono, settings.monoEnabled, onRestore)
                     Spacer(Modifier.height(12.dp))
                 }
             }
@@ -850,7 +851,7 @@ fun ActionCard(
 }
 
 @Composable
-internal fun EmptyHero(monoConnected: Boolean, onOpenBanks: () -> Unit, monoEnabled: Boolean) {
+internal fun EmptyHero(monoConnected: Boolean, onOpenBanks: () -> Unit, monoEnabled: Boolean, onRestore: (() -> Unit)?) {
     val scheme = MaterialTheme.colorScheme
     Surface(shape = RoundedCornerShape(32.dp), color = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer) {
         Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -866,6 +867,7 @@ internal fun EmptyHero(monoConnected: Boolean, onOpenBanks: () -> Unit, monoEnab
             if (!monoConnected) {
                 FilledTonalButton(onClick = onOpenBanks, modifier = Modifier.align(Alignment.End)) { Text("Вибрати банк") }
             }
+            if (onRestore != null) TextButton(onClick = onRestore, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = scheme.onPrimaryContainer), modifier = Modifier.align(Alignment.End)) { Text("Відновити з Google Drive") }
         }
     }
 }
@@ -1098,6 +1100,7 @@ private fun GlassHome(
     onOpenTx: (TransactionEntity) -> Unit,
     onOpenNotion: () -> Unit,
     onOpenMono: () -> Unit,
+    onRestore: (() -> Unit)?,
     onSeeAll: () -> Unit,
     onOpenSubscriptions: () -> Unit,
     onOpenInbox: () -> Unit,
@@ -1184,7 +1187,7 @@ private fun GlassHome(
                 )
             }
             if (visible.isEmpty() && jars.isEmpty() && unconfirmed.isEmpty()) item(key = "empty") {
-                Box(Modifier.padding(horizontal = 16.dp)) { EmptyHero(monoConnected && settings.monoEnabled, onOpenMono, settings.monoEnabled) }
+                Box(Modifier.padding(horizontal = 16.dp)) { EmptyHero(monoConnected && settings.monoEnabled, onOpenMono, settings.monoEnabled, onRestore) }
             }
 
             item(key = "status") {

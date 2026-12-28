@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.LinkOff
@@ -47,7 +47,7 @@ import java.util.Date
 @Composable
 fun PcScreen(
     pairing: Pairing?, status: PcStatus, onBack: () -> Unit, onPair: (Pairing) -> Unit, onSync: () -> Unit, onUnpair: () -> Unit,
-    drive: DriveKey? = null, driveStatus: PcStatus = PcStatus(), onDrive: () -> Unit = {}, onDriveOff: () -> Unit = {},
+    drive: DriveKey? = null, onDrive: () -> Unit = {},
 ) {
     var typing by rememberSaveable { mutableStateOf(false) }
     var wrong by rememberSaveable { mutableStateOf(false) }
@@ -94,29 +94,8 @@ fun PcScreen(
             }
             Hint("Якщо ту саму операцію змінено на обох пристроях, залишиться зміна з телефона.")
         }
-        SectionLabel("Google Drive")
-        Group {
-            if (drive == null) SettingRow(
-                Icons.Rounded.CloudQueue, "Не під'єднано",
-                if (pairing == null) "Під'єднай Google Drive у налаштуваннях на ПК, а тоді відскануй код: доступ перейде сам" else "Під'єднай Google Drive у налаштуваннях на ПК і натисни тут",
-                onClick = if (pairing == null) null else onDrive,
-            ) else {
-                SettingRow(
-                    Icons.Rounded.CloudDone, drive.who.ifBlank { "Під'єднано" },
-                    when {
-                        driveStatus.busy -> "Синхронізую…"
-                        driveStatus.error != null -> driveStatus.error
-                        driveStatus.at > 0 -> "Синхронізовано ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(driveStatus.at))}"
-                        else -> "Ще не синхронізовано"
-                    },
-                    trailing = { if (driveStatus.error != null) Icon(Icons.Rounded.Warning, null, tint = MaterialTheme.colorScheme.error) },
-                )
-                GroupDivider()
-                SettingRow(Icons.Rounded.Sync, "Синхронізувати зараз", "Зміни йдуть у Drive одразу, а нові з інших пристроїв приходять, поки застосунок відкритий, і приблизно раз на 15 хвилин у фоні", onClick = onDrive)
-                GroupDivider()
-                SettingRow(Icons.Rounded.LinkOff, "Від'єднати Google Drive", "Лише на цьому телефоні, дані залишаться", onClick = onDriveOff)
-            }
-        }
+        SectionLabel("Коли пристрої в різних мережах")
+        Group { SettingRow(Icons.Rounded.CloudQueue, "Google Drive", drive?.let { it.who.ifBlank { "Під'єднано" } } ?: "Не під'єднано", trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }, onClick = onDrive) }
     }
     if (typing) {
         var text by rememberSaveable { mutableStateOf("") }

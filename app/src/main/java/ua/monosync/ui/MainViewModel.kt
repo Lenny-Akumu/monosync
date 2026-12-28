@@ -315,6 +315,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val driveStatus = app.drive.status
     suspend fun followDrive() = app.drive.follow()
     fun syncDrive() = viewModelScope.launch { app.drive.run(force = true) }
+    data class DriveDoor(val busy: Boolean = false, val error: String? = null, val ask: android.app.PendingIntent? = null)
+    private val _driveDoor = MutableStateFlow(DriveDoor())
+    val driveDoor = _driveDoor.asStateFlow()
+    private var entering: String? = null
+
+    private fun driveStep(step: suspend () -> com.google.android.gms.auth.api.identity.AuthorizationResult) = viewModelScope.launch {
+        val who = entering ?: return@launch
+        try {
+            val r = step()
+            val ask = r.pendingIntent
+            if (r.hasResolution() && ask != null) { _driveDoor.value = DriveDoor(true, ask = ask); return@launch }
+            if (ua.monosync.core.sync.DriveLogin.SCOPE !in r.grantedScopes) throw ua.monosync.core.sync.DriveError(403, ua.monosync.core.sync.DriveLogin.NO_SCOPE)
+            entering = null
+            _driveDoor.value = DriveDoor()
+            app.drive.enter(who)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _driveDoor.value = DriveDoor(error = ua.monosync.core.sync.driveProblem(e))
+        }
+    }
+
+    fun enterDrive(who: String) {
+        entering = who
+        _driveDoor.value = DriveDoor(true)
+        driveStep { ua.monosync.data.GoogleDoor.ask(app, who) }
+    }
+    fun driveAsked() { _driveDoor.value = DriveDoor(true) }
+    fun driveAnswer(data: android.content.Intent?) = driveStep { ua.monosync.data.GoogleDoor.answer(app, data) }
     fun leaveDrive() = viewModelScope.launch { app.drive.leave() }
     fun askDrive() = viewModelScope.launch { repo.secrets.driveAt = 0; app.pc.run(full = true) }
 

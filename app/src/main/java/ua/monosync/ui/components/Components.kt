@@ -275,11 +275,15 @@ fun SettingRow(
     subtitle: String? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    tint: Color? = null,
 ) {
     ListItem(
         modifier = if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = icon?.let { ic -> @Composable { Icon(ic, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) } },
+        leadingContent = icon?.let { ic -> @Composable {
+            if (tint == null) Icon(ic, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            else Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(tint), contentAlignment = Alignment.Center) { Icon(ic, null, Modifier.size(21.dp), tint = Color.White) }
+        } },
         headlineContent = { Text(title) },
         supportingContent = subtitle?.let { sub -> @Composable { Text(sub, style = MaterialTheme.typography.bodySmall) } },
         trailingContent = trailing,

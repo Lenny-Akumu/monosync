@@ -259,6 +259,14 @@ echo "PC SYNC OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
 adb shell input tap $(at "^Аналітика$"); sleep 3
 adb shell input tap $(seek "^Бюджет$"); sleep 3
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open settings; sleep 7; shot settings-1
+for i in 2 3 4; do adb shell input swipe 160 500 160 140 500; sleep 2; shot settings-$i; done
+adb shell am start -W -n $ACT --es open drive; sleep 4; shot drive
+adb shell input tap $(at "^Увійти через Google$"); sleep 6; shot drive-account
+timeout 20 adb shell pidof $PKG || { echo "DRIVE CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
+adb shell input tap $(at "^Аналітика$"); sleep 3
+adb shell input tap $(seek "^Бюджет$"); sleep 3
 # The same page after turning the phone, then every design on its side.
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 5; shot wide-budget
 at "^лишилось$" || { echo "BUDGET LOST ON ROTATION"; exit 1; }

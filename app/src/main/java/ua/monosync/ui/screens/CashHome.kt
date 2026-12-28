@@ -125,6 +125,7 @@ internal fun CashHome(
     onOpenTx: (TransactionEntity) -> Unit,
     onOpenNotion: () -> Unit,
     onOpenMono: () -> Unit,
+    onRestore: (() -> Unit)?,
     onSeeAll: () -> Unit,
     onOpenSubscriptions: () -> Unit,
     onOpenInbox: () -> Unit,
@@ -184,7 +185,7 @@ internal fun CashHome(
             )
         }
         if (visible.isEmpty() && jars.isEmpty() && unconfirmed.isEmpty()) item(key = "empty") {
-            Box(Modifier.padding(horizontal = 14.dp)) { EmptyHero(monoConnected && settings.monoEnabled, onOpenMono, settings.monoEnabled) }
+            Box(Modifier.padding(horizontal = 14.dp)) { EmptyHero(monoConnected && settings.monoEnabled, onOpenMono, settings.monoEnabled, onRestore) }
         }
 
         if (current != null) item(key = "balance") {

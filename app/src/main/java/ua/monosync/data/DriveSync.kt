@@ -64,7 +64,19 @@ class DriveSync(private val context: Context, private val repo: Repository, priv
         }
     }
 
-    suspend fun leave() = mutex.withLock {
+    /** Signed in on this phone. Another sign-in may lead to another file, so it is compared from scratch. */
+    suspend fun enter(who: String) {
+        mutex.withLock {
+            val was = repo.secrets.drive.value
+            if (was?.own != true || was.who != who) forget()
+            repo.secrets.setDrive(DriveKey("", "", "", who, System.currentTimeMillis()))
+        }
+        run(force = true)
+    }
+
+    suspend fun leave() = mutex.withLock { forget() }
+
+    private fun forget() {
         repo.secrets.setDrive(null)
         repo.secrets.driveSeen = 0
         engine = null
@@ -75,7 +87,7 @@ class DriveSync(private val context: Context, private val repo: Repository, priv
 
     suspend fun run(force: Boolean = false): Boolean = mutex.withLock {
         val key = repo.secrets.drive.value ?: return true
-        val sync = engine?.takeIf { it.first == key }?.second ?: CloudSync(DriveStore(key), side, pc.skins).also { it.state = load(); engine = key to it }
+        val sync = engine?.takeIf { it.first == key }?.second ?: CloudSync(if (key.own) DriveStore(PhoneTokens(context, key.who)) else DriveStore(key), side, pc.skins).also { it.state = load(); engine = key to it }
         val changed = dirty.value || force
         dirty.value = false
         if (changed) _status.value = _status.value.copy(busy = true)

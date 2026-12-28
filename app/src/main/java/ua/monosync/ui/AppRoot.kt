@@ -174,6 +174,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val openAccount = openAccountId?.let { id -> accounts.firstOrNull { it.id == id } }
     val snackbar = remember { SnackbarHostState() }
 
+    val cloud by vm.drive.collectAsStateWithLifecycle()
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(life) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.followPc() } }
     LaunchedEffect(life) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.followDrive() } }
@@ -198,7 +199,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 when (deepLink.what) {
                     "add", "receipt" -> { scanNew = deepLink.what == "receipt"; pickNew = false; asked = scanNew; openTxId = null; newTxAt = System.currentTimeMillis() }
                     "chat" -> nav.navigate(if (vm.aiReady()) "chat" else "ai") { launchSingleTop = true }
-                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "subscriptions" -> nav.navigate(deepLink.what) { launchSingleTop = true }
+                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "subscriptions", "drive", "settings" -> nav.navigate(deepLink.what) { launchSingleTop = true }
                 }
                 onDeepLinkHandled()
             }
@@ -323,6 +324,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onOpenTx = { openTxId = it.id },
                     onOpenNotion = { go("notion") },
                     onOpenMono = { go("banks") },
+                    onRestore = if (cloud == null) ({ go("drive") }) else null,
                     onSeeAll = { go("transactions") },
                     subscriptions = subscriptions,
                     onOpenSubscriptions = { go("subscriptions") },
@@ -412,7 +414,12 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 )
             }
             composable("settings") {
+                val drive by vm.drive.collectAsStateWithLifecycle()
+                val driveStatus by vm.driveStatus.collectAsStateWithLifecycle()
                 SettingsScreen(
+                    drive = drive, driveStatus = driveStatus, onDrive = { go("drive") },
+                    onBudgets = { go("budgets") },
+                    onAskReceipt = { vm.setAskReceipt(it) },
                     settings = settings,
                     listenerEnabled = listener,
                     monoConnected = monoToken != null,
@@ -459,10 +466,19 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             composable("pc") {
                 val pcStatus by vm.pcStatus.collectAsStateWithLifecycle()
                 val drive by vm.drive.collectAsStateWithLifecycle()
-                val driveStatus by vm.driveStatus.collectAsStateWithLifecycle()
                 PcScreen(
                     pairing, pcStatus, onBack = { nav.popBackStack() }, onPair = { vm.pairPc(it) }, onSync = { vm.syncPc() }, onUnpair = { vm.unpairPc() },
-                    drive = drive, driveStatus = driveStatus, onDrive = { if (drive == null) vm.askDrive() else vm.syncDrive() }, onDriveOff = { vm.leaveDrive() },
+                    drive = drive, onDrive = { go("drive") },
+                )
+            }
+            composable("drive") {
+                val drive by vm.drive.collectAsStateWithLifecycle()
+                val driveStatus by vm.driveStatus.collectAsStateWithLifecycle()
+                val door by vm.driveDoor.collectAsStateWithLifecycle()
+                ua.monosync.ui.screens.DriveScreen(
+                    drive, driveStatus, door, pairing != null, onBack = { nav.popBackStack() },
+                    onAccount = { vm.enterDrive(it) }, onAsked = { vm.driveAsked() }, onAnswer = { vm.driveAnswer(it) },
+                    onSync = { vm.syncDrive() }, onLeave = { vm.leaveDrive() }, onFromPc = { vm.askDrive() },
                 )
             }
             composable("mono") {
@@ -565,7 +581,6 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onUrl = { vm.setAiUrl(it) },
                     onModel = { vm.setAiModel(settings.aiProvider, it) },
                     onParse = { vm.setAiParse(it) },
-                    onAskReceipt = { vm.setAskReceipt(it) },
                     onChat = { go("chat") },
                 )
             }

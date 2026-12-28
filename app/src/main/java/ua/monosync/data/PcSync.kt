@@ -195,6 +195,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
     private fun shareDrive(link: LinkClient, r: SyncReply) {
         if (r.status == SyncReply.DEMO) return
         val mine = repo.secrets.drive.value
+        if (mine?.own == true) return
         r.drive?.takeIf { it.at > repo.secrets.driveAt }?.let { repo.secrets.setDrive(it); SyncScheduler.driveNow(context) }
             ?: mine?.takeIf { it.at > r.driveAt }?.let { runCatching { link.ask(SyncRequest("drive", drive = it)) } }
     }

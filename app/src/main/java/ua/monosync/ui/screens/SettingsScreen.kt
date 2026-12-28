@@ -52,7 +52,12 @@ import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.ui.graphics.Color
+import ua.monosync.core.sync.DriveKey
+import ua.monosync.data.PcStatus
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SegmentedButton
@@ -113,6 +118,11 @@ fun SettingsScreen(
     onNotifyOnRecord: (Boolean) -> Unit,
     onSnow: (Boolean) -> Unit = {},
     onWinterIcon: (Boolean) -> Unit = {},
+    drive: DriveKey? = null,
+    driveStatus: PcStatus = PcStatus(),
+    onDrive: () -> Unit = {},
+    onBudgets: () -> Unit = {},
+    onAskReceipt: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val chevron: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }
@@ -133,149 +143,183 @@ fun SettingsScreen(
     ) {
         Text("Налаштування", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp))
 
-        SectionLabel("Джерела")
-        Group {
+        val listener: @Composable () -> Unit = {
             SettingRow(
-                Icons.Rounded.NotificationsActive,
-                "Доступ до сповіщень",
+                Icons.Rounded.NotificationsActive, "Доступ до сповіщень",
                 if (listenerEnabled) "Увімкнено, MonoSync бачить пуші Mono" else "Вимкнено. Натисни, щоб надати",
-                trailing = {
-                    Icon(
-                        if (listenerEnabled) Icons.Rounded.CheckCircle else Icons.Rounded.Warning, null,
-                        tint = if (listenerEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    )
-                },
-                onClick = onGrantListener,
+                trailing = mark(listenerEnabled), onClick = onGrantListener, tint = if (listenerEnabled) Tint.Alerts else Tint.Bad,
             )
-            GroupDivider()
-            SettingRow(
-                Icons.Rounded.AccountBalance,
-                "Мої банки",
-                listOfNotNull(
-                    if (settings.monoEnabled) "\uD83C\uDDFA\uD83C\uDDE6 Monobank" + (if (monoConnected) " · API" else "") else null,
-                    settings.eb.aspspName.takeIf { it.isNotBlank() && settings.eb.lastSync > 0 }?.let { "${flag(settings.eb.aspspCountry)} $it" },
-                ).joinToString(" · ").ifBlank { "Вибери свій банк" },
-                trailing = chevron,
-                onClick = onMono,
-            )
-            GroupDivider()
-            SettingRow(
-                NotionLogo,
-                "Notion",
-                when {
-                    settings.notionConfig == null -> "Не підключено"
-                    !settings.notionEnabled -> "Призупинено"
-                    settings.notionLastError != null -> "Помилка: ${settings.notionLastError}"
-                    else -> "Підключено · ${settings.notionConfig.expenses?.name ?: "база витрат"}"
-                },
-                trailing = chevron,
-                onClick = onNotion,
-            )
-            GroupDivider()
-            SettingRow(Icons.Rounded.Computer, "Синхронізація з ПК", pcName ?: "Спільні дані з monosync на комп'ютері", trailing = chevron, onClick = onPc)
-            GroupDivider()
-            SettingRow(Icons.Rounded.AutoAwesome, "ШІ-помічник", if (aiConnected) "Чат про фінанси й розпізнавання сповіщень" else "Не підключено", trailing = chevron, onClick = onAi)
         }
-
-        SectionLabel("Облік")
-        Group {
-            SettingRow(Icons.Rounded.CreditCard, "Картки", "Знайдено: $accountsCount", trailing = chevron, onClick = onAccounts)
-            GroupDivider()
-            SettingRow(Icons.Rounded.Savings, "Банки", if (jarsCount == 0) "Накопичення й цілі" else "Знайдено: $jarsCount", trailing = chevron, onClick = onJars)
-            GroupDivider()
-            SettingRow(Icons.Rounded.Payments, "Кредити", "Кредити й оплата частинами", trailing = chevron, onClick = onLoans)
-            GroupDivider()
-            SettingRow(Icons.Rounded.Category, "Категорії та правила", "Звідки беруться категорії і чого навчився застосунок", trailing = chevron, onClick = onCategories)
-            GroupDivider()
+        val battery: @Composable () -> Unit = {
             SettingRow(
-                Icons.Rounded.Subscriptions, "Підписки",
-                if (subscriptionsCount == 0) "Регулярні списання й нагадування" else "Знайдено: $subscriptionsCount · нагадування " +
-                    if (!settings.subRemindersOn) "вимкнені"
-                    else if (settings.subRemindDays == 0) "у день списання"
-                    else "за ${Plural.days(settings.subRemindDays)}",
-                trailing = chevron, onClick = onSubscriptions,
-            )
-            GroupDivider()
-            SettingRow(Icons.AutoMirrored.Rounded.ReceiptLong, "Журнал сповіщень", "Сирі тексти від Mono, щоб перевірити розпізнавання", trailing = chevron, onClick = onLog)
-            GroupDivider()
-            SettingRow(Icons.Rounded.Warning, "Журнал помилок", "Що не дійшло в Notion і збої банків, з повтором", trailing = chevron, onClick = onErrors)
-        }
-
-        SectionLabel("Вигляд і сповіщення")
-        Group {
-            SettingRow(
-                Icons.Rounded.Dashboard, "Оформлення",
-                when (settings.homeStyle) {
-                    HomeStyle.BENTO -> "Бенто · " + CardStyle.title(settings.cardStyle)
-                    HomeStyle.PREMIUM -> "Cash"
-                    HomeStyle.GLASS -> "Скло"
-                    else -> "Класичний · " + CardStyle.title(settings.cardStyle)
-                },
-                trailing = chevron, onClick = onAppearance,
-            )
-            GroupDivider()
-            var pickLang by remember { mutableStateOf(false) }
-            SettingRow(
-                Icons.Rounded.Translate, "Мова",
-                when (L10n.choice) { L10n.UK -> "Українська"; L10n.EN -> "English"; else -> "Як у системі" },
-                trailing = chevron, onClick = { pickLang = true },
-            )
-            if (pickLang) {
-                val activity = LocalContext.current as? android.app.Activity
-                AlertDialog(
-                    onDismissRequest = { pickLang = false },
-                    title = { Text("Мова") },
-                    text = {
-                        Column {
-                            listOf(L10n.SYSTEM to "Як у системі", L10n.UK to "Українська", L10n.EN to "English").forEach { (id, label) ->
-                                Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
-                                        pickLang = false
-                                        if (id != L10n.choice) { L10n.set(id); activity?.window?.decorView?.post { activity.recreate() } }
-                                    }.padding(vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    RadioButton(selected = L10n.choice == id, onClick = null)
-                                    Spacer(Modifier.width(12.dp))
-                                    androidx.compose.material3.Text(if (id == L10n.SYSTEM) L10n.tr(label) else label)
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = { TextButton(onClick = { pickLang = false }) { Text("Закрити") } },
-                )
-            }
-            GroupDivider()
-            SettingRow(
-                Icons.Rounded.NotificationsActive, "Підтверджувати записи", "Тихе сповіщення після кожної записаної операції",
-                trailing = { Switch(checked = settings.notifyOnRecord, onCheckedChange = onNotifyOnRecord) },
-                onClick = { onNotifyOnRecord(!settings.notifyOnRecord) },
-            )
-            GroupDivider()
-            SettingRow(Icons.Rounded.Widgets, "Віджети", "Утримуй палець на головному екрані → Віджети → monosync. Вміст і фон вибираються для кожного віджета")
-        }
-
-        SectionLabel("Надійність")
-        Group {
-            SettingRow(
-                Icons.Rounded.BatteryAlert,
-                "Оптимізація батареї",
+                Icons.Rounded.BatteryAlert, "Оптимізація батареї",
                 if (ignoring) "Вимкнена для MonoSync, фонова робота стабільна" else "Увімкнена. Android може приспати слухача сповіщень",
-                trailing = {
-                    if (ignoring) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
-                    else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
-                },
-                onClick = { requestIgnoreBattery(context) },
+                trailing = mark(ignoring), onClick = { requestIgnoreBattery(context) }, tint = if (ignoring) Tint.Alerts else Tint.Bad,
             )
         }
+        if (!listenerEnabled || !ignoring) Section("Потребує уваги", listener.takeIf { !listenerEnabled }, battery.takeIf { !ignoring })
 
-        SectionLabel("Про застосунок")
-        Group {
-            UpdateRow()
-            GroupDivider()
-            SettingRow(Icons.Rounded.Info, "MonoSync ${BuildConfig.VERSION_NAME}", "Дані зберігаються лише на телефоні та у твоєму Notion")
-        }
+        Section("Гроші",
+            {
+                SettingRow(
+                    Icons.Rounded.AccountBalance, "Мої банки",
+                    listOfNotNull(
+                        if (settings.monoEnabled) "\uD83C\uDDFA\uD83C\uDDE6 Monobank" + (if (monoConnected) " · API" else "") else null,
+                        settings.eb.aspspName.takeIf { it.isNotBlank() && settings.eb.lastSync > 0 }?.let { "${flag(settings.eb.aspspCountry)} $it" },
+                    ).joinToString(" · ").ifBlank { "Вибери свій банк" },
+                    trailing = chevron, onClick = onMono, tint = Tint.Cash,
+                )
+            },
+            { SettingRow(Icons.Rounded.CreditCard, "Картки", "Знайдено: $accountsCount", trailing = chevron, onClick = onAccounts, tint = Tint.Cash) },
+            { SettingRow(Icons.Rounded.Savings, "Банки", if (jarsCount == 0) "Накопичення й цілі" else "Знайдено: $jarsCount", trailing = chevron, onClick = onJars, tint = Tint.Cash) },
+            { SettingRow(Icons.Rounded.Payments, "Кредити", "Кредити й оплата частинами", trailing = chevron, onClick = onLoans, tint = Tint.Cash) },
+        )
+
+        Section("Планування",
+            { SettingRow(Icons.Rounded.PieChart, "Бюджети", "Ліміти за категоріями на місяць", trailing = chevron, onClick = onBudgets, tint = Tint.Plan) },
+            {
+                SettingRow(
+                    Icons.Rounded.Subscriptions, "Підписки",
+                    if (subscriptionsCount == 0) "Регулярні списання й нагадування" else "Знайдено: $subscriptionsCount · нагадування " +
+                        if (!settings.subRemindersOn) "вимкнені"
+                        else if (settings.subRemindDays == 0) "у день списання"
+                        else "за ${Plural.days(settings.subRemindDays)}",
+                    trailing = chevron, onClick = onSubscriptions, tint = Tint.Plan,
+                )
+            },
+            { SettingRow(Icons.Rounded.Category, "Категорії та правила", "Звідки беруться категорії і чого навчився застосунок", trailing = chevron, onClick = onCategories, tint = Tint.Plan) },
+        )
+
+        Section("Копія й синхронізація",
+            {
+                SettingRow(
+                    Icons.Rounded.Cloud, "Google Drive",
+                    when {
+                        drive == null -> "Увійди, щоб не втратити дані"
+                        driveStatus.error != null -> driveStatus.error
+                        driveStatus.at > 0 -> "Остання копія: ${whenSynced(driveStatus.at)}"
+                        else -> drive.who.ifBlank { "Під'єднано" }
+                    },
+                    trailing = if (drive == null) chevron else mark(driveStatus.error == null), onClick = onDrive, tint = Tint.Sync,
+                )
+            },
+            { SettingRow(Icons.Rounded.Computer, "Синхронізація з ПК", pcName ?: "Спільні дані з monosync на комп'ютері", trailing = chevron, onClick = onPc, tint = Tint.Sync) },
+            {
+                SettingRow(
+                    NotionLogo, "Notion",
+                    when {
+                        settings.notionConfig == null -> "Не підключено"
+                        !settings.notionEnabled -> "Призупинено"
+                        settings.notionLastError != null -> "Помилка: ${settings.notionLastError}"
+                        else -> "Підключено · ${settings.notionConfig.expenses?.name ?: "база витрат"}"
+                    },
+                    trailing = chevron, onClick = onNotion, tint = Tint.Sync,
+                )
+            },
+        )
+
+        Section("ШІ",
+            { SettingRow(Icons.Rounded.AutoAwesome, "ШІ-помічник", if (aiConnected) "Чат про фінанси й розпізнавання сповіщень" else "Не підключено", trailing = chevron, onClick = onAi, tint = Tint.Mind) },
+            {
+                SettingRow(
+                    Icons.Rounded.PhotoCamera, "Пропонувати фото чека", "Коли додаєш операцію вручну, ШІ може заповнити її з фото",
+                    trailing = { Switch(checked = settings.askReceipt, onCheckedChange = onAskReceipt) }, onClick = { onAskReceipt(!settings.askReceipt) }, tint = Tint.Mind,
+                )
+            },
+        )
+
+        Section("Вигляд",
+            {
+                SettingRow(
+                    Icons.Rounded.Palette, "Оформлення",
+                    when (settings.homeStyle) {
+                        HomeStyle.BENTO -> "Бенто · " + CardStyle.title(settings.cardStyle)
+                        HomeStyle.PREMIUM -> "Cash"
+                        HomeStyle.GLASS -> "Скло"
+                        else -> "Класичний · " + CardStyle.title(settings.cardStyle)
+                    },
+                    trailing = chevron, onClick = onAppearance, tint = Tint.Look,
+                )
+            },
+            { Language(chevron) },
+            { SettingRow(Icons.Rounded.Widgets, "Віджети", "Утримуй палець на головному екрані → Віджети → monosync. Вміст і фон вибираються для кожного віджета", tint = Tint.Look) },
+        )
+
+        Section("Сповіщення й робота у фоні",
+            listener.takeIf { listenerEnabled },
+            {
+                SettingRow(
+                    Icons.Rounded.TaskAlt, "Підтверджувати записи", "Тихе сповіщення після кожної записаної операції",
+                    trailing = { Switch(checked = settings.notifyOnRecord, onCheckedChange = onNotifyOnRecord) },
+                    onClick = { onNotifyOnRecord(!settings.notifyOnRecord) }, tint = Tint.Alerts,
+                )
+            },
+            battery.takeIf { ignoring },
+        )
+
+        Section("Застосунок",
+            { UpdateRow(Tint.App) },
+            { SettingRow(Icons.AutoMirrored.Rounded.ReceiptLong, "Журнал сповіщень", "Сирі тексти від Mono, щоб перевірити розпізнавання", trailing = chevron, onClick = onLog, tint = Tint.App) },
+            { SettingRow(Icons.Rounded.Warning, "Журнал помилок", "Що не дійшло в Notion і збої банків, з повтором", trailing = chevron, onClick = onErrors, tint = Tint.App) },
+            { SettingRow(Icons.Rounded.Info, "MonoSync ${BuildConfig.VERSION_NAME}", "Дані лежать на твоїх пристроях і лише там, куди ти їх сам під'єднав", tint = Tint.App) },
+        )
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+private object Tint {
+    val Cash = Color(0xFF1E9E5A)
+    val Plan = Color(0xFFE07A1F)
+    val Sync = Color(0xFF2F74E0)
+    val Mind = Color(0xFF8250DF)
+    val Look = Color(0xFFD6408A)
+    val Alerts = Color(0xFF0E94A0)
+    val App = Color(0xFF6B7280)
+    val Bad = Color(0xFFD33A3A)
+}
+
+private fun mark(ok: Boolean): @Composable () -> Unit = {
+    Icon(if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Warning, null, tint = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+}
+
+@Composable
+private fun Section(title: String, vararg rows: (@Composable () -> Unit)?) {
+    SectionLabel(title)
+    Group { rows.filterNotNull().forEachIndexed { i, row -> if (i > 0) GroupDivider(); row() } }
+}
+
+@Composable
+private fun Language(chevron: @Composable () -> Unit) {
+    var pickLang by remember { mutableStateOf(false) }
+    SettingRow(
+        Icons.Rounded.Translate, "Мова",
+        when (L10n.choice) { L10n.UK -> "Українська"; L10n.EN -> "English"; else -> "Як у системі" },
+        trailing = chevron, onClick = { pickLang = true }, tint = Tint.Look,
+    )
+    if (pickLang) {
+        val activity = LocalContext.current as? android.app.Activity
+        AlertDialog(
+            onDismissRequest = { pickLang = false },
+            title = { Text("Мова") },
+            text = {
+                Column {
+                    listOf(L10n.SYSTEM to "Як у системі", L10n.UK to "Українська", L10n.EN to "English").forEach { (id, label) ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                                pickLang = false
+                                if (id != L10n.choice) { L10n.set(id); activity?.window?.decorView?.post { activity.recreate() } }
+                            }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = L10n.choice == id, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            androidx.compose.material3.Text(if (id == L10n.SYSTEM) L10n.tr(label) else label)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pickLang = false }) { Text("Закрити") } },
+        )
     }
 }
 

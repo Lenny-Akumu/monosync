@@ -268,11 +268,38 @@ fun JarBody(state: AppState, j: Account) {
 // ---------- settings ----------
 
 @Composable
+private fun SettingsTitle(text: String) = T(text, color = LocalPal.current.sub, size = 15.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+
+@Composable
 fun SettingsScreen(state: AppState) {
     val p = LocalPal.current
     var token by remember { mutableStateOf(state.prefs.token ?: "") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Header("Налаштування")
+        SettingsTitle("Копія й синхронізація")
+        Panel(Modifier.fillMaxWidth()) {
+            T("Monobank", weight = FontWeight.SemiBold)
+            T("Особистий токен з api.monobank.ua. Зберігається тільки на цьому комп'ютері.", color = p.sub, size = 13.sp, maxLines = 2, modifier = Modifier.padding(vertical = 8.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).padding(14.dp)) {
+                if (token.isEmpty()) T("Встав токен", color = p.sub)
+                BasicTextField(token, { token = it }, singleLine = true, textStyle = TextStyle(color = p.ink, fontSize = 14.sp), cursorBrush = SolidColor(p.accent),
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            }
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Btn("Зберегти й синхронізувати", { state.saveToken(token); state.sync() }, primary = true, icon = Icons.Rounded.Sync)
+                if (state.prefs.token != null) Btn("Видалити токен", { token = ""; state.saveToken("") })
+            }
+            if (state.prefs.token != null) {
+                T("Завантажити історію", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    periods.forEach { (n, label) -> Chip(label, false) { state.sync(History.days(n, true) ?: 0) } }
+                    Chip("Свій період…", false) { state.askPeriod = true }
+                }
+            }
+        }
+        PhonePanel(state)
+        DrivePanel(state)
+        SettingsTitle("Вигляд")
         Panel(Modifier.fillMaxWidth()) {
             T("Дизайн", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp))
             val system = isSystemInDarkTheme()
@@ -300,10 +327,6 @@ fun SettingsScreen(state: AppState) {
             }
         }
         Panel(Modifier.fillMaxWidth()) {
-            T("Нова операція", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp))
-            Chip("Пропонувати фото чека", state.prefs.askReceipt) { state.updatePrefs { it.copy(askReceipt = !it.askReceipt) } }
-        }
-        Panel(Modifier.fillMaxWidth()) {
             T("Мова", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Як у системі", state.prefs.lang == "system") { state.setLang("system") }
@@ -311,28 +334,11 @@ fun SettingsScreen(state: AppState) {
                 Chip("English", state.prefs.lang == "en") { state.setLang("en") }
             }
         }
+        SettingsTitle("Застосунок")
         Panel(Modifier.fillMaxWidth()) {
-            T("Monobank", weight = FontWeight.SemiBold)
-            T("Особистий токен з api.monobank.ua. Зберігається тільки на цьому комп'ютері.", color = p.sub, size = 13.sp, maxLines = 2, modifier = Modifier.padding(vertical = 8.dp))
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).padding(14.dp)) {
-                if (token.isEmpty()) T("Встав токен", color = p.sub)
-                BasicTextField(token, { token = it }, singleLine = true, textStyle = TextStyle(color = p.ink, fontSize = 14.sp), cursorBrush = SolidColor(p.accent),
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-            }
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Btn("Зберегти й синхронізувати", { state.saveToken(token); state.sync() }, primary = true, icon = Icons.Rounded.Sync)
-                if (state.prefs.token != null) Btn("Видалити токен", { token = ""; state.saveToken("") })
-            }
-            if (state.prefs.token != null) {
-                T("Завантажити історію", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    periods.forEach { (n, label) -> Chip(label, false) { state.sync(History.days(n, true) ?: 0) } }
-                    Chip("Свій період…", false) { state.askPeriod = true }
-                }
-            }
+            T("Нова операція", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp))
+            Chip("Пропонувати фото чека", state.prefs.askReceipt) { state.updatePrefs { it.copy(askReceipt = !it.askReceipt) } }
         }
-        PhonePanel(state)
-        DrivePanel(state)
         UpdatePanel(state)
         Panel(Modifier.fillMaxWidth()) {
             T("Дані", weight = FontWeight.SemiBold)

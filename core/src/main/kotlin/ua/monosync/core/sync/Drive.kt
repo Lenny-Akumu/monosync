@@ -23,6 +23,8 @@ import java.util.Base64
 /** Access to monosync's own hidden folder in the user's Google Drive. A newer [at] replaces an older key on the paired device. */
 @Serializable
 data class DriveKey(val client: String, val secret: String, val refresh: String, val who: String = "", val at: Long = 0) {
+    /** The phone signs in by itself and keeps no secrets, such a key is of no use to other devices. */
+    val own get() = refresh.isEmpty()
     override fun toString() = "DriveKey($at)"
 }
 
@@ -78,12 +80,15 @@ private fun reason(text: String): String? = runCatching {
 
 private fun json(b: ByteArray) = Json.parseToJsonElement(b.decodeToString()).jsonObject
 
-class DriveStore(private val key: DriveKey) : CloudDisk {
+/** Gives an access token; [stale] is the one Google has just refused. */
+fun interface DriveTokens { fun token(stale: String?): String }
+
+private class KeyTokens(private val key: DriveKey) : DriveTokens {
     private var token: String? = null
     private var until = 0L
 
-    private fun access(): String {
-        token?.takeIf { System.currentTimeMillis() < until }?.let { return it }
+    override fun token(stale: String?): String {
+        token?.takeIf { it != stale && System.currentTimeMillis() < until }?.let { return it }
         val o = try {
             json(call(TOKEN, "POST", type = FORM, body = form("grant_type" to "refresh_token", "refresh_token" to key.refresh, "client_id" to key.client, "client_secret" to key.secret)))
         } catch (e: DriveError) {
@@ -92,13 +97,19 @@ class DriveStore(private val key: DriveKey) : CloudDisk {
         until = System.currentTimeMillis() + ((o["expires_in"]?.jsonPrimitive?.longOrNull ?: 3600) - 120) * 1000
         return o.text("access_token")!!.also { token = it }
     }
+}
 
-    private fun ask(url: String, method: String = "GET", type: String? = null, body: ByteArray? = null): ByteArray = try {
-        call(url, method, access(), type, body)
-    } catch (e: DriveError) {
-        if (e.code != 401) throw e
-        token = null
-        call(url, method, access(), type, body)
+class DriveStore(private val tokens: DriveTokens) : CloudDisk {
+    constructor(key: DriveKey) : this(KeyTokens(key))
+
+    private fun ask(url: String, method: String = "GET", type: String? = null, body: ByteArray? = null): ByteArray {
+        val token = tokens.token(null)
+        return try {
+            call(url, method, token, type, body)
+        } catch (e: DriveError) {
+            if (e.code != 401) throw e
+            call(url, method, tokens.token(token), type, body)
+        }
     }
 
     override fun files(): List<DriveFile> {
@@ -179,6 +190,8 @@ class DriveLogin(private val client: String, private val secret: String) : Close
     companion object {
         const val SCOPE = "https://www.googleapis.com/auth/drive.appdata"
         const val NO_SCOPE = "no drive scope"
+        const val NO_APP = "unknown app"
+        const val NO_SERVICES = "no google services"
         private fun b64(b: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(b)
         private fun random(n: Int) = b64(ByteArray(n).also { SecureRandom().nextBytes(it) })
     }
@@ -186,9 +199,11 @@ class DriveLogin(private val client: String, private val secret: String) : Close
 
 /** A reason the user can act on. */
 fun driveProblem(e: Throwable): String = when {
-    e is DriveSignedOut -> "Google більше не приймає цей вхід. Під'єднай Google Drive знову на ПК"
+    e is DriveSignedOut -> "Google більше не приймає цей вхід. Увійди в Google Drive ще раз"
     e is CloudNeedsUpdate -> "Інший пристрій уже має новіший monosync. Онови застосунок"
     e is DriveError && e.message == DriveLogin.NO_SCOPE -> "Google не дав доступу до Drive. Увійди ще раз і постав галочку біля дозволу"
+    e is DriveError && e.message == DriveLogin.NO_APP -> "Google ще не знає цього застосунку"
+    e is DriveError && e.message == DriveLogin.NO_SERVICES -> "Онови або ввімкни сервіси Google Play на телефоні"
     e is DriveError && e.message == "access_denied" -> "Вхід у Google скасовано"
     e is DriveError && (e.message == "invalid_client" || e.message == "unauthorized_client") -> "Google не знає такого Client ID або секрету"
     e is DriveError && ("has not been used" in e.message.orEmpty() || "is disabled" in e.message.orEmpty()) -> "Увімкни Google Drive API у своєму проєкті Google Cloud"

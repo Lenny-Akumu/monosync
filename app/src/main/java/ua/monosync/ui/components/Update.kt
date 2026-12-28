@@ -72,7 +72,7 @@ private fun rememberUpdateActions(): UpdateActions {
 }
 
 @Composable
-fun UpdateRow() {
+fun UpdateRow(tint: androidx.compose.ui.graphics.Color? = null) {
     val state by Updater.state.collectAsStateWithLifecycle()
     val a = rememberUpdateActions()
     val canInstall = rememberCanInstall()
@@ -90,7 +90,7 @@ fun UpdateRow() {
     val busy: (@Composable () -> Unit)? = if (state is UpdateState.Checking || state is UpdateState.Downloading) {
         { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
     } else null
-    SettingRow(Icons.Rounded.SystemUpdate, "Оновлення", subtitle, trailing = busy, onClick = click)
+    SettingRow(Icons.Rounded.SystemUpdate, "Оновлення", subtitle, trailing = busy, onClick = click, tint = tint)
 }
 
 @Composable
