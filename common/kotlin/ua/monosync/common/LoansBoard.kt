@@ -266,9 +266,13 @@ fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: Bo
             title()
             if (scan != null) ScanRow(scan, filled, look)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                look.button("Частинами", parts) { parts = true }
-                look.button("Кредит", !parts) { parts = false }
-                if (currencies.size > 1) currencies.forEach { c -> look.button(c.symbol, c.iso == cur) { cur = c.iso } }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    look.button("Частинами", parts) { parts = true }
+                    look.button("Кредит", !parts) { parts = false }
+                }
+                if (currencies.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    currencies.forEach { c -> look.button(c.symbol, c.iso == cur) { cur = c.iso } }
+                }
             }
             field("Назва", name, if (parts) "Наприклад, ноутбук" else "Наприклад, авто") { name = it.take(40) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

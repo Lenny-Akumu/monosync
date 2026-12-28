@@ -236,7 +236,9 @@ adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open loans; sle
 adb shell input tap $(at "^Додати$"); sleep 3; shot loan-form
 at "^Новий кредит$" || { echo "LOAN FORM MISSING"; exit 1; }
 at "^Зберегти$" || { echo "LOAN BUTTONS OFF SCREEN"; exit 1; }
-adb shell input tap $(at "^Наприклад, ноутбук$"); sleep 3; shot loan-typing
+adb shell settings put secure show_ime_with_hard_keyboard 1
+P=$(at "^Назва$"); adb shell input tap $((${P% *} + 60)) $((${P#* } + 36)); sleep 4; shot loan-typing
+adb shell dumpsys input_method | grep -q "mInputShown=true" || { echo "KEYBOARD DID NOT OPEN"; exit 1; }
 at "^Зберегти$" || { echo "LOAN BUTTONS UNDER THE KEYBOARD"; exit 1; }
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez loans true; sleep 9
 adb shell am start -W -n $ACT --es open loans; sleep 5; shot loans
