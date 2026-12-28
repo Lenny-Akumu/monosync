@@ -52,10 +52,10 @@ data class Pairing(val hosts: List<String>, val port: Int, val key: String, val 
 }
 
 @Serializable
-data class SyncRequest(val op: String, val rev: String = "", val patch: Patch? = null, val device: String = "")
+data class SyncRequest(val op: String, val rev: String = "", val patch: Patch? = null, val device: String = "", val bell: Int = 0, val skin: SkinPart? = null)
 
 @Serializable
-data class SyncReply(val status: String, val snapshot: Snapshot? = null) {
+data class SyncReply(val status: String, val snapshot: Snapshot? = null, val skin: SkinPart? = null) {
     companion object {
         const val OK = "ok"
         const val SAME = "same"
@@ -155,6 +155,7 @@ internal class Channel(private val socket: Socket, key: ByteArray, server: Boole
     override fun close() = socket.close()
 }
 
+internal fun bellCode(key: String, full: Boolean) = hmac(rawKey(key), if (full) "ring all" else "ring").copyOf(16)
 private fun hello(key: String) = "monosync?".toByteArray() + hmac(rawKey(key), "find").copyOf(16)
 private fun here(key: String) = "monosync!".toByteArray() + hmac(rawKey(key), "here").copyOf(16)
 
@@ -165,6 +166,9 @@ class LinkServer(private val key: String, port: Int = 0, private val handle: (Sy
     private val slots = Semaphore(4)
     @Volatile private var open = true
     val port get() = tcp.localPort
+    /** The phone that asked last. */
+    @Volatile var peer: String? = null
+        private set
 
     init {
         thread(isDaemon = true, name = "sync-tcp") {
@@ -189,6 +193,7 @@ class LinkServer(private val key: String, port: Int = 0, private val handle: (Sy
         s.tcpNoDelay = true
         Channel(s, rawKey(key), server = true).use { ch ->
             s.soTimeout = 60_000
+            peer = s.inetAddress.hostAddress
             while (open) {
                 val req = syncJson.decodeFromString<SyncRequest>(ch.read())
                 ch.send(syncJson.encodeToString(synchronized(this) { handle(req) }))

@@ -44,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,7 +71,7 @@ import ua.monosync.common.Cash
 import ua.monosync.common.CashArt
 import ua.monosync.common.TiltedCard
 import ua.monosync.common.cardGlow
-import ua.monosync.common.cardTints
+import ua.monosync.common.cardTint
 import ua.monosync.common.quietCents
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
@@ -135,6 +136,7 @@ internal fun CashHome(
     val card = settings.cashLook == Cash.CARD
     val pager = rememberPagerState { visible.size.coerceAtLeast(1) }
     val current = visible.getOrNull(pager.currentPage.coerceIn(0, (visible.size - 1).coerceAtLeast(0)))
+    LaunchedEffect(current?.id) { actions.shown(current?.id) }
     var jarsOpen by rememberSaveable { mutableStateOf(false) }
     val lean = rememberPhoneLean(settings.cardLean && current != null)
     val wide = isWide()
@@ -320,11 +322,11 @@ private fun TileBalance(cards: List<AccountEntity>, pager: PagerState, actions: 
 private fun CardBalance(cards: List<AccountEntity>, pager: PagerState, current: AccountEntity, actions: CardActions, lean: State<Offset>?) {
     val scheme = MaterialTheme.colorScheme
     val wide = isWide()
-    val glow by animateColorAsState(cardTints[pager.currentPage % cardTints.size].main, label = "glow")
+    val glow by animateColorAsState(cardTint(pager.currentPage).main, label = "glow")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         HorizontalPager(pager, modifier = Modifier.fillMaxWidth().cardGlow(glow, if (wide) 0.36f else 0.56f)) { page ->
             val acc = cards[page]
-            val tint = cardTints[page % cardTints.size]
+            val tint = cardTint(page)
             val ink = Skins.ink(acc.skin) ?: tint.ink
             val text = MaterialTheme.typography.titleMedium.copy(color = ink)
             Box(Modifier.fillMaxWidth().padding(vertical = if (wide) 20.dp else 26.dp), contentAlignment = Alignment.Center) {

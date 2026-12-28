@@ -39,6 +39,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
+import ua.monosync.core.SubIcon
+import ua.monosync.common.SubIconPicker
+import ua.monosync.ui.theme.pickerInk
+import ua.monosync.ui.components.squarePhoto
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import ua.monosync.core.Plural
 import ua.monosync.core.Period
 import ua.monosync.data.AppSettings
@@ -123,7 +131,7 @@ fun SubscriptionsScreen(
                 list.forEachIndexed { i, sub ->
                     if (i > 0) GroupDivider()
                     Row(Modifier.fillMaxWidth().clickable { editingId = sub.id }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        SubMark(sub.name, 44.dp)
+                        SubMark(sub.name, 44.dp, sub.icon)
                         Column(Modifier.weight(1f)) {
                             Text(sub.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(dueText(sub) + if (!sub.remind) " · без нагадування" else "", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 2)
@@ -187,6 +195,9 @@ private fun SubscriptionDialog(
     var amount by rememberSaveable { mutableStateOf(Money.toDecimal(sub.amount).toPlainString()) }
     var period by rememberSaveable { mutableStateOf(Period.byName(sub.period)) }
     var remind by rememberSaveable { mutableStateOf(sub.remind) }
+    var icon by rememberSaveable { mutableStateOf(sub.icon) }
+    val context = LocalContext.current
+    val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) squarePhoto(context, uri)?.let { icon = SubIcon(picture = SubIcon.PHOTO + it).text() } }
     var pickPeriod by rememberSaveable { mutableStateOf(false) }
     val currency = Currency.byIso(sub.currency)
 
@@ -209,6 +220,7 @@ private fun SubscriptionDialog(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                SubIconPicker(name, icon, pickerInk(), Modifier.padding(vertical = 8.dp), onPhoto = { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { icon = it }
                 SettingRow(
                     Icons.Rounded.Autorenew, "Як часто", period.title,
                     trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
@@ -234,7 +246,7 @@ private fun SubscriptionDialog(
                         while (n < System.currentTimeMillis() - 5 * 24 * 3600_000L) n = period.next(n, zone)
                         n
                     } else sub.nextCharge
-                    onSave(sub.copy(name = name.trim(), amount = Money.parseMinor(amount) ?: sub.amount, period = period.name, nextCharge = next, remind = remind))
+                    onSave(sub.copy(name = name.trim(), amount = Money.parseMinor(amount) ?: sub.amount, period = period.name, nextCharge = next, remind = remind, icon = icon))
                     onClose()
                 },
             ) { Text("Зберегти") }

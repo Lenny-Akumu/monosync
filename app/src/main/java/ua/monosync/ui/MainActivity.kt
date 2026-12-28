@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(style, style)
                 onDispose { }
             }
-            MonoSyncTheme(dynamic = settings.dynamicColor, bento = bento, premium = cash, glass = settings.homeStyle == HomeStyle.GLASS, dark = dark) {
+            MonoSyncTheme(dynamic = settings.dynamicColor, bento = bento, premium = cash, glass = settings.homeStyle == HomeStyle.GLASS, dark = dark, accent = settings.accent) {
                 Box(Modifier.fillMaxSize()) {
                     AppRoot(vm, deepLink.value, onDeepLinkHandled = { deepLink.value = null })
                     if (settings.snow) Snowfall(dark)

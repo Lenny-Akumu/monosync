@@ -36,6 +36,7 @@ class MonoSyncApp : Application(), coil.ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         ua.monosync.i18n.L10n.init(this)
+        ua.monosync.common.decodePicture = ua.monosync.ui.components::decodeAndroid
         repo = Repository(this, AppDatabase.create(this), Settings(this), Secrets(this))
         notion = NotionSync(repo)
         pc = PcSync(this, repo).also { it.watch(scope) }

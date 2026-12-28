@@ -143,6 +143,7 @@ import ua.monosync.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -193,7 +194,7 @@ fun accentFor(acc: AccountEntity, cards: List<AccountEntity>): Pair<Color, Color
     if (acc.isJar) return if (bento) Bento.Coral to Bento.Ink else s.tertiaryContainer to s.onTertiaryContainer
     val i = cards.indexOfFirst { it.id == acc.id }.coerceAtLeast(0)
     return if (bento) {
-        listOf(Bento.Lime to Bento.Ink, Bento.Sky to Bento.Ink, Bento.Graphite to Bento.Paper)[i % 3]
+        listOf(MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer, Bento.Sky to Bento.Ink, Bento.Graphite to Bento.Paper)[i % 3]
     } else {
         listOf(
             s.inverseSurface to s.inverseOnSurface,
@@ -227,6 +228,7 @@ fun HomeScreen(
     onOpenCard: (AccountEntity, String) -> Unit,
     onEditCard: (AccountEntity) -> Unit,
     onJars: () -> Unit = {},
+    onCardShown: (String?) -> Unit = {},
     onSetPrimary: (AccountEntity) -> Unit,
     onReorder: (List<String>) -> Unit,
     onOpenTx: (TransactionEntity) -> Unit,
@@ -243,7 +245,8 @@ fun HomeScreen(
 ) {
     val look = LocalLook.current
     var reorder by rememberSaveable { mutableStateOf(false) }
-    val actions = CardActions(onOpenCard, onEditCard, onSetPrimary, { reorder = true }, settings.primaryAccountId, onJars)
+    val actions = CardActions(onOpenCard, onEditCard, onSetPrimary, { reorder = true }, settings.primaryAccountId, onJars, onCardShown)
+    LaunchedEffect(Unit) { onCardShown(null) }
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     val catById = remember(categories) { categories.associateBy { it.id } }
@@ -511,6 +514,7 @@ private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlo
     }
     Spacer(Modifier.height(12.dp))
     val current = cards[pager.currentPage.coerceIn(0, cards.lastIndex)]
+    LaunchedEffect(current.id) { actions.shown(current.id) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PillButton(Modifier.weight(1f), "Витрати", scheme.secondaryContainer, scheme.onSecondaryContainer) { onOpen(current, Tabs.OUT) }
         PillButton(Modifier.weight(1f), "Надходження", scheme.tertiaryContainer, scheme.onTertiaryContainer) { onOpen(current, Tabs.IN) }
@@ -630,7 +634,7 @@ internal fun JarsDropdown(jars: List<AccountEntity>, actions: CardActions, unfol
         ) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = if (bento) Bento.Lime else scheme.tertiaryContainer,
+                color = if (bento) scheme.primaryContainer else scheme.tertiaryContainer,
                 contentColor = if (bento) Bento.Ink else scheme.onTertiaryContainer,
             ) { Icon(Icons.Rounded.Savings, null, Modifier.padding(10.dp).size(20.dp)) }
             Spacer(Modifier.width(14.dp))
@@ -650,7 +654,7 @@ internal fun JarsDropdown(jars: List<AccountEntity>, actions: CardActions, unfol
                             Text(jar.name.removePrefix("Банка ").trim('«', '»', '"'), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val goal = jar.goal
                             if (goal != null && goal > 0) {
-                                ProgressLine((jar.balance ?: 0).toFloat() / goal, if (bento) Bento.Lime else scheme.tertiary)
+                                ProgressLine((jar.balance ?: 0).toFloat() / goal, if (bento) scheme.primaryContainer else scheme.tertiary)
                             }
                         }
                         Spacer(Modifier.width(12.dp))
@@ -670,6 +674,7 @@ class CardActions(
     val reorder: () -> Unit,
     val primaryId: String?,
     val jars: () -> Unit = {},
+    val shown: (String?) -> Unit = {},
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -900,6 +905,7 @@ private fun StripCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>
     val scheme = MaterialTheme.colorScheme
     var sel by rememberSaveable { mutableStateOf(0) }
     val i = sel.coerceIn(0, cards.lastIndex)
+    LaunchedEffect(cards[i].id) { actions.shown(cards[i].id) }
     val shape = RoundedCornerShape(22.dp)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
         itemsIndexed(cards, key = { _, a -> a.id }) { idx, acc ->
@@ -1097,6 +1103,7 @@ private fun GlassHome(
     val list = rememberLazyListState()
     val pager = rememberPagerState { visible.size.coerceAtLeast(1) }
     val current = visible.getOrNull(pager.currentPage.coerceIn(0, (visible.size - 1).coerceAtLeast(0)))
+    LaunchedEffect(current?.id) { actions.shown(current?.id) }
     val density = LocalDensity.current
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 110.dp.toPx() } } }
     val back = rememberLayerBackdrop()

@@ -51,6 +51,29 @@ class AppStateTest {
         assertEquals(1, s.txs(query = "обід").size)
     }
 
+    @Test fun systemColours() {
+        fun hex(c: androidx.compose.ui.graphics.Color?) = c?.let(ua.monosync.common.Accent::hex)
+        assertEquals("#0078D7", hex(windowsAccent("    AccentColor    REG_DWORD    0xffd77800")))
+        assertEquals("#3584E4", hex(portalAccent("(<<(0.207843, 0.517647, 0.894118)>>,)")))
+        assertEquals(null, hex(portalAccent("(<<(-1.0, -1.0, -1.0)>>,)")))
+        assertEquals("#3DAEE9", hex(kdeAccent("[Colors:Selection]\nBackgroundNormal=61,174,233\n[General]\nName=x")))
+    }
+
+    @Test fun brandsAreKnownByName() {
+        fun b(n: String) = ua.monosync.common.brandOf(n)?.id
+        assertEquals("claude", b("CLAUDE.AI SUBSCRIPTION")); assertEquals("netflix", b("Netflix.com")); assertEquals("youtube", b("GOOGLE *YouTube Premium"))
+        assertEquals("oracle", b("Oracle")); assertEquals(null, b("Фен Philips SenseIQ")); assertEquals(null, b("Metal shop"))
+    }
+
+    @Test fun subIconIsKept() {
+        val s = fresh()
+        val r = subRows(s.db).first()
+        s.setSubIcon(r, "#112233|letter")
+        assertEquals("#112233|letter", snapshotOf(s.db, s.prefs).subIcons[r.found.key])
+        s.setSubIcon(r, null)
+        assertTrue(s.db.subIcons.isEmpty())
+    }
+
     @Test fun english() {
         I18n.apply("en")
         assertEquals("Cards", tr("Картки"))

@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.AnnotatedString
@@ -69,6 +70,13 @@ val cardTints = listOf(
 
 private val avatars = listOf(0xFFD65A00, 0xFF7B4A2D, 0xFF7C4DFF, 0xFFD0111B, 0xFF0B8043, 0xFF1F6FFF, 0xFF0A7F8C, 0xFFC2255C).map { Color(it) }
 
+/** The first card wears the accent colour. */
+@Composable
+fun cardTint(i: Int): CardTint {
+    val accent = LocalAccent.current
+    return if (i % cardTints.size == 0 && accent != null) remember(accent) { tintOf(accent) } else cardTints[i % cardTints.size]
+}
+
 /** The same name always gets the same colour. */
 fun avatarTint(name: String): Color = avatars[Math.floorMod(name.trim().lowercase().hashCode(), avatars.size)]
 
@@ -105,7 +113,15 @@ private val deep = listOf(Color(0xFF00B944), Color(0xFF00702A))
 private val pearl = listOf(Color.White, Color(0xFFCFD6D1))
 
 @Composable
-fun CashArt(art: Art, modifier: Modifier = Modifier) = Canvas(modifier.aspectRatio(1f)) {
+fun CashArt(art: Art, modifier: Modifier = Modifier) {
+    val accent = LocalAccent.current
+    val glossy = remember(accent) { accent?.let { listOf(lerp(it, Color.White, 0.55f), it, lerp(it, Color.Black, 0.35f)) } ?: glossy }
+    val deep = remember(accent) { accent?.let { listOf(lerp(it, Color.Black, 0.15f), lerp(it, Color.Black, 0.5f)) } ?: deep }
+    CashArt(art, modifier, glossy, deep, accent?.let { lerp(it, Color.White, 0.65f) } ?: Color(0xFFB8FFCD))
+}
+
+@Composable
+private fun CashArt(art: Art, modifier: Modifier, glossy: List<Color>, deep: List<Color>, shine: Color) = Canvas(modifier.aspectRatio(1f)) {
     val k = size.width / 80f
     scale(k, k, Offset.Zero) {
         val a = Brush.linearGradient(0f to glossy[0], 0.45f to glossy[1], 1f to glossy[2], start = Offset.Zero, end = Offset(80f, 80f))
@@ -116,14 +132,14 @@ fun CashArt(art: Art, modifier: Modifier = Modifier) = Canvas(modifier.aspectRat
             Art.COIN -> {
                 drawCircle(b, 30f, Offset(43f, 44f))
                 drawCircle(a, 30f, Offset(36f, 40f))
-                drawCircle(Color(0x59007A2E), 22f, Offset(36f, 40f), style = Stroke(2.5f))
+                drawCircle(deep[1].copy(alpha = 0.35f), 22f, Offset(36f, 40f), style = Stroke(2.5f))
                 hryvnia(Offset(36f, 40f), 23f, Color.White)
             }
             Art.JAR -> {
                 val body = PathParser().parsePathString("M20 24h40c8 5 11 12 11 20v14c0 8-6 14-14 14H23C15 72 9 66 9 58V44c0-8 3-15 11-20z").toPath()
                 drawPath(body, c)
                 drawPath(PathParser().parsePathString("M9 46h62v12c0 8-6 14-14 14H23C15 72 9 66 9 58z").toPath(), a)
-                drawOval(Color(0xFFB8FFCD), Offset(9f, 41f), Size(62f, 10f))
+                drawOval(shine, Offset(9f, 41f), Size(62f, 10f))
                 bar(18f, 9f, 44f, 15f, 6f, b)
             }
             Art.BARS -> { bar(8f, 42f, 18f, 30f, 7f, c); bar(31f, 26f, 18f, 46f, 7f, b); bar(54f, 8f, 18f, 64f, 7f, a) }

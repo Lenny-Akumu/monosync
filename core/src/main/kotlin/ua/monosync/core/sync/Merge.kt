@@ -34,7 +34,8 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
         val subs = LinkedHashSet<String>()
         val unsubs = LinkedHashSet<String>()
         val subInfo = LinkedHashMap<String, SSub>()
-        fun done() = Patch(accounts, txs, renamed, removed, categories, dropped, budgets, moreBudgets, subs, unsubs, subInfo)
+        val subIcons = LinkedHashMap<String, String>()
+        fun done() = Patch(accounts, txs, renamed, removed, categories, dropped, budgets, moreBudgets, subs, unsubs, subInfo, subIcons)
     }
 
     private val outPhone = Out()
@@ -245,6 +246,12 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
             if (v != p) outPhone.subInfo[k] = full
             if (v != c) outPc.subInfo[k] = full
         }
+        (phone.subIcons.keys + pc.subIcons.keys).forEach { k ->
+            val p = phone.subIcons[k].orEmpty(); val c = pc.subIcons[k].orEmpty()
+            val v = pick(p, c, state?.let { it.phone.subIcons[k].orEmpty() to it.pc.subIcons[k].orEmpty() }) { p.ifEmpty { c } } ?: return@forEach
+            if (v != p) outPhone.subIcons[k] = v
+            if (v != c) outPc.subIcons[k] = v
+        }
     }
 
     private fun budgets(of: (Snapshot) -> Map<String, Long>, out: (Out) -> MutableMap<String, Long>) = (of(phone).keys + of(pc).keys).forEach { k ->
@@ -278,5 +285,6 @@ internal fun Snapshot.plus(p: Patch, rows: Map<String, String>): Snapshot {
     return copy(
         accounts = acc.values.toList(), txs = list.values.toList(), categories = categories + p.categories - p.dropped,
         budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
+        subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() },
     )
 }

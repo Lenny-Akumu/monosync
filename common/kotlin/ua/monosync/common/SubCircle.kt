@@ -1,0 +1,67 @@
+package ua.monosync.common
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import ua.monosync.core.SubIcon
+import java.util.Base64
+
+/** Turns picture bytes into a bitmap; each platform sets its own. */
+var decodePicture: (ByteArray) -> ImageBitmap? = { null }
+
+fun brandOf(name: String): Brand? {
+    val n = " " + name.lowercase().replace(Regex("[^\\p{L}\\p{N}.+]+"), " ").trim() + " "
+    fun has(w: String): Boolean {
+        val i = n.indexOf(w)
+        return i > 0 && !n[i - 1].isLetterOrDigit() && !n[i + w.length].isLetterOrDigit()
+    }
+    if (n == " x ") return brands.first { it.id == "x" }
+    return brands.firstOrNull { b -> b.words.any(::has) }
+}
+
+fun brandById(id: String) = brands.firstOrNull { it.id == id }
+
+@Composable
+fun SubCircle(name: String, icon: String?, size: Dp, modifier: Modifier = Modifier, font: FontFamily? = null) {
+    val i = remember(icon) { SubIcon.parse(icon) }
+    val photo = remember(i.photo) { i.photo?.let { p -> runCatching { decodePicture(Base64.getDecoder().decode(p)) }.getOrNull() } }
+    val brand = remember(name, i) { if (i.letter || photo != null) null else i.brand?.let(::brandById) ?: brandOf(name) }
+    val back = i.color?.let(Accent::parse) ?: brand?.let { Color(it.color) } ?: avatarTint(name)
+    Box(modifier.size(size).clip(CircleShape).background(back), contentAlignment = Alignment.Center) {
+        val path = brand?.path
+        when {
+            photo != null -> Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            path != null -> {
+                val shape = remember(path) { PathParser().parsePathString(path).toPath() }
+                val ink = Accent.ink(back)
+                Canvas(Modifier.fillMaxSize()) {
+                    val k = this.size.width * 0.54f / 24f
+                    translate(this.size.width * 0.23f, this.size.height * 0.23f) { scale(k, k, Offset.Zero) { drawPath(shape, ink) } }
+                }
+            }
+            else -> BasicText((brand?.title ?: name).trim().take(1).uppercase(), style = TextStyle(color = Accent.ink(back), fontWeight = FontWeight.Bold, fontSize = (size.value * 0.44f).sp, fontFamily = font))
+        }
+    }
+}

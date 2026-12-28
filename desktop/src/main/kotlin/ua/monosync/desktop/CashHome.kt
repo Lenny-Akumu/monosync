@@ -2,9 +2,6 @@ package ua.monosync.desktop
 
 import ua.monosync.common.Skins
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
@@ -85,10 +82,11 @@ private fun Ops(state: AppState, sel: Account, count: Int) {
 
 private fun pan(a: Account) = a.maskedPan?.let { " •• " + it.takeLast(4) }.orEmpty()
 
+@Composable
 private fun tintOf(state: AppState, a: Account): CardTint {
     val chosen = cardLooks.getOrNull(a.color)?.second
     return if (chosen != null) CardTint(chosen[0], chosen[0], chosen[1], Color.White)
-    else cardTints[state.cards.indexOfFirst { it.id == a.id }.coerceAtLeast(0) % cardTints.size]
+    else cardTint(state.cards.indexOfFirst { it.id == a.id }.coerceAtLeast(0))
 }
 
 private fun subsMonthly(state: AppState): Long = subscriptions(state.db).filter { it.currencyIso == 980 }.fold(0L) { sum, s ->
@@ -182,7 +180,8 @@ private fun SpendPanel(state: AppState, modifier: Modifier, head: Boolean = true
 @Composable
 private fun CardTop(state: AppState, sel: Account, cards: List<Account>) {
     val p = LocalPal.current
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(p.panel)) {
+    val lean = rememberMouseLean()
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(p.panel).then(lean.watch)) {
         val card: Dp = (maxWidth * 0.42f).coerceIn(200.dp, 330.dp)
         Row(Modifier.padding(horizontal = 32.dp, vertical = 34.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 28.dp)) {
@@ -194,13 +193,10 @@ private fun CardTop(state: AppState, sel: Account, cards: List<Account>) {
                     Pill("Операції") { state.drill(OpsFilter(), sel.id) }
                 }
             }
-            val source = remember { MutableInteractionSource() }
-            val hovered by source.collectIsHoveredAsState()
-            val tilt by animateFloatAsState(if (hovered) 0f else -6f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
             val tint = tintOf(state, sel)
             val ink = Skins.ink(sel.skin) ?: tint.ink
             CardMenu(state, sel) {
-                TiltedCard(tint, Modifier.width(card).cardGlow(tint.main).hoverable(source).tap("Редагувати картку") { state.editing = sel }, tilt, skin = sel.skin?.let { s -> { CardSkin(s) } }) {
+                TiltedCard(tint, Modifier.width(card).cardGlow(tint.main).then(lean.target).tap("Редагувати картку") { state.editing = sel }, skin = sel.skin?.let { s -> { CardSkin(s) } }, lean = { lean.value }) {
                     Row(Modifier.fillMaxWidth().padding(20.dp)) {
                         T(sel.name, color = ink, size = 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         T(pan(sel).trim(), color = ink, size = 18.sp, weight = FontWeight.SemiBold)

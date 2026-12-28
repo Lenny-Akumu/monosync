@@ -49,7 +49,7 @@ fun snapshotOf(db: Db, prefs: Prefs): Snapshot {
             SAccount(
                 a.id, a.name, a.currency, a.syncKey(), a.type.takeUnless { a.isJar }, a.isJar, live = !a.isBank && !a.isCash && !a.ext,
                 balance = a.balance.takeUnless { a.isCash }, at = if (a.isCash) 0 else a.balanceAt, credit = a.creditLimit, pan = a.maskedPan, goal = a.goal, hidden = a.hidden,
-                skin = a.skin?.let { if (it.startsWith("preset:") || it.startsWith("anim:")) it else OWN_SKIN },
+                skin = a.skin?.let { if (it.startsWith("preset:") || it.startsWith("anim:")) it else Pictures.box.id(it) ?: OWN_SKIN },
             )
         },
         txs = db.txs.map { t ->
@@ -58,9 +58,11 @@ fun snapshotOf(db: Db, prefs: Prefs): Snapshot {
                 t.category, joined(t), t.receipt, t.balance?.let { it - (credit[t.accountId] ?: 0) }, t.edited,
             )
         },
-        removed = db.removed, categories = prefs.categories.toSet(), budgets = prefs.budgets, moreBudgets = prefs.moreBudgets, subs = db.subs, subInfo = db.subInfo,
+        removed = db.removed, categories = prefs.categories.toSet(), budgets = prefs.budgets, moreBudgets = prefs.moreBudgets, subs = db.subs, subInfo = db.subInfo, subIcons = db.subIcons,
     )
 }
+
+private fun localSkin(skin: String?, now: String?) = if (skin == OWN_SKIN) now else if (SkinBox.own(skin)) Pictures.box.path(skin!!) ?: now else skin
 
 fun Db.with(p: Patch): Db {
     val changed = p.accounts.associateBy { it.id }
@@ -69,13 +71,13 @@ fun Db.with(p: Patch): Db {
     val list = accounts.map { a ->
         val s = changed[a.id] ?: return@map a
         a.copy(
-            name = s.name, renamed = a.renamed || s.name != a.name, hidden = s.hidden, skin = if (s.skin == OWN_SKIN) a.skin else s.skin,
+            name = s.name, renamed = a.renamed || s.name != a.name, hidden = s.hidden, skin = localSkin(s.skin, a.skin),
             balance = s.balance ?: a.balance, balanceAt = if (s.balance != null) s.at else a.balanceAt, creditLimit = if (s.balance != null) s.credit else a.creditLimit,
         )
     } + p.accounts.filter { it.id !in known }.mapIndexed { i, s ->
         Account(
             s.id, s.name, s.currency, s.balance ?: 0, s.credit, s.pan, if (CashBox.isCash(s.id)) CashBox.TYPE else s.type ?: CardKeys.guessType(s.key) ?: "card", s.jar, s.goal, hidden = s.hidden, order = last + i,
-            renamed = true, skin = s.skin?.takeIf { it != OWN_SKIN }, balanceAt = s.at, ext = !s.id.startsWith("bank:") && !CashBox.isCash(s.id),
+            renamed = true, skin = localSkin(s.skin, null), balanceAt = s.at, ext = !s.id.startsWith("bank:") && !CashBox.isCash(s.id),
         )
     }
     val credit = list.associate { it.id to it.creditLimit }
@@ -92,7 +94,7 @@ fun Db.with(p: Patch): Db {
             edited = s.edited || t?.edited == true || (t != null && !same),
         )
     }
-    return copy(accounts = list, txs = old.values.sortedByDescending { it.time }, removed = removed + p.removed, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo)
+    return copy(accounts = list, txs = old.values.sortedByDescending { it.time }, removed = removed + p.removed, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() })
 }
 
 fun Prefs.with(p: Patch): Prefs {

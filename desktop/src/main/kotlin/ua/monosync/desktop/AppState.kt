@@ -12,7 +12,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import ua.monosync.core.Receipt
 import ua.monosync.core.SubscriptionDetector
@@ -125,6 +127,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     val syncing get() = syncJob?.isActive == true
 
     init {
+        ua.monosync.common.decodePicture = { b -> org.jetbrains.skia.Image.makeFromEncoded(b).toComposeImageBitmap() }
         I18n.apply(prefs.lang)
         if (prefs.style == Style.PANES.id && screen == Screen.HOME) screen = Screen.OPS
     }
@@ -149,6 +152,13 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         updatePrefs { it.copy(style = s.id) }
         if (s == Style.PANES && screen == Screen.HOME) screen = Screen.OPS
     }
+    var systemAccent by mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
+        private set
+
+    /** The system does not report changes, so the colour is read again now and then. */
+    fun followAccent() = scope.launch(Dispatchers.IO) { while (true) { systemAccent = ua.monosync.desktop.systemAccent(); delay(15_000) } }
+
+    val accent get() = ua.monosync.common.Accent.color(prefs.accent, systemAccent)
     fun setMode(m: Mode) = updatePrefs { it.copy(mode = m.id) }
     fun toggleSection(id: String) = updatePrefs { it.copy(closed = if (id in it.closed) it.closed - id else it.closed + id) }
     fun toggleSide(now: Boolean) = updatePrefs { it.copy(slim = !now) }
@@ -298,6 +308,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         d.copy(subInfo = d.subInfo + (k to ua.monosync.core.sync.SSub(name.trim(), amount, f.currencyIso, period.name, hidden, f.amountMinor)))
     }
 
+    /** The picture or colour in the subscription's circle. */
+    fun setSubIcon(r: SubRow, icon: String?) = updateDb { d -> d.copy(subIcons = if (icon == null) d.subIcons - r.found.key else d.subIcons + (r.found.key to icon)) }
+
     fun hideSub(r: SubRow) { saveSub(r, hidden = true); message = "«${r.shown.name}» більше не вважається підпискою" }
 
 
@@ -362,6 +375,43 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         calm = scope.launch { delay(1500); phoneBusy = false }
     }
 
+    @Volatile private var pulls = 0
+    @Volatile private var phoneRev: String? = null
+    private var asking: Job? = null
+
+    private fun ring(full: Boolean) {
+        val key = prefs.linkKey ?: return
+        val at = prefs.phoneAt.takeIf { ':' in it } ?: return
+        ua.monosync.core.sync.Bell.ring(at.substringBeforeLast(':'), at.substringAfterLast(':').toIntOrNull() ?: return, key, full)
+    }
+
+    /** Calls the phone to come and compare everything. */
+    fun syncPhone() {
+        if (prefs.linkKey == null || prefs.phoneSeen == 0L) { pair(); return }
+        if (asking?.isActive == true) return
+        if (server == null) openLink()
+        calm?.cancel()
+        phoneBusy = true
+        val was = pulls
+        asking = scope.launch(Dispatchers.IO) {
+            for (i in 0 until 24) {
+                if (i % 4 == 0) ring(true)
+                delay(350)
+                if (pulls != was) { phoneHere(); return@launch }
+            }
+            phoneBusy = false
+            message = "Телефон не відповідає. Увімкни на ньому екран або відкрий monosync"
+        }
+    }
+
+    /** Tells the phone about changes made here, a few seconds after the last one. */
+    fun followChanges() = scope.launch(Dispatchers.IO) {
+        androidx.compose.runtime.snapshotFlow { listOf(db, prefs.categories, prefs.budgets, prefs.moreBudgets) }.collectLatest {
+            delay(3_000)
+            if (prefs.linkKey != null && !prefs.demo && phoneRev != null && share().second != phoneRev) ring(false)
+        }
+    }
+
     internal fun answer(r: SyncRequest): SyncReply = synchronized(lock) {
         if (prefs.demo) return SyncReply(SyncReply.DEMO)
         val (now, rev) = share()
@@ -369,6 +419,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             "pull" -> {
                 if (System.currentTimeMillis() - prefs.phoneSeen > 60_000) updatePrefs { it.copy(phoneSeen = System.currentTimeMillis()) }
                 if (r.device.isNotBlank() && r.device != prefs.phoneName) updatePrefs { it.copy(phoneName = r.device.take(40)) }
+                server?.peer?.takeIf { r.bell > 0 }?.let { "$it:${r.bell}" }?.let { at -> if (at != prefs.phoneAt) updatePrefs { it.copy(phoneAt = at) } }
+                pulls++; phoneRev = rev
                 if (r.rev != rev) phoneHere()
                 if (r.rev == rev) SyncReply(SyncReply.SAME) else SyncReply(SyncReply.OK, now)
             }
@@ -379,8 +431,10 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 updateDb { it.with(patch) }
                 updatePrefs { it.with(patch).copy(phoneSeen = System.currentTimeMillis()) }
                 tidySkins()
-                SyncReply(SyncReply.OK, share().first)
+                share().let { (s, v) -> phoneRev = v; SyncReply(SyncReply.OK, s) }
             }
+            "skin-put" -> SyncReply(if (r.skin?.let { Pictures.box.write(it) } == true) SyncReply.OK else SyncReply.CONFLICT)
+            "skin-get" -> r.skin?.let { Pictures.box.read(it.id, it.part) }?.let { SyncReply(SyncReply.OK, skin = it) } ?: SyncReply(SyncReply.CONFLICT)
             else -> SyncReply(SyncReply.CONFLICT)
         }
     }

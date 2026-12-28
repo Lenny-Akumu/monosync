@@ -37,6 +37,7 @@ class SyncTest {
                 txs = txs.map { t -> p.renamed[t.id]?.let { t.copy(id = it, bank = it) } ?: t }.filter { it.id !in gone && it.id !in fresh } + fresh.values,
                 removed = removed + p.removed, categories = categories + p.categories - p.dropped,
                 budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
+                subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() },
             )
         }
     }
@@ -68,6 +69,42 @@ class SyncTest {
         w.p("1") { it.copy(comment = null) }
         w.settle()
         assertNull(w.pc.txs[0].comment)
+    }
+
+    @Test fun iconsAndOwnSkinsTravel() {
+        val w = world()
+        w.phone = w.phone.copy(subIcons = mapOf("netflix" to "#FF0000|"), accounts = listOf(card.copy(skin = "own:1")))
+        w.settle()
+        assertEquals("#FF0000|", w.pc.subIcons["netflix"])
+        assertEquals("own:1", w.pc.accounts[0].skin)
+        w.pc = w.pc.copy(subIcons = emptyMap(), accounts = listOf(card.copy(skin = "own:2")))
+        w.settle()
+        assertTrue(w.phone.subIcons.isEmpty())
+        assertEquals("own:2", w.phone.accounts[0].skin)
+    }
+
+    @Test fun picturesAreCopiedInPieces() {
+        val a = java.nio.file.Files.createTempDirectory("a").toFile(); val b = java.nio.file.Files.createTempDirectory("b").toFile()
+        val src = java.io.File(a, "x.gif").apply { writeBytes(ByteArray(SkinBox.PIECE * 2 + 77) { (it * 31).toByte() }) }
+        val from = SkinBox { a }; val to = SkinBox { b }
+        val id = from.id(src.path)!!
+        assertNull(to.path(id))
+        repeat(3) { assertTrue(to.write(from.read(id, it)!!)) }
+        assertTrue(java.io.File(to.path(id)!!).readBytes().contentEquals(src.readBytes()))
+        assertNull(from.read(id, 3))
+        assertTrue(!to.write(SkinPart("own:../../x", "jpg")))
+        assertTrue(!to.write(SkinPart("own:" + "0".repeat(32), "jpg", 0, 1, "AAAA")))
+    }
+
+    @Test fun onlyThePairedPcRings() {
+        val key = Pairing.newKey()
+        val got = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        Bell(key) { got += it }.use { bell ->
+            Bell.ring("127.0.0.1", bell.port, Pairing.newKey(), true)
+            assertNull(got.poll(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+            Bell.ring("127.0.0.1", bell.port, key, true)
+            assertEquals(true, got.poll(3, java.util.concurrent.TimeUnit.SECONDS))
+        }
     }
 
     @Test fun deletionsTravelBothWays() {

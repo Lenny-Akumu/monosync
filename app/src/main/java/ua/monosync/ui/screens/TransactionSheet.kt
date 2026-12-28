@@ -52,6 +52,9 @@ import ua.monosync.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,7 +96,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.math.abs
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TransactionSheet(
     initial: TransactionEntity,
@@ -221,7 +224,10 @@ fun TransactionSheet(
 
             if (isNew && kind != Kind.TRANSFER) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 usable.filter { !it.isJar }.sortedBy { it.sortOrder }.forEach { a ->
+                    val place = remember { BringIntoViewRequester() }
+                    if (a.id == initial.accountId) LaunchedEffect(Unit) { place.bringIntoView() }
                     FilterChip(
+                        modifier = Modifier.bringIntoViewRequester(place),
                         selected = a.id == accountId,
                         onClick = { accountId = a.id },
                         label = { Text(a.name) },

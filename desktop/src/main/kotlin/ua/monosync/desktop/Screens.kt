@@ -224,13 +224,14 @@ fun SubDialog(state: AppState, r: SubRow) {
     var name by remember(r) { mutableStateOf(s.name) }
     var sum by remember(r) { mutableStateOf(Money.toDecimal(s.amountMinor).toPlainString()) }
     var period by remember(r) { mutableStateOf(s.period) }
+    var icon by remember(r) { mutableStateOf(state.db.subIcons[r.found.key]) }
     val amount = Money.parseMinor(sum)?.takeIf { it > 0 }
     val ok = amount != null && name.isNotBlank()
     val close = { state.editingSub = null }
-    val save = { if (ok) { state.saveSub(r, name, amount!!, period); close() } }
+    val save = { if (ok) { state.saveSub(r, name, amount!!, period); state.setSubIcon(r, icon); close() } }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { close() }, contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(500.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(24.dp),
+            Modifier.padding(vertical = 16.dp).width(520.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             T("Підписка", size = 20.sp, weight = FontWeight.Bold)
@@ -238,6 +239,8 @@ fun SubDialog(state: AppState, r: SubRow) {
             Input(name, { name = it }, "Назва", Modifier.fillMaxWidth().onEnter { save() })
             T("Сума, ${ua.monosync.core.Currency.byIso(s.currencyIso)?.symbol.orEmpty()}", color = p.sub, size = 13.sp)
             Input(sum, { v -> sum = v.filter { it.isDigit() || it == '.' || it == ',' }.take(10) }, "0", Modifier.fillMaxWidth().onEnter { save() })
+            T("Колір і зображення", color = p.sub, size = 13.sp)
+            ua.monosync.common.SubIconPicker(name, icon, pickerInk(), onPhoto = { ownIcon(state) { icon = ua.monosync.core.SubIcon(picture = ua.monosync.core.SubIcon.PHOTO + it).text() } }) { icon = it }
             T("Як часто", color = p.sub, size = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ua.monosync.core.Period.entries.forEach { x -> Chip(x.title, period == x) { period = x } } }
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -273,7 +276,7 @@ fun SettingsScreen(state: AppState) {
         Panel(Modifier.fillMaxWidth()) {
             T("Дизайн", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp))
             val system = isSystemInDarkTheme()
-            FlowRowCompat { Style.entries.forEach { s -> StyleTile(s, state.style == s, state.mode.dark(s, system, state.prefs.cash)) { state.setStyle(s) } } }
+            FlowRowCompat { Style.entries.forEach { s -> StyleTile(s, state.style == s, state.mode.dark(s, system, state.prefs.cash), state.accent) { state.setStyle(s) } } }
             AnimatedVisibility(state.style == Style.PREMIUM) {
                 Column {
                     T("Вигляд Cash", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 12.dp))
@@ -284,6 +287,8 @@ fun SettingsScreen(state: AppState) {
                     }
                 }
             }
+            T("Акцентний колір", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 12.dp))
+            ua.monosync.common.AccentPicker(state.prefs.accent, palFor(state.style, p.dark).accent, state.systemAccent, pickerInk(), Modifier.widthIn(max = 1100.dp)) { c -> state.updatePrefs { it.copy(accent = c) } }
             T("Тема", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Mode.entries.forEach { m -> Chip(m.title, state.mode == m) { state.setMode(m) } } }
         }
@@ -374,7 +379,7 @@ private fun CashTile(id: String, title: String, on: Boolean, dark: Boolean, onCl
             .tap(title, lift = true, onClick = onClick).padding(10.dp),
     ) {
         Row(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(10.dp)).background(c.bg).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (id == Cash.CARD) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { TiltedCard(cardTints[0], Modifier.width(104.dp)) {} }
+            if (id == Cash.CARD) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { TiltedCard(cardTint(0), Modifier.width(104.dp)) {} }
             else {
                 Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(c.panel).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(64.dp, 14.dp).clip(RoundedCornerShape(4.dp)).background(c.ink))
@@ -391,9 +396,9 @@ private fun CashTile(id: String, title: String, on: Boolean, dark: Boolean, onCl
 }
 
 @Composable
-fun StyleTile(s: Style, on: Boolean, dark: Boolean, onClick: () -> Unit) {
+fun StyleTile(s: Style, on: Boolean, dark: Boolean, accent: Color?, onClick: () -> Unit) {
     val p = LocalPal.current
-    val sp = palFor(s, dark)
+    val sp = palFor(s, dark, accent)
     Column(
         Modifier.width(150.dp).clip(RoundedCornerShape(18.dp)).border(if (on) 3.dp else 1.dp, if (on) p.accent else p.line, RoundedCornerShape(18.dp))
             .tap(s.title, lift = true, onClick = onClick).padding(10.dp),
@@ -412,5 +417,8 @@ fun StyleTile(s: Style, on: Boolean, dark: Boolean, onClick: () -> Unit) {
         T(s.title, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
     }
 }
+
+@Composable
+fun pickerInk() = LocalPal.current.let { ua.monosync.common.PickerInk(TextStyle(fontFamily = if (it.cash) Onest else null), it.ink, it.sub, it.panel2, ::tr) }
 
 fun absMoney(v: Long) = Money.format(abs(v))

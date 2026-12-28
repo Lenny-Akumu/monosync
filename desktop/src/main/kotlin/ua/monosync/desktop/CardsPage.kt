@@ -1,6 +1,7 @@
 package ua.monosync.desktop
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.monosync.common.DragColumn
 import ua.monosync.common.Skins
+import ua.monosync.common.glare
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
 import ua.monosync.core.Plural
@@ -123,11 +125,13 @@ private fun ColumnScope.Editor(state: AppState, a: Account, index: Int) {
     val changed = (name.isNotBlank() && name.trim() != a.name) || look != a.color || skin != a.skin
     val main = state.homeCards.firstOrNull()?.id == a.id
     val ink = Skins.ink(skin) ?: Color.White
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val lean = rememberMouseLean()
+    BoxWithConstraints(Modifier.fillMaxWidth().then(lean.watch)) {
         val w = (maxWidth * 0.54f).coerceAtMost(400.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
             val shape = RoundedCornerShape(26.dp)
-            CardThumb(a.copy(color = look, skin = skin), index, Modifier.size(w, w * 0.6f).shadow(16.dp, shape).clip(shape), live = true) {
+            CardThumb(a.copy(color = look, skin = skin), index, Modifier.size(w, w * 0.6f).then(lean.target).leaning(lean).shadow(16.dp, shape).clip(shape), live = true) {
+                Canvas(Modifier.fillMaxSize()) { glare(lean.value) }
                 Column(Modifier.fillMaxSize().padding(24.dp)) {
                     Row {
                         T(name.ifBlank { a.name }, color = ink, size = 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))

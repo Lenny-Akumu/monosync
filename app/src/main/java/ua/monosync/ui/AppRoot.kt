@@ -155,6 +155,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     // Ids (not entities) so open sheets and dialogs survive configuration changes.
     var openTxId by rememberSaveable { mutableStateOf<Long?>(null) }
     var newTxAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    var homeCard by rememberSaveable { mutableStateOf<String?>(null) }
     var newTxFor by rememberSaveable { mutableStateOf<String?>(null) }
     var newTxKind by rememberSaveable { mutableStateOf(Kind.EXPENSE) }
     var cashFor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -228,6 +229,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     }
 
     val hasCards = remember(accounts) { homeCards(accounts, null).isNotEmpty() }
+    /** The card shown on the home page is the one to add to, the form can still change it. */
+    fun addTx() { newTxFor = homeCard.takeIf { route == "home" }; newTxAt = System.currentTimeMillis() }
     val wide = isWide()
     val rail = wide && isTab && !glass
     val barColor = if (LocalLook.current.premium && settings.cashLook == Cash.CARD) Color(0xFF151918) else MaterialTheme.colorScheme.surfaceContainer
@@ -272,7 +275,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
         floatingActionButton = {
             AnimatedVisibility(!glass && (route == "home" && !(LocalLook.current.premium && hasCards) || route == "transactions"), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
                 ExtendedFloatingActionButton(
-                    onClick = { newTxAt = System.currentTimeMillis() },
+                    onClick = ::addTx,
                     icon = { Icon(Icons.Rounded.Add, null) },
                     text = { Text("Додати") },
                 )
@@ -315,7 +318,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onOpenSubscriptions = { go("subscriptions") },
                     unread = unreadInbox,
                     onOpenInbox = { go("inbox") },
-                    onAdd = { newTxAt = System.currentTimeMillis() },
+                    onAdd = ::addTx,
+                    onCardShown = { homeCard = it },
                     onAnalytics = { openTab("analytics") },
                     onAskAi = if (settings.aiConfig(aiKeys).ready) ({ go("chat") }) else null,
                 )
@@ -420,6 +424,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onAppearance = { go("appearance") },
                     onSubscriptions = { go("subscriptions") },
                     subscriptionsCount = subscriptions.size,
+                    onAccent = { vm.setAccent(it) },
                     onDynamicColor = { vm.setDynamicColor(it) },
                     onHomeStyle = { vm.setHomeStyle(it) },
                     onNotifyOnRecord = { vm.setNotifyOnRecord(it) },
@@ -434,6 +439,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onHomeStyle = { vm.setHomeStyle(it) },
                     onCardStyle = { vm.setCardStyle(it) },
                     onCashLook = { vm.setCashLook(it) },
+                    onAccent = { vm.setAccent(it) },
                     onDynamicColor = { vm.setDynamicColor(it) },
                     onSnow = { vm.setSnow(it) },
                     onCardLean = { vm.setCardLean(it) },
@@ -650,7 +656,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 onSelect = { i -> if (isTab) tabs.getOrNull(i)?.let { if (it.route != route) openTab(it.route) } },
                 action = if (route == "home" || route == "transactions") Icons.Rounded.Add else null,
                 actionLabel = "Додати",
-                onAction = { newTxAt = System.currentTimeMillis() },
+                onAction = ::addTx,
                 modifier = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (wide) 6.dp else 12.dp).widthIn(max = if (wide) minOf(440, LocalConfiguration.current.screenWidthDp - 290).dp else 640.dp),
             )
         }

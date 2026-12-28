@@ -84,11 +84,15 @@ data class Prefs(
     val linkPort: Int = 0,
     val phoneSeen: Long = 0,
     val phoneName: String = "",
+    /** Where to ring the phone: "host:port". */
+    val phoneAt: String = "",
+    val accent: String = ua.monosync.common.Accent.STYLE,
 )
 
 @Serializable
 data class Db(val accounts: List<Account> = emptyList(), val txs: List<Tx> = emptyList(), val removed: Set<String> = emptySet(), val subs: Set<String> = emptySet(),
     val subInfo: Map<String, ua.monosync.core.sync.SSub> = emptyMap(),
+    val subIcons: Map<String, String> = emptyMap(),
     val id: String = java.util.UUID.randomUUID().toString())
 
 object Store {

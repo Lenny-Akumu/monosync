@@ -1,7 +1,12 @@
 package ua.monosync.ui.theme
 
 import ua.monosync.R
+import ua.monosync.common.Accent
 import ua.monosync.common.Cash
+import ua.monosync.common.LocalAccent
+import ua.monosync.common.PickerInk
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.lerp
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -190,18 +195,50 @@ data class Look(val bento: Boolean, val display: FontFamily, val premium: Boolea
 
 val LocalLook = staticCompositionLocalOf { Look(false, MonoRounded) }
 
+private val LocalStyleAccent = staticCompositionLocalOf { Color.Unspecified }
+
+/** The design's own accent, whatever is chosen now. */
 @Composable
-fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, premium: Boolean = false, glass: Boolean = false, dark: Boolean = bento || isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun styleAccent(): Color = LocalStyleAccent.current
+
+/** The colour Android takes from the wallpaper, since version 12. */
+@Composable
+fun systemAccent(dark: Boolean = isSystemInDarkTheme()): Color? =
+    if (Build.VERSION.SDK_INT >= 31) Color(LocalContext.current.getColor(if (dark) android.R.color.system_accent1_300 else android.R.color.system_accent1_600)) else null
+
+@Composable
+fun pickerInk() = MaterialTheme.colorScheme.let { PickerInk(MaterialTheme.typography.labelSmall, it.onSurface, it.onSurfaceVariant, it.surfaceContainerHighest, ua.monosync.i18n.L10n::tr) }
+
+/** The same design in another accent colour. [filled] ones paint big areas with it, [soft] ones tint their panels too. */
+private fun ColorScheme.with(c: Color, dark: Boolean, filled: Boolean, soft: Boolean): ColorScheme {
+    val main = Accent.readable(c, dark)
+    val pale = lerp(surfaceContainer, c, if (dark) 0.36f else 0.24f)
+    val onPale = lerp(main, if (dark) Color.White else Color.Black, 0.4f)
+    return copy(
+        primary = main, onPrimary = Accent.ink(main), surfaceTint = main,
+        primaryContainer = if (filled) c else pale, onPrimaryContainer = if (filled) Accent.ink(c) else onPale,
+        secondaryContainer = if (soft) lerp(surfaceContainerHigh, c, 0.16f) else secondaryContainer,
+        tertiaryContainer = if (filled) pale else tertiaryContainer, onTertiaryContainer = if (filled) onPale else onTertiaryContainer,
+    )
+}
+
+@Composable
+fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, premium: Boolean = false, glass: Boolean = false, dark: Boolean = bento || isSystemInDarkTheme(), accent: String = Accent.STYLE, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val scheme = when {
+    val chosen = Accent.color(accent, systemAccent(dark))
+    // Material You already follows the system by itself.
+    val wallpaper = dynamic && accent == Accent.STYLE || accent == Accent.SYSTEM
+    val own = when {
         bento -> BentoScheme
         glass -> if (dark) GlassDark else GlassLight
         premium -> if (dark) PremiumDark else PremiumLight
-        dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> DarkFallback
         else -> LightFallback
     }
+    val plain = !bento && !glass && !premium
+    val scheme = if (chosen == null || plain && accent == Accent.SYSTEM) own else own.with(chosen, dark, filled = bento || premium, soft = plain)
     val money = if (glass) {
         MoneyColors(if (dark) Color(0xFF30D158) else Color(0xFF248A3D), scheme.onSurface, scheme.primary, if (dark) Color(0xFFFF453A) else Color(0xFFFF3B30))
     } else if (premium) {
@@ -213,7 +250,7 @@ fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, premium: Bool
     } else {
         MoneyColors(Color(0xFF2E6B3A), scheme.onSurface, Color(0xFF415F91), Color(0xFFBA1A1A))
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalMoneyColors provides money, LocalLook provides Look(bento, if (bento) Unbounded else MonoRounded, premium, glass)) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalMoneyColors provides money, LocalAccent provides chosen, LocalStyleAccent provides if (bento || premium) own.primaryContainer else own.primary, LocalLook provides Look(bento, if (bento) Unbounded else MonoRounded, premium, glass)) {
         MaterialTheme(colorScheme = scheme, typography = if (premium) CashTypography else AppTypography, shapes = AppShapes, content = content)
     }
 }

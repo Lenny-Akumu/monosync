@@ -16,7 +16,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,7 +32,10 @@ import ua.monosync.core.Period
 import ua.monosync.core.Receipt
 import ua.monosync.core.SubscriptionDetector
 import ua.monosync.core.sync.EXPENSE
+import ua.monosync.core.sync.Bell
 import ua.monosync.core.sync.LinkClient
+import ua.monosync.core.sync.SkinBox
+import ua.monosync.core.sync.SkinPart
 import ua.monosync.core.sync.Merge
 import ua.monosync.core.sync.NEW
 import ua.monosync.core.sync.OWN_SKIN
@@ -74,7 +79,16 @@ class PcSync(private val context: Context, private val repo: Repository) {
     private val _status = MutableStateFlow(PcStatus(at = repo.secrets.pcSeen))
     val status: StateFlow<PcStatus> = _status.asStateFlow()
 
+    private val skins = SkinBox { File(context.filesDir, "skins") }
+    private var bell: Bell? = null
+
     fun watch(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
+        launch {
+            repo.secrets.pairing.map { it?.key }.distinctUntilChanged().collect { key ->
+                bell?.close()
+                bell = key?.let { k -> runCatching { Bell(k) { full -> scope.launch { run(full) } } }.getOrNull() }
+            }
+        }
         db.invalidationTracker.addObserver(object : InvalidationTracker.Observer("transactions", "accounts", "categories", "subscriptions") {
             override fun onInvalidated(tables: Set<String>) { dirty.value = true }
         })
@@ -102,14 +116,14 @@ class PcSync(private val context: Context, private val repo: Repository) {
         _status.value = PcStatus()
     }
 
-    suspend fun run(): Boolean = mutex.withLock {
+    suspend fun run(full: Boolean = false): Boolean = mutex.withLock {
         val pair = repo.secrets.pairing.value ?: return false
         _status.value = _status.value.copy(busy = true)
         val res = try {
             withContext(Dispatchers.IO) {
                 LinkClient.connect(pair).use { link ->
                     if (link.host != pair.hosts.first()) repo.secrets.setPairing(pair.copy(hosts = (listOf(link.host) + pair.hosts).distinct().take(4)))
-                    Result.success(exchange(link))
+                    Result.success(exchange(link, full))
                 }
             }
         } catch (e: CancellationException) {
@@ -133,14 +147,14 @@ class PcSync(private val context: Context, private val repo: Repository) {
 
     private class PcRefused(message: String) : Exception(message)
 
-    private suspend fun exchange(link: LinkClient): Int {
+    private suspend fun exchange(link: LinkClient, full: Boolean): Int {
         if (!loaded) { base = load(); loaded = true }
         repeat(3) {
             val changed = dirty.value
             dirty.value = false
             try {
                 val old = base
-                val r = link.ask(SyncRequest("pull", old?.rev.orEmpty(), device = Build.MODEL.orEmpty()))
+                val r = link.ask(SyncRequest("pull", if (full) "" else old?.rev.orEmpty(), device = Build.MODEL.orEmpty(), bell = bell?.port ?: 0))
                 val pc = when (r.status) {
                     SyncReply.SAME -> { if (!changed) return 0; old!!.pc }
                     SyncReply.DEMO -> throw PcRefused("На ПК увімкнено демо-дані. Натисни там «Стерти все»")
@@ -149,6 +163,8 @@ class PcSync(private val context: Context, private val repo: Repository) {
                 val mine = snapshot(old?.phone?.db ?: UUID.randomUUID().toString())
                 val m = Merge(old, mine, pc)
                 var after = pc
+                m.toPc.accounts.forEach { sendSkin(link, it.skin) }
+                m.toPhone.accounts.forEach { fetchSkin(link, it.skin) }
                 if (!m.toPc.isEmpty) {
                     val answer = link.ask(SyncRequest("push", pc.rev(), m.toPc))
                     if (answer.status != SyncReply.OK) { dirty.value = true; return@repeat }
@@ -172,6 +188,24 @@ class PcSync(private val context: Context, private val repo: Repository) {
         throw java.io.IOException("data keeps changing")
     }
 
+    private fun sendSkin(link: LinkClient, id: String?) {
+        if (!SkinBox.own(id)) return
+        var i = 0
+        do {
+            val p = skins.read(id!!, i++) ?: return
+            if (link.ask(SyncRequest("skin-put", skin = p)).status != SyncReply.OK) return
+        } while (i < p.parts)
+    }
+
+    private fun fetchSkin(link: LinkClient, id: String?) {
+        if (!SkinBox.own(id) || skins.path(id!!) != null) return
+        var i = 0
+        do {
+            val p = link.ask(SyncRequest("skin-get", skin = SkinPart(id, part = i++))).skin ?: return
+            if (!skins.write(p)) return
+        } while (i < p.parts)
+    }
+
     private fun load(): Base? = runCatching { syncJson.decodeFromString<Base>(GZIPInputStream(file.inputStream()).use { it.readBytes().decodeToString() }) }.getOrNull()
 
     private fun save(b: Base) {
@@ -193,7 +227,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                 SAccount(
                     a.id, shortName(a), a.currency, a.cardKey, a.type.takeUnless { a.isJar }, a.isJar, a.fromApi,
                     balance = a.balance.takeUnless { a.isCash }, at = if (a.isCash) 0 else a.updatedAt, credit = a.creditLimit, pan = a.maskedPan, goal = a.goal, hidden = a.hidden,
-                    skin = a.skin?.let { if (it.startsWith("preset:") || it.startsWith("anim:")) it else OWN_SKIN },
+                    skin = a.skin?.let { if (it.startsWith("preset:") || it.startsWith("anim:")) it else skins.id(it) ?: OWN_SKIN },
                 )
             },
             txs = rows.map { t ->
@@ -212,6 +246,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                 val was = (charged.firstOrNull { SubscriptionDetector.root(SubscriptionDetector.key(it.description)) == root } ?: charged.singleOrNull())?.let { -it.amount }
                 s.key to SSub(s.name, s.amount, s.currency, s.period, s.dismissed, was)
             },
+            subIcons = db.subscriptions().all().mapNotNull { s -> s.icon?.let { s.key to it } }.toMap(),
         )
     }
 
@@ -224,7 +259,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
         var order = 100 + db.accounts().all().size
         p.accounts.forEach { a ->
             val cur = db.accounts().byId(a.id)
-            val skin = if (a.skin == OWN_SKIN) cur?.skin else a.skin
+            val skin = if (a.skin == OWN_SKIN) cur?.skin else if (SkinBox.own(a.skin)) skins.path(a.skin!!) ?: cur?.skin else a.skin
             val new = cur ?: AccountEntity(
                 id = a.id, name = if (a.jar) "Банка «${a.name}»" else a.name,
                 cardKey = when {
@@ -292,6 +327,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
         }
         db.subscriptions().all().filter { it.key in p.unsubs }.forEach { db.subscriptions().update(it.copy(dismissed = true)) }
         if (p.subInfo.isNotEmpty()) takeSubs(p.subInfo)
+        if (p.subIcons.isNotEmpty()) db.subscriptions().all().forEach { s -> p.subIcons[s.key]?.let { db.subscriptions().update(s.copy(icon = it.ifEmpty { null })) } }
         return rows
     }
 

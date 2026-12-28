@@ -311,7 +311,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val pcStatus = app.pc.status
     suspend fun followPc() = app.pc.follow()
     fun pairPc(p: ua.monosync.core.sync.Pairing) = viewModelScope.launch { app.pc.pair(p) }
-    fun syncPc() = viewModelScope.launch { app.pc.run() }
+    fun syncPc() = viewModelScope.launch { app.pc.run(full = true) }
     fun unpairPc() = viewModelScope.launch { app.pc.unpair() }
 
     fun setCash(sums: Map<Currency, Long>, done: (String) -> Unit = {}) = viewModelScope.launch {
@@ -370,16 +370,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Misc
 
     fun setHomeStyle(v: String) = viewModelScope.launch { repo.settings.setHomeStyle(v) }
+    /** Two cards can share one picture after a sync. */
+    private suspend fun dropSkin(a: AccountEntity) {
+        val old = a.skin?.takeIf { ua.monosync.common.Skins.isFile(it) } ?: return
+        if (repo.db.accounts().all().none { it.id != a.id && it.skin == old }) java.io.File(old).delete()
+    }
+
     fun setCardPreset(account: AccountEntity, skin: String?) = viewModelScope.launch {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            account.skin?.takeIf { ua.monosync.common.Skins.isFile(it) }?.let { java.io.File(it).delete() }
+            dropSkin(account)
         }
         repo.db.accounts().setSkin(account.id, skin)
     }
     fun setCardSkin(account: AccountEntity, uri: android.net.Uri?) = viewModelScope.launch {
         val path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val dir = java.io.File(app.filesDir, "skins").apply { mkdirs() }
-            account.skin?.takeIf { ua.monosync.common.Skins.isFile(it) }?.let { java.io.File(it).delete() }
+            dropSkin(account)
             uri ?: return@withContext null
             val type = app.contentResolver.getType(uri).orEmpty()
             val ext = when {
@@ -398,6 +404,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun setCashLook(v: String) = viewModelScope.launch { repo.settings.setCashLook(v) }
     fun setCardStyle(v: String) = viewModelScope.launch { repo.settings.setCardStyle(v) }
+    fun setAccent(v: String) = viewModelScope.launch { repo.settings.setAccent(v) }
     fun setCardLean(v: Boolean) = viewModelScope.launch { repo.settings.setCardLean(v) }
     fun setSnow(v: Boolean) = viewModelScope.launch { repo.settings.setSnow(v) }
     fun setWinterIcon(v: Boolean) = viewModelScope.launch {

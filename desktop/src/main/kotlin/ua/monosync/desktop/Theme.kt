@@ -4,9 +4,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
+import ua.monosync.common.Accent
 import ua.monosync.common.Cash
 
 enum class Style(val id: String, val title: String) {
@@ -62,7 +64,19 @@ enum class Mode(val id: String, val title: String) {
     companion object { fun byId(id: String) = entries.firstOrNull { it.id == id } ?: STYLE }
 }
 
-fun palFor(s: Style, dark: Boolean = s == Style.BENTO): Pal = if (dark) darkPal(s) else lightPal(s)
+fun palFor(s: Style, dark: Boolean = s == Style.BENTO, accent: Color? = null): Pal = (if (dark) darkPal(s) else lightPal(s)).let { p -> if (accent == null) p else p.with(s, accent) }
+
+/** The same design in another accent colour. */
+private fun Pal.with(s: Style, c: Color): Pal {
+    val text = Accent.readable(c, dark)
+    val ink = Accent.ink(c)
+    val soft = lerp(if (dark) panel else Color.White, c, if (dark) 0.34f else 0.2f)
+    return copy(
+        accent = c, onAccent = ink, link = text,
+        sideOn = when (s) { Style.BENTO -> c; Style.CLASSIC, Style.PANES -> soft; else -> sideOn },
+        sideOnInk = when (s) { Style.BENTO -> ink; Style.CLASSIC -> lerp(text, if (dark) Color.White else Color.Black, 0.35f); Style.GLASS -> text; else -> sideOnInk },
+    )
+}
 
 private fun lightPal(s: Style): Pal = when (s) {
     Style.CLASSIC -> Pal(

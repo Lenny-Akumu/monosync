@@ -75,6 +75,7 @@ class Film(bytes: ByteArray) {
 object Pictures {
     private const val LIMIT = 40L * 1024 * 1024
     val dir get() = File(Store.dir, "skins")
+    val box = ua.monosync.core.sync.SkinBox { dir }
     private class Shot(val still: Image, val film: ByteArray?)
     private val seen = ConcurrentHashMap<String, Shot>()
 
@@ -98,7 +99,7 @@ object Pictures {
     }
 
     fun keepOnly(used: Set<String>) {
-        dir.listFiles()?.filter { it.path !in used }?.forEach { seen.remove(it.path); it.delete() }
+        dir.listFiles()?.filter { it.path !in used && System.currentTimeMillis() - it.lastModified() > 10 * 60_000 }?.forEach { seen.remove(it.path); it.delete() }
     }
 }
 
@@ -137,6 +138,21 @@ fun CardThumb(a: Account, index: Int, modifier: Modifier, live: Boolean = false,
         if (a.skin != null) Box(Modifier.matchParentSize()) { CardSkin(a.skin, live) }
         content()
     }
+}
+
+/** A small square for a subscription's circle. */
+fun ownIcon(state: AppState, onPhoto: (String) -> Unit) {
+    val f = pickFile("Фото", "jpg", "jpeg", "png", "webp") ?: return
+    runCatching { java.util.Base64.getEncoder().encodeToString(squareJpeg(f.readBytes(), 144)) }.onSuccess(onPhoto).onFailure { state.message = "Не вдалося відкрити фото" }
+}
+
+fun squareJpeg(bytes: ByteArray, side: Int): ByteArray {
+    val img = Image.makeFromEncoded(bytes)
+    val cut = minOf(img.width, img.height).toFloat()
+    val s = org.jetbrains.skia.Surface.makeRasterN32Premul(side, side)
+    s.canvas.clear(0xFFFFFFFF.toInt())
+    s.canvas.drawImageRect(img, Rect.makeXYWH((img.width - cut) / 2, (img.height - cut) / 2, cut, cut), Rect.makeWH(side.toFloat(), side.toFloat()), FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true)
+    return s.makeImageSnapshot().encodeToData(org.jetbrains.skia.EncodedImageFormat.JPEG, 85)!!.bytes
 }
 
 /** The phone's skins plus the PC gradients. */

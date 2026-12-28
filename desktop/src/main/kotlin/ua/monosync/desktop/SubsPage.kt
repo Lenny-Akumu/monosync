@@ -1,7 +1,6 @@
 package ua.monosync.desktop
 
 import androidx.compose.foundation.ContextMenuArea
-import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +13,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.runtime.*
@@ -26,7 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ua.monosync.common.avatarTint
+import ua.monosync.common.SubCircle
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
 import ua.monosync.core.Plural
@@ -104,8 +107,7 @@ private fun Cost(rows: List<SubRow>) {
 }
 
 @Composable
-private fun SubMark(name: String, size: Dp) =
-    Box(Modifier.size(size).clip(CircleShape).background(avatarTint(name)), contentAlignment = Alignment.Center) { T(name.trim().take(1).uppercase(), color = Color.White, weight = FontWeight.Bold, size = (size.value * 0.44f).sp) }
+private fun SubMark(name: String, size: Dp, icon: String? = null) = SubCircle(name, icon, size, font = if (LocalPal.current.cash) Onest else null)
 
 @Composable
 private fun Calendar(state: AppState, month: YearMonth, marks: Map<LocalDate, List<SubRow>>, day: LocalDate?, modifier: Modifier, fill: Boolean, onMonth: (YearMonth) -> Unit, onDay: (LocalDate) -> Unit) {
@@ -123,7 +125,7 @@ private fun Calendar(state: AppState, month: YearMonth, marks: Map<LocalDate, Li
         Column(if (fill) Modifier.weight(1f) else Modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             cells.chunked(7).forEach { week ->
                 Row(if (fill) Modifier.weight(1f) else Modifier.height(76.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    week.forEach { d -> if (d == 0) Spacer(Modifier.weight(1f)) else Day(month.atDay(d), marks[month.atDay(d)].orEmpty(), today, day, onDay) }
+                    week.forEach { d -> if (d == 0) Spacer(Modifier.weight(1f)) else Day(state.db.subIcons, month.atDay(d), marks[month.atDay(d)].orEmpty(), today, day, onDay) }
                     repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -132,7 +134,7 @@ private fun Calendar(state: AppState, month: YearMonth, marks: Map<LocalDate, Li
 }
 
 @Composable
-private fun RowScope.Day(d: LocalDate, subs: List<SubRow>, today: LocalDate, on: LocalDate?, onDay: (LocalDate) -> Unit) {
+private fun RowScope.Day(icons: Map<String, String>, d: LocalDate, subs: List<SubRow>, today: LocalDate, on: LocalDate?, onDay: (LocalDate) -> Unit) {
     val p = LocalPal.current
     val shape = RoundedCornerShape(18.dp)
     val edge = when (d) { on -> p.ink; today -> p.accent; else -> null }
@@ -148,7 +150,7 @@ private fun RowScope.Day(d: LocalDate, subs: List<SubRow>, today: LocalDate, on:
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val mark = 30.dp
                 val fit = ((room - mark) / 20.dp).toInt().coerceIn(0, 2) + 1
-                Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) { subs.take(if (subs.size == 1) 1 else fit).forEach { SubMark(it.shown.name, mark) } }
+                Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) { subs.take(if (subs.size == 1) 1 else fit).forEach { SubMark(it.shown.name, mark, icons[it.found.key]) } }
                 val sum = totals(subs) { it.shown.amountMinor }
                 if (sum.size == 1 && room > mark + 20.dp * (subs.size - 1) + 62.dp) T(Money.formatShort(sum[0].second, sum[0].first), size = 14.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
                 else if (subs.size > fit) T("+${subs.size - fit}", color = p.sub, size = 12.sp, modifier = Modifier.padding(start = 4.dp))
@@ -163,15 +165,15 @@ private fun SubItem(state: AppState, r: SubRow) {
     val s = r.shown
     val ops = { state.drill(OpsFilter("out", query = r.found.name)) }
     ContextMenuArea(items = {
-        if (r.hidden) listOf(ContextMenuItem(tr("Повернути")) { state.saveSub(r) }, ContextMenuItem(tr("Показати операції"), ops))
+        if (r.hidden) listOf(MenuItem(tr("Повернути"), Icons.Rounded.Undo) { state.saveSub(r) }, MenuItem(tr("Показати операції"), Icons.Rounded.ReceiptLong, onClick = ops))
         else listOf(
-            ContextMenuItem(tr("Редагувати")) { state.editingSub = r },
-            ContextMenuItem(tr("Показати операції"), ops),
-            ContextMenuItem(tr("Це не підписка")) { state.hideSub(r) },
+            MenuItem(tr("Редагувати"), Icons.Rounded.Edit) { state.editingSub = r },
+            MenuItem(tr("Показати операції"), Icons.Rounded.ReceiptLong, onClick = ops),
+            MenuItem(tr("Це не підписка"), Icons.Rounded.Block, bad = true) { state.hideSub(r) },
         )
     }) {
         Row(Modifier.fillMaxWidth().alpha(if (r.hidden) 0.5f else 1f).clip(RoundedCornerShape(18.dp)).tap("Права кнопка миші — редагувати", onClick = ops).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SubMark(s.name, 44.dp)
+            SubMark(s.name, 44.dp, state.db.subIcons[r.found.key])
             Column(Modifier.weight(1f)) {
                 T(s.name, weight = FontWeight.SemiBold, size = 15.sp)
                 val left = ChronoUnit.DAYS.between(LocalDate.now(), r.due)

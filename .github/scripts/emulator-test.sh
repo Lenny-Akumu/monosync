@@ -177,15 +177,31 @@ adb shell am start -W -n $ACT --es open subscriptions; sleep 4; shot subs
 at "^На місяць$" || { echo "SUBS PAGE MISSING"; exit 1; }
 adb shell input tap $(at "^Додати підписку$"); sleep 3; shot subs-add
 at "^Вибери витрату, яка повторюється$" || { echo "SUB PICKER MISSING"; exit 1; }
+adb shell am start -W -n $ACT --es open subscriptions; sleep 3; adb shell input keyevent BACK; sleep 1
+adb shell am start -W -n $ACT --es open subscriptions; sleep 4
+adb shell input tap $(seek "^Netflix$"); sleep 3; shot sub-edit
+at "^Літера$" || { echo "SUB ICONS MISSING"; exit 1; }
+echo "SUB ICONS OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 7
 adb shell input tap $(at "^Операції$"); sleep 3
 adb shell input tap $(seek "^На картку Долар$"); sleep 3; shot move
 at "^Зараховано$" && at "^1 . = 48,78 ₴$" || { echo "TRANSFER CARDS MISSING"; exit 1; }
+# "Add" under the second card adds to that card.
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
+adb shell input swipe 280 180 40 180 200; sleep 2
+adb shell input tap $(at "^Додати$"); sleep 3; shot add-second
+seek "^Біла · UAH$" || { echo "ADD IGNORES THE CARD"; exit 1; }
+echo "ADD CARD OK"
 for look in classic bento glass; do
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $look --es cash tiles --ez token true; sleep 9
   for page in accounts jars subscriptions; do adb shell am start -W -n $ACT --es open $page; sleep 4; shot $look-$page; done
   timeout 20 adb shell pidof $PKG || { echo "PAGES CRASHED: $look"; adb logcat -b crash -d | tail -80; exit 1; }
 done
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --es accent '\#1F6FFF' --ez token true; sleep 9; shot accent-cash
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --es accent system --ez token true; sleep 9; shot accent-system
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style bento --es cash tiles --es accent '\#FF7A00' --ez token true; sleep 9; shot accent-bento
+timeout 20 adb shell pidof $PKG || { echo "ACCENT CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --es accent style --ez token true; sleep 9
 echo "PAGES OK"
 # Cash account: opened with 1 250, an ATM withdrawal adds 500.
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez box true; sleep 10

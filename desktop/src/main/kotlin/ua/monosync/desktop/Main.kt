@@ -32,13 +32,15 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.LocalContextMenuRepresentation
+import ua.monosync.common.LocalAccent
 
 @Composable
 fun App(state: AppState) {
-    val p = palFor(state.style, state.mode.dark(state.style, isSystemInDarkTheme(), state.prefs.cash))
+    val p = palFor(state.style, state.mode.dark(state.style, isSystemInDarkTheme(), state.prefs.cash), state.accent)
     I18n.lang
     MaterialTheme(colorScheme = if (p.dark) darkColorScheme(primary = p.accent, background = p.bg) else lightColorScheme(primary = p.accent, background = p.bg)) {
-        CompositionLocalProvider(LocalPal provides p) {
+        CompositionLocalProvider(LocalPal provides p, LocalAccent provides state.accent, LocalContextMenuRepresentation provides AppMenu) {
             Box(Modifier.fillMaxSize().background(p.backdrop)) {
                 Row(Modifier.fillMaxSize()) {
                     Sidebar(state)
@@ -92,6 +94,8 @@ fun main(args: Array<String>) {
     args.indexOf("--self-update").takeIf { it >= 0 }?.let { selfUpdate(args[it + 1]) }
     val state = AppState()
     state.openLink()
+    state.followAccent()
+    state.followChanges()
     application {
         Window(
             onCloseRequest = { state.flush(); exitApplication() }, title = "MonoSync",

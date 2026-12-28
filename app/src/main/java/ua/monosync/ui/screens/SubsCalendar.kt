@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -40,12 +39,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ua.monosync.common.avatarTint
+import ua.monosync.common.SubCircle
 import ua.monosync.core.Money
 import ua.monosync.core.SubscriptionDetector
 import ua.monosync.data.db.Kind
@@ -60,9 +58,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun SubMark(name: String, size: Dp, modifier: Modifier = Modifier) = Box(modifier.size(size).clip(CircleShape).background(avatarTint(name)), contentAlignment = Alignment.Center) {
-    Text(name.trim().take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.44f).sp)
-}
+internal fun SubMark(name: String, size: Dp, icon: String? = null) = SubCircle(name, icon, size, font = MaterialTheme.typography.titleMedium.fontFamily)
 
 @Composable
 internal fun SubsCalendar(month: YearMonth, marks: Map<LocalDate, List<SubscriptionEntity>>, day: LocalDate?, onMonth: (YearMonth) -> Unit, onDay: (LocalDate) -> Unit) {
@@ -97,7 +93,7 @@ internal fun SubsCalendar(month: YearMonth, marks: Map<LocalDate, List<Subscript
                             if (subs.isEmpty()) Text("$d", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                             else Column(Modifier.alpha(if (date < today) 0.6f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("$d", fontSize = 10.sp, lineHeight = 13.sp, color = scheme.onSurfaceVariant)
-                                Row(horizontalArrangement = Arrangement.spacedBy((-14).dp)) { subs.take(2).forEach { SubMark(it.name, 24.dp) } }
+                                Row(horizontalArrangement = Arrangement.spacedBy((-14).dp)) { subs.take(2).forEach { SubMark(it.name, 24.dp, it.icon) } }
                             }
                         }
                     }

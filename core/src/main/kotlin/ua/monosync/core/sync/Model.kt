@@ -22,7 +22,7 @@ data class SAccount(
     val pan: String? = null,
     val goal: Long? = null,
     val hidden: Boolean = false,
-    /** A ready skin, [OWN_SKIN] for a picture that stays on its device. */
+    /** A ready skin, "own:<hash>" for a picture (see [SkinBox]), [OWN_SKIN] when the picture is lost. */
     val skin: String? = null,
 )
 
@@ -72,6 +72,8 @@ data class Snapshot(
     val moreBudgets: Map<String, Long> = emptyMap(),
     val subs: Set<String> = emptySet(),
     val subInfo: Map<String, SSub> = emptyMap(),
+    /** Pictures and colours, see [ua.monosync.core.SubIcon]; empty in a patch takes the picture away. */
+    val subIcons: Map<String, String> = emptyMap(),
 ) {
     fun rev(): String = MessageDigest.getInstance("SHA-256").digest(syncJson.encodeToString(this).toByteArray()).joinToString("") { "%02x".format(it) }
 }
@@ -90,9 +92,11 @@ data class Patch(
     val subs: Set<String> = emptySet(),
     val unsubs: Set<String> = emptySet(),
     val subInfo: Map<String, SSub> = emptyMap(),
+    /** Pictures and colours, see [ua.monosync.core.SubIcon]; empty in a patch takes the picture away. */
+    val subIcons: Map<String, String> = emptyMap(),
 ) {
     val isEmpty get() = this == Patch()
-    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + moreBudgets.size + subs.size + unsubs.size + subInfo.size
+    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + moreBudgets.size + subs.size + unsubs.size + subInfo.size + subIcons.size
 }
 
 /** What the phone remembers of the last sync: which rows are the same and how both sides looked. */

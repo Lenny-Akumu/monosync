@@ -3,12 +3,15 @@ package ua.monosync.desktop
 import ua.monosync.common.Skins
 import ua.monosync.core.History
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ContextMenuArea
-import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -228,19 +231,28 @@ private fun PhoneDot(state: AppState, slim: Boolean) {
         state.prefs.phoneSeen > 0 -> "Оновлено ${timeOf(state.prefs.phoneSeen)}"
         else -> "Чекаю на телефон"
     }
-    val click = { if (on && state.prefs.phoneSeen > 0) state.open(Screen.SETTINGS) else state.pair() }
-    val icon = @Composable { size: Int ->
-        Icon(if (state.phoneBusy) Icons.Rounded.Sync else Icons.Rounded.PhoneAndroid, null, tint = if (on && state.prefs.phoneSeen > 0) p.accent else p.sideSub, modifier = Modifier.size(size.dp).turning(state.phoneBusy))
-    }
-    if (slim) Box(Modifier.size(40.dp).clip(CircleShape).tap(if (on) name else "Під'єднати телефон", onClick = click), contentAlignment = Alignment.Center) { icon(20) }
-    else Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = click).padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        icon(18)
-        Column {
-            T(if (on) name else "Під'єднати телефон", color = if (on) p.sideInk else p.sideSub, size = 12.sp, weight = FontWeight.Medium)
-            sub?.let { T(it, color = p.sideSub, size = 11.sp) }
+    val icon = @Composable { size: Int -> Icon(Icons.Rounded.PhoneAndroid, null, tint = if (on && state.prefs.phoneSeen > 0) p.accent else p.sideSub, modifier = Modifier.size(size.dp)) }
+    ContextMenuArea(items = {
+        if (!on) emptyList() else listOf(
+            MenuItem(tr("Синхронізувати"), Icons.Rounded.Sync) { state.syncPhone() },
+            MenuItem(tr("Показати код"), Icons.Rounded.QrCode) { state.pair() },
+            MenuItem(tr("Від'єднати"), Icons.Rounded.LinkOff, bad = true) { state.unpair() },
+        )
+    }) {
+        if (slim) Box(Modifier.size(40.dp).clip(CircleShape).tap(if (on) name else "Під'єднати телефон") { state.syncPhone() }, contentAlignment = Alignment.Center) {
+            if (state.phoneBusy) Icon(Icons.Rounded.Sync, tr("Синхронізую…"), tint = p.accent, modifier = Modifier.size(20.dp).turning(true)) else icon(20)
+        } else Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).tap(if (on) "Синхронізувати з телефоном" else null) { state.syncPhone() }.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            icon(18)
+            Column(Modifier.weight(1f)) {
+                T(if (on) name else "Під'єднати телефон", color = if (on) p.sideInk else p.sideSub, size = 12.sp, weight = FontWeight.Medium)
+                sub?.let { T(it, color = p.sideSub, size = 11.sp) }
+            }
+            AnimatedVisibility(state.phoneBusy, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+                Icon(Icons.Rounded.Sync, null, tint = p.accent, modifier = Modifier.size(18.dp).turning(true))
+            }
         }
     }
 }
@@ -269,9 +281,9 @@ val periods = listOf(1 to "За місяць", 3 to "За 3 місяці", 6 to 
 /** Right-click menu of a sync button: how far back to load. */
 @Composable
 fun SyncMenu(state: AppState, content: @Composable () -> Unit) = ContextMenuArea(items = {
-    listOf(ContextMenuItem(tr("Лише нове")) { state.sync() }) +
-        periods.map { (n, label) -> ContextMenuItem(tr(label)) { state.sync(History.days(n, true) ?: 0) } } +
-        ContextMenuItem(tr("Свій період…")) { state.askPeriod = true }
+    listOf(MenuItem(tr("Лише нове"), Icons.Rounded.Sync) { state.sync() }) +
+        periods.map { (n, label) -> MenuItem(tr(label), Icons.Rounded.History) { state.sync(History.days(n, true) ?: 0) } } +
+        MenuItem(tr("Свій період…"), Icons.Rounded.DateRange) { state.askPeriod = true }
 }) { content() }
 
 @Composable
@@ -282,11 +294,11 @@ fun SyncBtn(state: AppState, tint: Color = LocalPal.current.ink) = SyncMenu(stat
 fun CardMenu(state: AppState, a: Account, content: @Composable () -> Unit) {
     ContextMenuArea(items = {
         listOf(
-            ContextMenuItem(tr("Редагувати картку")) { state.editing = a },
-            ContextMenuItem(tr("Перемістити ліворуч")) { state.moveCard(a.id, -1) },
-            ContextMenuItem(tr("Перемістити праворуч")) { state.moveCard(a.id, 1) },
-            ContextMenuItem(tr("Зробити основною")) { state.makePrimary(a.id) },
-            ContextMenuItem(tr(if (a.hidden) "Показувати на головній" else "Сховати з головної")) { state.toggleHidden(a.id) },
+            MenuItem(tr("Редагувати картку"), Icons.Rounded.Edit) { state.editing = a },
+            MenuItem(tr("Перемістити ліворуч"), Icons.Rounded.ChevronLeft) { state.moveCard(a.id, -1) },
+            MenuItem(tr("Перемістити праворуч"), Icons.Rounded.ChevronRight) { state.moveCard(a.id, 1) },
+            MenuItem(tr("Зробити основною"), Icons.Rounded.Star) { state.makePrimary(a.id) },
+            MenuItem(tr(if (a.hidden) "Показувати на головній" else "Сховати з головної"), if (a.hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff) { state.toggleHidden(a.id) },
         )
     }) { content() }
 }

@@ -84,6 +84,8 @@ object Shots {
         opsCheck(state, out, t)
         budgetCheck(state, out)
         pagesCheck(state, out)
+        leanCheck(state, out)
+        looksCheck(state, out)
         state.draft = t; shot(state, File(out, "form.png"))
         state.drill(OpsFilter.month(java.time.YearMonth.now(), "out", "Продукти")); state.toggleSection("accounts"); shot(state, File(out, "drill.png"))
         state.toggleSide(false); state.updatePrefs { it.copy(snow = true) }; state.setMode(Mode.DARK)
@@ -227,6 +229,49 @@ object Shots {
         state.open(Screen.SUBS); state.addSub = true; shot(state, File(out, "p-subs-add.png")); state.addSub = false
         state.updatePrefs { keep }; state.open(Screen.OPS); state.open(Screen.HOME)
         println("PAGES OK")
+    }
+
+    /** Accent colours in every design and the right-click menu. */
+    private fun looksCheck(state: AppState, out: File) {
+        val keep = state.prefs
+        for ((s, c) in listOf(Style.CLASSIC to "#7C4DFF", Style.BENTO to "#FF7A00", Style.PREMIUM to "#1F6FFF", Style.GLASS to "#E5383B", Style.PANES to "#0A9396")) for (m in listOf(Mode.LIGHT, Mode.DARK)) {
+            state.setStyle(s); state.setMode(m); state.updatePrefs { it.copy(accent = c, snow = false, cash = ua.monosync.common.Cash.CARD) }
+            state.open(if (s == Style.PANES) Screen.OPS else Screen.HOME); shot(state, File(out, "accent-${s.id}-${m.id}.png"))
+        }
+        state.setStyle(Style.PREMIUM); state.setMode(Mode.DARK); state.open(Screen.SETTINGS); shot(state, File(out, "accent-pick.png"))
+        state.updatePrefs { it.copy(accent = "style") }
+        state.open(Screen.SUBS)
+        ImageComposeScene(1890, 1018, Density(1f)) { App(state) }.use { scene ->
+            var t = 0L
+            fun frames(n: Int): org.jetbrains.skia.Image { repeat(n) { t += 50_000_000L; scene.render(t) }; return scene.render(t) }
+            val before = frames(30).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            val at = Offset(1600f, 440f); val right = androidx.compose.ui.input.pointer.PointerButton.Secondary
+            scene.sendPointerEvent(PointerEventType.Move, at)
+            scene.sendPointerEvent(PointerEventType.Press, at, button = right, buttons = androidx.compose.ui.input.pointer.PointerButtons(isSecondaryPressed = true))
+            scene.sendPointerEvent(PointerEventType.Release, at, button = right)
+            val after = frames(20).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            File(out, "menu.png").writeBytes(after)
+            check(!before.contentEquals(after)) { "no menu on right click" }
+        }
+        state.updatePrefs { keep }
+        println("LOOKS OK")
+    }
+
+    /** The big card turns after the mouse. */
+    private fun leanCheck(state: AppState, out: File) {
+        val keep = state.prefs
+        state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD, snow = false) }; state.open(Screen.HOME)
+        val seen = listOf("left" to Offset(850f, 150f), "right" to Offset(1330f, 330f)).map { (n, at) ->
+            ImageComposeScene(1890, 1018, Density(1f)) { App(state) }.use { scene ->
+                var t = 0L
+                fun frames(n: Int) = repeat(n) { t += 50_000_000L; scene.render(t) }
+                frames(30); scene.sendPointerEvent(PointerEventType.Move, at, timeMillis = t / 1_000_000); frames(40)
+                scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes.also { File(out, "lean-$n.png").writeBytes(it) }
+            }
+        }
+        check(!seen[0].contentEquals(seen[1])) { "card does not follow the mouse" }
+        state.updatePrefs { keep }
+        println("LEAN OK")
     }
 
     /** Pulls the first card by its handle below the second one. */

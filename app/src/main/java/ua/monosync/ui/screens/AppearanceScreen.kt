@@ -31,7 +31,12 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ua.monosync.common.Accent
+import ua.monosync.common.AccentPicker
 import ua.monosync.common.Cash
+import ua.monosync.ui.theme.pickerInk
+import ua.monosync.ui.theme.styleAccent
+import ua.monosync.ui.theme.systemAccent
 import ua.monosync.data.AppSettings
 import ua.monosync.data.CardStyle
 import ua.monosync.data.HomeStyle
@@ -52,6 +57,7 @@ fun AppearanceScreen(
     onHomeStyle: (String) -> Unit,
     onCardStyle: (String) -> Unit,
     onCashLook: (String) -> Unit,
+    onAccent: (String) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onSnow: (Boolean) -> Unit,
     onCardLean: (Boolean) -> Unit,
@@ -100,9 +106,14 @@ fun AppearanceScreen(
             }
         }
         }
+        SectionLabel("Акцентний колір")
+        Group {
+            AccentPicker(settings.accent, styleAccent(), systemAccent(), pickerInk(), Modifier.padding(horizontal = 12.dp, vertical = 16.dp), onAccent)
+        }
+        Spacer(Modifier.height(8.dp))
         SectionLabel("Ефекти й іконка")
         Group {
-            if (settings.homeStyle == HomeStyle.CLASSIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (settings.homeStyle == HomeStyle.CLASSIC && settings.accent == Accent.STYLE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 SettingRow(
                     Icons.Rounded.Palette, "Кольори зі шпалер", "Material You, як у системних застосунках Pixel",
                     trailing = { Switch(checked = settings.dynamicColor, onCheckedChange = onDynamicColor) },

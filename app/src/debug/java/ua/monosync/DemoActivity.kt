@@ -24,6 +24,7 @@ class DemoActivity : Activity() {
         runBlocking(Dispatchers.IO) {
             intent.getStringExtra("style")?.let { repo.settings.setHomeStyle(it) }
             intent.getStringExtra("cash")?.let { repo.settings.setCashLook(it) }
+            intent.getStringExtra("accent")?.let { repo.settings.setAccent(it) }
             repo.settings.setSnow(false)
             if (intent.getBooleanExtra("token", false)) repo.secrets.setMonoToken("demo")
             repo.settings.setAiProvider("claude")

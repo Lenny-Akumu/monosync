@@ -149,6 +149,7 @@ data class SubscriptionEntity(
     @ColumnInfo(defaultValue = "0") val retryDays: Int = 0,
     val notionPageId: String? = null,
     val notionSig: String? = null,
+    val icon: String? = null,
 )
 
 @Entity(tableName = "rules")
