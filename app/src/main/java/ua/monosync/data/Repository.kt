@@ -39,6 +39,14 @@ import ua.monosync.data.db.Source
 import ua.monosync.data.db.SubscriptionEntity
 import ua.monosync.data.db.SyncState
 import ua.monosync.data.db.TransactionEntity
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
+import ua.monosync.core.Jars
+import ua.monosync.core.Loan
+import ua.monosync.core.LoanOp
+import ua.monosync.core.LoanState
+import ua.monosync.core.Loans
+import ua.monosync.data.db.LoanEntity
 import ua.monosync.data.db.JAR_TYPE
 import ua.monosync.data.db.cur
 import ua.monosync.data.db.isCash
@@ -685,6 +693,21 @@ class Repository(
         return tx.copy(kind = Kind.TRANSFER, transferAccountId = box.id, categoryId = null)
     }
 
+    /** A top-up of an own jar or money taken from it is a transfer. */
+    private suspend fun asJar(tx: TransactionEntity): TransactionEntity {
+        if (tx.kind == Kind.TRANSFER || tx.userEdited || (tx.kind == Kind.EXPENSE && tx.categoryId != null)) return tx
+        val jar = Jars.linked(tx.description, tx.currency, db.accounts().all().filter { it.isJar }.map { Triple(it.id, it.name, it.currency) }) ?: return tx
+        return if (jar == tx.accountId) tx else tx.copy(kind = Kind.TRANSFER, transferAccountId = jar, categoryId = null)
+    }
+
+    /** Jar moves recorded before the jar was known. */
+    suspend fun linkJars() = lock.withLock {
+        db.transactions().range(0, Long.MAX_VALUE).filter { "«" in it.description && it.kind != Kind.TRANSFER }.forEach { t ->
+            val new = asJar(t)
+            if (new != t) write(new.copy(syncState = resync(t)))
+        }
+    }
+
     /** A move between a card and cash in another currency needs the sum in both. */
     private suspend fun cashRate(tx: TransactionEntity, old: TransactionEntity?): TransactionEntity {
         if (tx.kind != Kind.TRANSFER || !CashBox.isCash(tx.transferAccountId)) return tx
@@ -866,7 +889,8 @@ class Repository(
                     balanceAfter = balanceOwn ?: existing.balanceAfter,
                     amount = if (existing.kind == Kind.TRANSFER) existing.amount else item.amount,
                 )
-                if (upd != existing) write(if (upd.amount != existing.amount) upd.copy(syncState = resync(existing)) else upd)
+                val new = asJar(upd)
+                if (new != existing) write(if (new.amount != existing.amount || new.kind != existing.kind) new.copy(syncState = resync(existing)) else new)
             }
             return false
         }
@@ -921,7 +945,7 @@ class Repository(
 
         val description = apiDescription ?: if (item.amount > 0) "Поповнення" else "Списання"
         val kind = if (item.amount > 0) Kind.INCOME else Kind.EXPENSE
-        val tx = asCash(TransactionEntity(
+        val tx = asJar(asCash(TransactionEntity(
             monoId = item.id,
             accountId = account.id,
             time = time,
@@ -937,7 +961,7 @@ class Repository(
             comment = item.comment,
             source = Source.API,
             syncState = initialSyncState(account, time, s),
-        ))
+        )))
         val id = db.transactions().insert(tx)
         if (id > 0) mergeOwnTransfer(tx.copy(id = id))
         return id > 0
@@ -1254,6 +1278,39 @@ class Repository(
                     period = Period.MONTHLY.name, lastCharge = tx.time, nextCharge = next, manual = true, userEdited = true,
                 )
             )
+        }
+    }
+
+    // Credits and purchases in parts
+
+    val loans = db.loans().observe().map { l -> l.mapNotNull(::loanOf) }
+
+    private fun loanOf(e: LoanEntity): Loan? = runCatching { Json.decodeFromString<Loan>(e.data) }.getOrNull()
+
+    suspend fun allLoans(): List<Loan> = db.loans().all().mapNotNull(::loanOf)
+
+    suspend fun saveLoan(l: Loan) {
+        db.loans().upsert(LoanEntity(l.id, Json.encodeToString(Loan.serializer(), l)))
+        // A credit is not a subscription.
+        if (l.match.isNotEmpty()) db.subscriptions().all().filter { !it.dismissed && SubscriptionDetector.key(it.name) in l.match }.forEach { db.subscriptions().update(it.copy(dismissed = true)) }
+    }
+
+    fun loanOps(rows: List<TransactionEntity>): List<LoanOp> = ZoneId.systemDefault().let { z ->
+        rows.filter { it.kind == Kind.EXPENSE && it.amount < 0 }.map { LoanOp(Instant.ofEpochMilli(it.time).atZone(z).toLocalDate().toEpochDay(), it.description, -it.amount, it.currency) }
+    }
+
+    suspend fun loanStates(): List<LoanState> = allLoans().let { l -> if (l.none { !it.gone }) emptyList() else Loans.all(l, loanOps(db.transactions().range(0, Long.MAX_VALUE)), LocalDate.now()) }
+
+    /** Tells about payments that are close; each date once. */
+    suspend fun remindLoans() {
+        val s = settings.current()
+        if (!s.subRemindersOn) return
+        loanStates().forEach { l ->
+            val next = l.next ?: return@forEach
+            val days = ChronoUnit.DAYS.between(LocalDate.now(), next).toInt()
+            if (days !in -3..s.subRemindDays) return@forEach
+            val time = if (days < 0) "Дата вже минула" else if (days == 0) "Сьогодні" else if (days == 1) "Завтра" else "Через ${Plural.days(days)}"
+            notify("loan:${l.loan.id}:$next:${days < 0}", InboxKind.DUE, "Платіж: ${l.loan.name}", "$time · ${Money.format(l.nextSum, l.cur)}", "loans")
         }
     }
 

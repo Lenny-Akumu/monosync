@@ -8,6 +8,16 @@ class JarMove(val account: String, val other: String?, val text: String, val amo
 object Jars {
     fun title(name: String): String = name.removePrefix("Банка ").trim('«', '»', '"', ' ')
 
+    private val named = Regex("«([^»]+)»")
+
+    /** The jar a bank wrote about: "Часткове зняття банки «На море»". */
+    fun linked(text: String, currency: Int, jars: List<Triple<String, String, Int>>): String? {
+        if (listOf("банк", "поповнення", "зняття").none { text.contains(it, ignoreCase = true) }) return null
+        val title = named.find(text)?.groupValues?.get(1)?.trim() ?: return null
+        val same = jars.filter { title(it.second).equals(title, ignoreCase = true) }
+        return (same.firstOrNull { it.third == currency } ?: same.singleOrNull())?.first
+    }
+
     /** How much went into the jar in each month; the jar's own rows are more exact than the card's ones. */
     fun saved(id: String, name: String, currency: Int, rows: List<JarMove>): Map<YearMonth, Long> {
         val title = title(name)

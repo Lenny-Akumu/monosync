@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
+import ua.monosync.common.ReceiptScan
+import ua.monosync.core.Payer
 import ua.monosync.core.Receipt
 import android.net.Uri
 import ua.monosync.data.db.AccountEntity
@@ -114,11 +116,17 @@ fun TransactionSheet(
     onMarkSubscription: ((TransactionEntity) -> Unit)? = null,
     onReceipt: (Uri, (Result<Receipt>) -> Unit) -> Unit = { _, _ -> },
     scan: Boolean = false,
+    pick: Boolean = false,
+    twin: suspend (Receipt) -> TransactionEntity? = { null },
+    onTwin: (TransactionEntity, Receipt) -> Unit = { _, _ -> },
+    onLoan: ((TransactionEntity) -> Unit)? = null,
     onAddCash: (Map<Currency, Long>, (String) -> Unit) -> Unit = { _, _ -> },
     otherAmount: Long? = null,
     onOwnCash: ((TransactionEntity) -> Unit)? = null,
 ) {
     var addCash by rememberSaveable { mutableStateOf(false) }
+    var reading by remember { mutableStateOf(false) }
+    var same by remember { mutableStateOf<TransactionEntity?>(null) }
     var receipt by rememberSaveable { mutableStateOf(initial.receipt) }
     var newCategory by rememberSaveable { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -182,6 +190,9 @@ fun TransactionSheet(
                 }
                 if (incoming) TransferCards(accounts, other, account, far, mine, { pickTransfer = true }, { pickAccount = true })
                 else TransferCards(accounts, account, other, mine, far, { pickAccount = true }, { pickTransfer = true })
+            } else if (reading && isNew) {
+                ReceiptScan(boardLook(), Modifier.fillMaxWidth().height(170.dp))
+                Text("ШІ читає чек…", style = MaterialTheme.typography.titleMedium)
             } else IconBadge(
                 iconFor(initial.copy(kind = kind), category),
                 if (kind == Kind.INCOME) scheme.tertiaryContainer else scheme.secondaryContainer,
@@ -303,21 +314,30 @@ fun TransactionSheet(
                 currency = currency,
                 categories = categories,
                 mainCategory = categoryId,
-                read = onReceipt,
+                read = { uri, done -> reading = true; onReceipt(uri) { reading = false; done(it) } },
                 scan = scan,
+                pick = pick,
                 onChange = { r ->
                     // A new operation is filled from the receipt, an existing one keeps what the bank said.
                     if (r != null && isNew) {
                         if (amountText.isBlank()) amountText = Money.toDecimal(r.total).toPlainString()
                         if (description.isBlank()) description = r.store.orEmpty()
-                        r.date?.let { d -> runCatching { java.time.LocalDate.parse(d) }.getOrNull() }
-                            ?.takeIf { it < java.time.LocalDate.now() && it > java.time.LocalDate.now().minusYears(1) }
-                            ?.let { time = it.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+                        r.bought(java.time.LocalDateTime.now())?.let { time = it.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+                        r.payer(usable.filter { !it.isJar }.map { Payer(it.id, it.currency, it.maskedPan?.takeLast(4), it.isCash) }, accountId)?.let { accountId = it }
                     }
                     if (r != null && categoryId == null) categoryId = r.split(r.total, null, currency).maxByOrNull { it.value }?.key
                     receipt = r?.toJson()
                 },
             )
+            LaunchedEffect(receipt) { same = if (isNew) Receipt.fromJson(receipt)?.let { twin(it) } else null }
+            same?.let { t ->
+                Surface(shape = RoundedCornerShape(20.dp), color = scheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Ця покупка вже є в операціях: ${t.description}, ${Money.format(-t.amount, t.cur)}. Додай чек до неї, щоб не було двох однакових.", style = MaterialTheme.typography.bodyMedium)
+                        Button(onClick = { Receipt.fromJson(receipt)?.let { onTwin(t, it) }; onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Додати чек до неї") }
+                    }
+                }
+            }
 
             Group {
                 SettingRow(
@@ -394,6 +414,9 @@ fun TransactionSheet(
                 }
                 if (onMarkSubscription != null && initial.kind == Kind.EXPENSE) {
                     TextButton(onClick = { onMarkSubscription(initial); onDismiss() }) { Text("Це підписка") }
+                }
+                if (onLoan != null && initial.kind == Kind.EXPENSE) {
+                    TextButton(onClick = { onLoan(initial); onDismiss() }) { Text("Це кредит або частини") }
                 }
             }
 

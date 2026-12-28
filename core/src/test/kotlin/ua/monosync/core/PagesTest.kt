@@ -30,6 +30,14 @@ class PagesTest {
         assertNull(Exchange.rate(5, Currency.UAH, 5, Currency.UAH))
     }
 
+    @Test fun jarFromText() {
+        val jars = listOf(Triple("e", "€", 978), Triple("s", "Банка «На море»", 980), Triple("s2", "На море", 978))
+        assertEquals("e", Jars.linked("Часткове зняття банки «€»", 978, jars))
+        assertEquals("s", Jars.linked("Поповнення «на море»", 980, jars))
+        assertEquals("s2", Jars.linked("З банки «На море»", 978, jars))
+        assertNull(Jars.linked("Поповнення банки «Чужа»", 980, jars)); assertNull(Jars.linked("Кафе «€»", 978, jars))
+    }
+
     @Test fun jarSavings() {
         val rows = listOf(
             JarMove("card", "jar", "Переказ", -50_000, 980, dec),

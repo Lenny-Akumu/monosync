@@ -57,6 +57,7 @@ fun ReceiptBlock(
     read: (Uri, (Result<Receipt>) -> Unit) -> Unit,
     onChange: (Receipt?) -> Unit,
     scan: Boolean = false,
+    pick: Boolean = false,
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -88,7 +89,11 @@ fun ReceiptBlock(
         else allow.launch(android.Manifest.permission.CAMERA)
     }
     var opened by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(scan) { if (scan && !opened) { opened = true; photograph() } }
+    LaunchedEffect(scan, pick) {
+        if (opened) return@LaunchedEffect
+        if (scan) { opened = true; photograph() }
+        else if (pick) { opened = true; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    }
 
     Surface(shape = RoundedCornerShape(20.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

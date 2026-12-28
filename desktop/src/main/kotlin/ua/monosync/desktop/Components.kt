@@ -2,6 +2,13 @@ package ua.monosync.desktop
 
 import ua.monosync.common.Skins
 import ua.monosync.core.History
+import androidx.compose.animation.core.*
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -110,6 +117,7 @@ fun screenIcon(s: Screen): ImageVector = when (s) {
     Screen.ANALYTICS -> Icons.Rounded.PieChart
     Screen.SUBS -> Icons.Rounded.EventRepeat
     Screen.CARDS -> Icons.Rounded.CreditCard
+    Screen.LOANS -> Icons.Rounded.Payments
     Screen.JARS -> Icons.Rounded.Savings
     Screen.BANKS -> Icons.Rounded.AccountBalance
     Screen.AI -> Icons.Rounded.AutoAwesome
@@ -240,6 +248,7 @@ private fun PhoneDot(state: AppState, slim: Boolean) {
         )
     }) {
         if (slim) Box(Modifier.size(40.dp).clip(CircleShape).tap(if (on) name else "Під'єднати телефон") { state.syncPhone() }, contentAlignment = Alignment.Center) {
+            SyncLine(state.phoneBusy, null, Modifier.align(Alignment.BottomCenter).width(22.dp))
             if (state.phoneBusy) Icon(Icons.Rounded.Sync, tr("Синхронізую…"), tint = p.accent, modifier = Modifier.size(20.dp).turning(true)) else icon(20)
         } else Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).tap(if (on) "Синхронізувати з телефоном" else null) { state.syncPhone() }.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -249,6 +258,7 @@ private fun PhoneDot(state: AppState, slim: Boolean) {
             Column(Modifier.weight(1f)) {
                 T(if (on) name else "Під'єднати телефон", color = if (on) p.sideInk else p.sideSub, size = 12.sp, weight = FontWeight.Medium)
                 sub?.let { T(it, color = p.sideSub, size = 11.sp) }
+                SyncLine(state.phoneBusy, null, Modifier.padding(top = 6.dp).fillMaxWidth())
             }
             AnimatedVisibility(state.phoneBusy, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
                 Icon(Icons.Rounded.Sync, null, tint = p.accent, modifier = Modifier.size(18.dp).turning(true))
@@ -262,7 +272,7 @@ fun SyncDot(state: AppState, slim: Boolean) {
     val p = LocalPal.current
     val text = state.syncStatus ?: if (state.prefs.demo) "Демо-дані" else if (state.prefs.lastSync > 0) "Оновлено ${timeOf(state.prefs.lastSync)}" else "Ще не синхронізовано"
     if (slim) {
-        SyncBtn(state, p.sideInk)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { SyncBtn(state, p.sideInk); SyncLine(state.syncStatus != null, state.syncPart, Modifier.width(22.dp)) }
         return
     }
     SyncMenu(state) {
@@ -271,7 +281,26 @@ fun SyncDot(state: AppState, slim: Boolean) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(Icons.Rounded.Sync, tr("Синхронізувати"), tint = p.sideSub, modifier = Modifier.size(18.dp).turning(state.syncStatus != null))
-            T(text, color = p.sideSub, size = 12.sp, maxLines = 2)
+            Column(Modifier.weight(1f)) {
+                T(text, color = p.sideSub, size = 12.sp, maxLines = 2)
+                SyncLine(state.syncStatus != null, state.syncPart, Modifier.padding(top = 6.dp).fillMaxWidth())
+            }
+        }
+    }
+}
+
+/** Thin line of a running sync: how much is done, or a light going across when nobody knows. */
+@Composable
+fun SyncLine(on: Boolean, part: Float?, modifier: Modifier = Modifier) {
+    val p = LocalPal.current
+    AnimatedVisibility(on, modifier, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        val done by animateFloatAsState(part ?: 0f, tween(900, easing = LinearEasing))
+        val run by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing)))
+        Canvas(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape)) {
+            drawRect(p.sideSub.copy(alpha = 0.22f))
+            val r = CornerRadius(size.height / 2)
+            if (part != null) drawRoundRect(p.accent, size = Size(size.width * done, size.height), cornerRadius = r)
+            else { val w = size.width * 0.38f; drawRoundRect(p.accent, Offset(-w + (size.width + w) * run, 0f), Size(w, size.height), r) }
         }
     }
 }

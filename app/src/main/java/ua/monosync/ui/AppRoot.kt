@@ -161,6 +161,13 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     var newTxKind by rememberSaveable { mutableStateOf(Kind.EXPENSE) }
     var cashFor by rememberSaveable { mutableStateOf<String?>(null) }
     var scanNew by rememberSaveable { mutableStateOf(false) }
+    var pickNew by rememberSaveable { mutableStateOf(false) }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    var loanFor by remember { mutableStateOf<ua.monosync.core.Loan?>(null) }
+    fun newLoan(title: String = "", payment: Long = 0, currency: Int = 980, first: Long = java.time.LocalDate.now().plusMonths(1).toEpochDay(), parts: Boolean = true) {
+        val key = ua.monosync.core.SubscriptionDetector.key(title)
+        loanFor = ua.monosync.core.Loan("loan:" + java.util.UUID.randomUUID(), title.take(40), currency, 0, payment, 0, first, parts, match = if (key.isEmpty()) emptySet() else setOf(key))
+    }
     var openAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     val storedTx by remember(openTxId) { openTxId?.let { vm.observeTx(it) } ?: flowOf(null) }.collectAsStateWithLifecycle(null)
     val openTx = openTxId?.let { id -> recent.firstOrNull { it.id == id } ?: storedTx?.takeIf { it.id == id && !it.deleted } }
@@ -188,9 +195,9 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             is DeepLink.Inbox -> { vm.markInboxRead(deepLink.id); nav.navigate("inbox") { launchSingleTop = true }; onDeepLinkHandled() }
             is DeepLink.Open -> if (navReady) {
                 when (deepLink.what) {
-                    "add", "receipt" -> { scanNew = deepLink.what == "receipt"; openTxId = null; newTxAt = System.currentTimeMillis() }
+                    "add", "receipt" -> { scanNew = deepLink.what == "receipt"; pickNew = false; asked = scanNew; openTxId = null; newTxAt = System.currentTimeMillis() }
                     "chat" -> nav.navigate(if (vm.aiReady()) "chat" else "ai") { launchSingleTop = true }
-                    "ai", "categories", "pc", "budgets", "accounts", "jars", "subscriptions" -> nav.navigate(deepLink.what) { launchSingleTop = true }
+                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "subscriptions" -> nav.navigate(deepLink.what) { launchSingleTop = true }
                 }
                 onDeepLinkHandled()
             }
@@ -416,6 +423,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onAi = { go("ai") },
                     aiConnected = settings.aiConfig(aiKeys).ready,
                     onAccounts = { go("accounts") },
+                    onLoans = { go("loans") },
                     onJars = { go("jars") },
                     jarsCount = accounts.count { it.isJar && !it.hidden },
                     onCategories = { go("categories") },
@@ -504,6 +512,14 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             composable("accounts") {
                 AccountsScreen(settings, accounts, onBack = { nav.popBackStack() }, onOpen = { openAccountId = it.id }, onAddCash = { cashFor = "" }, onBank = { go("banks") }, onOrder = { vm.reorderAccounts(it) })
             }
+            composable("loans") {
+                val loans by vm.loans.collectAsStateWithLifecycle()
+                ua.monosync.ui.screens.LoansScreen(
+                    loans.first, loans.second, accounts,
+                    ua.monosync.common.LoanActions({ newLoan() }, { loanFor = it }, { vm.payLoan(it) }, { h -> newLoan(h.title, h.payment, h.currency, h.first, h.parts) }, { vm.saveLoan(ua.monosync.core.Loans.skip(it)) }),
+                    onBack = { nav.popBackStack() },
+                )
+            }
             composable("jars") {
                 val halfYear by vm.halfYear.collectAsStateWithLifecycle()
                 JarsScreen(accounts, halfYear, onBack = { nav.popBackStack() }, onTint = { a, skin -> vm.setCardPreset(a, skin) }, onOpen = { go("account/${android.net.Uri.encode(it.id)}") })
@@ -548,6 +564,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onUrl = { vm.setAiUrl(it) },
                     onModel = { vm.setAiModel(settings.aiProvider, it) },
                     onParse = { vm.setAiParse(it) },
+                    onAskReceipt = { vm.setAskReceipt(it) },
                     onChat = { go("chat") },
                 )
             }
@@ -686,6 +703,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onDelete = { vm.deleteTransaction(it) },
             onResend = { vm.resend(it) },
             onMarkSubscription = { vm.markAsSubscription(it) },
+            onLoan = { t -> newLoan(t.description, -t.amount, t.currency, java.time.Instant.ofEpochMilli(t.time).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()) },
             budgetCurrency = categoryCurrency,
             notionCategories = settings.notionConfig != null && settings.notionEnabled,
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
@@ -709,7 +727,16 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 source = Source.MANUAL,
             )
         }
-        TransactionSheet(
+        if (settings.askReceipt && !asked && newTxKind == Kind.EXPENSE) {
+            ua.monosync.ui.screens.ReceiptDialog(
+                ready = vm.aiReady(),
+                onDismiss = { newTxAt = null; newTxFor = null; newTxKind = Kind.EXPENSE },
+                onNever = { vm.setAskReceipt(false) },
+                onPhoto = { camera -> scanNew = camera; pickNew = !camera; asked = true },
+                onConnect = { newTxAt = null; newTxFor = null; go("ai") },
+                onManual = { asked = true },
+            )
+        } else TransactionSheet(
             initial = draft,
             isNew = true,
             accounts = accounts,
@@ -722,10 +749,18 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             notionCategories = settings.notionConfig != null && settings.notionEnabled,
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
             onReceipt = { uri, done -> vm.readReceipt(uri, done) },
-            onDismiss = { newTxAt = null; newTxFor = null; newTxKind = Kind.EXPENSE; scanNew = false },
+            onDismiss = { newTxAt = null; newTxFor = null; newTxKind = Kind.EXPENSE; scanNew = false; pickNew = false; asked = false },
             scan = scanNew,
+            pick = pickNew,
+            twin = { vm.twin(it) },
+            onTwin = { t, r -> vm.saveTransaction(t.copy(receipt = r.toJson())); openTxId = t.id },
             onAddCash = { sums, done -> vm.setCash(sums, done) },
         )
+    } }
+    loanFor?.let { l -> key(l.id) {
+        val states by vm.loans.collectAsStateWithLifecycle()
+        val now = states.first.firstOrNull { it.loan.id == l.id }
+        ua.monosync.ui.screens.LoanDialog(l, now, now != null, accounts, { loanFor = null }) { saved -> vm.saveLoan(saved) }
     } }
     openAccount?.let { fresh -> key(fresh.id) {
         AccountDialog(

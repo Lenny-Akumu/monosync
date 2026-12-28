@@ -152,6 +152,10 @@ data class SubscriptionEntity(
     val icon: String? = null,
 )
 
+/** A credit or a purchase in parts; [data] is a core Loan. */
+@Entity(tableName = "loans")
+data class LoanEntity(@PrimaryKey val id: String, val data: String)
+
 @Entity(tableName = "rules")
 data class RuleEntity(
     @PrimaryKey val pattern: String,

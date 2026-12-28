@@ -57,6 +57,7 @@ fun App(state: AppState) {
                             Screen.ANALYTICS -> AnalyticsScreen(state)
                             Screen.SUBS -> SubsScreen(state)
                             Screen.CARDS -> CardsScreen(state)
+                            Screen.LOANS -> LoansScreen(state)
                             Screen.JARS -> JarsScreen(state)
                             Screen.BANKS -> BanksScreen(state)
                             Screen.AI -> AiScreen(state)
@@ -67,6 +68,7 @@ fun App(state: AppState) {
                 state.editing?.let { e -> state.account(e.id)?.let { CardEditor(state, it) } }
                 state.editingSub?.let { SubDialog(state, it) }
                 if (state.addSub) AddSubDialog(state)
+                state.editingLoan?.let { l -> key(l.id) { LoanDialog(state, l) } }
                 state.account(state.editingJar)?.let { JarColorDialog(state, it) }
                 if (state.askPeriod) PeriodDialog(state)
                 state.pairing?.let { PairDialog(state, it) }

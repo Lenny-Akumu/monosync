@@ -19,6 +19,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flowOn
+import ua.monosync.data.db.Kind
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -537,6 +539,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAiProvider(v: String) = viewModelScope.launch { repo.settings.setAiProvider(v); dropChat(); loadAiModels() }
     fun setAiKey(provider: String, v: String?) { repo.secrets.setAiKey(provider, v); dropChat(); if (v != null) loadAiModels() }
     fun setAiModel(provider: String, v: String) = viewModelScope.launch { repo.settings.setAiModel(provider, v); dropChat() }
+    fun setAskReceipt(v: Boolean) = viewModelScope.launch { repo.settings.setAskReceipt(v) }
+
+    /** Credits with their payments, and operations that look like one. */
+    val loans: StateFlow<Pair<List<ua.monosync.core.LoanState>, List<ua.monosync.core.LoanHint>>> =
+        kotlinx.coroutines.flow.combine(repo.loans, repo.range(0, Long.MAX_VALUE)) { l, rows ->
+            val ops = repo.loanOps(rows)
+            val today = java.time.LocalDate.now()
+            ua.monosync.core.Loans.all(l, ops, today) to ua.monosync.core.Loans.hints(l, ops, today)
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<ua.monosync.core.LoanState>() to emptyList())
+
+    fun saveLoan(l: ua.monosync.core.Loan) = viewModelScope.launch { repo.saveLoan(l) }
+
+    fun payLoan(s: ua.monosync.core.LoanState) =
+        saveLoan(s.loan.copy(marks = s.loan.marks + ua.monosync.core.LoanMark(java.time.LocalDate.now().toEpochDay(), s.nextSum)))
+
+    /** The same purchase already brought by the bank. */
+    suspend fun twin(r: Receipt): TransactionEntity? {
+        val day = 86_400_000L
+        val at = r.bought(java.time.LocalDateTime.now())?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: System.currentTimeMillis()
+        return repo.db.transactions().range(at - day * 3 / 2, at + day * 3 / 2)
+            .filter { it.kind == Kind.EXPENSE && it.receipt == null && it.amount == -r.total && (r.currency == null || r.currency!!.iso == it.currency) }.minByOrNull { kotlin.math.abs(it.time - at) }
+    }
+
     fun setAiParse(v: Boolean) = viewModelScope.launch { repo.settings.setAiParse(v) }
 
     fun setAiUrl(v: String) {

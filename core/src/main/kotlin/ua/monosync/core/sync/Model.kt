@@ -3,6 +3,7 @@ package ua.monosync.core.sync
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import ua.monosync.core.Loan
 import java.security.MessageDigest
 
 /** An account as both devices see it; [live] ones are refreshed from the bank's API. */
@@ -74,6 +75,7 @@ data class Snapshot(
     val subInfo: Map<String, SSub> = emptyMap(),
     /** Pictures and colours, see [ua.monosync.core.SubIcon]; empty in a patch takes the picture away. */
     val subIcons: Map<String, String> = emptyMap(),
+    val loans: Map<String, Loan> = emptyMap(),
 ) {
     fun rev(): String = MessageDigest.getInstance("SHA-256").digest(syncJson.encodeToString(this).toByteArray()).joinToString("") { "%02x".format(it) }
 }
@@ -94,9 +96,10 @@ data class Patch(
     val subInfo: Map<String, SSub> = emptyMap(),
     /** Pictures and colours, see [ua.monosync.core.SubIcon]; empty in a patch takes the picture away. */
     val subIcons: Map<String, String> = emptyMap(),
+    val loans: Map<String, Loan> = emptyMap(),
 ) {
     val isEmpty get() = this == Patch()
-    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + moreBudgets.size + subs.size + unsubs.size + subInfo.size + subIcons.size
+    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + moreBudgets.size + subs.size + unsubs.size + subInfo.size + subIcons.size + loans.size
 }
 
 /** What the phone remembers of the last sync: which rows are the same and how both sides looked. */

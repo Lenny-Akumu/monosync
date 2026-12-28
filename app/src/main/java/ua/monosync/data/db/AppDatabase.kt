@@ -276,6 +276,18 @@ interface SubscriptionDao {
 }
 
 @Dao
+interface LoanDao {
+    @Query("SELECT * FROM loans")
+    fun observe(): Flow<List<LoanEntity>>
+
+    @Query("SELECT * FROM loans")
+    suspend fun all(): List<LoanEntity>
+
+    @Upsert
+    suspend fun upsert(l: LoanEntity)
+}
+
+@Dao
 interface InboxDao {
     @Query("SELECT * FROM inbox WHERE kind != 'error' ORDER BY time DESC LIMIT 300")
     fun observe(): Flow<List<InboxEntity>>
@@ -305,9 +317,9 @@ interface InboxDao {
 @Database(
     entities = [
         AccountEntity::class, TransactionEntity::class, CategoryEntity::class, RuleEntity::class,
-        RawNotificationEntity::class, SubscriptionEntity::class, InboxEntity::class,
+        RawNotificationEntity::class, SubscriptionEntity::class, InboxEntity::class, LoanEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -318,13 +330,20 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun rules(): RuleDao
     abstract fun raw(): RawDao
     abstract fun subscriptions(): SubscriptionDao
+    abstract fun loans(): LoanDao
 
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "monosync.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                 .fallbackToDestructiveMigration()
                 .build()
+    }
+}
+
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `loans` (`id` TEXT NOT NULL, `data` TEXT NOT NULL, PRIMARY KEY(`id`))")
     }
 }
 

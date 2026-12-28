@@ -300,6 +300,10 @@ fun SettingsScreen(state: AppState) {
             }
         }
         Panel(Modifier.fillMaxWidth()) {
+            T("Нова операція", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp))
+            Chip("Пропонувати фото чека", state.prefs.askReceipt) { state.updatePrefs { it.copy(askReceipt = !it.askReceipt) } }
+        }
+        Panel(Modifier.fillMaxWidth()) {
             T("Мова", weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Як у системі", state.prefs.lang == "system") { state.setLang("system") }

@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.monosync.common.groupTint
+import ua.monosync.common.ReceiptAsk
+import ua.monosync.common.ReceiptScan
 import ua.monosync.core.CashBox
 import ua.monosync.core.Currency
 import ua.monosync.core.Mcc
@@ -67,7 +69,7 @@ fun categoryIcon(title: String): ImageVector = when (Mcc.groups.firstOrNull { it
 fun categoryTint(title: String): Color = groupTint(Mcc.groups.firstOrNull { it.title == title }?.key, title)
 
 @Composable
-private fun Avatar(icon: ImageVector, fill: Color, size: Dp, tint: Color = Color.White) =
+fun Avatar(icon: ImageVector, fill: Color, size: Dp, tint: Color = Color.White) =
     Box(Modifier.size(size).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.5f)) }
 
 @Composable
@@ -324,6 +326,7 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
                     if (state.reading == t.id) Btn("Читаю чек…", {}, icon = Icons.Rounded.Sync, spin = true)
                     else if (t.receipt == null) Btn("Чек", { pickFile("Чек", "jpg", "jpeg", "png", "webp")?.let { state.readReceipt(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)
                     Btn(if (SubscriptionDetector.key(t.description) in state.db.subs) "Не підписка" else "Це підписка", { state.toggleSub(t) }, icon = Icons.Rounded.EventRepeat)
+                    Btn("Це кредит або частини", { state.newLoan(t.description, -t.amount, t.currency, java.time.Instant.ofEpochMilli(t.time).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()) }, icon = Icons.Rounded.Payments)
                 }
                 Btn(if (sure) "Точно видалити?" else "Видалити", { if (sure) state.removeTx(t.id) else sure = true }, icon = Icons.Rounded.Delete)
             }
@@ -441,8 +444,24 @@ private fun CategoriesBox(state: AppState, s: MonthSums, small: Boolean, modifie
 fun FormSheet(state: AppState, d: Tx) {
     val p = LocalPal.current
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { state.draft = null }, contentAlignment = Alignment.Center) {
-        Box(Modifier.padding(24.dp).width(660.dp).clip(RoundedCornerShape(28.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(horizontal = 28.dp, vertical = 24.dp)) {
-            TxForm(state, d, state.db.txs.none { it.id == d.id }) { state.draft = null }
+        val narrow = state.db.txs.none { it.id == d.id } && (state.asksReceipt || state.scanning)
+        Box(Modifier.padding(24.dp).width(if (narrow) 460.dp else 660.dp).clip(RoundedCornerShape(28.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(horizontal = 28.dp, vertical = 24.dp)) {
+            val fresh = state.db.txs.none { it.id == d.id }
+            fun later(never: Boolean) { if (never) state.updatePrefs { it.copy(askReceipt = false) } }
+            when {
+                fresh && state.asksReceipt -> ReceiptAsk(
+                    boardLook(), state.aiConfig.ready, onCamera = null,
+                    onPick = { never -> pickFile("Чек", "jpg", "jpeg", "png", "webp")?.let { later(never); state.scan(it) } },
+                    onConnect = { never -> later(never); state.draft = null; state.open(Screen.AI) },
+                    onManual = { never -> later(never); state.asksReceipt = false },
+                )
+                fresh && state.scanning -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    ReceiptScan(boardLook(), Modifier.fillMaxWidth().height(230.dp))
+                    T("ШІ читає чек…", size = 18.sp, weight = FontWeight.Bold)
+                    Btn("Заповнити вручну", { state.stopScan() })
+                }
+                else -> TxForm(state, d, fresh) { state.draft = null }
+            }
         }
     }
 }

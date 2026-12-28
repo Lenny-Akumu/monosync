@@ -97,6 +97,7 @@ data class AppSettings(
     val aiModels: Map<String, String> = emptyMap(),
     val aiUrl: String = "",
     val aiParse: Boolean = true,
+    val askReceipt: Boolean = true,
     val subRemindersOn: Boolean = true,
     val subRemindDays: Int = 3,
     val monoEnabled: Boolean = true,
@@ -150,6 +151,7 @@ class Settings(private val context: Context) {
         val aiModels = stringPreferencesKey("ai_models")
         val aiUrl = stringPreferencesKey("ai_url")
         val aiParse = booleanPreferencesKey("ai_parse")
+        val askReceipt = booleanPreferencesKey("ask_receipt")
         val subRemindersOn = booleanPreferencesKey("sub_reminders_on")
         val subRemindDays = longPreferencesKey("sub_remind_days")
         val monoEnabled = booleanPreferencesKey("mono_enabled")
@@ -194,6 +196,7 @@ class Settings(private val context: Context) {
         aiModels = aiModels(p),
         aiUrl = p[K.aiUrl].orEmpty(),
         aiParse = p[K.aiParse] ?: true,
+        askReceipt = p[K.askReceipt] ?: true,
         subRemindersOn = p[K.subRemindersOn] ?: true,
         subRemindDays = (p[K.subRemindDays] ?: 3L).toInt(),
         monoEnabled = p[K.monoEnabled] ?: true,
@@ -260,6 +263,7 @@ class Settings(private val context: Context) {
     suspend fun setAiProvider(v: String) = context.dataStore.edit { it[K.aiProvider] = v }
     suspend fun setAiModel(provider: String, v: String) = context.dataStore.edit { it[K.aiModels] = json.encodeToString(aiModels(it) + (provider to v.trim())) }
     suspend fun setAiUrl(v: String) = context.dataStore.edit { it[K.aiUrl] = v.trim() }
+    suspend fun setAskReceipt(v: Boolean) = context.dataStore.edit { it[K.askReceipt] = v }
     suspend fun setAiParse(v: Boolean) = context.dataStore.edit { it[K.aiParse] = v }
 
     suspend fun setHomeStyle(v: String) = context.dataStore.edit { it[K.homeStyle] = v }

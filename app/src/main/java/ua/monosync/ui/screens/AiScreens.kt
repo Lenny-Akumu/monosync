@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -78,6 +79,7 @@ fun AiScreen(
     onModel: (String) -> Unit,
     onParse: (Boolean) -> Unit,
     onChat: () -> Unit,
+    onAskReceipt: (Boolean) -> Unit = {},
 ) {
     val provider = aiProvider(settings.aiProvider)
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -95,6 +97,12 @@ fun AiScreen(
                     Icons.Rounded.AutoAwesome, "Розпізнавати незнайомі сповіщення", "Текст сповіщення банку надсилається вибраному ШІ, якщо застосунок не зміг його прочитати",
                     trailing = { Switch(checked = settings.aiParse, onCheckedChange = onParse) },
                     onClick = { onParse(!settings.aiParse) },
+                )
+                GroupDivider()
+                SettingRow(
+                    Icons.Rounded.PhotoCamera, "Пропонувати фото чека", "Коли додаєш операцію вручну, ШІ може заповнити її з фото",
+                    trailing = { Switch(checked = settings.askReceipt, onCheckedChange = onAskReceipt) },
+                    onClick = { onAskReceipt(!settings.askReceipt) },
                 )
             }
         }

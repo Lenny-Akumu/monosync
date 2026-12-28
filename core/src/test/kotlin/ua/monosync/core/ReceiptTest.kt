@@ -30,4 +30,16 @@ class ReceiptTest {
         assertEquals(true, r.toJson().contains("\"c\":\"id\""))
         assertNull(Receipt.fromJson("{}")); assertNull(Receipt.fromJson(null)); assertNull(Receipt.fromJson("oops"))
     }
+
+    @Test fun whenAndFromWhere() {
+        val now = java.time.LocalDateTime.of(2026, 12, 28, 12, 0)
+        fun r(date: String?, time: String? = null, cur: Currency? = Currency.UAH, cash: Boolean? = null, last4: String? = null) = Receipt(emptyList(), 1, cur, null, date, time, cash, last4)
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 27, 18, 5), r("2026-12-27", "18:05").bought(now))
+        assertEquals(12, r("2026-12-27").bought(now)!!.hour)
+        assertNull(r("2026-12-29").bought(now)); assertNull(r("2026-12-28", "15:00").bought(now)); assertNull(r(null).bought(now))
+        val list = listOf(Payer("a", 980, "1111", false), Payer("b", 980, "2222", false), Payer("e", 978, "3333", false), Payer("box", 980, null, true))
+        assertEquals("b", r(null, last4 = "2222").payer(list, "a")); assertEquals("box", r(null, cash = true).payer(list, "a"))
+        assertEquals("e", r(null, cur = Currency.EUR).payer(list, "a")); assertEquals("a", r(null).payer(list, "a"))
+        assertEquals("a", r(null, cash = false).payer(list, "box")); assertEquals("a", r(null, cur = Currency.USD).payer(list, "a"))
+    }
 }

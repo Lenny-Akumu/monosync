@@ -5,6 +5,7 @@ import org.junit.BeforeClass
 import org.junit.Test
 import java.nio.file.Files
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppStateTest {
@@ -280,6 +281,46 @@ class AppStateTest {
         came("m4", "MoneyGram", now + 30)
         s.cashLater(s.cashQuestion()!!)
         assertEquals(null, s.cashQuestion())
+    }
+
+    @Test fun jarMoves() {
+        val s = AppState().apply { resetData() }
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000, currencyCode = 978))))
+        val now = System.currentTimeMillis() / 1000
+        val item = MonoItem("j1", now, "Часткове зняття банки «€»", 4829, 400)
+        s.mergeItems(s.account("c1")!!, listOf(item))
+        assertNull(s.db.txs.single().transferId)
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000, currencyCode = 978)), jars = listOf(MonoJar("jar1", "€", 978, 500))))
+        val t = s.db.txs.single()
+        assertEquals("transfer", t.kind); assertEquals("jar1", t.transferId); assertEquals(-400L, s.otherSide(t))
+        s.saveTx(t.copy(kind = "income", transferId = null, edited = true))
+        s.mergeItems(s.account("c1")!!, listOf(item))
+        assertEquals("income", s.db.txs.single().kind)
+    }
+
+    @Test fun receiptTwin() {
+        val s = AppState().apply { resetData() }
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000))))
+        s.mergeItems(s.account("c1")!!, listOf(MonoItem("p1", System.currentTimeMillis() / 1000 - 3600, "АТБ", 5411, -15_050)))
+        val r = ua.monosync.core.Receipt(listOf(ua.monosync.core.ReceiptItem("Сир", 15_050, null)), 15_050, ua.monosync.core.Currency.UAH)
+        assertEquals("p1", s.twin(r)?.id)
+        s.setReceipt("p1", r)
+        assertNull(s.twin(r))
+    }
+
+    @Test fun loans() {
+        val s = AppState().apply { resetData() }
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000))))
+        val now = System.currentTimeMillis() / 1000
+        s.mergeItems(s.account("c1")!!, listOf(MonoItem("p1", now - 40 * 86_400, "Покупка частинами Comfy", 5732, -50_000), MonoItem("p2", now - 10 * 86_400, "Покупка частинами Comfy", 5732, -50_000)))
+        s.newLoan("Покупка частинами Comfy", 50_000, 980, java.time.LocalDate.now().minusDays(40).toEpochDay())
+        s.saveLoan(s.editingLoan!!.copy(sum = 500_000, count = 10))
+        assertEquals(2, loanStates(s.db).single().paidCount)
+        s.payLoan(loanStates(s.db).single())
+        assertEquals(350_000, loanStates(s.db).single().left)
+        assertEquals(s.db.loans, snapshotOf(s.db, s.prefs).loans)
+        s.saveLoan(s.db.loans.values.single().copy(gone = true))
+        assertTrue(loanStates(s.db).isEmpty())
     }
 
     private class Disk : CloudDisk {

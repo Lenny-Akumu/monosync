@@ -203,6 +203,7 @@ class SubscriptionWorker(context: Context, params: WorkerParameters) : Coroutine
         return runCatching {
             repo.refreshSubscriptions()
             repo.dueReminders().forEach { (sub, days) -> Notifier.subscriptionDue(applicationContext, sub, days) }
+            repo.remindLoans()
             Result.success()
         }.getOrElse { Result.retry() }
     }
@@ -212,8 +213,10 @@ suspend fun afterNewCharges(context: Context) {
     val repo = context.app.repo
     askCash(context)
     runCatching {
+        repo.linkJars()
         repo.refreshSubscriptions()
         repo.dueReminders().forEach { (sub, days) -> Notifier.subscriptionDue(context, sub, days) }
+        repo.remindLoans()
     }
 }
 

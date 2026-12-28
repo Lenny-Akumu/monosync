@@ -72,6 +72,7 @@ data class Prefs(
     val aiModels: Map<String, String> = emptyMap(),
     val aiUrl: String = "",
     val mode: String = Mode.STYLE.id,
+    val askReceipt: Boolean = true,
     val snow: Boolean = true,
     val winterIcon: Boolean = false,
     val slim: Boolean? = null,
@@ -99,6 +100,7 @@ data class Prefs(
 data class Db(val accounts: List<Account> = emptyList(), val txs: List<Tx> = emptyList(), val removed: Set<String> = emptySet(), val subs: Set<String> = emptySet(),
     val subInfo: Map<String, ua.monosync.core.sync.SSub> = emptyMap(),
     val subIcons: Map<String, String> = emptyMap(),
+    val loans: Map<String, ua.monosync.core.Loan> = emptyMap(),
     val id: String = java.util.UUID.randomUUID().toString())
 
 object Store {

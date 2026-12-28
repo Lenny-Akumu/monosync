@@ -86,6 +86,8 @@ object Shots {
         pagesCheck(state, out)
         leanCheck(state, out)
         moneyCheck(state, out)
+        loansCheck(state, out)
+        receiptCheck(state, out)
         looksCheck(state, out)
         state.draft = t; shot(state, File(out, "form.png"))
         state.drill(OpsFilter.month(java.time.YearMonth.now(), "out", "Продукти")); state.toggleSection("accounts"); shot(state, File(out, "drill.png"))
@@ -99,6 +101,36 @@ object Shots {
         shot(state, File(out, "en-classic-home.png"))
         state.setLang("uk")
         println("shots: ${out.listFiles { f -> f.extension == "png" }?.size}")
+    }
+
+    private fun receiptCheck(state: AppState, out: File) {
+        val was = state.style
+        fun r(n: String, a: Long, c: String?) = ua.monosync.core.ReceiptItem(n, a, c)
+        val c = state.categories
+        val bill = ua.monosync.core.Receipt(listOf(r("Сир Гауда 45%", 18_950, c[0]), r("Молоко 2,5% 900 мл", 5_490, c[0]), r("Порошок для прання", 24_900, c.getOrNull(3)), r("Пакет", 300, null)), 49_640, ua.monosync.core.Currency.UAH, "Сільпо", java.time.LocalDate.now().minusDays(1).toString(), "18:42", false, null)
+        state.updatePrefs { it.copy(askReceipt = true) }
+        state.open(Screen.OPS); state.newTx(); shot(state, File(out, "receipt-ask-off.png"))
+        state.updatePrefs { it.copy(aiProvider = "claude", aiKeys = mapOf("claude" to "k")) }
+        for (s in Style.entries) { state.setStyle(s); shot(state, File(out, "receipt-ask-${s.id}.png")) }
+        state.asksReceipt = false; state.scanned = bill; shot(state, File(out, "receipt-form.png"))
+        state.draft = null
+        state.syncStatus = "Ліміт Monobank: ще 24 с"; state.syncPart = 0.6f
+        shot(state, File(out, "sync-line.png")); state.syncStatus = null; state.syncPart = null
+        state.updatePrefs { it.copy(aiKeys = emptyMap()) }
+        state.setStyle(was)
+        println("RECEIPT ASK OK")
+    }
+
+    private fun loansCheck(state: AppState, out: File) {
+        val was = state.style; val day = java.time.LocalDate.now().minusMonths(3).plusDays(9).toEpochDay()
+        fun loan(id: String, name: String, sum: Long, payment: Long, count: Int, before: Int, parts: Boolean, at: Long = day) = ua.monosync.core.Loan(id, name, 980, sum, payment, count, at, parts, before)
+        state.open(Screen.LOANS); shot(state, File(out, "loans-empty.png"))
+        listOf(loan("l1", "Ноутбук", 4_200_000, 420_000, 10, 4, true), loan("l2", "Ремонт", 12_000_000, 667_200, 24, 3, false, day - 15), loan("l3", "Навушники", 600_000, 200_000, 3, 3, true)).forEach(state::saveLoan)
+        for (s in Style.entries) { state.setStyle(s); shot(state, File(out, "loans-${s.id}.png")) }
+        state.setMode(Mode.DARK); shot(state, File(out, "loans-dark.png"), 1100, 700); state.setMode(Mode.LIGHT)
+        state.editingLoan = state.db.loans.getValue("l2"); shot(state, File(out, "loan-form.png")); state.editingLoan = null
+        state.setStyle(was)
+        println("LOANS OK")
     }
 
     /** Jars in transfers, their colours, a top-up with cash and Google Drive. */

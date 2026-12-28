@@ -157,7 +157,7 @@ object SubscriptionDetector {
     }
 
     fun detect(charges: List<Charge>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<DetectedSubscription> =
-        charges.groupBy { root(key(it.name)) }
+        charges.filter { !Loans.looksLike(it.name) }.groupBy { root(key(it.name)) }
             .filterKeys { it.length >= 3 }
             .flatMap { (k, list) -> detectMerchant(k, list, now, zone) }
 

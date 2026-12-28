@@ -38,8 +38,14 @@ class DemoActivity : Activity() {
                 upsert(AccountEntity("j2", "Банка «Подарунки»", "j2", "jar", currency = 978, balance = 42_000, goal = 60_000, confirmed = true, sortOrder = 1))
             }
             repo.db.categories().run {
+                for (i in 0 until 50) if (all().isEmpty()) kotlinx.coroutines.delay(100)
                 val all = all()
                 if (all.isNotEmpty() && all.none { it.budget != null }) upsert(all.take(5).map { it.copy(budget = 350_000) })
+            }
+            if (intent.getBooleanExtra("loans", false)) {
+                val day = java.time.LocalDate.now().minusMonths(3).plusDays(9).toEpochDay()
+                repo.saveLoan(ua.monosync.core.Loan("l1", "Ноутбук", 980, 4_200_000, 420_000, 10, day, true, 4))
+                repo.saveLoan(ua.monosync.core.Loan("l2", "Ремонт", 980, 12_000_000, 667_200, 24, day - 15, false, 3))
             }
             if (repo.db.transactions().byMonoId("d0") == null) listOf(
                 Triple("Сільпо", -48_600L, 5411), Triple("Aroma Kava", -9_500L, 5814), Triple("Uklon", -17_300L, 4121),

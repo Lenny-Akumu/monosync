@@ -58,7 +58,7 @@ fun snapshotOf(db: Db, prefs: Prefs): Snapshot {
                 t.category, joined(t), t.receipt, t.balance?.let { it - (credit[t.accountId] ?: 0) }, t.edited,
             )
         },
-        removed = db.removed, categories = prefs.categories.toSet(), budgets = prefs.budgets, moreBudgets = prefs.moreBudgets, subs = db.subs, subInfo = db.subInfo, subIcons = db.subIcons,
+        removed = db.removed, categories = prefs.categories.toSet(), budgets = prefs.budgets, moreBudgets = prefs.moreBudgets, subs = db.subs, subInfo = db.subInfo, subIcons = db.subIcons, loans = db.loans,
     )
 }
 
@@ -94,7 +94,7 @@ fun Db.with(p: Patch): Db {
             edited = s.edited || t?.edited == true || (t != null && !same),
         )
     }
-    return copy(accounts = list, txs = old.values.sortedByDescending { it.time }, removed = removed + p.removed, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() })
+    return copy(accounts = list, txs = old.values.sortedByDescending { it.time }, removed = removed + p.removed, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans)
 }
 
 fun Prefs.with(p: Patch): Prefs {

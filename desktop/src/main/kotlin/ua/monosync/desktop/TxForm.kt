@@ -16,6 +16,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ua.monosync.core.Receipt
+import ua.monosync.core.Payer
+import ua.monosync.core.Currency
+import java.time.LocalDateTime
 import ua.monosync.core.Money
 import java.time.Instant
 import java.time.LocalDate
@@ -45,6 +49,19 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
     var clock by remember(t.id) { mutableStateOf(hm(t.time)) }
     var calendar by remember(t.id) { mutableStateOf(false) }
 
+    var receipt by remember(t.id) { mutableStateOf(Receipt.fromJson(t.receipt)) }
+    val twin = remember(receipt, state.db) { receipt?.takeIf { isNew }?.let(state::twin) }
+    LaunchedEffect(state.scanned) {
+        val r = state.scanned?.takeIf { isNew } ?: return@LaunchedEffect
+        state.scanned = null
+        receipt = r; kind = "expense"; incoming = false
+        sum = Money.toDecimal(r.total).toPlainString()
+        r.store?.let { name = it }
+        r.payer(state.cards.map { Payer(it.id, it.currency, it.maskedPan?.takeLast(4), it.isCash) }, accountId)?.let { accountId = it }
+        r.bought(LocalDateTime.now())?.let { date = it.toLocalDate(); clock = DateTimeFormatter.ofPattern("HH:mm").format(it) }
+        category = r.split(r.total, null, r.currency ?: Currency.UAH).filterKeys { it != null }.maxByOrNull { it.value }?.key ?: category
+    }
+
     val account = state.account(accountId)
     LaunchedEffect(t.accountId) { accountId = t.accountId }
     val cashTarget = state.account(otherId)?.takeIf { kind == "transfer" && it.isCash }
@@ -64,7 +81,7 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
             description = name.trim().ifBlank { if (kind == "income") "Надходження" else "Витрата" }, amount = sign * minor!!, currency = account!!.currency,
             accountId = accountId, kind = kind, transferId = if (kind == "transfer") otherId else null, category = if (kind == "expense") category else null,
             comment = comment.trim().ifBlank { null }, time = if (sameTime) t.time else date.atTime(time).atZone(zone).toInstant().toEpochMilli(),
-            receipt = if (kind == "expense") t.receipt else null, edited = true,
+            receipt = if (kind == "expense") receipt?.toJson() else null, edited = true,
             opAmount = if (swap != null) sign * got!! else if (cashTarget != null) null else t.opAmount, opCurrency = if (swap != null) swap.currency else if (cashTarget != null) null else t.opCurrency,
         ))
         state.selectedTx = t.id
@@ -93,6 +110,11 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
             Btn(if (incoming) "Гроші прийшли на цей рахунок" else "Гроші пішли з цього рахунку", { incoming = !incoming }, icon = Icons.Rounded.SwapHoriz)
         }
         if (kind == "expense") { Label("Категорія"); CategoryPicker(state, category ?: state.category(t.copy(category = null, description = name, amount = -1, kind = null))) { category = it } }
+        if (kind == "expense" && isNew) ReceiptPart(state, receipt, account?.let(state::cur) ?: Currency.UAH, category, { receipt = null }, t.id)
+        if (twin != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.panel2).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            T("Ця покупка вже є в операціях: ${twin.description}, ${Money.format(-twin.amount, state.cur(twin))}. Додай чек до неї, щоб не було двох однакових.", size = 13.sp, maxLines = 3)
+            Btn("Додати чек до неї", { state.setReceipt(twin.id, receipt); state.selectedTx = twin.id; onDone() }, icon = Icons.Rounded.ReceiptLong)
+        }
         Label("Дата й час")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Btn(DateTimeFormatter.ofPattern("d MMMM yyyy", I18n.locale).format(date), { calendar = !calendar }, icon = Icons.Rounded.CalendarMonth)
@@ -107,6 +129,27 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
         }
         if (!ready) T(if (minor == null || (swap != null && got == null)) "Впиши суму" else if (time == null) "Час у форматі 14:30" else "Вибери рахунок", color = p.sub, size = 12.sp)
     }
+}
+
+/** What the photo gave: every line with its category. */
+@Composable
+private fun ReceiptPart(state: AppState, r: Receipt?, cur: Currency, main: String?, onDrop: () -> Unit, id: String) {
+    val p = LocalPal.current
+    Label("Чек")
+    if (r == null) Btn("Заповнити з фото чека", { pickFile("Чек", "jpg", "jpeg", "png", "webp")?.let { state.scan(it) } }, icon = Icons.Rounded.AddPhotoAlternate)
+    else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.panel2).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        r.items.forEach { i ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val c = i.category ?: main
+                Avatar(categoryIcon(c ?: ""), categoryTint(c ?: ""), 22.dp)
+                T(i.name, size = 13.sp, modifier = Modifier.weight(1f))
+                T(c ?: "Без категорії", color = p.sub, size = 12.sp)
+                T(Money.format(i.amount, r.currency ?: cur), size = 13.sp, weight = FontWeight.SemiBold)
+            }
+        }
+        Btn("Прибрати чек", onDrop, icon = Icons.Rounded.Close)
+    }
+    state.receiptError?.takeIf { it.first == id }?.let { T(it.second, color = p.bad, size = 13.sp, maxLines = 4) }
 }
 
 @Composable

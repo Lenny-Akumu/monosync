@@ -1,5 +1,6 @@
 package ua.monosync.core.sync
 
+import ua.monosync.core.Loan
 import ua.monosync.core.Mcc
 import java.util.UUID
 import kotlin.math.abs
@@ -41,7 +42,8 @@ class Merge(
         val unsubs = LinkedHashSet<String>()
         val subInfo = LinkedHashMap<String, SSub>()
         val subIcons = LinkedHashMap<String, String>()
-        fun done() = Patch(accounts, txs, renamed, removed, categories, dropped, budgets, moreBudgets, subs, unsubs, subInfo, subIcons)
+        val loans = LinkedHashMap<String, Loan>()
+        fun done() = Patch(accounts, txs, renamed, removed, categories, dropped, budgets, moreBudgets, subs, unsubs, subInfo, subIcons, loans)
     }
 
     private val outPhone = Out()
@@ -254,6 +256,7 @@ class Merge(
         outPhone.dropped += left
         pc.categories.filter { norm(it) !in onPhone && it !in dropped }.forEach { outPhone.categories += it }
 
+        loans()
         budgets({ it.budgets }, { it.budgets })
         budgets({ it.moreBudgets }, { it.moreBudgets })
         (phone.subs + pc.subs).forEach { k ->
@@ -275,6 +278,14 @@ class Merge(
             if (v != p) outPhone.subIcons[k] = v
             if (v != c) outPc.subIcons[k] = v
         }
+    }
+
+    private fun loans() = (phone.loans.keys + pc.loans.keys).forEach { k ->
+        val p = phone.loans[k]; val c = pc.loans[k]
+        val v = if (p == null || c == null) p ?: c else pick(p, c, state?.let { it.phone.loans[k] to it.pc.loans[k] }) { p }
+        if (v == null) return@forEach
+        if (v != p) outPhone.loans[k] = v
+        if (v != c) outPc.loans[k] = v
     }
 
     private fun budgets(of: (Snapshot) -> Map<String, Long>, out: (Out) -> MutableMap<String, Long>) = (of(phone).keys + of(pc).keys).forEach { k ->
@@ -308,7 +319,7 @@ internal fun Snapshot.plus(p: Patch, rows: Map<String, String>): Snapshot {
     return copy(
         accounts = acc.values.toList(), txs = list.values.toList(), categories = categories + p.categories - p.dropped,
         budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
-        subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() },
+        subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans,
     )
 }
 
@@ -323,6 +334,6 @@ internal fun Snapshot.take(p: Patch): Snapshot {
     return copy(
         accounts = acc.values.toList(), txs = list.values.toList(), removed = removed + p.removed, categories = categories + p.categories - p.dropped,
         budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 },
-        subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() },
+        subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans,
     )
 }

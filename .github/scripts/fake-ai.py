@@ -6,7 +6,7 @@ ARGS = {"from": "2026-01-01", "to": "2026-01-31"}
 
 
 RECEIPT = {
-    "is_receipt": True, "store": "SMOKE-SHOP", "date": "2026-12-20", "currency": "UAH", "total": 160.5,
+    "is_receipt": True, "store": "SMOKE-SHOP", "date": "2026-12-20", "time": "14:35", "paid": "card", "card_last4": "", "currency": "UAH", "total": 160.5,
     "items": [{"name": "Сир Гауда", "amount": 120.5, "category": ""}, {"name": "Мило", "amount": 40, "category": ""}],
 }
 
@@ -31,7 +31,7 @@ ANSWER = """SMOKE-OK: найпростіше зекономити на **під�
 | ChatGPT | 21,96 € |
 | Spotify | 149 ₴ |
 
-> Почни з ліміту на розваги"""
+> SMOKE-OK: почни з ліміту на розваги"""
 
 
 def claude(body):

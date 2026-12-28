@@ -49,6 +49,12 @@ class RoomFinance(private val db: AppDatabase, private val main: Currency) : Fin
     override suspend fun subscriptions() = db.subscriptions().all().filter { !it.dismissed }
         .map { AiSub(it.name, it.amount, currency(it.currency), it.period.lowercase(), it.nextCharge) }
 
+    override suspend fun loans() = ua.monosync.core.Loans.all(
+        db.loans().all().mapNotNull { runCatching { kotlinx.serialization.json.Json.decodeFromString<ua.monosync.core.Loan>(it.data) }.getOrNull() },
+        db.transactions().range(0, Long.MAX_VALUE).filter { it.kind == Kind.EXPENSE && it.amount < 0 }.map { ua.monosync.core.LoanOp(java.time.Instant.ofEpochMilli(it.time).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay(), it.description, -it.amount, it.currency) },
+        LocalDate.now(),
+    )
+
     override suspend fun budgets(): List<AiBudget> {
         val from = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val spent = db.transactions().range(from, Long.MAX_VALUE).filter { it.kind == Kind.EXPENSE }.groupBy { it.cur }.mapValues { it.value.spentByCategory() }

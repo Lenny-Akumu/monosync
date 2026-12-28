@@ -145,7 +145,11 @@ fun DrivePanel(state: AppState) {
             T("Google Cloud Console → Google Auth Platform → Clients → тип Desktop app. У тому ж проєкті ввімкни Google Drive API.", color = p.sub, size = 12.sp, maxLines = 3)
         }
         d.error?.let { T(it, color = p.bad, size = 13.sp, maxLines = 3, modifier = Modifier.padding(bottom = 12.dp)) }
-        if (d.waiting != null) T("Увійди в Google у браузері, який щойно відкрився", size = 13.sp, maxLines = 2, modifier = Modifier.padding(bottom = 12.dp))
+        if (d.waiting != null) {
+            T("Увійди в Google у браузері, який щойно відкрився", size = 13.sp, maxLines = 2)
+            T("Google пише redirect_uri_mismatch? Значить, у твого клієнта тип Web application. Створи новий клієнт із типом Desktop app і встав його ID та секрет.", color = p.sub, size = 12.sp, maxLines = 4, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+        }
+        SyncLine(d.busy, null, Modifier.padding(bottom = 12.dp).fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             val url = d.waiting
             when {

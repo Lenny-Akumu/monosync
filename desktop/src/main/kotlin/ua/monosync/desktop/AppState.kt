@@ -34,6 +34,7 @@ import ua.monosync.core.sync.Snapshot
 import ua.monosync.core.sync.SyncReply
 import ua.monosync.core.sync.SyncRequest
 import ua.monosync.core.Currency
+import ua.monosync.core.Jars
 import ua.monosync.core.Mcc
 import ua.monosync.core.ai.AiClient
 import ua.monosync.core.ai.AiConfig
@@ -43,7 +44,7 @@ import ua.monosync.core.ai.FinanceChat
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class Screen(val title: String) { HOME("Головна"), OPS("Операції"), ANALYTICS("Аналітика"), SUBS("Підписки"), CARDS("Картки"), JARS("Банки"), BANKS("Мої банки"), AI("ШІ"), SETTINGS("Налаштування") }
+enum class Screen(val title: String) { HOME("Головна"), OPS("Операції"), ANALYTICS("Аналітика"), SUBS("Підписки"), LOANS("Кредити"), CARDS("Картки"), JARS("Банки"), BANKS("Мої банки"), AI("ШІ"), SETTINGS("Налаштування") }
 
 class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
     var prefs by mutableStateOf(Store.loadPrefs())
@@ -55,6 +56,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     var accountFilter by mutableStateOf<String?>(null)
     var editing by mutableStateOf<Account?>(null)
     var syncStatus by mutableStateOf<String?>(null)
+    /** From 0 to 1, or nothing while the amount of work is unknown. */
+    var syncPart by mutableStateOf<Float?>(null)
+        internal set
     var message by mutableStateOf<String?>(null)
     private var syncJob: Job? = null
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -209,6 +213,14 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         tidySkins()
     }
 
+    var editingLoan by mutableStateOf<ua.monosync.core.Loan?>(null)
+    fun saveLoan(l: ua.monosync.core.Loan) = updateDb { it.copy(loans = it.loans + (l.id to l)) }
+    fun newLoan(title: String = "", payment: Long = 0, currency: Int = 980, first: Long = java.time.LocalDate.now().plusMonths(1).toEpochDay(), parts: Boolean = true) {
+        val key = ua.monosync.core.SubscriptionDetector.key(title)
+        editingLoan = ua.monosync.core.Loan("loan:" + java.util.UUID.randomUUID(), title.take(40), currency, 0, payment, 0, first, parts, match = setOf(key).filterTo(HashSet()) { it.isNotEmpty() })
+    }
+    fun payLoan(s: ua.monosync.core.LoanState) = saveLoan(s.loan.copy(marks = s.loan.marks + ua.monosync.core.LoanMark(java.time.LocalDate.now().toEpochDay(), s.nextSum)))
+
     var editingJar by mutableStateOf<String?>(null)
     fun setJarColor(id: String, c: androidx.compose.ui.graphics.Color?) = updateDb { d -> d.copy(accounts = d.accounts.map { if (it.id == id) it.copy(skin = c?.let { ua.monosync.common.jarSkin(it) }) else it }) }
 
@@ -285,6 +297,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun newTx() {
         val a = account(accountFilter)?.takeIf { !it.isJar } ?: homeCards.firstOrNull() ?: cards.firstOrNull() ?: run { message = "Спершу додай картку"; return }
+        stopScan(); scanned = null; receiptError = null
+        asksReceipt = prefs.askReceipt
         draft = Tx("own:" + java.util.UUID.randomUUID(), a.id, System.currentTimeMillis(), "", amount = 0, currency = a.currency, kind = "expense", edited = true)
     }
 
@@ -512,15 +526,17 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 val targets = cards.filter { it.id in mine }
                 val windows = History.windows(from, now)
                 var calls = 0
+                fun part(more: Float) { syncPart = (calls - 1 + more).coerceAtLeast(0f) / maxOf(targets.size * windows.size, calls) }
                 targets.forEachIndexed { i, acc ->
                     windows.forEachIndexed { w, range ->
                         var to = range.last
                         // One answer holds 500 operations at most.
                         for (page in 0 until 5) {
-                            if (calls++ > 0) for (s in 60 downTo 1) { syncStatus = "Ліміт Monobank: ще $s с"; delay(1000) }
+                            if (calls++ > 0) for (s in 60 downTo 1) { syncStatus = "Ліміт Monobank: ще $s с"; part((60 - s) / 66f); delay(1000) }
                             syncStatus = "Виписка ${acc.name} (${i * windows.size + w + 1}/${targets.size * windows.size})"
                             val items = withContext(Dispatchers.IO) { api.statement(acc.id, range.first, to) }
                             mergeItems(acc, items)
+                            part(1f)
                             if (items.size < 500) break
                             to = items.minOf { it.time } - 1
                         }
@@ -533,7 +549,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             } catch (e: Exception) {
                 message = "Немає зв'язку з Monobank"
             } finally {
-                syncStatus = null
+                syncStatus = null; syncPart = null
             }
         }
     }
@@ -557,7 +573,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         val ids = fresh.mapTo(HashSet()) { it.id }
         d.copy(
             accounts = fresh + d.accounts.filter { (it.isBank || it.isCash || it.ext) && it.id !in ids && it.id !in moved },
-            txs = if (moved.isEmpty()) d.txs else d.txs.map { it.copy(accountId = moved[it.accountId] ?: it.accountId, transferId = moved[it.transferId] ?: it.transferId) },
+            txs = d.txs.map { t -> asJar(fresh, if (moved.isEmpty()) t else t.copy(accountId = moved[t.accountId] ?: t.accountId, transferId = moved[t.transferId] ?: t.transferId)) },
         )
     }
 
@@ -568,7 +584,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             val foreign = m.currencyCode.takeIf { it != acc.currency }
             if (prev?.edited == true) prev.copy(balance = m.balance)
             else Tx(m.id, acc.id, m.time * 1000, m.description, m.mcc, m.amount, acc.currency, m.balance, m.comment, prev?.note, prev?.category, prev?.receipt,
-                prev?.kind, prev?.transferId, if (foreign != null) m.operationAmount else null, foreign).let { if (prev == null) asCash(d, it) else it }
+                prev?.kind, prev?.transferId, if (foreign != null) m.operationAmount else null, foreign).let { asJar(d.accounts, if (prev == null) asCash(d, it) else it) }
         }
         val ids = added.map { it.id }.toMutableSet()
         // The phone may have brought the same purchase earlier, from a notification.
@@ -605,7 +621,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 if (id in known) { skipped++; continue }
                 val i = bankAccount(accounts, source, bank, r.card, r.currency)
                 val a = accounts[i]
-                fresh += Tx(id, a.id, r.time, r.description, r.mcc ?: 0, r.amountMinor, a.currency, r.balanceMinor, opAmount = r.operationMinor, opCurrency = r.operationCurrency?.iso).let { asCash(d, it) }
+                fresh += Tx(id, a.id, r.time, r.description, r.mcc ?: 0, r.amountMinor, a.currency, r.balanceMinor, opAmount = r.operationMinor, opCurrency = r.operationCurrency?.iso).let { asJar(accounts, asCash(d, it)) }
                 if (r.balanceMinor != null && r.time >= (newest[a.id] ?: 0)) accounts[i] = a.copy(balance = r.balanceMinor!!, balanceAt = r.time)
                 added++
             }
@@ -667,6 +683,45 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     var receiptError by mutableStateOf<Pair<String, String>?>(null)
         private set
 
+    // a new operation from a photo
+    var asksReceipt by mutableStateOf(false)
+    var scanning by mutableStateOf(false)
+        private set
+    var scanned by mutableStateOf<ua.monosync.core.Receipt?>(null)
+    private var scanJob: Job? = null
+
+    fun scan(file: java.io.File) {
+        val id = draft?.id ?: return
+        val config = aiConfig
+        asksReceipt = false; scanning = true; receiptError = null
+        scanJob = scope.launch {
+            try {
+                if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ на його вкладці")
+                val r = withContext(Dispatchers.IO) { bill(config, file) }
+                if (draft?.id == id) scanned = r
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                receiptError = id to (e.message ?: e.javaClass.simpleName)
+            }
+            scanning = false
+        }
+    }
+
+    fun stopScan() { scanJob?.cancel(); scanning = false }
+
+    /** The same purchase already brought by the bank. */
+    fun twin(r: ua.monosync.core.Receipt): Tx? {
+        val day = 86_400_000L
+        val at = r.bought(java.time.LocalDateTime.now())?.atZone(java.time.ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: System.currentTimeMillis()
+        return db.txs.filter { it.isOut && it.receipt == null && it.amount == -r.total && (r.currency == null || r.currency!!.iso == it.currency) && kotlin.math.abs(it.time - at) <= day + day / 2 }.minByOrNull { kotlin.math.abs(it.time - at) }
+    }
+
+    private fun bill(config: AiConfig, file: java.io.File): ua.monosync.core.Receipt {
+        val jpeg = photoJpeg(file.readBytes())
+        return config.open().run { try { readReceipt(jpeg, categories.associateWith { it }) } finally { close() } }
+    }
+
     fun readReceipt(txId: String, file: java.io.File) {
         if (reading != null) return
         reading = txId; receiptError = null
@@ -674,10 +729,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         scope.launch {
             try {
                 if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ на його вкладці")
-                setReceipt(txId, withContext(Dispatchers.IO) {
-                    val jpeg = photoJpeg(file.readBytes())
-                    config.open().run { try { readReceipt(jpeg, categories.associateWith { it }) } finally { close() } }
-                })
+                setReceipt(txId, withContext(Dispatchers.IO) { bill(config, file) })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -885,6 +937,13 @@ internal fun asCash(d: Db, t: Tx): Tx {
     if (t.kind != null || t.amount >= 0 || !CashBox.isAtm(t.mcc, t.description)) return t
     val box = d.accounts.firstOrNull { it.isCash && !it.hidden && it.currency == (t.opCurrency ?: t.currency) } ?: return t
     return if (t.time < (cashSince(d.txs, box.id) ?: 0)) t else t.copy(kind = "transfer", transferId = box.id)
+}
+
+/** A top-up of an own jar or money taken from it is a transfer. */
+internal fun asJar(accounts: List<Account>, t: Tx): Tx {
+    if (t.kind != null || t.edited || t.category != null) return t
+    val jar = Jars.linked(t.description, t.currency, accounts.filter { it.isJar }.map { Triple(it.id, it.name, it.currency) }) ?: return t
+    return if (jar == t.accountId) t else t.copy(kind = "transfer", transferId = jar)
 }
 
 /** Marks both sides of a move between own cards, so that it is neither spending nor income. */

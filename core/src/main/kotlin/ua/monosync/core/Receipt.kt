@@ -8,11 +8,36 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 
 data class ReceiptItem(val name: String, val amount: Long, val category: String?)
 
+class Payer(val id: String, val currency: Int, val last4: String?, val cash: Boolean)
+
 /** Purchased items of one operation; [date] is YYYY-MM-DD. */
-data class Receipt(val items: List<ReceiptItem>, val total: Long, val currency: Currency?, val store: String? = null, val date: String? = null) {
+data class Receipt(val items: List<ReceiptItem>, val total: Long, val currency: Currency?, val store: String? = null, val date: String? = null, val time: String? = null, val cash: Boolean? = null, val last4: String? = null) {
+
+    /** When it was bought, if the receipt says so and it is not in the future. */
+    fun bought(now: LocalDateTime): LocalDateTime? {
+        val d = date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+        if (d > now.toLocalDate() || d < now.toLocalDate().minusYears(1)) return null
+        val t = time?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+        if (d == now.toLocalDate()) return t?.let(d::atTime)?.takeIf { it <= now }
+        return d.atTime(t ?: LocalTime.NOON)
+    }
+
+    /** The account it was paid from: the card printed on it, then cash, then one in the same currency. */
+    fun payer(accounts: List<Payer>, now: String?): String? {
+        fun fits(a: Payer) = currency == null || a.currency == currency.iso
+        val picked = accounts.firstOrNull { it.id == now }
+        last4?.let { n -> accounts.filter { it.last4 == n }.let { l -> (l.firstOrNull(::fits) ?: l.firstOrNull())?.let { return it.id } } }
+        if (cash == true) accounts.firstOrNull { it.cash && fits(it) }?.let { return it.id }
+        if (picked != null && fits(picked) && !(cash == false && picked.cash)) return picked.id
+        return (accounts.firstOrNull { !it.cash && fits(it) } ?: accounts.firstOrNull(::fits) ?: picked)?.id
+    }
+
 
     /** [spent] of the operation shared between categories; the parts always add up to it. */
     fun split(spent: Long, main: String?, currency: Currency): Map<String?, Long> {

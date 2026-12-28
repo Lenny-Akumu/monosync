@@ -1,0 +1,91 @@
+package ua.monosync.ui.screens
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
+import ua.monosync.common.BoardLook
+import ua.monosync.common.CardDebt
+import ua.monosync.common.LoanActions
+import ua.monosync.common.LoanForm
+import ua.monosync.common.LoansBoard
+import ua.monosync.common.ReceiptAsk
+import ua.monosync.core.Currency
+import ua.monosync.core.Loan
+import ua.monosync.core.LoanHint
+import ua.monosync.core.LoanState
+import ua.monosync.data.db.AccountEntity
+import ua.monosync.data.db.cur
+import ua.monosync.data.db.isCash
+import ua.monosync.data.db.isJar
+import ua.monosync.i18n.L10n
+import ua.monosync.i18n.tr
+import ua.monosync.ui.components.Text
+import ua.monosync.ui.components.Uk
+import ua.monosync.ui.components.isWide
+import ua.monosync.ui.theme.LocalMoneyColors
+
+@Composable
+fun boardLook(): BoardLook {
+    val c = MaterialTheme.colorScheme
+    return BoardLook(
+        MaterialTheme.typography.bodyMedium, MaterialTheme.typography.titleLarge, c.onSurface, c.onSurfaceVariant, c.surfaceContainerHigh, c.surfaceContainerHighest,
+        c.primary, c.onPrimary, c.error, LocalMoneyColors.current.income, 24.dp, Uk, L10n::tr,
+    )
+}
+
+@Composable
+fun LoansScreen(list: List<LoanState>, hints: List<LoanHint>, accounts: List<AccountEntity>, act: LoanActions, onBack: () -> Unit) {
+    val debts = accounts.filter { it.confirmed && !it.hidden && !it.isJar && !it.isCash && it.creditLimit > 0 && (it.balance ?: 0) < 0 }
+        .map { CardDebt(it.name, -(it.balance ?: 0), it.creditLimit, it.cur) }
+    SubScreen("Кредити", onBack) {
+        if (list.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Кредити й оплата частинами", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            FilledIconButton(onClick = act.add) { Icon(Icons.Rounded.Add, tr("Додати")) }
+        }
+        LoansBoard(list, debts, hints, isWide(), boardLook(), act)
+    }
+}
+
+@Composable
+private fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) =
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp).widthIn(max = 460.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) { content() }
+        }
+    }
+
+@Composable
+fun LoanDialog(loan: Loan, state: LoanState?, known: Boolean, accounts: List<AccountEntity>, onDismiss: () -> Unit, onSave: (Loan) -> Unit) = Sheet(onDismiss) {
+    Text(if (known) "Змінити кредит" else "Новий кредит", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 14.dp))
+    val used = (accounts.filter { !it.hidden }.map { it.cur } + (Currency.byIso(loan.currency) ?: Currency.UAH)).distinct().sortedBy { it.ordinal }
+    LoanForm(loan, state, used, boardLook(), onRemove = if (known) ({ onSave(loan.copy(gone = true)); onDismiss() }) else null, onClose = onDismiss) { onSave(it); onDismiss() }
+}
+
+/** [onPhoto] gets true for the camera and false for the gallery. */
+@Composable
+fun ReceiptDialog(ready: Boolean, onDismiss: () -> Unit, onNever: () -> Unit, onPhoto: (Boolean) -> Unit, onConnect: () -> Unit, onManual: () -> Unit) = Sheet(onDismiss) {
+    ReceiptAsk(
+        boardLook(), ready,
+        onCamera = { if (it) onNever(); onPhoto(true) },
+        onPick = { if (it) onNever(); onPhoto(false) },
+        onConnect = { if (it) onNever(); onConnect() },
+        onManual = { if (it) onNever(); onManual() },
+    )
+}

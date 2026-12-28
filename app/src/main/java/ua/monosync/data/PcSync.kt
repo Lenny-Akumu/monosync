@@ -91,7 +91,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                 bell = key?.let { k -> runCatching { Bell(k) { full -> scope.launch { run(full) } } }.getOrNull() }
             }
         }
-        db.invalidationTracker.addObserver(object : InvalidationTracker.Observer("transactions", "accounts", "categories", "subscriptions") {
+        db.invalidationTracker.addObserver(object : InvalidationTracker.Observer("transactions", "accounts", "categories", "subscriptions", "loans") {
             override fun onInvalidated(tables: Set<String>) { dirty.value = true; onChange?.invoke() }
         })
     }
@@ -258,6 +258,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                 s.key to SSub(s.name, s.amount, s.currency, s.period, s.dismissed, was)
             },
             subIcons = db.subscriptions().all().mapNotNull { s -> s.icon?.let { s.key to it } }.toMap(),
+            loans = repo.allLoans().associateBy { it.id },
         )
     }
 
@@ -339,6 +340,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
         db.subscriptions().all().filter { it.key in p.unsubs }.forEach { db.subscriptions().update(it.copy(dismissed = true)) }
         if (p.subInfo.isNotEmpty()) takeSubs(p.subInfo)
         if (p.subIcons.isNotEmpty()) db.subscriptions().all().forEach { s -> p.subIcons[s.key]?.let { db.subscriptions().update(s.copy(icon = it.ifEmpty { null })) } }
+        p.loans.values.forEach { repo.saveLoan(it) }
         return rows
     }
 

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -97,6 +98,7 @@ fun SettingsScreen(
     aiConnected: Boolean,
     onAccounts: () -> Unit,
     onJars: () -> Unit,
+    onLoans: () -> Unit = {},
     jarsCount: Int,
     onCategories: () -> Unit,
     onLog: () -> Unit,
@@ -180,6 +182,8 @@ fun SettingsScreen(
             SettingRow(Icons.Rounded.CreditCard, "Картки", "Знайдено: $accountsCount", trailing = chevron, onClick = onAccounts)
             GroupDivider()
             SettingRow(Icons.Rounded.Savings, "Банки", if (jarsCount == 0) "Накопичення й цілі" else "Знайдено: $jarsCount", trailing = chevron, onClick = onJars)
+            GroupDivider()
+            SettingRow(Icons.Rounded.Payments, "Кредити", "Кредити й оплата частинами", trailing = chevron, onClick = onLoans)
             GroupDivider()
             SettingRow(Icons.Rounded.Category, "Категорії та правила", "Звідки беруться категорії і чого навчився застосунок", trailing = chevron, onClick = onCategories)
             GroupDivider()

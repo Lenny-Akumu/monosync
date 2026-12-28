@@ -71,6 +71,17 @@ class SyncTest {
         assertEquals("own:2", w.phone.accounts[0].skin)
     }
 
+    @Test fun loansTravel() {
+        val w = world()
+        val l = ua.monosync.core.Loan("l", "Ноутбук", 980, 100_000, 10_000, 10, 20_000)
+        w.phone = w.phone.copy(loans = mapOf("l" to l)); w.settle()
+        assertEquals(l, w.pc.loans["l"])
+        w.pc = w.pc.copy(loans = mapOf("l" to l.copy(before = 2))); w.settle()
+        assertEquals(2, w.phone.loans["l"]!!.before)
+        w.phone = w.phone.copy(loans = mapOf("l" to l.copy(gone = true))); w.settle()
+        assertTrue(w.pc.loans["l"]!!.gone)
+    }
+
     @Test fun picturesAreCopiedInPieces() {
         val a = java.nio.file.Files.createTempDirectory("a").toFile(); val b = java.nio.file.Files.createTempDirectory("b").toFile()
         val src = java.io.File(a, "x.gif").apply { writeBytes(ByteArray(SkinBox.PIECE * 2 + 77) { (it * 31).toByte() }) }

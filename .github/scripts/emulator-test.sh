@@ -142,7 +142,12 @@ adb shell am start -W -n $PKG/ua.monosync.widget.WidgetConfigActivity --ei appWi
 adb shell input tap $(at "Violet|Фіолетовий"); sleep 1; shot config-color
 adb shell input tap $(at "^(Done|Готово)$"); sleep 5; shot widgets-setup-done
 # Buttons of the quick actions open their own places.
-adb shell am start -W -n $ACT --es open add; sleep 6; shot open-add
+adb shell am start -W -n $ACT --es open add; sleep 6; shot receipt-ask
+M=$(seek "^(Fill in by hand|Заповнити вручну)$") || { echo "RECEIPT OFFER MISSING"; exit 1; }
+adb shell input tap $(seek "^(Don.t show again|Не показувати знову)$"); sleep 1
+adb shell input tap $(at "^(Fill in by hand|Заповнити вручну)$"); sleep 3; shot open-add
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open add; sleep 8; shot open-add-again
+! at "^(Don.t show again|Не показувати знову)$" || { echo "RECEIPT OFFER CAME BACK"; exit 1; }
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open chat; sleep 8; shot open-chat
 adb shell am start -W -n $ACT --es open receipt; sleep 6; shot open-receipt
 N=$(at "^(Don.t allow|Не дозволяти)$") && adb shell input tap $N; sleep 1
@@ -179,7 +184,8 @@ adb shell input tap $(at "^Додати підписку$"); sleep 3; shot subs-
 at "^Вибери витрату, яка повторюється$" || { echo "SUB PICKER MISSING"; exit 1; }
 adb shell am start -W -n $ACT --es open subscriptions; sleep 3; adb shell input keyevent BACK; sleep 1
 adb shell am start -W -n $ACT --es open subscriptions; sleep 4
-adb shell input tap $(seek "^Netflix$"); sleep 3; shot sub-edit
+adb shell input tap $(seek "^Netflix$"); sleep 3
+at "^Літера$" || adb shell input tap $(seek "^через ") ; sleep 3; shot sub-edit
 at "^Літера$" || { echo "SUB ICONS MISSING"; exit 1; }
 echo "SUB ICONS OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 7
@@ -196,9 +202,18 @@ at "^Колір банки$" || { echo "JAR COLOR MISSING"; exit 1; }
 # "Add" under the second card adds to that card.
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
 adb shell input swipe 280 180 40 180 200; sleep 2
-adb shell input tap $(at "^Додати$"); sleep 3; shot add-second
+adb shell input tap $(at "^Додати$"); sleep 3; shot receipt-ask
+adb shell input tap $(seek "^Не показувати знову$"); sleep 1; adb shell input tap $(at "^Заповнити вручну$"); sleep 3; shot add-second
 seek "^Біла · UAH$" || { echo "ADD IGNORES THE CARD"; exit 1; }
 echo "ADD CARD OK"
+# A credit: empty page, the form, the card with payments.
+adb shell am start -W -n $ACT --es open loans; sleep 4; shot loans-empty
+adb shell input tap $(seek "^Додати$"); sleep 3; shot loan-form
+at "^Новий кредит$" || { echo "LOAN FORM MISSING"; exit 1; }
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez loans true; sleep 9
+adb shell am start -W -n $ACT --es open loans; sleep 5; shot loans
+at "^Лишилось сплатити$" || { echo "LOANS PAGE MISSING"; adb logcat -b crash -d | tail -80; exit 1; }
+echo "LOANS OK"
 for look in classic bento glass; do
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $look --es cash tiles --ez token true; sleep 9
   for page in accounts jars subscriptions; do adb shell am start -W -n $ACT --es open $page; sleep 4; shot $look-$page; done

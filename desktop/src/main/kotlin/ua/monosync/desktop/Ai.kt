@@ -71,6 +71,8 @@ class LocalFinance(private val state: AppState) : FinanceData {
     override suspend fun subscriptions() = subscriptions(state.db)
         .map { AiSub(it.name, it.amountMinor, Currency.byIso(it.currencyIso) ?: Currency.UAH, it.period.name.lowercase(), it.nextCharge) }
 
+    override suspend fun loans() = loanStates(state.db)
+
     override suspend fun budgets(): List<AiBudget> {
         val from = state.monthStart(java.time.YearMonth.now())
         val spent = state.db.txs.filter { it.isOut && it.time >= from }.groupBy { state.cur(it) }.mapValues { (_, l) -> l.flatMap { state.parts(it).entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() } }
@@ -84,7 +86,8 @@ data class SubRow(val shown: DetectedSubscription, val found: DetectedSubscripti
 fun subscriptions(db: Db): List<DetectedSubscription> = subRows(db).filter { !it.hidden }.map { it.shown }
 
 fun subRows(db: Db): List<SubRow> {
-    val list = foundSubs(db)
+    val loans = db.loans.values.flatMapTo(HashSet()) { it.match }
+    val list = foundSubs(db).filter { SubscriptionDetector.key(it.name) !in loans }
     val info = SubscriptionDetector.match(db.subInfo, list) { Triple(it.key, it.currencyIso, it.amountMinor) }.entries.associate { (k, s) -> s to db.subInfo.getValue(k) }
     return list.map { s ->
         val e = info[s] ?: return@map SubRow(s, s)
