@@ -208,7 +208,7 @@ adb shell input tap $(at "^Не показувати знову$"); sleep 1; adb
 seek "^Біла · UAH$" || { echo "ADD IGNORES THE CARD"; exit 1; }
 echo "ADD CARD OK"
 # A credit: empty page, the form, the card with payments.
-adb shell am start -W -n $ACT --es open loans; sleep 4; shot loans-empty
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open loans; sleep 8; shot loans-empty
 adb shell input tap $(at "^Додати$"); sleep 3; shot loan-form
 at "^Новий кредит$" || { echo "LOAN FORM MISSING"; exit 1; }
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez loans true; sleep 9
