@@ -1,3 +1,4 @@
+import java.util.zip.ZipFile
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -75,14 +76,36 @@ android {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES,LICENSE*,NOTICE*,INDEX.LIST}"
         // The NPU drivers load these libraries by path.
         jniLibs.useLegacyPackaging = true
-        jniLibs.pickFirsts += "**/libLiteRt.so"
+        jniLibs.pickFirsts += "**/arm64-v8a/libLiteRt.so"
         jniLibs.excludes += listOf("Prepare", "Gpu", "Dsp", "V73", "V75").flatMap { listOf("**/libQnn$it*.so", "**/libQnnHtp$it*.so") } + "**/libLiteRtCompilerPlugin*.so" + "**/armeabi-v7a/libLiteRt*.so"
         resources.excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     }
 }
 
+// Licences of the on-device AI are taken from its libraries.
+val aiLibs by configurations.creating { isTransitive = false }
+
+abstract class Licenses : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val libs: ConfigurableFileCollection
+    @get:OutputDirectory abstract val out: DirectoryProperty
+
+    @TaskAction fun run() {
+        val dir = out.get().dir("licenses").asFile.apply { deleteRecursively(); mkdirs() }
+        libs.files.sortedBy { it.name }.forEach { aar ->
+            ZipFile(aar).use { zip ->
+                val text = listOf("LICENSE", "THIRD_PARTY_NOTICE.txt", "NOTICE.txt").mapNotNull { zip.getEntry(it) }
+                    .joinToString("\n\n") { e -> zip.getInputStream(e).bufferedReader().use { it.readText() } }
+                if (text.isNotBlank()) dir.resolve(aar.nameWithoutExtension + ".txt").writeText(text)
+            }
+        }
+    }
+}
+val licenses by tasks.registering(Licenses::class) { libs.from(aiLibs) }
+androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(licenses, Licenses::out) }
+
 // The on-device AI on x86 is only for the emulator test.
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { it.packaging.jniLibs.excludes.add("**/x86_64/lib*[lL]ite*.so") }
+androidComponents.onVariants(androidComponents.selector().withBuildType("smoke")) { it.packaging.jniLibs.pickFirsts.add("**/x86_64/libLiteRt.so") }
 
 // The newer library is only for running: this compiler cannot inline from it.
 configurations.configureEach { if (name.endsWith("CompileClasspath")) resolutionStrategy.force("org.jetbrains.kotlin:kotlin-stdlib:2.1.0") }
@@ -94,6 +117,10 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    listOf(
+        "com.google.ai.edge.litertlm:litertlm-android:0.21.0", "com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.5.0",
+        "com.google.ai.edge.litert:litert-npu-runtime-qualcomm:2.5.0", "com.qualcomm.qti:qnn-runtime:2.50.0",
+    ).forEach { aiLibs("$it@aar") }
 
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)

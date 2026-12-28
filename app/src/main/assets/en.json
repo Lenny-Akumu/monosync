@@ -1731,5 +1731,6 @@
 "Файл моделі пошкоджено, завантаж ще раз": "The model file is damaged, download it again",
 "Завантаження зупинилось. Натисни ще раз, воно продовжиться з того ж місця": "The download stopped. Tap again and it will go on from the same place",
 "Ця модель на телефоні не бачить фото. Вибери в налаштуваннях ШІ звичайну модель або інший сервіс": "This model on the phone cannot see photos. Pick the standard model or another service in the AI settings",
-"Забагато даних для ШІ на телефоні, спитай про коротший період": "Too much data for the AI on the phone, ask about a shorter period"
+"Забагато даних для ШІ на телефоні, спитай про коротший період": "Too much data for the AI on the phone, ask about a shorter period",
+"Ліцензії відкритого коду": "Open source licences"
 }

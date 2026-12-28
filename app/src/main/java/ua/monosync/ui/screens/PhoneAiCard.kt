@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +35,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import ua.monosync.ai.device.PhoneAi
 import ua.monosync.core.ai.PhoneModelFile
 import ua.monosync.i18n.tr
@@ -133,6 +140,9 @@ internal fun PhoneAiCard(ai: PhoneAi) {
         }
         if (ready && m != null && m.id != s.file?.id) Button(onClick = ::start, modifier = Modifier.padding(top = 8.dp)) { Text("Замінити на цю, ${PhoneAi.gb(m.size)}") }
     }
+    var legal by remember { mutableStateOf(false) }
+    if (legal) Licenses { legal = false }
+    TextButton(onClick = { legal = true }) { Text("Ліцензії відкритого коду") }
     if (paid) AlertDialog(
         onDismissRequest = { paid = false },
         title = { Text("Завантажити через мобільний інтернет?") },
@@ -146,6 +156,27 @@ internal fun PhoneAiCard(ai: PhoneAi) {
         text = { Text("Звільниться ${PhoneAi.gb(s.file?.size ?: 0)}. Чати залишаться, а модель можна завантажити знову") },
         confirmButton = { TextButton(onClick = { drop = false; ai.delete() }) { Text("Видалити", color = scheme.error) } },
         dismissButton = { TextButton(onClick = { drop = false }) { Text("Скасувати") } },
+    )
+}
+
+@Composable
+private fun Licenses(onClose: () -> Unit) {
+    val context = LocalContext.current
+    var file by remember { mutableStateOf<String?>(null) }
+    val files = remember { context.assets.list("licenses").orEmpty().toList() }
+    val lines by produceState(emptyList<String>(), file) {
+        value = file?.let { withContext(Dispatchers.IO) { context.assets.open("licenses/$it").bufferedReader().readLines() } }.orEmpty()
+    }
+    AlertDialog(
+        onDismissRequest = { if (file != null) file = null else onClose() },
+        title = { Text("Ліцензії відкритого коду") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                if (file == null) items(files) { f -> TextButton(onClick = { file = f }) { Text(f.removeSuffix(".txt")) } }
+                else items(lines) { androidx.compose.material3.Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (file != null) file = null else onClose() }) { Text(if (file != null) "Назад" else "Закрити") } },
     )
 }
 
