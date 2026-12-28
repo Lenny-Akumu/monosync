@@ -54,7 +54,7 @@ private val COMMON = """
 - Transfers between own cards and jars are recognised and are not spending.
 - Jars (Банки) come from Monobank: progress, the date the goal will be reached, a colour for each. Money is put into a jar in the Monobank app, not here.
 - Budgets: monthly limits by category, separate for each currency; the magic wand suggests sums from past spending. Notifications and analytics show what is left.
-- Subscriptions are found automatically: calendar, sum per month and year, reminders. Loans and purchases in parts have their own page with what is left and the next payment.
+- Subscriptions are found automatically: calendar, sum per month and year, reminders. Loans and purchases in parts have their own page with what is left and the next payment. In the form of a new or an existing loan a screenshot from the bank's app fills in the data and the payment history.
 - Analytics: spending, income, forecast to the end of the month, categories, calendar, half a year, shops, budget. Any block can be tapped for details.
 - Google Drive: a copy of the data in the user's own account and sync between devices on different networks.
 - Privacy: data stays on the user's devices, tokens are encrypted; the AI service gets only what you read to answer.

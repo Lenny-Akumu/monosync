@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ua.monosync.ai.ReceiptPhoto
 import ua.monosync.core.Receipt
+import ua.monosync.core.ai.readLoan
 import ua.monosync.core.ai.readReceipt
 import ua.monosync.ai.aiConfig
 import ua.monosync.core.ai.AiException
@@ -678,6 +679,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         withContext(Dispatchers.IO) { ReceiptPhoto.clear(app) }
         onDone(res, id)
+    } }
+
+    fun readLoan(photo: android.net.Uri, onDone: (Result<ua.monosync.core.LoanShot>) -> Unit) { viewModelScope.launch {
+        val res = try {
+            Result.success(withContext(Dispatchers.IO) {
+                val jpeg = ReceiptPhoto.load(app, photo)
+                val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
+                if (!config.ready) throw AiException("Щоб читати скріншоти, підключи ШІ в налаштуваннях")
+                config.open().run { try { readLoan(jpeg, java.time.LocalDate.now()) } finally { close() } }
+            })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+        onDone(res)
     } }
 
     fun addPhoto(photo: android.net.Uri, onDone: (String?) -> Unit) { viewModelScope.launch {

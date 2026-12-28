@@ -203,7 +203,15 @@ object Shots {
         state.open(Screen.SETTINGS)
         for (style in listOf(Style.PREMIUM, Style.CLASSIC)) { state.setStyle(style); for (part in Part.entries) { state.part = part; shot(state, File(out, "set-${style.id}-${part.name.lowercase()}.png")) } }
         for (style in listOf(Style.GLASS, Style.BENTO, Style.PANES)) { state.setStyle(style); shot(state, File(out, "set-${style.id}.png")) }
-        state.setStyle(Style.PREMIUM); state.part = Part.LINKS; shot(state, File(out, "set-small.png"), 1000, 700)
+        state.setStyle(Style.PREMIUM); state.open(Screen.LOANS); state.newLoan()
+        shot(state, File(out, "loan-new.png"), 1300, 1000)
+        val d0 = java.time.LocalDate.now().minusMonths(5)
+        state.loanShot = ua.monosync.core.LoanShot("Фен Philips SenseIQ", true, Currency.UAH, 1_299_900, 92_850, 14, 13, first = d0.minusMonths(7), pays = (0..5).map { ua.monosync.core.LoanShotPay(d0.plusMonths(it.toLong()).plusDays(it % 3L), 92_850, true) })
+        state.updatePrefs { it.copy(aiProvider = "claude", aiKeys = mapOf("claude" to "k")) }
+        shot(state, File(out, "loan-shot.png"), 1300, 1300); state.closeLoan()
+        state.editingLoan = ua.monosync.core.Loan("l9", "Фен Philips SenseIQ", 980, 1_299_900, 92_850, 14, d0.minusMonths(7).toEpochDay(), before = 12); shot(state, File(out, "loan-old.png"), 1300, 1100)
+        state.closeLoan(); state.updatePrefs { it.copy(aiKeys = emptyMap()) }; state.open(Screen.SETTINGS)
+        state.part = Part.LINKS; shot(state, File(out, "set-small.png"), 1000, 700)
         val token = state.prefs.token; state.updatePrefs { it.copy(token = "x") }; shot(state, File(out, "set-mono.png")); state.updatePrefs { it.copy(token = token) }
         state.setMode(Mode.DARK); shot(state, File(out, "set-dark.png")); state.setMode(Mode.STYLE)
         state.setStyle(Style.CLASSIC)

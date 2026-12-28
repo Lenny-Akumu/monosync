@@ -31,12 +31,16 @@ data class Loan(
     val match: Set<String> = emptySet(),
     /** Payments noted by hand. */
     val marks: List<LoanMark> = emptyList(),
+    /** Past payments read from a bank's screen, only to be shown. */
+    val history: List<LoanMark> = emptyList(),
     val color: String? = null,
     /** Deleted ones stay so that they do not come back from another device. */
     val gone: Boolean = false,
 )
 
 class LoanOp(val day: Long, val title: String, val amount: Long, val currency: Int) { val key by lazy { SubscriptionDetector.key(title) } }
+
+class LoanPay(val day: LocalDate, val sum: Long, val paid: Boolean)
 
 class LoanState(val loan: Loan, val ops: List<LoanOp>, today: LocalDate) {
     val cur = Currency.byIso(loan.currency) ?: Currency.UAH
@@ -56,6 +60,17 @@ class LoanState(val loan: Loan, val ops: List<LoanOp>, today: LocalDate) {
     val nextSum = minOf(loan.payment, left)
 
     private fun day(i: Int) = LocalDate.ofEpochDay(loan.first).plusMonths(i.toLong())
+
+    /** All payments in order: real dates and sums where they are known, planned ones elsewhere. */
+    val schedule: List<LoanPay> by lazy {
+        val known = (loan.history + loan.marks + ops.map { LoanMark(it.day, it.amount) }).sortedBy { it.day }
+            .fold(emptyList<LoanMark>()) { a, m -> if (a.any { abs(it.day - m.day) <= 7 && abs(it.sum - m.sum) <= maxOf(m.sum / 20, 100) }) a else a + m }
+        List(loan.count) { i ->
+            val plan = if (i == loan.count - 1) (total - loan.payment * i).takeIf { it > 0 } ?: loan.payment else loan.payment
+            val real = if (i < paidCount) known.getOrNull(known.size - paidCount + i) else null
+            LoanPay(real?.let { LocalDate.ofEpochDay(it.day) } ?: day(i), real?.sum ?: plan, i < paidCount)
+        }
+    }
 
     /** What is still to be paid until the end of [month], late payments included. */
     fun due(month: YearMonth): Long {

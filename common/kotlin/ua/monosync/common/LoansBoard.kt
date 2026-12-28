@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import ua.monosync.core.Currency
 import ua.monosync.core.Loan
 import ua.monosync.core.LoanHint
+import ua.monosync.core.LoanShot
 import ua.monosync.core.LoanState
 import ua.monosync.core.Loans
 import ua.monosync.core.Money
@@ -202,10 +204,16 @@ private fun parse(s: String): LocalDate? = s.trim().replace('/', '.').split('.')
 private fun digits(v: String) = v.filter { it.isDigit() || it == '.' || it == ',' }.take(12)
 private fun plain(v: Long) = if (v <= 0) "" else Money.toDecimal(v).stripTrailingZeros().toPlainString()
 
+/** Fills the form from a screenshot; [paste] is there when the clipboard can hold one. */
+class LoanScan(val busy: Boolean, val error: String?, val ready: Boolean, val shot: LoanShot?, val pick: () -> Unit, val connect: () -> Unit, val paste: (() -> Unit)? = null)
+
 /** Adds or changes a credit; [state] is how it goes now. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: BoardLook, modifier: Modifier = Modifier, onRemove: (() -> Unit)?, onClose: () -> Unit, onSave: (Loan) -> Unit) {
+fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: BoardLook, modifier: Modifier = Modifier, scan: LoanScan? = null, onRemove: (() -> Unit)?, onClose: () -> Unit, onSave: (Loan) -> Unit) {
+    var base by remember { mutableStateOf(loan) }
+    var filled by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(loan.name) }
     var parts by remember { mutableStateOf(loan.parts) }
     var cur by remember { mutableStateOf(loan.currency) }
@@ -215,7 +223,7 @@ fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: Bo
     var own by remember { mutableStateOf(loan.payment > 0) }
     var rate by remember { mutableStateOf("") }
     var first by remember { mutableStateOf(LocalDate.ofEpochDay(loan.first).format(dates)) }
-    val was = remember { state?.paidCount?.takeIf { it > 0 }?.toString() ?: "" }
+    var was by remember { mutableStateOf(state?.paidCount?.takeIf { it > 0 }?.toString() ?: "") }
     var paid by remember { mutableStateOf(was) }
     var color by remember { mutableStateOf(loan.color?.let(Accent::parse)) }
 
@@ -228,6 +236,20 @@ fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: Bo
     val ok = name.isNotBlank() && n != null && pay != null && day != null
     val symbol = (Currency.byIso(cur) ?: Currency.UAH).symbol
 
+    fun draft(): Loan {
+        val l = base.copy(name = name.trim(), parts = parts, currency = cur, sum = s ?: ((pay ?: 0) * (n ?: 0)), count = n ?: 0, payment = pay ?: 0, first = day?.toEpochDay() ?: base.first, color = color?.let(Accent::hex))
+        return if (paid == was) l else Loans.withPaid(l, paid.toIntOrNull(), LocalDate.now())
+    }
+    fun stateOf(l: Loan) = LoanState(l, state?.ops.orEmpty().filter { l.since == 0L || it.day > l.since }, LocalDate.now())
+    LaunchedEffect(scan?.shot) {
+        val l = scan?.shot?.over(draft(), LocalDate.now()) ?: return@LaunchedEffect
+        base = l
+        name = l.name; parts = l.parts; cur = l.currency; sum = plain(l.sum); count = if (l.count > 0) "${l.count}" else ""; payment = plain(l.payment); own = l.payment > 0; rate = ""
+        first = LocalDate.ofEpochDay(l.first).format(dates)
+        was = if (l.count > 0) "${stateOf(l).paidCount}" else ""; paid = was
+        filled = true; opened = true
+    }
+
     @Composable
     fun field(title: String, value: String, hint: String, modifier: Modifier = Modifier, onValue: (String) -> Unit) = Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         look.say(title, 13, look.sub)
@@ -237,6 +259,7 @@ fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: Bo
         }
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (scan != null) ScanRow(scan, filled, look)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             look.button("Частинами", parts) { parts = true }
             look.button("Кредит", !parts) { parts = false }
@@ -262,19 +285,53 @@ fun LoanForm(loan: Loan, state: LoanState?, currencies: List<Currency>, look: Bo
             val over = total - (s ?: total)
             look.say(look.tr("Усього ${Money.formatShort(total, Currency.byIso(cur) ?: Currency.UAH)}") + if (over > 0) ", " + look.tr("переплата ${Money.formatShort(over, Currency.byIso(cur) ?: Currency.UAH)}") else "", 14, if (over > 0) look.bad else look.good, FontWeight.SemiBold)
         }
+        if (ok) Schedule(remember(base, count, payment, sum, first, paid, cur) { stateOf(draft()) }, opened, look) { opened = !opened }
         look.say("Колір", 13, look.sub)
         TintPicker(color, jarTint(2), PickerInk(look.text, look.ink, look.sub, look.soft, look.tr)) { color = it }
         FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             look.button("Зберегти", ok) {
-                if (ok) onSave(
-                    (if (paid == was) loan else Loans.withPaid(loan.copy(count = n!!), paid.toIntOrNull(), LocalDate.now())).copy(
-                        name = name.trim(), parts = parts, currency = cur, sum = s ?: (pay!! * n!!), count = n!!, payment = pay!!, first = day!!.toEpochDay(),
-                        color = color?.let(Accent::hex),
-                    ),
-                )
+                if (ok) onSave(draft())
             }
             look.button("Скасувати", false, onClick = onClose)
             if (onRemove != null) look.button("Видалити", false, onClick = onRemove)
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScanRow(scan: LoanScan, filled: Boolean, look: BoardLook) =
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(look.accent.copy(alpha = 0.12f)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val text = when {
+            scan.busy -> "ШІ читає скріншот…"
+            scan.error != null -> scan.error
+            filled -> "Дані зі скріншота внесено. Перевір і збережи. Не все влізло? Додай ще один"
+            else -> "Зніми екран із деталями кредиту в банку, а ШІ сам заповнить дані та історію платежів"
+        }
+        look.say(text, 14, if (scan.error != null && !scan.busy) look.bad else look.ink, lines = 5)
+        if (!scan.busy) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (scan.ready) {
+                look.button("Вибрати скріншот", !filled, onClick = scan.pick)
+                scan.paste?.let { look.button("Вставити", false, onClick = it) }
+            } else look.button("Підключити ШІ", true, onClick = scan.connect)
+        }
+    }
+
+/** Every payment of a credit, past and planned. */
+@Composable
+private fun Schedule(s: LoanState, opened: Boolean, look: BoardLook, onToggle: () -> Unit) =
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(look.soft).clickable(onClick = onToggle).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            look.say("Платежі", 15, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            look.say("${s.paidCount} з ${s.loan.count}", 13, look.sub)
+            look.say(if (opened) "  ▴" else "  ▾", 13, look.sub)
+        }
+        if (opened) s.schedule.forEachIndexed { i, p ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(if (p.paid) look.good else look.sub.copy(alpha = 0.35f)))
+                look.say(p.day.format(dates), 14, if (p.paid || i == s.paidCount) look.ink else look.sub, modifier = Modifier.weight(1f))
+                if (i == s.paidCount) look.say(if (s.late) "Прострочено" else "Наступний", 12, if (s.late) look.bad else look.accent, FontWeight.SemiBold)
+                look.say(Money.format(p.sum, s.cur), 14, if (p.paid || i == s.paidCount) look.ink else look.sub, FontWeight.Medium)
+            }
+        }
+    }

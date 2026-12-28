@@ -21,6 +21,7 @@ import ua.monosync.core.SubscriptionDetector
 import ua.monosync.core.StatementException
 import ua.monosync.core.StatementImport
 import ua.monosync.core.StatementRow
+import ua.monosync.core.ai.readLoan
 import ua.monosync.core.ai.readReceipt
 import kotlinx.coroutines.swing.Swing
 import ua.monosync.core.CashBox
@@ -234,6 +235,33 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     var editingLoan by mutableStateOf<ua.monosync.core.Loan?>(null)
+    var loanBusy by mutableStateOf(false)
+        private set
+    var loanError by mutableStateOf<String?>(null)
+    var loanShot by mutableStateOf<ua.monosync.core.LoanShot?>(null)
+    private var loanJob: Job? = null
+
+    fun closeLoan() { loanJob?.cancel(); loanBusy = false; loanError = null; loanShot = null; editingLoan = null }
+
+    /** Reads a credit from a screenshot into the open form. */
+    fun readLoan(picture: () -> ByteArray?) {
+        val config = aiConfig
+        loanJob?.cancel(); loanBusy = true; loanError = null
+        loanJob = scope.launch {
+            try {
+                if (!config.ready) throw AiException("Щоб читати скріншоти, підключи ШІ на його вкладці")
+                loanShot = withContext(Dispatchers.IO) {
+                    val jpeg = picture() ?: throw AiException("У буфері немає зображення")
+                    config.open().run { try { readLoan(jpeg, java.time.LocalDate.now()) } finally { close() } }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                loanError = e.message ?: e.javaClass.simpleName
+            }
+            loanBusy = false
+        }
+    }
     private var loanSub: Pair<String, SubRow>? = null
 
     /** The payment turned out to be a credit; the subscription goes away once the credit is saved. */

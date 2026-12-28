@@ -1,5 +1,10 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -24,11 +29,13 @@ import ua.monosync.common.BoardLook
 import ua.monosync.common.CardDebt
 import ua.monosync.common.LoanActions
 import ua.monosync.common.LoanForm
+import ua.monosync.common.LoanScan
 import ua.monosync.common.LoansBoard
 import ua.monosync.common.ReceiptAsk
 import ua.monosync.core.Currency
 import ua.monosync.core.Loan
 import ua.monosync.core.LoanHint
+import ua.monosync.core.LoanShot
 import ua.monosync.core.LoanState
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.cur
@@ -72,10 +79,12 @@ private fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) =
     }
 
 @Composable
-fun LoanDialog(loan: Loan, state: LoanState?, known: Boolean, accounts: List<AccountEntity>, onDismiss: () -> Unit, onSave: (Loan) -> Unit) = Sheet(onDismiss) {
+fun LoanDialog(loan: Loan, state: LoanState?, known: Boolean, accounts: List<AccountEntity>, ready: Boolean, read: (Uri, (Result<LoanShot>) -> Unit) -> Unit, onConnect: () -> Unit, onDismiss: () -> Unit, onSave: (Loan) -> Unit) = Sheet(onDismiss) {
+    var shot by remember { mutableStateOf<LoanShot?>(null) }
+    val photo = rememberPhotoSource(false, false) { uri, done -> read(uri) { r -> r.onSuccess { shot = it }; done(r.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }) } }
     Text(if (known) "Змінити кредит" else "Новий кредит", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 14.dp))
     val used = (accounts.filter { !it.hidden }.map { it.cur } + (Currency.byIso(loan.currency) ?: Currency.UAH)).distinct().sortedBy { it.ordinal }
-    LoanForm(loan, state, used, boardLook(), onRemove = if (known) ({ onSave(loan.copy(gone = true)); onDismiss() }) else null, onClose = onDismiss) { onSave(it); onDismiss() }
+    LoanForm(loan, state, used, boardLook(), scan = LoanScan(photo.busy, photo.error, ready, shot, photo.gallery, onConnect), onRemove = if (known) ({ onSave(loan.copy(gone = true)); onDismiss() }) else null, onClose = onDismiss) { onSave(it); onDismiss() }
 }
 
 /** [onPhoto] gets true for the camera and false for the gallery. */

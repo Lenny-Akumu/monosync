@@ -853,7 +853,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     loanFor?.let { l -> key(l.id) {
         val states by vm.loans.collectAsStateWithLifecycle()
         val now = states.first.firstOrNull { it.loan.id == l.id }
-        ua.monosync.ui.screens.LoanDialog(l, now, now != null, accounts, { loanFor = null; loanSub = null }) { saved -> vm.saveLoan(saved); loanSub?.let { vm.dismissSubscription(it) } }
+        val aiOk by androidx.compose.runtime.produceState(false) { value = vm.aiReady() }
+        ua.monosync.ui.screens.LoanDialog(l, now, now != null, accounts, aiOk, vm::readLoan, { loanFor = null; loanSub = null; go("ai") }, { loanFor = null; loanSub = null }) { saved -> vm.saveLoan(saved); loanSub?.let { vm.dismissSubscription(it) } }
     } }
     openAccount?.let { fresh -> key(fresh.id) {
         AccountDialog(

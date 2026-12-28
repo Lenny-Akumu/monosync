@@ -22,6 +22,7 @@ import ua.monosync.common.CardDebt
 import ua.monosync.common.LoanActions
 import ua.monosync.common.LoanForm
 import ua.monosync.common.BoardLook
+import ua.monosync.common.LoanScan
 import ua.monosync.common.LoansBoard
 import ua.monosync.core.Currency
 import ua.monosync.core.Loan
@@ -64,7 +65,11 @@ fun LoansScreen(state: AppState) {
 @Composable
 fun LoanDialog(state: AppState, loan: Loan) {
     val p = LocalPal.current
-    val close = { state.editingLoan = null }
+    val close = { state.closeLoan() }
+    val scan = LoanScan(
+        state.loanBusy, state.loanError, state.aiConfig.ready, state.loanShot,
+        { pickFile("Скріншот", "png", "jpg", "jpeg", "webp")?.let { f -> state.readLoan { photoJpeg(f.readBytes()) } } }, { close(); state.open(Screen.AI); state.aiSetup = true },
+    ) { state.readLoan { pasted()?.invoke()?.firstOrNull()?.photos?.firstOrNull() } }
     val now = remember(loan.id) { loanStates(state.db).firstOrNull { it.loan.id == loan.id } }
     val used = (state.cards.map { state.cur(it) } + (Currency.byIso(loan.currency) ?: Currency.UAH)).distinct().sortedBy { it.ordinal }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { close() }, contentAlignment = Alignment.Center) {
@@ -73,7 +78,7 @@ fun LoanDialog(state: AppState, loan: Loan) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             T(if (loan.id in state.db.loans) "Змінити кредит" else "Новий кредит", size = 20.sp, weight = FontWeight.Bold)
-            LoanForm(loan, now, used, boardLook(), onRemove = if (loan.id in state.db.loans) ({ state.saveLoan(loan.copy(gone = true)); close() }) else null, onClose = close) { state.saveLoan(it); close() }
+            LoanForm(loan, now, used, boardLook(), scan = scan, onRemove = if (loan.id in state.db.loans) ({ state.saveLoan(loan.copy(gone = true)); close() }) else null, onClose = close) { state.saveLoan(it); close() }
         }
     }
 }
