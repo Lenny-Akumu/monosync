@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.core.ai.Chat
 import ua.monosync.core.ai.ChatLine
 import ua.monosync.core.ai.Plan
 import ua.monosync.core.ai.Step
@@ -202,6 +203,11 @@ object Shots {
         }
         state.desk.lines = talk(Plan(listOf(coffee, limit), Plan.State.DONE)) + talk(Plan(listOf(coffee), Plan.State.NO)) + talk(Plan(listOf(Step(Step.Verb.DELETE, amount = 10_000, name = "Starbucks"))))
         state.setStyle(Style.CLASSIC); shot(state, File(out, "plan-states.png"))
+        val now = System.currentTimeMillis()
+        state.setAiKey("test")
+        state.desk.chats = listOf("Кава у Starbucks" to 0L, "Де я можу зекономити?" to 1L, "Постав ліміт на кафе" to 1L, "Чек із Сільпо" to 4L, "Скільки пішло на таксі" to 20L).mapIndexed { i, (t, d) -> Chat("shot-$i", t, now - d * 86_400_000L, emptyList()) }
+        for (style in Style.entries) { state.setStyle(style); shot(state, File(out, "${style.id}-chats.png")) }
+        state.desk.chats = emptyList(); state.setAiKey(""); state.setStyle(Style.CLASSIC)
         state.desk.lines = emptyList()
     }
 

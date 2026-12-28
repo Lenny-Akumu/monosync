@@ -45,7 +45,6 @@ interface ChatHost {
 class ChatDesk(private val scope: CoroutineScope, private val host: ChatHost) {
     var lines by mutableStateOf(listOf<ChatLine>())
     var chats by mutableStateOf(listOf<Chat>())
-        private set
     var id by mutableStateOf(newId())
         private set
     var draft by mutableStateOf("")
