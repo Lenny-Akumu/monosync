@@ -373,10 +373,10 @@ at "^(Receipt photo|Фото чека)$" || { echo "RECEIPT PHOTO MISSING"; exit
 echo "AI SMOKE PASSED"
 # The model inside the phone: a tiny one is downloaded, checked and asked.
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open ai; sleep 6; shot device-pick
-at "^(AI on the phone|ШІ на телефоні)$" || { adb shell input tap $(at "GPT, Gemini"); sleep 2; }
-adb shell input tap $(at "^(AI on the phone|ШІ на телефоні)$"); sleep 3; shot device-offer
-adb shell input tap $(at "^(Download, |Завантажити, )"); sleep 2
-adb shell input tap $(at "^(Download now|Завантажити зараз)$"); sleep 4; shot device-loading
+if p=$(seek "GPT, Gemini"); then adb shell input tap $p; sleep 2; fi
+adb shell input tap $(seek "^(AI on the phone|ШІ на телефоні)$" || echo 1 1); sleep 3; shot device-offer
+adb shell input tap $(seek "^(Download, |Завантажити, )" || echo 1 1); sleep 2
+p=$(at "^(Download now|Завантажити зараз)$") && adb shell input tap $p; sleep 4; shot device-loading
 for i in $(seq 24); do sleep 10; at "^(Runs on|Працює на)" && break; done
 shot device-ready; adb logcat -d | grep -E "monosync|litert|FATAL|WM-Worker" | tail -40
 at "^(Runs on|Працює на)" || { echo "DEVICE AI FAILED"; exit 1; }

@@ -153,7 +153,7 @@ fun AiScreen(
         SectionLabel("Сервіс")
         Group {
             // Servers on this device make no sense on a phone.
-            (if (picking) AI_PROVIDERS.filter { !it.local } else listOf(provider)).forEachIndexed { i, p ->
+            (if (picking) AI_PROVIDERS.filter { !it.local && (!it.device || ua.monosync.BuildConfig.SMOKE) } else listOf(provider)).forEachIndexed { i, p ->
                 if (i > 0) GroupDivider()
                 SettingRow(
                     null, p.title, if (p.device) PHONE_AI_PROMISE else if (!picking) "GPT, Gemini, Grok, DeepSeek та інші: натисни, щоб вибрати" else if (p.custom) "Будь-який сервіс, сумісний з OpenAI" else null,
