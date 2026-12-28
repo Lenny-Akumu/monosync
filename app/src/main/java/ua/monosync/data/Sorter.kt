@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import ua.monosync.core.ai.SortBook
 import ua.monosync.core.ai.SortTx
-import ua.monosync.core.ai.open
+import ua.monosync.ai.aiConfig
 import ua.monosync.core.sync.syncJson
 import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.Kind
