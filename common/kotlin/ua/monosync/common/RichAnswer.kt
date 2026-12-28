@@ -106,9 +106,14 @@ private fun ActionRow(p: Part.Buttons, look: AnswerLook, hands: Hands) = Disable
             ) { BasicText(hands.label(a), style = look.text(14, if (main) Accent.ink(look.accent) else look.ink, FontWeight.SemiBold).copy(textAlign = TextAlign.Center, lineHeight = 18.sp)) }
         }
     }
-    if (card != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(look.box).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    if (card != null) BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(look.box).padding(12.dp)) {
+        if (maxWidth < 320.dp) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            card(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(16.dp)))
+            buttons(Modifier.fillMaxWidth())
+        } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         card(Modifier.width(148.dp).height(94.dp).clip(RoundedCornerShape(16.dp)))
         Column(Modifier.weight(1f).widthIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons(Modifier.fillMaxWidth()) }
+        }
     } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons(Modifier) }
 }
 

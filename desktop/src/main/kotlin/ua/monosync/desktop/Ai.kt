@@ -180,7 +180,7 @@ private fun Chat(state: AppState, modifier: Modifier) {
     val hands = remember(state) {
         Hands(
             card = { name -> AppAction.find(state.cards + state.jars, name) { it.name }?.let { a -> { m -> MiniCard(state, a, m) } } },
-            label = { a -> if (a.verb == AppAction.Verb.BUDGET) "${tr(a.category!!)}: ${Money.formatShort(a.amount!!, a.currency ?: Currency.UAH)}" else tr(a.label) }, run = state::act,
+            label = { a -> if (a.verb == AppAction.Verb.BUDGET) "${tr("Ліміт")} · ${tr(a.category!!)}: ${Money.formatShort(a.amount!!, a.currency ?: Currency.UAH)}" else tr(a.label) }, run = state::act,
         )
     }
     LaunchedEffect(state.chatLines.size, state.chatBusy) { if (state.chatLines.isNotEmpty()) list.scrollToItem(state.chatLines.size) }

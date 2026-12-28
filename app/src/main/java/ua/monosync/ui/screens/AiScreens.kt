@@ -205,7 +205,7 @@ fun ChatScreen(provider: String, lines: List<MainViewModel.ChatLine>, busy: Bool
     val hands = remember(accounts) {
         Hands(
             card = { name -> AppAction.find(accounts.filter { !it.hidden }, name) { it.name }?.let { a -> { m -> MiniCard(a, accounts, m) { act(AppAction(AppAction.Verb.OPERATIONS, "", account = a.name)) } } } },
-            label = { a -> if (a.verb == AppAction.Verb.BUDGET) "${ua.monosync.i18n.tr(a.category!!)}: ${Money.formatShort(a.amount!!, a.currency ?: Currency.UAH)}" else ua.monosync.i18n.tr(a.label) },
+            label = { a -> if (a.verb == AppAction.Verb.BUDGET) "${ua.monosync.i18n.tr("Ліміт")} · ${ua.monosync.i18n.tr(a.category!!)}: ${Money.formatShort(a.amount!!, a.currency ?: Currency.UAH)}" else ua.monosync.i18n.tr(a.label) },
             run = { act(it) },
         )
     }
