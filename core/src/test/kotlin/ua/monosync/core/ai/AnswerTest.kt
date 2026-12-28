@@ -76,4 +76,28 @@ class AnswerTest {
         assertTrue("Сканувати код" in guide(Device.PHONE) && "Три панелі" !in guide(Device.PHONE))
         assertTrue("Три панелі" in guide(Device.PC) && "budgets" in guide(Device.PC))
     }
+
+    private fun chart(unit: String, vararg p: Pair<String, Double>, title: String = "Витрати у гривнях") =
+        "```chart\n{\"type\":\"bars\",\"title\":\"$title\",\"unit\":\"$unit\",\"items\":[${p.joinToString(",") { "{\"label\":\"${it.first}\",\"value\":${it.second}}" }}]}\n```"
+
+    @Test fun chartInsteadOfTheSameList() {
+        val uah = chart("₴", "Перекази" to 2380.32, "Підписки" to 532.05, "Розваги" to 354.0, "Інше" to 100.0)
+        val eur = chart("€", "Підписки" to 22.89, "Зв'язок" to 21.0, title = "Витрати в євро")
+        val parts = Answer.parse(
+            "Цього місяця ти витратив **3 366,37 ₴** та **74,86 €**.\n\n## Витрати в гривнях\n- Перекази: 2 380,32 ₴\n- **Підписки**: 532,05 ₴\n- Розваги — 354,00 ₴ (10%)\n- Без категорії: 100,00 ₴\n\n$uah\n" +
+                "## Витрати в євро\n$eur\n- Підписки: 22,89 €\n- Зв'язок: 21,00 €\n\nПора глянути підписки.",
+        )
+        assertEquals(listOf("Text", "Heading", "Chart", "Heading", "Chart", "Text"), parts.map { it::class.simpleName })
+        assertEquals(null, (parts[2] as Part.Chart).title); assertEquals(4, (parts[2] as Part.Chart).points.size)
+        val table = Answer.parse("| Що | Сума |\n|---|---|\n| Перекази | 2 380,32 ₴ |\n| Підписки | 532,05 ₴ |\n\n$uah")
+        assertEquals(1, table.size); assertEquals("Витрати у гривнях", (table[0] as Part.Chart).title)
+    }
+
+    @Test fun listsWithMoreThanTheChartStay() {
+        val c = chart("₴", "Кафе" to 650.0, "Таксі" to 300.0)
+        assertEquals(3, Answer.parse("- Кафе: 650 ₴, майже все в Aroma Kava\n- Таксі: 300 ₴\n$c").size)
+        assertEquals(3, Answer.parse("- Кафе: 650 ₴\n- Книги: 120 ₴\n$c").size)
+        assertEquals(3, Answer.parse("$c\n1. Постав ліміт на кафе\n2. Спробуй проїзний").size)
+        assertEquals(2, Answer.parse("| Що | Сума | Разів |\n|---|---|---|\n| Кафе | 650 ₴ | 9 |\n| Таксі | 300 ₴ | 2 |\n\n$c").size)
+    }
 }

@@ -71,8 +71,43 @@ object Answer {
             if (part is Part.Tip && last is Part.Tip) out[out.lastIndex] = Part.Tip(last.text + "\n" + part.text) else out += part
         }
         flush()
+        return tidy(out)
+    }
+
+    private val pair = Regex("""^(.{1,60}?)\s*[:—–-]\s+[−-]?(\d[\d\s\u00A0\u202F]*(?:[.,]\d{1,2})?)\s*[^\s\d]{0,4}(?:\s*\(\d+(?:[.,]\d+)?\s*%\))?[.;,]?$""")
+    private val amount = Regex("""^[−-]?(\d[\d\s\u00A0\u202F]*(?:[.,]\d{1,2})?)\s*[^\s\d]{0,4}$""")
+
+    /** Leaves out lists, tables and titles that say the same as the chart next to them. */
+    private fun tidy(parts: List<Part>): List<Part> {
+        val out = parts.toMutableList()
+        fun value(s: String?) = s?.filter { it.isDigit() || it in ".," }?.replace(',', '.')?.toDoubleOrNull()
+        fun same(values: List<Double?>, c: Part.Chart) = values.size > 1 && values.all { v -> v != null && c.points.any { abs(abs(it.value) - v) < 1 } }
+        fun repeats(from: Int, to: Int, c: Part.Chart): Boolean {
+            val run = out.subList(from, to)
+            (run.singleOrNull() as? Part.Table)?.let { t -> return t.head.size == 2 && same(t.rows.map { value(amount.find(plain(it[1]))?.groupValues?.get(1)) }, c) }
+            return run.all { it is Part.Item } && same(run.map { value(pair.find(plain((it as Part.Item).text))?.groupValues?.get(2)) }, c)
+        }
+        var i = 0
+        while (i < out.size) {
+            val c = out[i] as? Part.Chart
+            if (c == null) { i++; continue }
+            var from = i
+            while (from > 0 && out[from - 1] is Part.Item) from--
+            if (from == i && out.getOrNull(i - 1) is Part.Table) from--
+            if (from < i && repeats(from, i, c)) { out.subList(from, i).clear(); i = from }
+            var to = i + 1
+            while (out.getOrNull(to) is Part.Item) to++
+            if (to == i + 1 && out.getOrNull(to) is Part.Table) to++
+            if (to > i + 1 && repeats(i + 1, to, c)) out.subList(i + 1, to).clear()
+            val head = out.getOrNull(i - 1) as? Part.Heading
+            if (head != null && c.title != null && words(head.text) == words(c.title)) out[i] = c.copy(title = null)
+            i++
+        }
         return out
     }
+
+    private fun plain(s: String) = s.replace("**", "").replace("`", "").trim()
+    private fun words(s: String) = s.lowercase().split(Regex("""[^\p{L}\d]+""")).filter { it.length > 2 }.toSet()
 
     fun spans(text: String): List<Span> = buildList {
         var at = 0

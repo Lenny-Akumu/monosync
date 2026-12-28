@@ -302,7 +302,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
             {"type":"donut","title":"Куди пішли гроші","unit":"₴","items":[{"label":"Кафе","value":650}]}
             ```
             Types: "donut" for shares of a whole, "bars" for comparing up to 8 things, "line" for a trend over days or months, "progress" for spending against a limit (add "max" to every item), "stats" for 2 to 4 headline figures (value is a ready string, optional "note" such as "+7% до листопада").
-            Values are plain numbers from the tools, one currency per chart, labels are short and in the language of the answer. Do not repeat in text or a table what a chart already shows. Use at most two blocks, and none when one sentence is enough.
+            Values are plain numbers from the tools, one currency per chart, labels are short and in the language of the answer. A chart replaces the list: never write the same figures as a list or a table before or after it, go straight from the heading or the answer to the chart, and give a chart under a heading no title. With several currencies make one chart for each. Use at most two blocks, and none when one sentence is enough.
         """.trimIndent()
 
         val STATUS = AiTool("app_status", "How this app is set up right now: version, language, design, connected banks and services, last sync, errors. Use it for questions like \"is Drive connected?\" or \"why is there no sync?\".", schema())
