@@ -34,6 +34,7 @@ class DemoActivity : Activity() {
                 upsert(AccountEntity("b", "Біла", "b", "white", maskedPan = "444111******2048", balance = 312_400, confirmed = true, sortOrder = 1))
                 upsert(AccountEntity("c", "Долар", "c", "black", currency = 840, balance = 84_210, confirmed = true, sortOrder = 2))
                 upsert(AccountEntity("j", "Відпустка", "j", "jar", balance = 1_842_300, goal = 4_000_000, confirmed = true))
+                upsert(AccountEntity("j2", "Банка «Подарунки»", "j2", "jar", currency = 978, balance = 42_000, goal = 60_000, confirmed = true, sortOrder = 1))
             }
             repo.db.categories().run {
                 val all = all()
@@ -47,6 +48,16 @@ class DemoActivity : Activity() {
                     TransactionEntity(
                         monoId = "d$i", accountId = "a", time = now - i * 7 * 3600_000L, amount = sum, currency = 980, description = name, mcc = mcc,
                         kind = if (sum > 0) Kind.INCOME else Kind.EXPENSE, source = Source.API, syncState = SyncState.SKIPPED,
+                    ),
+                )
+            }
+            if (repo.db.transactions().byMonoId("m0") == null) listOf(
+                Triple("На картку Долар", "c", -100_000L), Triple("Поповнення «Відпустка»", "j", -250_000L),
+            ).forEachIndexed { i, (name, to, sum) ->
+                repo.db.transactions().insert(
+                    TransactionEntity(
+                        monoId = "m$i", accountId = "a", time = now - (i + 1) * 1800_000L, amount = sum, currency = 980, description = name, transferAccountId = to, kind = Kind.TRANSFER,
+                        operationAmount = if (to == "c") -2_050 else null, operationCurrency = if (to == "c") 840 else null, source = Source.API, syncState = SyncState.SKIPPED,
                     ),
                 )
             }

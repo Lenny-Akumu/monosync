@@ -140,6 +140,11 @@ fun CardThumb(a: Account, index: Int, modifier: Modifier, live: Boolean = false,
 }
 
 /** The phone's skins plus the PC gradients. */
+fun ownPicture(state: AppState, onSkin: (String) -> Unit) {
+    val f = pickFile("Фото або GIF", "jpg", "jpeg", "png", "webp", "gif") ?: return
+    runCatching { Pictures.add(f) }.onSuccess(onSkin).onFailure { state.message = (it as? AiException)?.message ?: "Не вдалося відкрити фото" }
+}
+
 @Composable
 fun SkinPicker(state: AppState, skin: String?, look: Int, onSkin: (String?) -> Unit, onLook: (Int) -> Unit) {
     val p = LocalPal.current
@@ -148,9 +153,7 @@ fun SkinPicker(state: AppState, skin: String?, look: Int, onSkin: (String?) -> U
     Head("Своє")
     FlowRowCompat {
         Swatch("Фото або GIF", Skins.isFile(skin), {
-            pickFile("Фото або GIF", "jpg", "jpeg", "png", "webp", "gif")?.let { f ->
-                runCatching { Pictures.add(f) }.onSuccess(onSkin).onFailure { state.message = (it as? AiException)?.message ?: "Не вдалося відкрити фото" }
-            }
+            ownPicture(state, onSkin)
         }) {
             if (Skins.isFile(skin)) CardSkin(skin)
             Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.align(Alignment.Center), tint = if (Skins.isFile(skin)) Color.White else p.ink)

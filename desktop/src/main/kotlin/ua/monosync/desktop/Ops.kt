@@ -279,10 +279,11 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
         val ym = YearMonth.from(state.day(t)); val from = state.monthStart(ym); val to = state.monthStart(ym.plusMonths(1))
         state.db.txs.filter { it.time in from until to && it.isOut && it.currency == t.currency && it.description == t.description }.sumOf { -it.amount }
     }
+    val other = state.account(t.transferId).takeIf { t.isTransfer && state.account(t.accountId) != null }
     val facts = buildList {
         if (t.isTransfer) {
-            state.account(t.accountId)?.let { a -> add(Fact(if (t.amount > 0) "На картку" else "З картки", a.name, Icons.Rounded.ChevronRight) { state.drill(OpsFilter(kind = "transfer"), a.id) }) }
-            state.account(t.transferId)?.let { o -> add(Fact(if (t.amount > 0) "З рахунку" else "На рахунок", o.name, Icons.Rounded.ChevronRight) { state.drill(OpsFilter(kind = "transfer"), o.id) }) }
+            // Both cards are drawn above when both are known.
+            if (other == null) state.account(t.accountId)?.let { a -> add(Fact(if (t.amount > 0) "На картку" else "З картки", a.name, Icons.Rounded.ChevronRight) { state.drill(OpsFilter(kind = "transfer"), a.id) }) }
         } else add(Fact("Категорія", state.category(t), if (picking) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore) { picking = !picking })
         t.balance?.let { add(Fact("Залишок після", Money.format(it, cur))) }
         if (t.isOut) add(Fact("Тут за місяць", Money.format(same, cur), Icons.Rounded.ChevronRight) { state.drill(OpsFilter.month(YearMonth.from(state.day(t)), "out", currency = t.currency, query = t.description)) })
@@ -292,6 +293,7 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
         add(Fact("Джерело", if (t.id.startsWith("demo")) "Демо-дані" else if (t.id.startsWith("imp:")) "Виписка з файлу" else if (t.id.startsWith("own:")) "Вручну" else "Monobank API"))
     }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (other != null) TransferPair(state, t, other)
         facts.chunked(columns).forEach { line ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 line.forEach { f ->

@@ -226,6 +226,7 @@ fun HomeScreen(
     onConfirmAccount: (AccountEntity) -> Unit,
     onOpenCard: (AccountEntity, String) -> Unit,
     onEditCard: (AccountEntity) -> Unit,
+    onJars: () -> Unit = {},
     onSetPrimary: (AccountEntity) -> Unit,
     onReorder: (List<String>) -> Unit,
     onOpenTx: (TransactionEntity) -> Unit,
@@ -242,7 +243,7 @@ fun HomeScreen(
 ) {
     val look = LocalLook.current
     var reorder by rememberSaveable { mutableStateOf(false) }
-    val actions = CardActions(onOpenCard, onEditCard, onSetPrimary, { reorder = true }, settings.primaryAccountId)
+    val actions = CardActions(onOpenCard, onEditCard, onSetPrimary, { reorder = true }, settings.primaryAccountId, onJars)
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     val catById = remember(categories) { categories.associateBy { it.id } }
@@ -657,7 +658,7 @@ internal fun JarsDropdown(jars: List<AccountEntity>, actions: CardActions, unfol
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = actions.jars, modifier = Modifier.padding(start = 54.dp, bottom = 6.dp)) { Text("Усі банки й цілі") }
         }
     }
 }
@@ -668,6 +669,7 @@ class CardActions(
     val primary: (AccountEntity) -> Unit,
     val reorder: () -> Unit,
     val primaryId: String?,
+    val jars: () -> Unit = {},
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -881,7 +883,7 @@ private fun HomeCards(style: String, cards: List<AccountEntity>, flows: Map<Stri
 private fun skinFg(acc: AccountEntity, fg: Color) = Skins.ink(acc.skin) ?: fg
 
 @Composable
-private fun CardFace(acc: AccountEntity, cards: List<AccountEntity>, shape: Shape, modifier: Modifier, content: @Composable BoxScope.(Color) -> Unit) {
+internal fun CardFace(acc: AccountEntity, cards: List<AccountEntity>, shape: Shape, modifier: Modifier, content: @Composable BoxScope.(Color) -> Unit) {
     val (bg, fg) = accentFor(acc, cards)
     val ink = skinFg(acc, fg)
     Box(modifier.clip(shape).background(bg)) {

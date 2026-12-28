@@ -1,6 +1,9 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,23 +18,24 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import ua.monosync.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
@@ -39,6 +43,7 @@ import ua.monosync.core.Plural
 import ua.monosync.core.Period
 import ua.monosync.data.AppSettings
 import ua.monosync.data.db.SubscriptionEntity
+import ua.monosync.data.db.TransactionEntity
 import ua.monosync.ui.Busy
 import ua.monosync.ui.components.Group
 import ua.monosync.ui.components.GroupDivider
@@ -48,6 +53,7 @@ import ua.monosync.ui.components.SettingRow
 import ua.monosync.ui.components.Uk
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -67,12 +73,7 @@ fun dueText(sub: SubscriptionEntity): String {
     }
 }
 
-/** Rough monthly cost, so weekly and yearly plans can be summed with monthly ones. */
-fun monthlyCost(sub: SubscriptionEntity): Long = when (Period.byName(sub.period)) {
-    Period.WEEKLY -> sub.amount * 52 / 12
-    Period.MONTHLY -> sub.amount
-    Period.YEARLY -> sub.amount / 12
-}
+fun monthlyCost(sub: SubscriptionEntity): Long = Period.byName(sub.period).monthly(sub.amount)
 
 @Composable
 fun SubscriptionsScreen(
@@ -85,28 +86,51 @@ fun SubscriptionsScreen(
     onRefresh: () -> Unit,
     onUpdate: (SubscriptionEntity) -> Unit,
     onDismiss: (SubscriptionEntity) -> Unit,
+    transactions: List<TransactionEntity> = emptyList(),
+    onAdd: (TransactionEntity) -> Unit = {},
 ) {
     var pickDays by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     val scheme = MaterialTheme.colorScheme
 
-    SubScreen("Підписки", onBack, busy) {
-        val totals = subscriptions.groupBy { it.currency }
-            .map { (c, l) -> Money.formatShort(l.sumOf { monthlyCost(it) }, Currency.byIso(c)) }
-        Surface(shape = RoundedCornerShape(28.dp), color = scheme.tertiaryContainer, contentColor = scheme.onTertiaryContainer) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("На підписки щомісяця", style = MaterialTheme.typography.labelLarge)
-                Text(
-                    if (totals.isEmpty()) "0 ₴" else totals.joinToString(" + "),
-                    style = MaterialTheme.typography.headlineMedium.merge(TextStyle(fontFeatureSettings = "tnum")),
-                )
-                val yearly = subscriptions.groupBy { it.currency }
-                    .map { (c, l) -> Money.formatShort(l.sumOf { monthlyCost(it) } * 12, Currency.byIso(c)) }
-                if (yearly.isNotEmpty()) Text("За рік: ${yearly.joinToString(" + ")}", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Знайдено: ${subscriptions.size}. Підписки визначаються за регулярними списаннями й відомими сервісами.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var shift by rememberSaveable { mutableStateOf(0) }
+    val month = YearMonth.now().plusMonths(shift.toLong())
+    var day by remember(shift) { mutableStateOf<LocalDate?>(null) }
+    val marks = remember(subscriptions, month) {
+        subscriptions.flatMap { s -> Period.byName(s.period).days(s.lastCharge, s.nextCharge, month, ZoneId.systemDefault()).map { it to s } }.groupBy({ it.first }, { it.second })
+    }
+
+    SubScreenWith({ BarWithAdd("Підписки", "Додати підписку", onBack, { adding = true }) }) {
+        if (busy is Busy.Working) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
+        fun by(v: (SubscriptionEntity) -> Long) = subscriptions.groupBy { Currency.byIso(it.currency) ?: Currency.UAH }.map { (c, l) -> c to l.sumOf(v) }.sortedBy { it.first.ordinal }
+            .map { (c, v) -> Money.formatShort(v, c) }.ifEmpty { listOf(Money.formatShort(0, Currency.UAH)) }
+        TwoPanes({
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Tile("На місяць", by { monthlyCost(it) })
+                    Tile("За рік", by { Period.byName(it.period).yearly(it.amount) })
+                }
+                SubsCalendar(month, marks, day, { m -> shift = ChronoUnit.MONTHS.between(YearMonth.now(), m).toInt() }) { day = if (day == it) null else it }
+            }
+        }) {
+            SectionLabel(day?.let { DateTimeFormatter.ofPattern("d MMMM", Uk).format(it) } ?: "Найближчі")
+            val list = day?.let { marks[it] } ?: subscriptions.sortedBy { it.nextCharge }
+            if (list.isEmpty()) Text(
+                "Поки нічого не знайдено. Підписки з'являться, коли накопичаться регулярні списання. Або додай сам кнопкою зверху.",
+                color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 8.dp),
+            ) else Group {
+                list.forEachIndexed { i, sub ->
+                    if (i > 0) GroupDivider()
+                    Row(Modifier.fillMaxWidth().clickable { editingId = sub.id }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        SubMark(sub.name, 44.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(sub.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(dueText(sub) + if (!sub.remind) " · без нагадування" else "", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 2)
+                        }
+                        Text(Money.formatShort(sub.amount, Currency.byIso(sub.currency)), style = bigNumber(18), maxLines = 1)
+                    }
+                }
             }
         }
 
@@ -130,40 +154,13 @@ fun SubscriptionsScreen(
             )
         }
 
-        SectionLabel("Активні")
-        if (subscriptions.isEmpty()) {
-            Text(
-                "Поки нічого не знайдено. Підписки з'являться, коли накопичаться регулярні списання. " +
-                    "Будь-яку операцію можна позначити як підписку вручну.",
-                color = scheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
-        } else {
-            Group {
-                subscriptions.forEachIndexed { i, sub ->
-                    if (i > 0) GroupDivider()
-                    SettingRow(
-                        Icons.Rounded.Subscriptions,
-                        sub.name,
-                        "${Period.byName(sub.period).title} · ${dueText(sub)}" + if (!sub.remind) " · без нагадування" else "",
-                        trailing = {
-                            Text(
-                                Money.format(sub.amount, Currency.byIso(sub.currency)),
-                                style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum")),
-                            )
-                        },
-                        onClick = { editingId = sub.id },
-                    )
-                }
-            }
-        }
         Spacer(Modifier.height(12.dp))
         Group {
             SettingRow(Icons.Rounded.Refresh, "Шукати підписки зараз", "Переглянути операції за останній рік", onClick = onRefresh)
         }
     }
 
+    if (adding) AddSubDialog(transactions, subscriptions.map { it.key }.toSet(), onAdd) { adding = false }
     if (pickDays) {
         SelectDialog(
             title = "Нагадувати за",

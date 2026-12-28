@@ -84,7 +84,7 @@ internal fun BudgetSetup(state: AppState, c: Currency) {
     val p = LocalPal.current
     val limits = state.budgets(c)
     val usual = remember(state.db, c) { state.usualSpending(c) }
-    val order = remember(c) { state.categories.sortedWith(compareByDescending<String> { limits[it] ?: 0 }.thenByDescending { usual[it] ?: 0 }) }
+    val order = remember(c) { state.categories.sortedWith(compareByDescending<String> { limits[it] ?: 0L }.thenByDescending { usual[it] ?: 0L }) }
     val names = order + (state.categories + limits.keys).distinct().filter { it !in order }
     val top = maxOf(limits.values.maxOrNull() ?: 0, usual.values.maxOrNull() ?: 0)
     var scale by remember(c) { mutableStateOf(Budgets.scale(top)) }

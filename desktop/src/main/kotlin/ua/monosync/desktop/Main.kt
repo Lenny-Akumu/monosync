@@ -64,6 +64,7 @@ fun App(state: AppState) {
                 }
                 state.editing?.let { e -> state.account(e.id)?.let { CardEditor(state, it) } }
                 state.editingSub?.let { SubDialog(state, it) }
+                if (state.addSub) AddSubDialog(state)
                 if (state.askPeriod) PeriodDialog(state)
                 state.pairing?.let { PairDialog(state, it) }
                 state.draft?.let { FormSheet(state, it) }

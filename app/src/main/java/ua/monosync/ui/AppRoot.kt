@@ -105,7 +105,10 @@ import ua.monosync.ui.screens.AccountsScreen
 import ua.monosync.ui.screens.AnalyticsScreen
 import ua.monosync.ui.screens.BudgetsScreen
 import ua.monosync.ui.screens.CategoriesScreen
+import ua.monosync.data.db.isJar
 import ua.monosync.ui.screens.HomeScreen
+import ua.monosync.ui.screens.JarsScreen
+import ua.monosync.ui.screens.otherSide
 import ua.monosync.ui.screens.LogScreen
 import ua.monosync.ui.screens.MonoScreen
 import ua.monosync.ui.screens.NotionScreen
@@ -184,7 +187,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 when (deepLink.what) {
                     "add", "receipt" -> { scanNew = deepLink.what == "receipt"; openTxId = null; newTxAt = System.currentTimeMillis() }
                     "chat" -> nav.navigate(if (vm.aiReady()) "chat" else "ai") { launchSingleTop = true }
-                    "ai", "categories", "pc", "budgets" -> nav.navigate(deepLink.what) { launchSingleTop = true }
+                    "ai", "categories", "pc", "budgets", "accounts", "jars", "subscriptions" -> nav.navigate(deepLink.what) { launchSingleTop = true }
                 }
                 onDeepLinkHandled()
             }
@@ -301,6 +304,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onConfirmAccount = { openAccountId = it.id },
                     onOpenCard = { acc, tab -> go("account/${android.net.Uri.encode(acc.id)}?tab=$tab") },
                     onEditCard = { openAccountId = it.id },
+                    onJars = { go("jars") },
                     onSetPrimary = { vm.setPrimary(it.id) },
                     onReorder = { vm.reorderAccounts(it) },
                     onOpenTx = { openTxId = it.id },
@@ -398,7 +402,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     settings = settings,
                     listenerEnabled = listener,
                     monoConnected = monoToken != null,
-                    accountsCount = accounts.size,
+                    accountsCount = accounts.count { !it.isJar },
                     contentPadding = padding,
                     onGrantListener = grantListener,
                     onMono = { go("banks") },
@@ -406,6 +410,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onAi = { go("ai") },
                     aiConnected = settings.aiConfig(aiKeys).ready,
                     onAccounts = { go("accounts") },
+                    onJars = { go("jars") },
+                    jarsCount = accounts.count { it.isJar && !it.hidden },
                     onCategories = { go("categories") },
                     onLog = { go("log") },
                     onPc = { go("pc") },
@@ -484,7 +490,11 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 )
             }
             composable("accounts") {
-                AccountsScreen(settings, accounts, onBack = { nav.popBackStack() }, onOpen = { openAccountId = it.id }, onAddCash = { cashFor = "" })
+                AccountsScreen(settings, accounts, onBack = { nav.popBackStack() }, onOpen = { openAccountId = it.id }, onAddCash = { cashFor = "" }, onBank = { go("banks") }, onOrder = { vm.reorderAccounts(it) })
+            }
+            composable("jars") {
+                val halfYear by vm.halfYear.collectAsStateWithLifecycle()
+                JarsScreen(accounts, halfYear, onBack = { nav.popBackStack() }, onOpen = { go("account/${android.net.Uri.encode(it.id)}") })
             }
             composable(
                 "budgets?cur={cur}&fill={fill}",
@@ -617,6 +627,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onRefresh = { vm.refreshSubscriptions() },
                     onUpdate = { vm.updateSubscription(it) },
                     onDismiss = { vm.dismissSubscription(it) },
+                    transactions = recent,
+                    onAdd = { vm.markAsSubscription(it) },
                 )
             }
             composable("log") {
@@ -651,6 +663,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     openTx?.let { tx -> key(tx.id) {
         TransactionSheet(
             initial = tx,
+            otherAmount = remember(tx, recent) { otherSide(tx, accounts, recent) },
             isNew = false,
             accounts = accounts,
             categories = categories,

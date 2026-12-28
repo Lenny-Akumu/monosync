@@ -518,6 +518,8 @@ class Repository(
         val transfer = out.copy(
             kind = Kind.TRANSFER,
             transferAccountId = inc.accountId,
+            operationAmount = if (inc.currency != out.currency) -abs(inc.amount) else out.operationAmount,
+            operationCurrency = if (inc.currency != out.currency) inc.currency else out.operationCurrency,
             description = description,
             categoryId = null,
             syncState = if (out.syncState == SyncState.SKIPPED && inc.syncState == SyncState.SKIPPED) SyncState.SKIPPED else SyncState.PENDING,

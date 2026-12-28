@@ -13,6 +13,7 @@ object Demo {
             Account("demo-plat", "Platinum", 980, 120000, 0, "537541******3302", "platinum", order = 3, hidden = true),
             Account("demo-jar1", "На відпустку", 980, 352300, isJar = true, goal = 1000000, order = 0),
             Account("demo-jar2", "Подушка", 980, 1840000, isJar = true, goal = 5000000, order = 1),
+            Account("demo-jar3", "Подарунки", 978, 42000, isJar = true, goal = 60000, order = 2),
         )
         val r = Random(7)
         val zone = ZoneId.systemDefault()
@@ -36,6 +37,13 @@ object Demo {
             if (d.dayOfMonth == 12) txs += Tx("demo-${n++}", "demo-black", at(d, 9, 0), "Netflix", 4899, -29900)
             if (d.dayOfMonth == 19) txs += Tx("demo-${n++}", "demo-eur", at(d, 9, 30), "Spotify", 4899, -599, 978)
             if (d.dayOfMonth == 23) txs += Tx("demo-${n++}", "demo-white", at(d, 8, 0), "YouTube Premium", 4899, -16900)
+            if (d.dayOfMonth == 9) txs += Tx("demo-${n++}", "demo-black", at(d, 7, 0), "iCloud+", 4899, -9900)
+            if (d.dayOfMonth == 6) txs += Tx("demo-${n++}", "demo-black", at(d, 12, 0), "Поповнення «Подушка»", 4829, -300000, kind = "transfer", transferId = "demo-jar2")
+            if (d.dayOfMonth == 7) txs += Tx("demo-${n++}", "demo-black", at(d, 12, 0), "Поповнення «На відпустку»", 4829, -120000, kind = "transfer", transferId = "demo-jar1")
+            if (back == 1) {
+                txs += Tx("demo-${n++}", "demo-black", at(d, 17, 33), "На картку Євро", 4829, -100000, kind = "transfer", transferId = "demo-eur")
+                txs += Tx("demo-${n++}", "demo-eur", at(d, 17, 33), "З картки Чорна", 4829, 2050, 978, kind = "transfer", transferId = "demo-black")
+            }
             if (d.dayOfMonth == 15) txs += Tx("demo-${n++}", "demo-black", at(d, 18, 5), "Переказ від Олега", 4829, 120000)
         }
         return Db(accounts, txs.sortedByDescending { it.time })

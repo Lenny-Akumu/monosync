@@ -98,6 +98,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             pairing != null -> pairing = null
             askPeriod -> askPeriod = false
             editingSub != null -> editingSub = null
+            addSub -> addSub = false
             editing != null -> editing = null
             draft != null -> draft = null
             else -> past.removeLastOrNull()?.let { next.addLast(spot); show(it) }
@@ -106,7 +107,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun goForward() {
         track(spot)
-        if (askCash != null || pairing != null || askPeriod || editingSub != null || editing != null || draft != null) return
+        if (askCash != null || pairing != null || askPeriod || editingSub != null || addSub || editing != null || draft != null) return
         next.removeLastOrNull()?.let { past.addLast(spot); show(it) }
     }
 
@@ -280,6 +281,15 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun toggleSub(t: Tx) = updateDb { d -> SubscriptionDetector.key(t.description).let { k -> d.copy(subs = if (k in d.subs) d.subs - k else d.subs + k) } }
 
     var editingSub by mutableStateOf<SubRow?>(null)
+    var addSub by mutableStateOf(false)
+    var cardOn by mutableStateOf<String?>(null)
+
+    /** Counts the merchant as a subscription, bringing it back when it was hidden. */
+    fun markSub(t: Tx) {
+        val k = SubscriptionDetector.key(t.description)
+        val r = subRows(db).firstOrNull { it.hidden && it.found.key == k }
+        if (r != null) saveSub(r) else if (k !in db.subs) toggleSub(t)
+    }
 
     fun saveSub(r: SubRow, name: String = r.shown.name, amount: Long = r.shown.amountMinor, period: ua.monosync.core.Period = r.shown.period, hidden: Boolean = false) = updateDb { d ->
         val f = r.found
@@ -699,6 +709,15 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     fun monthStart(ym: java.time.YearMonth = java.time.YearMonth.now()) = ym.atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /** What the other side of a move between own cards got or gave, in its own currency. */
+    fun otherSide(t: Tx): Long? {
+        val o = account(t.transferId) ?: return null
+        db.txs.filter { it.accountId == o.id && it.transferId == t.accountId && it.isTransfer && (it.amount > 0) != (t.amount > 0) && kotlin.math.abs(it.time - t.time) <= 10 * 60_000L }
+            .minByOrNull { kotlin.math.abs(it.time - t.time) }?.let { return it.amount }
+        if (o.currency == t.currency) return -t.amount
+        return t.opAmount?.takeIf { t.opCurrency == o.currency }?.let { if (t.amount > 0) -kotlin.math.abs(it) else kotlin.math.abs(it) }
+    }
 
     fun spentIn(ym: java.time.YearMonth, currency: Int = 980): Long {
         val a = monthStart(ym); val b = monthStart(ym.plusMonths(1))

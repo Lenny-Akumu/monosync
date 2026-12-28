@@ -92,9 +92,12 @@ fun SubScreenBar(title: String, onBack: () -> Unit, busy: Busy = Busy.Idle) {
 }
 
 @Composable
-fun SubScreen(title: String, onBack: () -> Unit, busy: Busy = Busy.Idle, content: @Composable ColumnScope.() -> Unit) {
+fun SubScreen(title: String, onBack: () -> Unit, busy: Busy = Busy.Idle, content: @Composable ColumnScope.() -> Unit) = SubScreenWith({ SubScreenBar(title, onBack, busy) }, content)
+
+@Composable
+fun SubScreenWith(bar: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        SubScreenBar(title, onBack, busy)
+        bar()
         Column(
             Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),

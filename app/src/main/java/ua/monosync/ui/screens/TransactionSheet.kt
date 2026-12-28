@@ -112,6 +112,7 @@ fun TransactionSheet(
     onReceipt: (Uri, (Result<Receipt>) -> Unit) -> Unit = { _, _ -> },
     scan: Boolean = false,
     onAddCash: (Map<Currency, Long>, (String) -> Unit) -> Unit = { _, _ -> },
+    otherAmount: Long? = null,
 ) {
     var addCash by rememberSaveable { mutableStateOf(false) }
     var receipt by rememberSaveable { mutableStateOf(initial.receipt) }
@@ -167,7 +168,17 @@ fun TransactionSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            IconBadge(
+            val other = accounts.firstOrNull { it.id == transferId }
+            if (kind == Kind.TRANSFER && !isNew && account != null && other != null) {
+                val mine = amountMinor?.let { if (incoming) it else -it }
+                val far = when {
+                    mine == initial.amount && other.id == initial.transferAccountId && account.id == initial.accountId -> otherAmount
+                    other.currency == account.currency -> mine?.unaryMinus()
+                    else -> null
+                }
+                if (incoming) TransferCards(accounts, other, account, far, mine, { pickTransfer = true }, { pickAccount = true })
+                else TransferCards(accounts, account, other, mine, far, { pickAccount = true }, { pickTransfer = true })
+            } else IconBadge(
                 iconFor(initial.copy(kind = kind), category),
                 if (kind == Kind.INCOME) scheme.tertiaryContainer else scheme.secondaryContainer,
                 if (kind == Kind.INCOME) scheme.onTertiaryContainer else scheme.onSecondaryContainer,

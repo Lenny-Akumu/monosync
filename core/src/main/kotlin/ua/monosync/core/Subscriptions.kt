@@ -23,6 +23,27 @@ enum class Period(val days: Int, val title: String) {
         }.toInstant().toEpochMilli()
     }
 
+    fun monthly(amount: Long): Long = when (this) {
+        WEEKLY -> amount * 52 / 12
+        MONTHLY -> amount
+        YEARLY -> amount / 12
+    }
+
+    fun yearly(amount: Long): Long = when (this) {
+        WEEKLY -> amount * 52
+        MONTHLY -> amount * 12
+        YEARLY -> amount
+    }
+
+    /** Days of [month] with a charge: the last one made and all the expected ones. */
+    fun days(last: Long, next: Long, month: YearMonth, zone: ZoneId): List<LocalDate> {
+        fun day(t: Long) = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
+        val start = day(next)
+        val coming = generateSequence(0L) { it + 1 }.map { i -> when (this) { WEEKLY -> start.plusWeeks(i); MONTHLY -> start.plusMonths(i); YEARLY -> start.plusYears(i) } }
+            .takeWhile { it <= month.atEndOfMonth() }.filter { it >= month.atDay(1) }.toList()
+        return (listOf(day(last)).filter { YearMonth.from(it) == month && it < start } + coming).distinct()
+    }
+
     internal val unit: Double get() = when (this) {
         WEEKLY -> 7.0
         MONTHLY -> 30.44

@@ -126,11 +126,8 @@ private fun Month(state: AppState, s: Stats, modifier: Modifier) {
     val now = LocalDate.now()
     val elapsed = if (s.month == YearMonth.from(now)) now.dayOfMonth else s.month.lengthOfMonth()
     Panel(modifier, padding = 24.dp) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).tap("Операції") { state.drill(OpsFilter.month(s.month, "out", null, s.currency.iso)) }) {
-                T("Витрачено за ${monthName(s.month).lowercase()}", color = p.sub)
-                T(Money.formatShort(rolled(s.spent), s.currency), size = 48.sp, weight = FontWeight.Black)
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            T("Витрачено за ${monthName(s.month).lowercase()}", color = p.sub, modifier = Modifier.weight(1f))
             if (s.prevSpent > 0) {
                 val d = ((s.spent - s.prevSpent) * 100.0 / s.prevSpent).roundToInt()
                 val c = if (d > 0) p.bad else p.good
@@ -141,7 +138,8 @@ private fun Month(state: AppState, s: Stats, modifier: Modifier) {
             }
             Box(Modifier.padding(start = 8.dp).size(32.dp).clip(CircleShape).tap("Динаміка") { state.analyticsTab = 2 }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.ChevronRight, null, tint = p.sub) }
         }
-        Spacer(Modifier.height(10.dp))
+        T(Money.formatShort(rolled(s.spent), s.currency), size = 46.sp, weight = FontWeight.Black, modifier = Modifier.clip(RoundedCornerShape(14.dp)).tap("Операції") { state.drill(OpsFilter.month(s.month, "out", null, s.currency.iso)) })
+        Spacer(Modifier.height(6.dp))
         Cumulative(s, elapsed, Modifier.weight(1f)) { d -> s.month.atDay(d).let { state.drill(OpsFilter("out", null, it, it, currency = s.currency.iso)) } }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) { listOf(1, 8, 15, 22, s.month.lengthOfMonth()).forEach { T("$it", color = p.sub, size = 11.sp) } }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

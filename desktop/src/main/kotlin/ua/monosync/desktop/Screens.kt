@@ -124,47 +124,6 @@ fun FlowRowCompat(modifier: Modifier = Modifier, content: @Composable () -> Unit
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 
-// ---------- cards management ----------
-
-@Composable
-fun CardsScreen(state: AppState) {
-    val p = LocalPal.current
-    Column(Modifier.fillMaxSize()) {
-        Header("Картки", "Затисни крапки й перетягни картку, щоб змінити порядок. Правий клік — меню.") {
-            Btn("Додати готівку", { state.askCash = "" }, icon = Icons.Rounded.Payments)
-        }
-        val cards = state.cards
-        if (cards.isEmpty()) { Empty(state); return }
-        val primary = state.homeCards.firstOrNull()?.id
-        Box(Modifier.verticalScroll(rememberScrollState())) {
-            DragColumn(cards, { it.id }, { a, to -> state.moveCardTo(a.id, to) }, gap = 12.dp) { i, a, lifted, handle ->
-                Panel(Modifier.fillMaxWidth().height(112.dp).shadow(if (lifted) 14.dp else 0.dp, RoundedCornerShape(p.radius.dp)), padding = 14.dp) {
-                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Box(handle.fillMaxHeight().width(40.dp).pointerHoverIcon(PointerIcon.Hand), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.DragIndicator, tr("Перетягнути"), tint = if (lifted) p.ink else p.sub)
-                        }
-                        CardThumb(a, i, Modifier.size(104.dp, 66.dp).clip(RoundedCornerShape(12.dp)), live = true) {
-                            T(state.cur(a).code, color = Skins.ink(a.skin) ?: Color.White, size = 12.sp, weight = FontWeight.Bold, modifier = Modifier.padding(10.dp))
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                T(a.name, size = 17.sp, weight = FontWeight.Bold)
-                                if (a.id == primary) Tag("Основна")
-                                if (a.hidden) Tag("Схована")
-                            }
-                            T(Money.format(a.available(), state.cur(a)) + (a.maskedPan?.let { "  ·  •••• " + it.takeLast(4) } ?: ""), color = p.sub, size = 13.sp)
-                            creditSplit(state, a)?.let { T(it, color = p.sub, size = 12.sp) }
-                        }
-                        IconBtn(if (a.hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (a.hidden) "Показувати на головній" else "Сховати з головної", { state.toggleHidden(a.id) })
-                        if (a.isCash) Btn("Уточнити залишок", { state.askCash = a.id }, icon = Icons.Rounded.Payments)
-                        Btn("Редагувати", { state.editing = a }, icon = Icons.Rounded.Edit)
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun Tag(text: String) {
     val p = LocalPal.current
@@ -259,50 +218,6 @@ fun CategoryBars(state: AppState, ym: YearMonth, limit: Int = 6) {
 }
 
 @Composable
-fun SubsScreen(state: AppState) {
-    val p = LocalPal.current
-    val rows = remember(state.db) { subRows(state.db) }
-    val hidden = rows.filter { it.hidden }
-    var showHidden by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        Header("Підписки", "Знайдено автоматично за повторними списаннями. Правий клік — редагувати") {
-            if (hidden.isNotEmpty()) Chip("Приховані: ${hidden.size}", showHidden) { showHidden = !showHidden }
-        }
-        if (rows.size == hidden.size) T("Підписок поки не знайдено", color = p.sub)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(rows.filter { !it.hidden } + if (showHidden) hidden else emptyList(), key = { it.found.key }) { r -> SubItem(state, r) }
-        }
-    }
-}
-
-@Composable
-private fun SubItem(state: AppState, r: SubRow) {
-    val p = LocalPal.current
-    val s = r.shown
-    val ops = { state.drill(OpsFilter("out", query = r.found.name)) }
-    ContextMenuArea(items = {
-        if (r.hidden) listOf(ContextMenuItem(tr("Повернути")) { state.saveSub(r) }, ContextMenuItem(tr("Показати операції"), ops))
-        else listOf(
-            ContextMenuItem(tr("Редагувати")) { state.editingSub = r },
-            ContextMenuItem(tr("Показати операції"), ops),
-            ContextMenuItem(tr("Це не підписка")) { state.hideSub(r) },
-        )
-    }) {
-        Panel(Modifier.fillMaxWidth().alpha(if (r.hidden) 0.55f else 1f).tap(onClick = ops), padding = 16.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    T(s.name, weight = FontWeight.SemiBold, size = 16.sp)
-                    val due = java.time.Instant.ofEpochMilli(s.nextCharge).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                    val date = java.time.format.DateTimeFormatter.ofPattern("d MMMM", I18n.locale).format(due)
-                    T(if (due < java.time.LocalDate.now()) "${tr(s.period.title)} · мало списатись $date" else "${tr(s.period.title)} · наступне $date", color = p.sub, size = 13.sp)
-                }
-                T(Money.format(-s.amountMinor, ua.monosync.core.Currency.byIso(s.currencyIso)), weight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-@Composable
 fun SubDialog(state: AppState, r: SubRow) {
     val p = LocalPal.current
     val s = r.shown
@@ -330,18 +245,6 @@ fun SubDialog(state: AppState, r: SubRow) {
                 Btn("Скасувати", close)
                 Btn("Це не підписка", { state.hideSub(r); close() })
             }
-        }
-    }
-}
-
-@Composable
-fun JarsScreen(state: AppState) {
-    val p = LocalPal.current
-    Column(Modifier.fillMaxSize()) {
-        Header("Банки", "Накопичувальні банки Monobank")
-        if (state.jars.isEmpty()) T("Банок поки немає", color = p.sub)
-        FlowRowCompat {
-            state.jars.forEach { j -> Panel(Modifier.width(300.dp).tap(lift = true) { state.drill(OpsFilter(query = j.name)) }) { JarBody(state, j) } }
         }
     }
 }

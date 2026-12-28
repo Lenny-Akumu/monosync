@@ -71,60 +71,6 @@ import ua.monosync.ui.components.dateTimeOf
 import ua.monosync.ui.components.iconForGroup
 
 @Composable
-fun AccountsScreen(
-    settings: AppSettings,
-    accounts: List<AccountEntity>,
-    onBack: () -> Unit,
-    onOpen: (AccountEntity) -> Unit,
-    onAddCash: () -> Unit,
-) {
-    SubScreen("Картки й рахунки", onBack) {
-        Hint("Картки й банки знаходяться самі: зі сповіщень або з Monobank API. Нову картку треба підтвердити один раз, і для неї можна вибрати рахунок у Notion.")
-        Group {
-            SettingRow(Icons.Rounded.Payments, "Додати готівку", "Окрема картка для кожної валюти", onClick = onAddCash)
-        }
-        val groups = listOf(
-            "Активні" to accounts.filter { it.confirmed && !it.hidden },
-            "Очікують підтвердження" to accounts.filter { !it.confirmed && !it.hidden },
-            "Приховані" to accounts.filter { it.hidden },
-        )
-        groups.forEach { (title, list) ->
-            if (list.isEmpty()) return@forEach
-            SectionLabel(title)
-            Group {
-                list.forEachIndexed { i, acc ->
-                    if (i > 0) GroupDivider()
-                    val notionName = settings.notionAccounts.firstOrNull { it.id == acc.notionAccountId }?.name
-                    SettingRow(
-                        when {
-                            acc.id == settings.primaryAccountId -> Icons.Rounded.Star
-                            acc.hidden -> Icons.Rounded.VisibilityOff
-                            !acc.confirmed -> Icons.Rounded.HelpOutline
-                            acc.isCash -> Icons.Rounded.Payments
-                            acc.isJar -> Icons.Rounded.Savings
-                            else -> Icons.Rounded.CreditCard
-                        },
-                        acc.name,
-                        listOfNotNull(
-                            acc.cur.code,
-                            acc.available?.let { Money.format(it, acc.cur) },
-                            acc.maskedPan?.let { "•• " + it.takeLast(4) },
-                            if (acc.isCash) "вручну" else if (acc.fromApi) "API" else "сповіщення",
-                            notionName?.let { "Notion: $it" },
-                        ).joinToString(" · "),
-                        onClick = { onOpen(acc) },
-                    )
-                }
-            }
-        }
-        if (accounts.isEmpty()) {
-            Spacer(Modifier.height(24.dp))
-            Text("Поки порожньо. Зроби будь-яку операцію в Mono або підключи токен API.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
 fun CategoriesScreen(
     categories: List<CategoryEntity>,
     rules: List<RuleEntity>,

@@ -83,6 +83,7 @@ object Shots {
         state.openTx(t); shot(state, File(out, "receipt.png"))
         opsCheck(state, out, t)
         budgetCheck(state, out)
+        pagesCheck(state, out)
         state.draft = t; shot(state, File(out, "form.png"))
         state.drill(OpsFilter.month(java.time.YearMonth.now(), "out", "Продукти")); state.toggleSection("accounts"); shot(state, File(out, "drill.png"))
         state.toggleSide(false); state.updatePrefs { it.copy(snow = true) }; state.setMode(Mode.DARK)
@@ -208,6 +209,26 @@ object Shots {
         println("BUDGET OK")
     }
 
+    /** Cards, jars and subscriptions in every design, and a move between own cards opened in the list. */
+    private fun pagesCheck(state: AppState, out: File) {
+        val keep = state.prefs
+        val move = state.db.txs.first { it.transferId == "demo-eur" }
+        check(state.otherSide(move) == 2050L) { "other side is ${state.otherSide(move)}" }
+        fun all(n: String, w: Int = 1440, h: Int = 900) {
+            state.open(Screen.CARDS); shot(state, File(out, "p-cards-$n.png"), w, h)
+            state.open(Screen.JARS); shot(state, File(out, "p-jars-$n.png"), w, h)
+            state.open(Screen.SUBS); shot(state, File(out, "p-subs-$n.png"), w, h)
+            state.openTx(move); shot(state, File(out, "p-move-$n.png"), w, h)
+        }
+        for (s in Style.entries) { state.setStyle(s); all(s.id) }
+        state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }
+        all("wide", 1890, 1018); all("small", 1000, 680)
+        state.openTx(state.db.txs.first { it.transferId == "demo-jar2" }); shot(state, File(out, "p-move-jar.png"), 1890, 1018)
+        state.open(Screen.SUBS); state.addSub = true; shot(state, File(out, "p-subs-add.png")); state.addSub = false
+        state.updatePrefs { keep }; state.open(Screen.OPS); state.open(Screen.HOME)
+        println("PAGES OK")
+    }
+
     /** Pulls the first card by its handle below the second one. */
     private fun dragCheck(state: AppState, f: File) {
         val before = state.cards.map { it.id }
@@ -217,10 +238,10 @@ object Shots {
             fun mouse(type: PointerEventType, y: Float) { scene.sendPointerEvent(type, Offset(310f, y), timeMillis = t / 1_000_000, buttons = PointerButtons(isPrimaryPressed = type != PointerEventType.Release), button = PointerButton.Primary.takeIf { type != PointerEventType.Move }); frames(1) }
             frames(20)
             mouse(PointerEventType.Press, 161f)
-            for (y in 171..291 step 10) mouse(PointerEventType.Move, y.toFloat())
+            for (y in 171..251 step 10) mouse(PointerEventType.Move, y.toFloat())
             frames(12)
             f.writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
-            mouse(PointerEventType.Release, 291f)
+            mouse(PointerEventType.Release, 251f)
             frames(40)
         }
         val after = state.cards.map { it.id }

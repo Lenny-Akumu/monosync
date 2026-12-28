@@ -168,6 +168,25 @@ a, b = (re.findall(r'text="([^"]*₴)"', open(f).read()) for f in sys.argv[1:])
 sys.exit(a == b)
 PY
 echo "BUDGETS OK"
+# Cards, jars, subscriptions and a transfer between own cards.
+adb shell am start -W -n $ACT --es open accounts; sleep 4; shot cards
+at "^Долар США$|^Долар$" || { echo "CARDS PAGE MISSING"; exit 1; }
+adb shell am start -W -n $ACT --es open jars; sleep 4; shot jars
+at "^Відкладено$" || { echo "JARS PAGE MISSING"; exit 1; }
+adb shell am start -W -n $ACT --es open subscriptions; sleep 4; shot subs
+at "^На місяць$" || { echo "SUBS PAGE MISSING"; exit 1; }
+adb shell input tap $(at "^Додати підписку$"); sleep 3; shot subs-add
+at "^Вибери витрату, яка повторюється$" || { echo "SUB PICKER MISSING"; exit 1; }
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 7
+adb shell input tap $(at "^Операції$"); sleep 3
+adb shell input tap $(seek "^На картку Долар$"); sleep 3; shot move
+at "^Зараховано$" && at "^1 . = 48,78 ₴$" || { echo "TRANSFER CARDS MISSING"; exit 1; }
+for look in classic bento glass; do
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $look --es cash tiles --ez token true; sleep 9
+  for page in accounts jars subscriptions; do adb shell am start -W -n $ACT --es open $page; sleep 4; shot $look-$page; done
+  timeout 20 adb shell pidof $PKG || { echo "PAGES CRASHED: $look"; adb logcat -b crash -d | tail -80; exit 1; }
+done
+echo "PAGES OK"
 # Cash account: opened with 1 250, an ATM withdrawal adds 500.
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez box true; sleep 10
 shot cash-home
