@@ -96,6 +96,7 @@ import ua.monosync.core.ai.aiProvider
 import ua.monosync.ui.screens.AiScreen
 import ua.monosync.ui.screens.BanksScreen
 import ua.monosync.ui.screens.ChatScreen
+import ua.monosync.core.ai.AppAction
 import ua.monosync.ui.screens.UaBankScreen
 import androidx.lifecycle.repeatOnLifecycle
 import ua.monosync.ui.screens.AddBankAppDialog
@@ -163,6 +164,10 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     var scanNew by rememberSaveable { mutableStateOf(false) }
     var pickNew by rememberSaveable { mutableStateOf(false) }
     var asked by rememberSaveable { mutableStateOf(false) }
+    var askPhoto by rememberSaveable { mutableStateOf(false) }
+    /** What a button in the chat wants to fill in or to find. */
+    var newTxFrom by remember { mutableStateOf<AppAction?>(null) }
+    var findOps by remember { mutableStateOf<AppAction?>(null) }
     var loanFor by remember { mutableStateOf<ua.monosync.core.Loan?>(null) }
     fun newLoan(title: String = "", payment: Long = 0, currency: Int = 980, first: Long = java.time.LocalDate.now().plusMonths(1).toEpochDay(), parts: Boolean = true) {
         val key = ua.monosync.core.SubscriptionDetector.key(title)
@@ -206,7 +211,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             is DeepLink.Ask -> { 
                 vm.setAiKey("claude", "smoke")
                 if (deepLink.question == "receipt") vm.smokeReceipt { openTxId = it }
-                else { vm.askAi(deepLink.question); nav.navigate("chat") { launchSingleTop = true } }
+                else { vm.setCash(mapOf(Currency.UAH to 248_055L)) {}; vm.askAi(deepLink.question); nav.navigate("chat") { launchSingleTop = true } }
                 onDeepLinkHandled()
             }
             null -> Unit
@@ -242,6 +247,31 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val hasCards = remember(accounts) { homeCards(accounts, null).isNotEmpty() }
     /** The card shown on the home page is the one to add to, the form can still change it. */
     fun addTx() { newTxFor = homeCard.takeIf { route == "home" }; newTxAt = System.currentTimeMillis() }
+    fun act(a: AppAction) {
+        val acc = AppAction.find(accounts.filter { !it.hidden }, a.account) { it.name }
+        when (a.verb) {
+            AppAction.Verb.ADD, AppAction.Verb.SCAN -> {
+                val scan = a.verb == AppAction.Verb.SCAN
+                newTxFor = acc?.takeIf { !it.isJar }?.id
+                newTxKind = when (a.kind.takeIf { !scan }) { "income" -> Kind.INCOME; "transfer" -> Kind.TRANSFER; else -> Kind.EXPENSE }
+                newTxFrom = a; askPhoto = scan; asked = !scan && a.amount != null
+                newTxAt = System.currentTimeMillis()
+            }
+            AppAction.Verb.OPERATIONS -> { findOps = a; openTab("transactions") }
+            AppAction.Verb.CARD -> if (acc != null) openAccountId = acc.id else go("accounts")
+            AppAction.Verb.BUDGET -> vm.setLimit(a.category, a.amount ?: 0, a.currency)
+            AppAction.Verb.SYNC -> vm.syncMono()
+            AppAction.Verb.OPEN -> when (val p = a.page.orEmpty()) {
+                "home", "analytics" -> openTab(p)
+                "operations" -> openTab("transactions")
+                "cards" -> go("accounts")
+                "devices" -> go("pc")
+                "budgets" -> go(a.currency?.let { "budgets?cur=${it.iso}&fill=false" } ?: "budgets")
+                "jars", "loans", "subscriptions", "categories", "banks", "appearance", "drive", "notion", "ai", "errors" -> go(p)
+                else -> openTab("settings")
+            }
+        }
+    }
     val wide = isWide()
     val rail = wide && isTab && !glass
     val barColor = if (LocalLook.current.premium && settings.cashLook == Cash.CARD) Color(0xFF151918) else MaterialTheme.colorScheme.surfaceContainer
@@ -391,7 +421,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 }
             }
             composable("transactions") {
-                TransactionsScreen(accounts, categories, recent, settings.notionEnabled, padding) { openTxId = it.id }
+                TransactionsScreen(accounts, categories, recent, settings.notionEnabled, padding, findOps, { findOps = null }) { openTxId = it.id }
             }
             composable("analytics") {
                 val month by vm.month.collectAsStateWithLifecycle()
@@ -587,7 +617,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             composable("chat") {
                 val lines by vm.chatLines.collectAsStateWithLifecycle()
                 val chatBusy by vm.chatBusy.collectAsStateWithLifecycle()
-                ChatScreen(aiProvider(settings.aiProvider).title, lines, chatBusy, onBack = { nav.popBackStack() }, onSend = { vm.askAi(it) }, onReset = { vm.resetChat() })
+                ChatScreen(aiProvider(settings.aiProvider).title, lines, chatBusy, accounts, ::act, onBack = { nav.popBackStack() }, onSend = { vm.askAi(it) }, onReset = { vm.resetChat() })
             }
             composable("banks") {
                 val ebSession by vm.ebSession.collectAsStateWithLifecycle()
@@ -736,21 +766,23 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             TransactionEntity(
                 accountId = acc?.id ?: "",
                 time = at,
-                amount = 0,
+                amount = newTxFrom?.amount ?: 0,
                 currency = acc?.currency ?: Currency.UAH.iso,
-                description = "",
+                description = newTxFrom?.name.orEmpty(),
+                categoryId = AppAction.find(categories, newTxFrom?.category) { it.name }?.id,
                 kind = newTxKind,
                 source = Source.MANUAL,
             )
         }
-        if (settings.askReceipt && !asked && newTxKind == Kind.EXPENSE) {
+        fun closeNew() { newTxAt = null; newTxFor = null; newTxKind = Kind.EXPENSE; newTxFrom = null; askPhoto = false; scanNew = false; pickNew = false; asked = false }
+        if ((settings.askReceipt || askPhoto) && !asked && newTxKind == Kind.EXPENSE) {
             val aiOn by androidx.compose.runtime.produceState<Boolean?>(null) { value = vm.aiReady() }
             aiOn?.let { on -> ua.monosync.ui.screens.ReceiptDialog(
                 ready = on,
-                onDismiss = { newTxAt = null; newTxFor = null; newTxKind = Kind.EXPENSE },
+                onDismiss = ::closeNew,
                 onNever = { vm.setAskReceipt(false) },
                 onPhoto = { camera -> scanNew = camera; pickNew = !camera; asked = true },
-                onConnect = { newTxAt = null; newTxFor = null; go("ai") },
+                onConnect = { closeNew(); go("ai") },
                 onManual = { asked = true },
             ) }
         } else TransactionSheet(
@@ -766,7 +798,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             notionCategories = settings.notionConfig != null && settings.notionEnabled,
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
             onReceipt = { uri, done -> vm.readReceipt(uri, done) },
-            onDismiss = { newTxAt = null; newTxFor = null; newTxKind = Kind.EXPENSE; scanNew = false; pickNew = false; asked = false },
+            onDismiss = ::closeNew,
             scan = scanNew,
             pick = pickNew,
             twin = { vm.twin(it) },

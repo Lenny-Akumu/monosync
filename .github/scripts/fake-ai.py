@@ -31,7 +31,11 @@ ANSWER = """SMOKE-OK: найпростіше зекономити на **під�
 | ChatGPT | 21,96 € |
 | Spotify | 149 ₴ |
 
-> SMOKE-OK: почни з ліміту на розваги"""
+> SMOKE-OK: почни з ліміту на розваги
+
+```app
+{"card":"Готівка","buttons":[{"do":"add","label":"Записати каву","amount":85,"name":"Кава"},{"do":"open","page":"budgets","label":"Бюджети"}]}
+```"""
 
 
 def claude(body):

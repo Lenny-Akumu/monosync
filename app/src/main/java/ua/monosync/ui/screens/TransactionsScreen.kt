@@ -31,6 +31,7 @@ import ua.monosync.ui.components.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +66,8 @@ fun TransactionsScreen(
     transactions: List<TransactionEntity>,
     showSync: Boolean,
     contentPadding: PaddingValues,
+    ask: ua.monosync.core.ai.AppAction? = null,
+    onAsked: () -> Unit = {},
     onOpenTx: (TransactionEntity) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -73,6 +76,13 @@ fun TransactionsScreen(
     var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var pickAccount by rememberSaveable { mutableStateOf(false) }
     var pickCategory by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(ask) {
+        if (ask == null) return@LaunchedEffect
+        query = ask.name.orEmpty(); kind = null
+        accountId = ua.monosync.core.ai.AppAction.find(accounts, ask.account) { it.name }?.id
+        categoryId = ua.monosync.core.ai.AppAction.find(categories, ask.category) { it.name }?.id
+        onAsked()
+    }
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     val catById = remember(categories) { categories.associateBy { it.id } }
 

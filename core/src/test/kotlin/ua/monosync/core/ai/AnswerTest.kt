@@ -62,4 +62,18 @@ class AnswerTest {
         assertEquals("−5%", Answer.amount(-5.0, "%"))
         assertEquals("22,9", Answer.amount(22.9))
     }
+
+    @Test fun buttons() {
+        val p = Answer.parse("Ось:\n```app\n{\"card\":\"Євро\",\"buttons\":[{\"do\":\"add\",\"amount\":\"85,5\",\"kind\":\"expense\"},{\"do\":\"open\",\"page\":\"nowhere\"},{\"do\":\"budget\",\"category\":\"Кафе\"},{\"do\":\"hack\"},{\"do\":\"open\",\"page\":\"budgets\"}]}\n```").last() as Part.Buttons
+        assertEquals(listOf(AppAction.Verb.ADD, AppAction.Verb.OPEN), p.items.map { it.verb })
+        assertEquals(8550L, p.items[0].amount); assertEquals("Євро", p.items[0].account); assertEquals("Бюджети", p.items[1].label)
+        assertEquals("Чорна", AppAction.find(listOf("Чорна", "Чорна 2"), "чорна") { it })
+        assertEquals(null, AppAction.find(listOf("Картка А", "Картка Б"), "картка") { it })
+        assertEquals("Біла картка", AppAction.find(listOf("Біла картка", "Євро"), "біла") { it })
+    }
+
+    @Test fun guideKnowsTheDevice() {
+        assertTrue("Сканувати код" in guide(Device.PHONE) && "Три панелі" !in guide(Device.PHONE))
+        assertTrue("Три панелі" in guide(Device.PC) && "budgets" in guide(Device.PC))
+    }
 }

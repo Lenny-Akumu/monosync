@@ -629,6 +629,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _chatBusy = MutableStateFlow(false)
     val chatBusy: StateFlow<Boolean> = _chatBusy.asStateFlow()
 
+    private suspend fun status(): Map<String, String> = repo.settings.current().let { s ->
+        fun time(ms: Long) = if (ms <= 0) "never" else java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().take(16)
+        fun on(v: Boolean) = if (v) "connected" else "not connected"
+        mapOf(
+            "version" to ua.monosync.BuildConfig.VERSION_NAME, "device" to "Android phone", "interface_language" to ua.monosync.i18n.L10n.lang, "design" to s.homeStyle,
+            "monobank_api" to if (monoToken.value == null) on(false) else "connected, last sync ${time(s.monoLastSync)}" + s.monoLastError?.let { ", error: $it" }.orEmpty(),
+            "notification_access" to listenerEnabled.value.toString(),
+            "notion" to on(s.notionConfig != null) + s.notionLastError?.let { ", error: $it" }.orEmpty(),
+            "pc" to on(pairing.value != null), "google_drive" to on(drive.value != null),
+            "ai_service" to ua.monosync.core.ai.aiProvider(s.aiProvider).title, "offer_receipt_photo" to s.askReceipt.toString(),
+        )
+    }
+
+    /** A limit from a button in the chat. */
+    fun setLimit(category: String?, amount: Long, currency: Currency?) = viewModelScope.launch {
+        val c = ua.monosync.core.ai.AppAction.find(repo.db.categories().all(), category) { it.name }
+        if (c == null) { _message.value = "Немає такої категорії"; return@launch }
+        val main = repo.settings.current().budgetCur
+        if (currency == null || currency == main) sendLimits(mapOf(c.id to amount)) else setLimits(currency, mapOf(c.id to amount))
+        _message.value = "Ліміт збережено"
+    }
+
     fun askAi(question: String) {
         val q = question.trim()
         if (q.isEmpty() || _chatBusy.value) return
@@ -639,7 +661,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val c = chat ?: withContext(Dispatchers.IO) {
                     val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
                     if (!config.ready) throw AiException("Спершу додай ключ і вибери модель у налаштуваннях ШІ")
-                    config.open().let { it to FinanceChat(it, RoomFinance(repo.db, repo.settings.current().budgetCur)) }
+                    config.open().let { it to FinanceChat(it, RoomFinance(repo.db, repo.settings.current().budgetCur, ::status), device = ua.monosync.core.ai.Device.PHONE) }
                 }.also { chat = it }
                 ChatLine(false, withContext(Dispatchers.IO) { c.second.ask(q) })
             } catch (e: CancellationException) {

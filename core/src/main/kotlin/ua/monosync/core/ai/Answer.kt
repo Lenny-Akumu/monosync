@@ -17,6 +17,9 @@ sealed interface Part {
         enum class Type { BARS, DONUT, LINE, PROGRESS }
     }
 
+    /** Buttons of the app, next to the account they are about. */
+    data class Buttons(val account: String?, val items: List<AppAction>) : Part
+
     data class Stat(val label: String, val value: String, val note: String?)
     data class Point(val label: String, val value: Double, val max: Double? = null)
 }
@@ -96,6 +99,11 @@ object Answer {
 
     private fun block(code: String): Part? {
         val o = runCatching { Json.parseToJsonElement(code) as JsonObject }.getOrNull() ?: return null
+        o.arr("buttons")?.let { list ->
+            val card = o.str("card")?.trim()?.takeIf { it.isNotEmpty() }
+            val all = list.mapNotNull { b -> (b as? JsonObject)?.let { AppAction.of(it, card) } }.take(4)
+            return Part.Buttons(card, all).takeIf { all.isNotEmpty() || card != null }
+        }
         val items = o.arr("items").orEmpty().mapNotNull { it as? JsonObject }
         val type = o.str("type")?.trim()?.lowercase()
         if (type == "stats") {

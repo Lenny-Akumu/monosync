@@ -43,6 +43,9 @@ object Shots {
         state.chatLines = listOf(ChatLine(true, "Скільки я витратив цього місяця?"), ChatLine(false, "Цього місяця 14 230 ₴. Найбільше пішло на продукти: 5 120 ₴."), ChatLine(true, "Де я можу зекономити?"), ChatLine(false, SAMPLE), ChatLine(false, "Немає зв'язку з ШІ", error = true))
         state.setStyle(Style.CLASSIC)
         shot(state, File(out, "ai-chat.png"))
+        state.chatLines = listOf(ChatLine(true, "Як додати витрату на мою єврову картку?"), ChatLine(false, HELP), ChatLine(true, "Запиши каву 85 грн з чорної і постав ліміт на кафе 2000"), ChatLine(false, NOTE))
+        state.setStyle(Style.PREMIUM); shot(state, File(out, "ai-help.png")); state.setMode(Mode.DARK); shot(state, File(out, "ai-help-dark.png")); state.setMode(Mode.STYLE); state.setStyle(Style.CLASSIC)
+        chatCheck(state)
         ImageComposeScene(400, 1300, Density(1f)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalPal provides palFor(state.style)) { AiSetup(state, androidx.compose.ui.Modifier, open = true) }
         }.use { File(out, "ai-services.png").writeBytes(it.render(0).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
@@ -185,6 +188,25 @@ object Shots {
     }
 
     /** The wheel over the cards scrolls them, the arrow and a click choose. */
+    /** The page is ready for typing at once and Enter sends; a button fills in the form. */
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    private fun chatCheck(state: AppState) {
+        state.setAiKey("test"); state.chatDraft = "перевірка"
+        state.chatLines = emptyList(); state.open(Screen.AI)
+        ImageComposeScene(1360, 860, Density(1f)) { App(state) }.use { scene ->
+            repeat(20) { scene.render(it * 50_000_000L) }
+            scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.Enter, androidx.compose.ui.input.key.KeyEventType.KeyDown))
+        }
+        check(state.chatLines.firstOrNull()?.text == "перевірка" && state.chatDraft.isEmpty()) { "enter did not send" }
+        state.dropChat(); state.setAiKey("")
+        ua.monosync.core.ai.Answer.parse(NOTE).filterIsInstance<ua.monosync.core.ai.Part.Buttons>().single().items.forEach(state::act)
+        val d = state.draft
+        check(d != null && d.accountId == "demo-black" && d.amount == -8500L && d.description == "Кава") { "form got $d" }
+        check(state.budgets(ua.monosync.core.Currency.UAH).values.contains(200_000L)) { "no limit" }
+        state.draft = null; state.message = null
+        println("CHAT OK")
+    }
+
     private fun railCheck(state: AppState, out: File) {
         listOf(ua.monosync.core.Currency.UAH, ua.monosync.core.Currency.USD, ua.monosync.core.Currency.PLN).forEach { state.setCash(it, 12_300) }
         ImageComposeScene(1100, 700, Density(1f)) { App(state) }.use { scene ->
@@ -384,4 +406,26 @@ private val SAMPLE = """
 | Spotify | 149 ₴ |
 
 > Почни з ліміту на розваги: це дасть найбільше
+""".trim()
+
+private val HELP = """
+Це робиться за хвилину:
+
+1. Натисни **Додати** біля картки або на сторінці **Операції**
+2. Впиши суму й назву, перевір категорію
+3. Натисни **Додати** ще раз
+
+> Є паперовий чек? Вибери його фото, і я сам заповню суму, магазин і категорії
+
+```app
+{"card":"Євро","buttons":[{"do":"add","label":"Додати операцію"},{"do":"scan","label":"Заповнити з чека"},{"do":"operations","label":"Операції картки"}]}
+```
+""".trim()
+
+private val NOTE = """
+Усе підготував, лишилось перевірити й зберегти:
+
+```app
+{"card":"Чорна","buttons":[{"do":"add","label":"Записати каву, 85 ₴","amount":85,"name":"Кава","category":"Кафе та ресторани"},{"do":"budget","category":"Кафе та ресторани","amount":2000,"currency":"UAH"}]}
+```
 """.trim()

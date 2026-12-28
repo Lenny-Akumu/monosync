@@ -318,6 +318,9 @@ echo "PNGB64-BEGIN ai-chat"; gzip -c $OUT/ai-chat.png | base64 -w0; echo; echo "
 set -x
 adb logcat -b crash -d | tail -60
 adb shell uiautomator dump /sdcard/ai.xml && adb pull /sdcard/ai.xml $OUT/ai.xml
+adb shell input tap $(at "^Записати каву$"); sleep 4; shot ai-form
+adb shell uiautomator dump /sdcard/form.xml >/dev/null; adb shell cat /sdcard/form.xml | grep -q 'text="85' || { echo "CHAT BUTTON FAILED"; exit 1; }
+adb shell input keyevent BACK; sleep 2
 adb shell am start -W -n $ACT --es monosync.ai receipt
 sleep 12
 adb exec-out screencap -p > $OUT/receipt.png

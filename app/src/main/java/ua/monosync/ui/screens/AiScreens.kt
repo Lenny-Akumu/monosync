@@ -1,5 +1,15 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import ua.monosync.common.Hands
+import ua.monosync.core.Currency
+import ua.monosync.core.Money
+import ua.monosync.core.ai.AppAction
+import ua.monosync.data.db.AccountEntity
+import ua.monosync.data.db.cur
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -184,11 +194,19 @@ private val suggestions = listOf(
 )
 
 @Composable
-fun ChatScreen(provider: String, lines: List<MainViewModel.ChatLine>, busy: Boolean, onBack: () -> Unit, onSend: (String) -> Unit, onReset: () -> Unit) {
+fun ChatScreen(provider: String, lines: List<MainViewModel.ChatLine>, busy: Boolean, accounts: List<AccountEntity>, onAct: (AppAction) -> Unit, onBack: () -> Unit, onSend: (String) -> Unit, onReset: () -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
     val scheme = MaterialTheme.colorScheme
     val look = AnswerLook(scheme.onSurface, scheme.onSurfaceVariant, scheme.primary, scheme.surfaceContainerHigh, LocalMoneyColors.current.warning, MaterialTheme.typography.bodyLarge.fontFamily)
+    val act by rememberUpdatedState(onAct)
+    val hands = remember(accounts) {
+        Hands(
+            card = { name -> AppAction.find(accounts.filter { !it.hidden }, name) { it.name }?.let { a -> { m -> MiniCard(a, accounts, m) { act(AppAction(AppAction.Verb.OPERATIONS, "", account = a.name)) } } } },
+            label = { a -> if (a.verb == AppAction.Verb.BUDGET) "${ua.monosync.i18n.tr(a.category!!)}: ${Money.formatShort(a.amount!!, a.currency ?: Currency.UAH)}" else ua.monosync.i18n.tr(a.label) },
+            run = { act(it) },
+        )
+    }
     LaunchedEffect(lines.size, busy) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size) }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -213,7 +231,7 @@ fun ChatScreen(provider: String, lines: List<MainViewModel.ChatLine>, busy: Bool
                         modifier = if (rich) Modifier.widthIn(max = 620.dp).then(if (l.text.length < 40) Modifier else Modifier.fillMaxWidth()) else Modifier.widthIn(max = 320.dp),
                     ) {
                         SelectionContainer {
-                            if (rich) RichAnswer(l.text, look, Modifier.padding(horizontal = 18.dp, vertical = 16.dp))
+                            if (rich) RichAnswer(l.text, look, Modifier.padding(horizontal = 18.dp, vertical = 16.dp), hands)
                             else androidx.compose.material3.Text(l.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
                         }
                     }
@@ -239,3 +257,13 @@ fun ChatScreen(provider: String, lines: List<MainViewModel.ChatLine>, busy: Bool
         }
     }
 }
+
+@Composable
+private fun MiniCard(a: AccountEntity, all: List<AccountEntity>, modifier: Modifier, onClick: () -> Unit) =
+    CardFace(a, all, RoundedCornerShape(16.dp), modifier.clickable(onClick = onClick)) {
+        Column(Modifier.fillMaxSize().padding(12.dp)) {
+            Text(a.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f))
+            Text((if (a.isJar) a.balance else a.available)?.let { Money.formatShort(it, a.cur) } ?: "—", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }

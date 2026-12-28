@@ -40,6 +40,7 @@ import ua.monosync.core.ai.AiClient
 import ua.monosync.core.ai.AiConfig
 import ua.monosync.core.ai.AiException
 import ua.monosync.core.ai.CLAUDE_MODELS
+import ua.monosync.core.ai.AppAction
 import ua.monosync.core.ai.FinanceChat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -295,8 +296,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     /** The id is remembered, so that the next sync or statement does not bring the operation back. */
     fun removeTx(id: String) = updateDb { d -> d.copy(txs = d.txs.filter { it.id != id }, removed = d.removed + id) }
 
-    fun newTx() {
-        val a = account(accountFilter)?.takeIf { !it.isJar } ?: homeCards.firstOrNull() ?: cards.firstOrNull() ?: run { message = "Спершу додай картку"; return }
+    fun newTx(on: Account? = null) {
+        val a = on ?: account(accountFilter)?.takeIf { !it.isJar } ?: homeCards.firstOrNull() ?: cards.firstOrNull() ?: run { message = "Спершу додай картку"; return }
         stopScan(); scanned = null; receiptError = null
         asksReceipt = prefs.askReceipt
         draft = Tx("own:" + java.util.UUID.randomUUID(), a.id, System.currentTimeMillis(), "", amount = 0, currency = a.currency, kind = "expense", edited = true)
@@ -775,8 +776,10 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     // ai
     var chatLines by mutableStateOf(listOf<ChatLine>())
         internal set
+    var chatDraft by mutableStateOf("")
     var chatBusy by mutableStateOf(false)
         private set
+    var aiSetup by mutableStateOf(false)
     var aiModels by mutableStateOf(listOf<String>())
         private set
     var aiModelsStatus by mutableStateOf<String?>(null)
@@ -822,7 +825,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         chatJob = scope.launch {
             val line = try {
                 if (!config.ready) throw AiException("Спершу додай ключ і вибери модель у налаштуваннях ШІ")
-                val c = withContext(Dispatchers.IO) { chat ?: config.open().let { it to FinanceChat(it, LocalFinance(this@AppState)) } }.also { chat = it }
+                val c = withContext(Dispatchers.IO) { chat ?: config.open().let { it to FinanceChat(it, LocalFinance(this@AppState), device = ua.monosync.core.ai.Device.PC) } }.also { chat = it }
                 ChatLine(false, withContext(Dispatchers.IO) { c.second.ask(q) })
             } catch (e: CancellationException) {
                 throw e
@@ -832,6 +835,43 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             ensureActive()
             chatLines = chatLines + line
             chatBusy = false
+        }
+    }
+
+    /** Does what a button under an answer says; forms still wait for the user to save them. */
+    fun act(a: AppAction) {
+        val acc = AppAction.find(cards + jars, a.account) { it.name }
+        when (a.verb) {
+            AppAction.Verb.ADD -> {
+                newTx(acc?.takeIf { !it.isJar })
+                val d = draft ?: return
+                val kind = a.kind ?: "expense"
+                if (a.amount != null) asksReceipt = false
+                draft = d.copy(
+                    kind = kind, description = a.name.orEmpty(), amount = (a.amount ?: 0) * if (kind == "income") 1 else -1,
+                    category = AppAction.find(categories, a.category) { it } ?: AppAction.find(categories, a.category) { tr(it) },
+                )
+            }
+            AppAction.Verb.SCAN -> { newTx(acc?.takeIf { !it.isJar }); asksReceipt = draft != null }
+            AppAction.Verb.OPERATIONS -> drill(OpsFilter(category = AppAction.find(categories, a.category) { it }, query = a.name.orEmpty()), acc?.id)
+            AppAction.Verb.CARD -> if (acc != null) editing = acc else open(Screen.CARDS)
+            AppAction.Verb.BUDGET -> AppAction.find(categories, a.category) { it }?.let { c ->
+                setBudget(c, a.amount, a.currency ?: Currency.UAH); message = "Ліміт збережено"
+            } ?: run { message = "Немає такої категорії" }
+            AppAction.Verb.SYNC -> sync()
+            AppAction.Verb.OPEN -> when (a.page) {
+                "home" -> open(Screen.HOME)
+                "operations" -> open(Screen.OPS)
+                "analytics" -> open(Screen.ANALYTICS)
+                "cards" -> open(Screen.CARDS)
+                "jars" -> open(Screen.JARS)
+                "loans" -> open(Screen.LOANS)
+                "subscriptions" -> open(Screen.SUBS)
+                "budgets" -> { open(Screen.ANALYTICS); budgetSetup = a.currency ?: Currency.UAH }
+                "banks" -> open(Screen.BANKS)
+                "ai" -> aiSetup = true
+                else -> open(Screen.SETTINGS)
+            }
         }
     }
 

@@ -20,6 +20,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import ua.monosync.common.Hands
+import ua.monosync.core.ai.AppAction
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,6 +76,18 @@ class LocalFinance(private val state: AppState) : FinanceData {
         .map { AiSub(it.name, it.amountMinor, Currency.byIso(it.currencyIso) ?: Currency.UAH, it.period.name.lowercase(), it.nextCharge) }
 
     override suspend fun loans() = loanStates(state.db)
+
+    override suspend fun status() = state.prefs.let { p ->
+        fun time(ms: Long) = if (ms <= 0) "never" else java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().take(16)
+        mapOf(
+            "version" to (Updater.versionName ?: "dev"), "device" to "PC", "interface_language" to I18n.lang, "design" to state.style.title, "theme" to p.mode, "demo_data" to p.demo.toString(),
+            "monobank" to if (p.token == null) "not connected" else "connected, last sync ${time(p.lastSync)}",
+            "phone" to if (p.linkKey == null) "not connected" else "${p.phoneName}, last sync ${time(p.phoneSeen)}",
+            "google_drive" to if (p.drive == null) "not connected" else "connected",
+            "ai_service" to aiProvider(p.aiProvider).title, "offer_receipt_photo" to p.askReceipt.toString(),
+            "categories" to state.categories.joinToString(),
+        )
+    }
 
     override suspend fun budgets(): List<AiBudget> {
         val from = state.monthStart(java.time.YearMonth.now())
@@ -139,12 +155,12 @@ private val questions = listOf("Скільки я витратив цього м
 @Composable
 fun AiScreen(state: AppState) {
     val ready = state.aiConfig.ready
-    var setup by remember { mutableStateOf(!ready) }
-    LaunchedEffect(Unit) { state.loadAiModels() }
+    LaunchedEffect(Unit) { state.aiSetup = !ready; state.loadAiModels() }
+    val setup = state.aiSetup
     Column(Modifier.fillMaxSize()) {
         Header("ШІ-помічник", aiProvider(state.prefs.aiProvider).title + state.aiConfig.model.let { if (it.isEmpty()) "" else " · $it" }) {
             if (state.chatLines.isNotEmpty()) IconBtn(Icons.Rounded.Refresh, "Новий чат", { state.dropChat() })
-            IconBtn(Icons.Rounded.Tune, "Налаштування ШІ", { setup = !setup }, tint = if (setup) LocalPal.current.accent else LocalPal.current.ink)
+            IconBtn(Icons.Rounded.Tune, "Налаштування ШІ", { state.aiSetup = !setup }, tint = if (setup) LocalPal.current.accent else LocalPal.current.ink)
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Chat(state, Modifier.weight(1f).fillMaxHeight())
@@ -156,9 +172,17 @@ fun AiScreen(state: AppState) {
 @Composable
 private fun Chat(state: AppState, modifier: Modifier) {
     val p = LocalPal.current
-    var input by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
     val list = rememberLazyListState()
-    fun send() { if (input.isNotBlank() && !state.chatBusy) { state.askAi(input); input = "" } }
+    fun send() { if (state.chatDraft.isNotBlank() && !state.chatBusy) { state.askAi(state.chatDraft); state.chatDraft = "" } }
+    val ready = state.aiConfig.ready
+    LaunchedEffect(ready, state.chatBusy, state.chatLines.size, state.draft == null) { if (ready && state.draft == null) runCatching { focus.requestFocus() } }
+    val hands = remember(state) {
+        Hands(
+            card = { name -> AppAction.find(state.cards + state.jars, name) { it.name }?.let { a -> { m -> MiniCard(state, a, m) } } },
+            label = { a -> if (a.verb == AppAction.Verb.BUDGET) "${tr(a.category!!)}: ${Money.formatShort(a.amount!!, a.currency ?: Currency.UAH)}" else tr(a.label) }, run = state::act,
+        )
+    }
     LaunchedEffect(state.chatLines.size, state.chatBusy) { if (state.chatLines.isNotEmpty()) list.scrollToItem(state.chatLines.size) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -179,8 +203,8 @@ private fun Chat(state: AppState, modifier: Modifier) {
                     ) {
                         val color = when { l.mine -> p.onAccent; l.error -> Color.White; else -> p.ink }
                         SelectionContainer {
-                            if (l.mine || l.error) Text(if (l.error) tr(l.text) else l.text, color = color, fontSize = 15.sp, lineHeight = 22.sp)
-                            else RichAnswer(l.text, AnswerLook(p.ink, p.sub, p.accent, p.panel2, p.bad, if (p.cash) Onest else null))
+                            if (l.mine || l.error) Text(if (l.error) tr(l.text) else l.text, color = color, fontSize = 15.sp, lineHeight = 22.sp, fontFamily = if (p.cash) Onest else null)
+                            else RichAnswer(l.text, AnswerLook(p.ink, p.sub, p.accent, p.panel2, p.bad, if (p.cash) Onest else null), hands = hands)
                         }
                     }
                 }
@@ -190,16 +214,27 @@ private fun Chat(state: AppState, modifier: Modifier) {
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Input(
-                input, { input = it }, "Питання…",
+                state.chatDraft, { state.chatDraft = it }, "Питання…",
                 Modifier.weight(1f).onPreviewKeyEvent { e ->
-                    if (e.key == Key.Enter && !e.isShiftPressed) { if (e.type == KeyEventType.KeyDown) send(); true } else false
+                    if ((e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.isShiftPressed) { if (e.type == KeyEventType.KeyDown) send(); true } else false
                 },
-                lines = 5,
+                lines = 5, focus = focus,
             )
             Btn("Спитати", { send() }, primary = true, icon = Icons.Rounded.ArrowUpward)
         }
     }
 }
+
+@Composable
+private fun MiniCard(state: AppState, a: Account, modifier: Modifier) =
+    CardThumb(a, (if (a.isJar) state.jars else state.cards).indexOfFirst { it.id == a.id }.coerceAtLeast(0), modifier.clickable { state.act(AppAction(AppAction.Verb.OPERATIONS, "", account = a.name)) }, live = true) {
+        val ink = ua.monosync.common.Skins.ink(a.skin) ?: Color.White
+        Column(Modifier.fillMaxSize().padding(12.dp)) {
+            T(a.name, color = ink, size = 13.sp, weight = FontWeight.Medium)
+            Spacer(Modifier.weight(1f))
+            T(Money.formatShort(if (a.isJar) a.balance else a.available(), state.cur(a)), color = ink, size = 18.sp, weight = FontWeight.Bold)
+        }
+    }
 
 @Composable
 internal fun AiSetup(state: AppState, modifier: Modifier, open: Boolean = false) {
@@ -271,14 +306,14 @@ private fun Pick(text: String, on: Boolean, icon: ImageVector? = null, onClick: 
 }
 
 @Composable
-internal fun Input(value: String, onValue: (String) -> Unit, hint: String, modifier: Modifier, hidden: Boolean = false, lines: Int = 1) {
+internal fun Input(value: String, onValue: (String) -> Unit, hint: String, modifier: Modifier, hidden: Boolean = false, lines: Int = 1, focus: FocusRequester? = null) {
     val p = LocalPal.current
     val shape = RoundedCornerShape(14.dp)
     Box(modifier.clip(shape).background(p.panel).border(1.dp, p.line, shape).padding(12.dp)) {
         if (value.isEmpty()) T(hint, color = p.sub)
         BasicTextField(
-            value, onValue, singleLine = lines == 1, maxLines = lines, modifier = Modifier.fillMaxWidth(),
-            textStyle = TextStyle(color = p.ink, fontSize = 14.sp), cursorBrush = SolidColor(p.accent),
+            value, onValue, singleLine = lines == 1, maxLines = lines, modifier = Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
+            textStyle = TextStyle(color = p.ink, fontSize = 14.sp, fontFamily = if (p.cash) Onest else null), cursorBrush = SolidColor(p.accent),
             visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
         )
     }

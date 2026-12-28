@@ -5,6 +5,10 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.text.selection.DisableSelection
+import ua.monosync.core.ai.AppAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -67,8 +71,11 @@ private fun rich(text: String): AnnotatedString = buildAnnotatedString {
     }
 }
 
+/** What the app gives to an answer: [card] draws an account by name or returns null, [run] does what a button says. */
+class Hands(val card: (String) -> (@Composable (Modifier) -> Unit)?, val label: (AppAction) -> String, val run: (AppAction) -> Unit)
+
 @Composable
-fun RichAnswer(text: String, look: AnswerLook, modifier: Modifier = Modifier) {
+fun RichAnswer(text: String, look: AnswerLook, modifier: Modifier = Modifier, hands: Hands? = null) {
     val parts = remember(text) { Answer.parse(text) }
     Column(modifier) {
         parts.forEachIndexed { i, p ->
@@ -81,14 +88,34 @@ fun RichAnswer(text: String, look: AnswerLook, modifier: Modifier = Modifier) {
                 p is Part.Item || p is Part.Text -> 10
                 else -> 14
             }
-            Box(Modifier.padding(top = gap.dp)) { Draw(p, look) }
+            Box(Modifier.padding(top = gap.dp)) { if (p is Part.Buttons) hands?.let { ActionRow(p, look, it) } else Draw(p, look) }
         }
     }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ActionRow(p: Part.Buttons, look: AnswerLook, hands: Hands) = DisableSelection {
+    val card = p.account?.let(hands.card)
+    val buttons: @Composable (Modifier) -> Unit = { m ->
+        p.items.forEachIndexed { i, a ->
+            val main = i == 0
+            Box(
+                m.clip(RoundedCornerShape(14.dp)).background(if (main) look.accent else look.sub.copy(alpha = 0.16f)).clickable { hands.run(a) }.padding(horizontal = 14.dp, vertical = 11.dp),
+                contentAlignment = Alignment.Center,
+            ) { BasicText(hands.label(a), style = look.text(14, if (main) Accent.ink(look.accent) else look.ink, FontWeight.SemiBold).copy(textAlign = TextAlign.Center, lineHeight = 18.sp)) }
+        }
+    }
+    if (card != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(look.box).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        card(Modifier.width(148.dp).height(94.dp).clip(RoundedCornerShape(16.dp)))
+        Column(Modifier.weight(1f).widthIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons(Modifier.fillMaxWidth()) }
+    } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons(Modifier) }
 }
 
 @Composable
 private fun Draw(p: Part, look: AnswerLook) {
     when (p) {
+        is Part.Buttons -> Unit
         is Part.Heading -> BasicText(rich(p.text), style = look.text(18, weight = FontWeight.Bold))
         is Part.Text -> BasicText(rich(p.text), style = look.text())
         is Part.Item -> Row(Modifier.padding(start = (p.level * 18).dp)) {

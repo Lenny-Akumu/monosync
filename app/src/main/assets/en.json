@@ -1461,5 +1461,11 @@
 "Увійди, щоб не втратити дані": "Sign in so you don't lose your data",
 "Сповіщення й робота у фоні": "Notifications and background",
 "Застосунок": "App",
-"Дані лежать на твоїх пристроях і лише там, куди ти їх сам під'єднав": "Your data stays on your devices and only in the places you connected"
+"Дані лежать на твоїх пристроях і лише там, куди ти їх сам під'єднав": "Your data stays on your devices and only in the places you connected",
+"Ліміт збережено": "Limit saved",
+"Немає такої категорії": "No such category",
+"Сканувати чек": "Scan a receipt",
+"Налаштувати картку": "Set up the card",
+"Поставити ліміт": "Set a limit",
+"Синхронізація пристроїв": "Device sync"
 }

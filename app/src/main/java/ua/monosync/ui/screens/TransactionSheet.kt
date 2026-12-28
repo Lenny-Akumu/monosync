@@ -132,7 +132,7 @@ fun TransactionSheet(
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val usable = accounts.filter { !it.hidden }
     var description by rememberSaveable { mutableStateOf(initial.description) }
-    var amountText by rememberSaveable { mutableStateOf(if (isNew) "" else Money.toDecimal(abs(initial.amount)).toPlainString()) }
+    var amountText by rememberSaveable { mutableStateOf(if (initial.amount == 0L) "" else Money.toDecimal(abs(initial.amount)).toPlainString()) }
     var kind by rememberSaveable { mutableStateOf(initial.kind) }
     var accountId by rememberSaveable { mutableStateOf(initial.accountId) }
     var transferId by rememberSaveable { mutableStateOf(initial.transferAccountId) }
