@@ -728,14 +728,15 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             )
         }
         if (settings.askReceipt && !asked && newTxKind == Kind.EXPENSE) {
-            ua.monosync.ui.screens.ReceiptDialog(
-                ready = vm.aiReady(),
+            val aiOn by androidx.compose.runtime.produceState<Boolean?>(null) { value = vm.aiReady() }
+            aiOn?.let { on -> ua.monosync.ui.screens.ReceiptDialog(
+                ready = on,
                 onDismiss = { newTxAt = null; newTxFor = null; newTxKind = Kind.EXPENSE },
                 onNever = { vm.setAskReceipt(false) },
                 onPhoto = { camera -> scanNew = camera; pickNew = !camera; asked = true },
                 onConnect = { newTxAt = null; newTxFor = null; go("ai") },
                 onManual = { asked = true },
-            )
+            ) }
         } else TransactionSheet(
             initial = draft,
             isNew = true,

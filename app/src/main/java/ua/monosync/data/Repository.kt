@@ -695,7 +695,7 @@ class Repository(
 
     /** A top-up of an own jar or money taken from it is a transfer. */
     private suspend fun asJar(tx: TransactionEntity): TransactionEntity {
-        if (tx.kind == Kind.TRANSFER || tx.userEdited || (tx.kind == Kind.EXPENSE && tx.categoryId != null)) return tx
+        if (tx.kind == Kind.TRANSFER || tx.userEdited) return tx
         val jar = Jars.linked(tx.description, tx.currency, db.accounts().all().filter { it.isJar }.map { Triple(it.id, it.name, it.currency) }) ?: return tx
         return if (jar == tx.accountId) tx else tx.copy(kind = Kind.TRANSFER, transferAccountId = jar, categoryId = null)
     }
