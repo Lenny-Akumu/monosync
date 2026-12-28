@@ -70,11 +70,11 @@ object Skins {
 
     fun preset(skin: String?) = skin?.takeIf { it.startsWith("preset:") }?.let { s -> presets.firstOrNull { "preset:" + it.id == s } }
     fun flow(skin: String?) = skin?.takeIf { it.startsWith("anim:") }?.let { s -> flows.firstOrNull { "anim:" + it.id == s } }
-    fun isFile(skin: String?) = skin != null && !skin.startsWith("preset:") && !skin.startsWith("anim:")
+    fun isFile(skin: String?) = skin != null && !skin.startsWith("preset:") && !skin.startsWith("anim:") && !skin.startsWith("tint:")
 
     /** Text colour on top of a skin, or null when there is no skin. */
     fun ink(skin: String?): Color? = when {
-        skin == null -> null
+        skin == null || skin.startsWith("tint:") -> null
         else -> preset(skin)?.ink ?: flow(skin)?.ink ?: Color.White
     }
 }

@@ -20,8 +20,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.monosync.common.Skins
-import ua.monosync.common.jarIcon
-import ua.monosync.common.jarTint
+import ua.monosync.common.JarGlass
+import ua.monosync.common.jarColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import ua.monosync.core.Exchange
 import ua.monosync.core.Jars
 import ua.monosync.core.Money
@@ -36,8 +38,8 @@ fun TransferPair(state: AppState, t: Tx, other: Account) {
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.panel).padding(horizontal = 16.dp, vertical = 14.dp)) {
         val w = ((maxWidth - 124.dp) / 2).coerceIn(110.dp, 196.dp)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            val a: @Composable () -> Unit = { Mini(state, mine, t.amount, Modifier.size(w, 104.dp)) }
-            val b: @Composable () -> Unit = { Mini(state, other, far, Modifier.size(w, 104.dp)) }
+            val a: @Composable () -> Unit = { if (mine.isJar) JarSide(state, mine, t.amount, w) else Mini(state, mine, t.amount, Modifier.size(w, 104.dp)) }
+            val b: @Composable () -> Unit = { if (other.isJar) JarSide(state, other, far, w) else Mini(state, other, far, Modifier.size(w, 104.dp)) }
             if (out) a() else b()
             Column(Modifier.width(124.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(36.dp).clip(CircleShape).background(p.accent), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.ArrowForward, null, tint = p.onAccent, modifier = Modifier.size(20.dp)) }
@@ -53,14 +55,13 @@ fun TransferPair(state: AppState, t: Tx, other: Account) {
 @Composable
 private fun Mini(state: AppState, a: Account, amount: Long?, modifier: Modifier) {
     val shape = RoundedCornerShape(18.dp)
-    val ink = if (a.isJar) Color.White else Skins.ink(a.skin) ?: Color.White
-    val open = modifier.shadow(6.dp, shape).clip(shape).tap("Перекази цієї картки", lift = true) { state.drill(if (a.isJar) OpsFilter(query = Jars.title(a.name)) else OpsFilter(kind = "transfer"), a.id.takeIf { !a.isJar }) }
+    val ink = Skins.ink(a.skin) ?: Color.White
+    val open = modifier.shadow(6.dp, shape).clip(shape).tap("Перекази цієї картки", lift = true) { state.drill(OpsFilter(kind = "transfer"), a.id) }
     val text: @Composable BoxScope.() -> Unit = {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 T(Jars.title(a.name), color = ink, size = 13.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (a.isJar) Icon(jarIcon(a.name), null, tint = ink, modifier = Modifier.size(18.dp))
-                else a.maskedPan?.let { T("•• " + it.takeLast(4), color = ink.copy(alpha = 0.75f), size = 11.sp) }
+                a.maskedPan?.let { T("•• " + it.takeLast(4), color = ink.copy(alpha = 0.75f), size = 11.sp) }
             }
             Spacer(Modifier.weight(1f))
             if (amount != null) {
@@ -69,6 +70,28 @@ private fun Mini(state: AppState, a: Account, amount: Long?, modifier: Modifier)
             }
         }
     }
-    if (a.isJar) jarTint(state.jars.indexOfFirst { it.id == a.id }).let { c -> Box(open.background(Brush.linearGradient(listOf(c, lerp(c, Color.Black, 0.45f)))), content = text) }
-    else CardThumb(a, state.cards.indexOfFirst { it.id == a.id }.coerceAtLeast(0), open, live = true, content = text)
+    CardThumb(a, state.cards.indexOfFirst { it.id == a.id }.coerceAtLeast(0), open, live = true, content = text)
+}
+
+/** A jar next to what came into it. */
+@Composable
+private fun JarSide(state: AppState, a: Account, amount: Long?, w: Dp) {
+    val p = LocalPal.current
+    val name = Jars.title(a.name)
+    val beside = w >= 180.dp
+    val glass = @Composable {
+        JarGlass(name, a.goal?.takeIf { it > 0 }?.let { a.balance.toFloat() / it }, jarColor(a.skin, state.jars.indexOfFirst { it.id == a.id }), p.dark, TextStyle(fontFamily = if (p.cash) Onest else null, fontSize = 20.sp), Modifier.size(92.dp, 106.dp))
+    }
+    val text = @Composable { side: Alignment.Horizontal ->
+        Column(horizontalAlignment = side) {
+            T(name, weight = FontWeight.SemiBold)
+            if (amount != null) {
+                T(if (amount < 0) "Знято" else "Поповнено", color = p.sub, size = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                T(Money.format(amount, state.cur(a), signed = true), size = 17.sp, weight = FontWeight.Bold)
+            }
+        }
+    }
+    val open = Modifier.tap("Операції цієї банки", lift = true) { state.drill(OpsFilter(query = name)) }
+    if (beside) Row(open.width(w + 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { glass(); text(Alignment.Start) }
+    else Column(open.width(w), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { glass(); text(Alignment.CenterHorizontally) }
 }

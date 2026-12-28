@@ -182,6 +182,8 @@ import ua.monosync.ui.components.dayTitle
 import ua.monosync.ui.theme.LocalMoneyColors
 import ua.monosync.ui.theme.MonoRounded
 import java.time.LocalDate
+import ua.monosync.common.Accent
+import ua.monosync.common.jarOwnColor
 import java.time.ZoneId
 
 fun homeCards(accounts: List<AccountEntity>, primaryId: String?) =
@@ -191,6 +193,7 @@ fun homeCards(accounts: List<AccountEntity>, primaryId: String?) =
 fun accentFor(acc: AccountEntity, cards: List<AccountEntity>): Pair<Color, Color> {
     val s = MaterialTheme.colorScheme
     val bento = LocalLook.current.bento
+    if (acc.isJar) jarOwnColor(acc.skin)?.let { return it to Accent.ink(it) }
     if (acc.isJar) return if (bento) Bento.Coral to Bento.Ink else s.tertiaryContainer to s.onTertiaryContainer
     val i = cards.indexOfFirst { it.id == acc.id }.coerceAtLeast(0)
     return if (bento) {
@@ -654,7 +657,7 @@ internal fun JarsDropdown(jars: List<AccountEntity>, actions: CardActions, unfol
                             Text(jar.name.removePrefix("Банка ").trim('«', '»', '"'), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val goal = jar.goal
                             if (goal != null && goal > 0) {
-                                ProgressLine((jar.balance ?: 0).toFloat() / goal, if (bento) scheme.primaryContainer else scheme.tertiary)
+                                ProgressLine((jar.balance ?: 0).toFloat() / goal, jarOwnColor(jar.skin) ?: if (bento) scheme.primaryContainer else scheme.tertiary)
                             }
                         }
                         Spacer(Modifier.width(12.dp))

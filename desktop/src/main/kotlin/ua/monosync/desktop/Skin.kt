@@ -99,13 +99,13 @@ object Pictures {
     }
 
     fun keepOnly(used: Set<String>) {
-        dir.listFiles()?.filter { it.path !in used && System.currentTimeMillis() - it.lastModified() > 10 * 60_000 }?.forEach { seen.remove(it.path); it.delete() }
+        dir.listFiles()?.filter { it.path !in used && (System.currentTimeMillis() - it.lastModified() > 10 * 60_000 || !it.name.startsWith("s")) }?.forEach { seen.remove(it.path); it.delete() }
     }
 }
 
 @Composable
 fun CardSkin(skin: String?, live: Boolean = true) {
-    if (skin == null || ReadySkin(skin, live)) return
+    if (skin == null || skin.startsWith("tint:") || ReadySkin(skin, live)) return
     var img by remember(skin) { mutableStateOf(Pictures.still(skin)) }
     if (live) LaunchedEffect(skin) {
         val film = withContext(Dispatchers.Default) { runCatching { Pictures.film(skin) }.getOrNull() } ?: return@LaunchedEffect

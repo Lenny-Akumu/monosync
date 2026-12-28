@@ -9,8 +9,14 @@ const val NEW = "new:"
 private const val QUARTER = 15 * 60_000L
 private const val DAY_PART = 18 * 3600_000L
 
-/** Three-way merge: a field goes to the other side when it changed since the last sync, the phone wins a tie. */
-class Merge(private val old: SyncState?, private val phone: Snapshot, private val pc: Snapshot, private val newId: () -> String = { UUID.randomUUID().toString() }) {
+/**
+ * Three-way merge: a field goes to the other side when it changed since the last sync, the phone wins a tie.
+ * With [same] the "phone" is a PC too: both sides keep the same ids and both rows of a transfer.
+ */
+class Merge(
+    private val old: SyncState?, private val phone: Snapshot, private val pc: Snapshot, private val same: Boolean = false,
+    private val newId: () -> String = { UUID.randomUUID().toString() },
+) {
     private val state = old?.takeIf { it.pc.db == pc.db && it.phone.db == phone.db }
     private val accounts = HashMap<String, String>()
     /** Accounts deleted on one device. */
@@ -49,6 +55,10 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
         toPc = outPc.done()
     }
 
+    private fun toPcId(id: String) = if (same) id else pcId(id)
+    /** What the other side calls this row when it has not been met there yet. */
+    private fun idOf(t: STx) = if (same) t.id else t.bank
+
     /** Null keeps both sides as they are. */
     private fun <T> pick(p: T, c: T, base: Pair<T, T>?, first: () -> T?): T? = when {
         p == c -> null
@@ -65,7 +75,7 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
         fun link(p: String, c: String) { accounts[p] = c; taken += c }
         fun free(p: SAccount) = p.id !in accounts
         phone.accounts.forEach { if (it.id in pcs) link(it.id, it.id) }
-        phone.accounts.filter(::free).forEach { p -> pcId(p.id).let { if (it != p.id && it in pcs && it !in taken) link(p.id, it) } }
+        phone.accounts.filter(::free).forEach { p -> toPcId(p.id).let { if (it != p.id && it in pcs && it !in taken) link(p.id, it) } }
         phone.accounts.filter(::free).forEach { p -> state?.accounts?.get(p.id)?.let { if (it in pcs && it !in taken) link(p.id, it) } }
         phone.accounts.filter(::free).forEach { p ->
             pc.accounts.firstOrNull { c -> c.id !in taken && c.key == p.key && c.currency == p.currency && c.jar == p.jar && !(p.live && c.live) }?.let { link(p.id, it.id) }
@@ -97,14 +107,14 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
         val known = state?.accounts.orEmpty()
         phone.accounts.filter(::free).forEach { p ->
             if (p.id in known) return@forEach
-            val id = pcId(p.id)
+            val id = toPcId(p.id)
             accounts[p.id] = id
             outPc.accounts += p.copy(id = id)
         }
         val gone = known.values.toSet()
         pc.accounts.forEach { c ->
             if (c.id in taken || c.id in gone) return@forEach
-            val id = phoneId(c.id)
+            val id = if (same) c.id else phoneId(c.id)
             if (id in phones) return@forEach
             accounts[id] = c.id
             outPhone.accounts += c.copy(id = id)
@@ -129,7 +139,7 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
         val taken = HashSet<String>()
         fun link(p: String, c: String) { links[p] = c; taken += c }
 
-        phones.values.forEach { p -> if (p.bank != null && p.bank in pcs) link(p.id, p.bank) }
+        phones.values.forEach { p -> idOf(p)?.let { if (it in pcs) link(p.id, it) } }
         val stale = LinkedHashSet<String>()
         state?.txs?.forEach { (p, c) ->
             if (p !in phones || c !in pcs) return@forEach
@@ -154,7 +164,7 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
         val cBase = state?.pc?.txs.orEmpty().associateBy { it.id }
         val moves = (pc.txs + phones.values).filter { it.kind == TRANSFER && it.amount < 0 && it.other != null }.groupBy { it.other!! }
         // The phone keeps one row for a move between own cards, the PC keeps both sides.
-        fun mirrored(t: STx) = t.amount > 0 && moves[t.account].orEmpty().any {
+        fun mirrored(t: STx) = !same && t.amount > 0 && moves[t.account].orEmpty().any {
             it.id != t.id && abs(it.time - t.time) <= 5 * 60_000L && (it.currency != t.currency || it.amount == -t.amount)
         }
         val removedOnPhone = HashSet<String>()
@@ -168,9 +178,9 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
             val cid = links[p.id]
             if (cid == null) {
                 val was = state?.txs?.get(p.id)
-                if (p.bank in pc.removed || was in pc.removed) { outPhone.removed += p.id; continue }
+                if (idOf(p) in pc.removed || was in pc.removed) { outPhone.removed += p.id; continue }
                 if (p.account !in known) continue
-                val id = p.bank ?: ("own:" + newId())
+                val id = idOf(p) ?: ("own:" + newId())
                 links[p.id] = id
                 outPc.txs += p.copy(id = id)
                 continue
@@ -190,8 +200,17 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
             pick(p.category.orEmpty(), c.category.orEmpty(), base { it.category.orEmpty() }) { (p.category ?: c.category).orEmpty() }?.let { v -> both { it.copy(category = v.ifEmpty { null }) } }
             pick(p.comment.orEmpty(), c.comment.orEmpty(), base { it.comment.orEmpty() }) { (p.comment ?: c.comment).orEmpty() }?.let { v -> both { it.copy(comment = v.ifEmpty { null }) } }
             pick(p.receipt.orEmpty(), c.receipt.orEmpty(), base { it.receipt.orEmpty() }) { (p.receipt ?: c.receipt).orEmpty() }?.let { v -> both { it.copy(receipt = v.ifEmpty { null }) } }
+            // "Not my cash" is an answer too, though nothing else in the row changes.
+            if (p.edited != c.edited && np.kind == INCOME && nc.kind == INCOME) both { it.copy(edited = true) }
             if (p.mcc == null && c.mcc != null) np = np.copy(mcc = c.mcc) else if (c.mcc == null && p.mcc != null) nc = nc.copy(mcc = p.mcc)
-            if (p.bank == null && c.bank != null) np = np.copy(bank = c.bank)
+            if (p.bank == null && c.bank != null) {
+                np = np.copy(bank = c.bank)
+                if (same) {
+                    outPhone.renamed[p.id] = c.id
+                    links.remove(p.id); links[c.id] = c.id
+                    np = np.copy(id = c.id)
+                }
+            }
             if (p.bank != null && c.bank == null) {
                 // The phone has met this row in the bank's statement, the PC will meet it under the same id.
                 outPc.renamed[cid] = p.bank
@@ -205,8 +224,9 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
         for (c in pc.txs) {
             if (c.id in taken || c.id in stale || c.id in removedOnPhone || c.id in dead) continue
             if (c.account !in back) continue
-            links[NEW + c.id] = c.id
-            outPhone.txs += c.forPhone().copy(id = NEW + c.id, deleted = c.bank != null && mirrored(c))
+            val id = if (same) c.id else NEW + c.id
+            links[id] = c.id
+            outPhone.txs += c.forPhone().copy(id = id, deleted = c.bank != null && mirrored(c))
         }
     }
 
@@ -226,9 +246,12 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
         val onPhone = low(phone.categories); val onPc = low(pc.categories)
         val wasPhone = low(state?.phone?.categories.orEmpty()); val wasPc = low(state?.pc?.categories.orEmpty())
         fun norm(s: String) = s.trim().lowercase()
-        val dropped = if (phone.categories.isEmpty()) emptySet() else pc.categories.filterTo(LinkedHashSet()) { norm(it) in wasPhone && norm(it) !in onPhone }
+        val dropped = if (phone.categories.isEmpty() && !same) emptySet() else pc.categories.filterTo(LinkedHashSet()) { norm(it) in wasPhone && norm(it) !in onPhone }
         outPc.dropped += dropped
         phone.categories.filter { norm(it) !in onPc && norm(it) !in wasPc && norm(it) !in builtIn }.forEach { outPc.categories += it }
+        // A PC lists only its own categories, so one that is gone from the other side was deleted there.
+        val left = if (same) phone.categories.filterTo(HashSet()) { norm(it) in wasPc && norm(it) !in onPc } else emptySet()
+        outPhone.dropped += left
         pc.categories.filter { norm(it) !in onPhone && it !in dropped }.forEach { outPhone.categories += it }
 
         budgets({ it.budgets }, { it.budgets })
@@ -261,11 +284,11 @@ class Merge(private val old: SyncState?, private val phone: Snapshot, private va
         if (v != c) out(outPc)[k] = v
     }
 
-    /** [rows] tells which phone rows the "new:" ones became, [after] is the PC once it took its changes. */
-    fun finish(rows: Map<String, String>, after: Snapshot): SyncState {
+    /** [rows] tells which phone rows the "new:" ones became, [after] is the PC once it took its changes, [mine] is this side if it is known. */
+    fun finish(rows: Map<String, String>, after: Snapshot, mine: Snapshot? = null): SyncState {
         val done = HashMap<String, String>()
         links.forEach { (p, c) -> (if (p.startsWith(NEW)) rows[p.removePrefix(NEW)] else p)?.let { done[it] = c } }
-        return SyncState(accounts + accountsGone, done, phone.plus(toPhone, rows), after, after.rev())
+        return SyncState(accounts + accountsGone, done, mine ?: phone.plus(toPhone, rows), after, after.rev())
     }
 }
 
@@ -286,5 +309,20 @@ internal fun Snapshot.plus(p: Patch, rows: Map<String, String>): Snapshot {
         accounts = acc.values.toList(), txs = list.values.toList(), categories = categories + p.categories - p.dropped,
         budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
         subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() },
+    )
+}
+
+/** Takes a patch the way the PC does. */
+internal fun Snapshot.take(p: Patch): Snapshot {
+    val acc = accounts.associateByTo(LinkedHashMap()) { it.id }
+    p.accounts.forEach { acc[it.id] = it }
+    val list = LinkedHashMap<String, STx>()
+    txs.forEach { t -> p.renamed[t.id]?.let { list[it] = t.copy(id = it, bank = it) } ?: run { list[t.id] = t } }
+    p.removed.forEach(list::remove)
+    p.txs.forEach { list[it.id] = it }
+    return copy(
+        accounts = acc.values.toList(), txs = list.values.toList(), removed = removed + p.removed, categories = categories + p.categories - p.dropped,
+        budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 },
+        subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() },
     )
 }

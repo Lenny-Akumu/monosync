@@ -34,7 +34,17 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
 }
 
+// The Google client comes from the build's secrets, without them the settings ask for it.
+val driveConf = tasks.register("driveConf") {
+    val id = System.getenv("GOOGLE_CLIENT_ID").orEmpty(); val secret = System.getenv("GOOGLE_CLIENT_SECRET").orEmpty()
+    val out = layout.buildDirectory.dir("drive")
+    inputs.property("conf", (id + secret).hashCode())
+    outputs.dir(out)
+    doLast { out.get().file("drive.properties").asFile.writeText("id=${id.trim()}\nsecret=${secret.trim()}\n") }
+}
+
 tasks.processResources {
+    from(driveConf)
     from("../app/src/main/assets/en.json") { into("i18n") }
 }
 

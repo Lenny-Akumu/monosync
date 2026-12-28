@@ -87,6 +87,12 @@ data class Prefs(
     /** Where to ring the phone: "host:port". */
     val phoneAt: String = "",
     val accent: String = ua.monosync.common.Accent.STYLE,
+    val driveId: String = "",
+    val driveSecret: String = "",
+    val drive: ua.monosync.core.sync.DriveKey? = null,
+    /** Age of the last key seen here: one that was disconnected does not come back from the phone. */
+    val driveAt: Long = 0,
+    val driveSeen: Long = 0,
 )
 
 @Serializable
@@ -112,6 +118,8 @@ object Store {
     fun loadPrefs(): Prefs = read("prefs.json") ?: Prefs()
     fun loadDb(): Db = read("data.json") ?: Db()
     fun save(p: Prefs) = write("prefs.json", json.encodeToString(p), secret = true)
+    fun loadCloud(): ua.monosync.core.sync.CloudState = read("cloud.json") ?: ua.monosync.core.sync.CloudState()
+    fun save(c: ua.monosync.core.sync.CloudState) = write("cloud.json", json.encodeToString(c))
     fun save(d: Db) = write("data.json", json.encodeToString(d))
 
     private inline fun <reified T> read(name: String): T? {

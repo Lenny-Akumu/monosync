@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -29,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import ua.monosync.core.sync.DriveKey
 import ua.monosync.core.sync.Pairing
 import ua.monosync.data.PcStatus
 import ua.monosync.i18n.tr
@@ -42,7 +45,10 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun PcScreen(pairing: Pairing?, status: PcStatus, onBack: () -> Unit, onPair: (Pairing) -> Unit, onSync: () -> Unit, onUnpair: () -> Unit) {
+fun PcScreen(
+    pairing: Pairing?, status: PcStatus, onBack: () -> Unit, onPair: (Pairing) -> Unit, onSync: () -> Unit, onUnpair: () -> Unit,
+    drive: DriveKey? = null, driveStatus: PcStatus = PcStatus(), onDrive: () -> Unit = {}, onDriveOff: () -> Unit = {},
+) {
     var typing by rememberSaveable { mutableStateOf(false) }
     var wrong by rememberSaveable { mutableStateOf(false) }
     val scan = rememberLauncherForActivityResult(ScanContract()) { r ->
@@ -87,6 +93,29 @@ fun PcScreen(pairing: Pairing?, status: PcStatus, onBack: () -> Unit, onPair: (P
                 SettingRow(Icons.Rounded.LinkOff, "Від'єднати ПК", "Дані залишаться на обох пристроях", onClick = onUnpair)
             }
             Hint("Якщо ту саму операцію змінено на обох пристроях, залишиться зміна з телефона.")
+        }
+        SectionLabel("Google Drive")
+        Group {
+            if (drive == null) SettingRow(
+                Icons.Rounded.CloudQueue, "Не під'єднано",
+                if (pairing == null) "Під'єднай Google Drive у налаштуваннях на ПК, а тоді відскануй код: доступ перейде сам" else "Під'єднай Google Drive у налаштуваннях на ПК і натисни тут",
+                onClick = if (pairing == null) null else onDrive,
+            ) else {
+                SettingRow(
+                    Icons.Rounded.CloudDone, drive.who.ifBlank { "Під'єднано" },
+                    when {
+                        driveStatus.busy -> "Синхронізую…"
+                        driveStatus.error != null -> driveStatus.error
+                        driveStatus.at > 0 -> "Синхронізовано ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(driveStatus.at))}"
+                        else -> "Ще не синхронізовано"
+                    },
+                    trailing = { if (driveStatus.error != null) Icon(Icons.Rounded.Warning, null, tint = MaterialTheme.colorScheme.error) },
+                )
+                GroupDivider()
+                SettingRow(Icons.Rounded.Sync, "Синхронізувати зараз", "Зміни йдуть у Drive одразу, а нові з інших пристроїв приходять, поки застосунок відкритий, і приблизно раз на 15 хвилин у фоні", onClick = onDrive)
+                GroupDivider()
+                SettingRow(Icons.Rounded.LinkOff, "Від'єднати Google Drive", "Лише на цьому телефоні, дані залишаться", onClick = onDriveOff)
+            }
         }
     }
     if (typing) {

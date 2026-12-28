@@ -186,6 +186,13 @@ adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 7
 adb shell input tap $(at "^Операції$"); sleep 3
 adb shell input tap $(seek "^На картку Долар$"); sleep 3; shot move
 at "^Зараховано$" && at "^1 . = 48,78 ₴$" || { echo "TRANSFER CARDS MISSING"; exit 1; }
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 7
+adb shell input tap $(at "^Операції$"); sleep 3
+adb shell input tap $(seek "^Поповнення «Відпустка»$"); sleep 5; shot jar-move
+at "^Поповнено$" && at "^46%$" || { echo "JAR MISSING IN TRANSFER"; exit 1; }
+adb shell am start -W -n $ACT --es open jars; sleep 4
+adb shell input tap $(at "^Змінити колір$"); sleep 4; shot jar-color
+at "^Колір банки$" || { echo "JAR COLOR MISSING"; exit 1; }
 # "Add" under the second card adds to that card.
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
 adb shell input swipe 280 180 40 180 200; sleep 2
@@ -216,6 +223,12 @@ grep -q "→ Готівка" $OUT/ui.xml || { adb shell uiautomator dump /sdcard
 grep -q "→ Готівка" $OUT/ui.xml || { echo "ATM NOT MOVED TO CASH"; exit 1; }
 adb shell am start -W -n $ACT --es confirm_account cash:UAH; sleep 4; shot cash-account
 echo "CASH OK"
+# A MoneyGram top-up asks whether it was own cash.
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez moneygram true; sleep 12; shot cash-in
+adb shell input tap $(at "^Списати з готівки$"); sleep 3
+adb shell input tap $(at "^Операції$"); sleep 3; shot cash-in-done
+at "Готівка → |→ Чорна" || { echo "TOP-UP NOT MOVED FROM CASH"; exit 1; }
+echo "CASH IN OK"
 # Exchange with a PC: rows, edits, deletions, categories and budgets, both ways.
 adb shell am force-stop $PKG; adb logcat -c
 adb shell am start -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez pc true; sleep 15

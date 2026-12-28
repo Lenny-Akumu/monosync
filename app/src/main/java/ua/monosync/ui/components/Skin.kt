@@ -39,7 +39,7 @@ import ua.monosync.common.pictureShade
 /** A card's skin under its text: a ready gradient, moving colours, or an own picture or GIF. */
 @Composable
 fun CardSkin(skin: String?) {
-    if (skin == null) return
+    if (skin == null || skin.startsWith("tint:")) return
     if (ReadySkin(skin)) return
     AsyncImage(model = File(skin), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     Box(Modifier.fillMaxSize().background(pictureShade))

@@ -116,6 +116,7 @@ fun TransactionSheet(
     scan: Boolean = false,
     onAddCash: (Map<Currency, Long>, (String) -> Unit) -> Unit = { _, _ -> },
     otherAmount: Long? = null,
+    onOwnCash: ((TransactionEntity) -> Unit)? = null,
 ) {
     var addCash by rememberSaveable { mutableStateOf(false) }
     var receipt by rememberSaveable { mutableStateOf(initial.receipt) }
@@ -387,6 +388,9 @@ fun TransactionSheet(
                 }
                 if (notionEnabled && initial.syncState != SyncState.SYNCED && account?.confirmed == true) {
                     TextButton(onClick = { onResend(initial); onDismiss() }) { Text("Надіслати в Notion") }
+                }
+                if (onOwnCash != null && initial.kind == Kind.INCOME && account?.isCash != true) {
+                    TextButton(onClick = { onOwnCash(initial); onDismiss() }) { Text("Це моя готівка") }
                 }
                 if (onMarkSubscription != null && initial.kind == Kind.EXPENSE) {
                     TextButton(onClick = { onMarkSubscription(initial); onDismiss() }) { Text("Це підписка") }

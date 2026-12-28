@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.monosync.common.groupTint
+import ua.monosync.core.CashBox
 import ua.monosync.core.Currency
 import ua.monosync.core.Mcc
 import ua.monosync.core.Money
@@ -318,6 +319,7 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
         CompositionLocalProvider(LocalPal provides p.copy(panel2 = p.panel)) {
             FlowRowCompat {
                 Btn("Редагувати", { state.draft = t }, icon = Icons.Rounded.Edit)
+                if (t.amount > 0 && t.kindNow == "income" && !CashBox.isCash(t.accountId) && state.cashBoxes(t).isNotEmpty()) Btn("Це моя готівка", { state.cashAsked = t }, icon = Icons.Rounded.Payments)
                 if (t.isOut) {
                     if (state.reading == t.id) Btn("Читаю чек…", {}, icon = Icons.Rounded.Sync, spin = true)
                     else if (t.receipt == null) Btn("Чек", { pickFile("Чек", "jpg", "jpeg", "png", "webp")?.let { state.readReceipt(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)

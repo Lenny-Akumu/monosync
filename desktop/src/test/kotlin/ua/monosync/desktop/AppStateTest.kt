@@ -253,6 +253,67 @@ class AppStateTest {
         assertEquals(65_000, s.account(box)!!.balance)
     }
 
+    @Test fun cashTopUp() {
+        val s = AppState().apply { resetData() }
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000))))
+        val uah = s.setCash(ua.monosync.core.Currency.UAH, 500_000)
+        val usd = s.setCash(ua.monosync.core.Currency.USD, 50_000)
+        val now = System.currentTimeMillis() / 1000 + 5
+        fun came(id: String, title: String, at: Long) = s.mergeItems(s.account("c1")!!, listOf(MonoItem(id, at, title, 6010, 200_000)))
+        came("old", "MoneyGram", now - 90_000)
+        assertEquals(null, s.cashQuestion())
+        came("m1", "MoneyGram", now)
+        assertEquals(setOf(uah, usd), s.cashBoxes(s.cashQuestion()!!).map { it.id }.toSet())
+        s.fromCash(s.cashQuestion()!!, s.account(uah)!!, 204_000, 4_000)
+        assertEquals(296_000, s.account(uah)!!.balance)
+        val moved = s.db.txs.first { it.id == "m1" }
+        assertTrue(moved.isTransfer && moved.transferId == uah)
+        assertEquals(-4_000, s.db.txs.single { it.accountId == uah && it.isOut }.amount)
+        assertEquals(null, s.cashQuestion())
+        came("m2", "MoneyGram", now + 10)
+        s.fromCash(s.cashQuestion()!!, s.account(usd)!!, 5_000, 100)
+        assertEquals(45_000, s.account(usd)!!.balance)
+        came("m3", "MoneyGram", now + 20)
+        s.notCash(s.cashQuestion()!!)
+        assertEquals(null, s.cashQuestion())
+        assertEquals("income", s.db.txs.first { it.id == "m3" }.kindNow)
+        came("m4", "MoneyGram", now + 30)
+        s.cashLater(s.cashQuestion()!!)
+        assertEquals(null, s.cashQuestion())
+    }
+
+    private class Disk : CloudDisk {
+        val all = LinkedHashMap<String, Pair<DriveFile, ByteArray>>()
+        private var n = 0
+        override fun files() = all.values.map { it.first }
+        override fun read(id: String) = all.getValue(id).second
+        override fun create(name: String, bytes: ByteArray) = DriveFile("f${n++}", name, "t${n++}").also { all[it.id] = it to bytes }
+        override fun update(id: String, bytes: ByteArray) = all.getValue(id).first.copy(tag = "t${n++}").also { all[id] = it to bytes }
+    }
+
+    @Test fun driveBetweenTwoPcs() = kotlinx.coroutines.runBlocking {
+        val disk = Disk()
+        val key = DriveKey("id", "secret", "refresh", "me", 1)
+        fun AppState.bank() {
+            mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000)), jars = listOf(MonoJar("j1", "Відпустка", balance = 5_000, currencyCode = 980))))
+            mergeItems(account("c1")!!, listOf(MonoItem("x1", 1_700_000_000, "Сільпо", 5411, -4_000)))
+        }
+        val s = AppState().apply { resetData(); bank() }
+        s.cloudDisk = { disk }
+        s.drive.accept(key)
+        assertTrue(s.drive.run(true))
+        val t = s.db.txs.first { it.isOut }
+        s.setNote(t.id, "з хмари")
+        s.setJarColor(s.jars.first().id, androidx.compose.ui.graphics.Color(0xFFFF7A00))
+        assertTrue(s.drive.run(true))
+        s.resetData(); s.bank()
+        s.cloudDisk = { disk }
+        s.drive.accept(key.copy(at = 2))
+        assertTrue(s.drive.run(true))
+        assertEquals("з хмари", s.db.txs.first { it.id == t.id }.note)
+        assertEquals("tint:#FF7A00", s.jars.first().skin)
+    }
+
     @Test fun phoneLink() {
         val s = AppState().apply { resetData() }
         s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000))))

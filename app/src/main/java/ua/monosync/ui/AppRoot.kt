@@ -105,6 +105,7 @@ import ua.monosync.ui.screens.AccountsScreen
 import ua.monosync.ui.screens.AnalyticsScreen
 import ua.monosync.ui.screens.BudgetsScreen
 import ua.monosync.ui.screens.CategoriesScreen
+import ua.monosync.data.db.isCash
 import ua.monosync.data.db.isJar
 import ua.monosync.ui.screens.HomeScreen
 import ua.monosync.ui.screens.JarsScreen
@@ -168,6 +169,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
 
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(life) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.followPc() } }
+    LaunchedEffect(life) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.followDrive() } }
 
     LaunchedEffect(message) {
         message?.let {
@@ -424,7 +426,6 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onAppearance = { go("appearance") },
                     onSubscriptions = { go("subscriptions") },
                     subscriptionsCount = subscriptions.size,
-                    onAccent = { vm.setAccent(it) },
                     onDynamicColor = { vm.setDynamicColor(it) },
                     onHomeStyle = { vm.setHomeStyle(it) },
                     onNotifyOnRecord = { vm.setNotifyOnRecord(it) },
@@ -448,7 +449,12 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             }
             composable("pc") {
                 val pcStatus by vm.pcStatus.collectAsStateWithLifecycle()
-                PcScreen(pairing, pcStatus, onBack = { nav.popBackStack() }, onPair = { vm.pairPc(it) }, onSync = { vm.syncPc() }, onUnpair = { vm.unpairPc() })
+                val drive by vm.drive.collectAsStateWithLifecycle()
+                val driveStatus by vm.driveStatus.collectAsStateWithLifecycle()
+                PcScreen(
+                    pairing, pcStatus, onBack = { nav.popBackStack() }, onPair = { vm.pairPc(it) }, onSync = { vm.syncPc() }, onUnpair = { vm.unpairPc() },
+                    drive = drive, driveStatus = driveStatus, onDrive = { if (drive == null) vm.askDrive() else vm.syncDrive() }, onDriveOff = { vm.leaveDrive() },
+                )
             }
             composable("mono") {
                 MonoScreen(
@@ -500,7 +506,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             }
             composable("jars") {
                 val halfYear by vm.halfYear.collectAsStateWithLifecycle()
-                JarsScreen(accounts, halfYear, onBack = { nav.popBackStack() }, onOpen = { go("account/${android.net.Uri.encode(it.id)}") })
+                JarsScreen(accounts, halfYear, onBack = { nav.popBackStack() }, onTint = { a, skin -> vm.setCardPreset(a, skin) }, onOpen = { go("account/${android.net.Uri.encode(it.id)}") })
             }
             composable(
                 "budgets?cur={cur}&fill={fill}",
@@ -684,6 +690,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             notionCategories = settings.notionConfig != null && settings.notionEnabled,
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
             onReceipt = { uri, done -> vm.readReceipt(uri, done) },
+            onOwnCash = if (accounts.any { it.isCash && !it.hidden }) ({ t -> vm.askCash(t) }) else null,
             onDismiss = { openTxId = null },
         )
     } }
@@ -736,6 +743,13 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onSkin = { vm.setCardSkin(fresh, it) },
             onPreset = { vm.setCardPreset(fresh, it) },
             onCash = { cashFor = fresh.id },
+        )
+    } }
+    val question by vm.cashQuestion.collectAsStateWithLifecycle()
+    question?.takeIf { openTxId == null && newTxAt == null }?.let { q -> key(q.tx.id) {
+        ua.monosync.ui.screens.CashInDialog(
+            q.tx, q.boxes, accounts.firstOrNull { it.id == q.tx.accountId }?.name,
+            onTake = { box, given, fee -> vm.fromCash(q.tx, box, given, fee) }, onForeign = { vm.notCash(q.tx) }, onLater = { vm.cashLater() },
         )
     } }
     cashFor?.let { id -> CashDialog(accounts.firstOrNull { it.id == id }, accounts, { vm.setCash(it) }, { cashFor = null }) }

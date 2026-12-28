@@ -35,6 +35,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
+import ua.monosync.common.TintPicker
+import ua.monosync.common.jarOwnColor
+import ua.monosync.common.jarSkin
+import ua.monosync.common.jarTint
+import ua.monosync.ui.theme.pickerInk
+import androidx.compose.foundation.layout.padding
 import ua.monosync.data.NotionAccount
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.cur
@@ -122,7 +128,11 @@ fun AccountDialog(
                         trailing = { Switch(checked = hidden, onCheckedChange = { hidden = it }) },
                         onClick = { hidden = !hidden },
                     )
-                    SettingRow(
+                    if (account.isJar) {
+                        val i = allAccounts.filter { it.isJar && it.confirmed && !it.hidden }.sortedBy { it.sortOrder }.indexOfFirst { it.id == account.id }
+                        Text("Колір банки", style = MaterialTheme.typography.labelLarge)
+                        TintPicker(jarOwnColor(account.skin), jarTint(i), pickerInk(), Modifier.fillMaxWidth().padding(vertical = 8.dp)) { onPreset(it?.let(::jarSkin)) }
+                    } else SettingRow(
                         Icons.Rounded.Image, "Скін картки",
                         ua.monosync.common.Skins.preset(account.skin)?.title
                             ?: ua.monosync.common.Skins.flow(account.skin)?.title

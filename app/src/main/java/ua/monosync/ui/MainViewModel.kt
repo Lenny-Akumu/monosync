@@ -309,6 +309,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val pairing = repo.secrets.pairing
     val pcStatus = app.pc.status
+    val drive = repo.secrets.drive
+    val driveStatus = app.drive.status
+    suspend fun followDrive() = app.drive.follow()
+    fun syncDrive() = viewModelScope.launch { app.drive.run(force = true) }
+    fun leaveDrive() = viewModelScope.launch { app.drive.leave() }
+    fun askDrive() = viewModelScope.launch { repo.secrets.driveAt = 0; app.pc.run(full = true) }
+
+    class CashQuestion(val tx: TransactionEntity, val boxes: List<AccountEntity>)
+    private val _cash = MutableStateFlow<CashQuestion?>(null)
+    val cashQuestion: StateFlow<CashQuestion?> = _cash.asStateFlow()
+    private val cashLater = HashSet<Long>()
+
+    init {
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(recent, accounts) { _, _ -> }.collect {
+                val tx = repo.cashIns().firstOrNull { it.id !in cashLater }
+                if (_cash.value?.tx?.id != tx?.id && (tx != null || _cash.value?.tx?.userEdited != true)) _cash.value = tx?.let { CashQuestion(it, repo.cashBoxes(it)) }
+            }
+        }
+    }
+
+    fun askCash(tx: TransactionEntity) = viewModelScope.launch {
+        val boxes = repo.cashBoxes(tx)
+        if (boxes.isEmpty()) _message.value = "Спершу додай картку готівки: на цей час її ще не було" else _cash.value = CashQuestion(tx, boxes)
+    }
+    fun cashLater() { _cash.value?.let { cashLater += it.tx.id }; _cash.value = null }
+    fun notCash(tx: TransactionEntity) = viewModelScope.launch { repo.notCash(tx); _cash.value = null; afterChange() }
+    fun fromCash(tx: TransactionEntity, box: AccountEntity, given: Long, fee: Long) = viewModelScope.launch { repo.fromCash(tx, box, given, fee); _cash.value = null; afterChange() }
     suspend fun followPc() = app.pc.follow()
     fun pairPc(p: ua.monosync.core.sync.Pairing) = viewModelScope.launch { app.pc.pair(p) }
     fun syncPc() = viewModelScope.launch { app.pc.run(full = true) }

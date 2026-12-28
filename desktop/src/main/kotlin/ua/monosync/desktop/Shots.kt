@@ -85,6 +85,7 @@ object Shots {
         budgetCheck(state, out)
         pagesCheck(state, out)
         leanCheck(state, out)
+        moneyCheck(state, out)
         looksCheck(state, out)
         state.draft = t; shot(state, File(out, "form.png"))
         state.drill(OpsFilter.month(java.time.YearMonth.now(), "out", "Продукти")); state.toggleSection("accounts"); shot(state, File(out, "drill.png"))
@@ -98,6 +99,29 @@ object Shots {
         shot(state, File(out, "en-classic-home.png"))
         state.setLang("uk")
         println("shots: ${out.listFiles { f -> f.extension == "png" }?.size}")
+    }
+
+    /** Jars in transfers, their colours, a top-up with cash and Google Drive. */
+    private fun moneyCheck(state: AppState, out: File) {
+        val was = state.style
+        val card = state.cards.first { !it.isCash }
+        val now = System.currentTimeMillis()
+        state.saveTx(Tx("own:jar", card.id, now - 3_600_000, "Поповнення банки", amount = -150_000, currency = card.currency, kind = "transfer", transferId = state.jars.first().id, edited = true))
+        val t = state.db.txs.first { it.id == "own:jar" }
+        for (s in listOf(Style.CLASSIC, Style.PREMIUM, Style.PANES)) { state.setStyle(s); state.open(Screen.OPS); state.openTx(t); shot(state, File(out, "jar-move-${s.id}.png")) }
+        state.setMode(Mode.DARK); shot(state, File(out, "jar-move-dark.png")); shot(state, File(out, "jar-move-small.png"), 1100, 700); state.setMode(Mode.LIGHT)
+        state.setJarColor(state.jars.first().id, androidx.compose.ui.graphics.Color(0xFF00B3A4))
+        state.open(Screen.JARS); shot(state, File(out, "jars-tint.png"))
+        state.editingJar = state.jars.first().id; shot(state, File(out, "jar-color.png")); state.editingJar = null
+        state.setJarColor(state.jars.first().id, null); state.removeTx("own:jar")
+        val boxes = listOf(state.setCash(ua.monosync.core.Currency.UAH, 500_000), state.setCash(ua.monosync.core.Currency.USD, 40_000))
+        state.saveTx(Tx("own:mg", card.id, now + 5_000, "MoneyGram", amount = 200_000, currency = card.currency))
+        state.cashAsked = state.db.txs.first { it.id == "own:mg" }
+        state.open(Screen.HOME); shot(state, File(out, "cash-in.png")); state.cashAsked = null
+        state.removeTx("own:mg"); boxes.forEach(state::removeCash)
+        ImageComposeScene(900, 520, Density(1f)) { androidx.compose.runtime.CompositionLocalProvider(LocalPal provides palFor(state.style)) { DrivePanel(state) } }.use { File(out, "drive.png").writeBytes(it.render(0).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
+        state.setStyle(was)
+        println("MONEY OK")
     }
 
     /** Phone skins on every kind of card, and a GIF that has to move. */

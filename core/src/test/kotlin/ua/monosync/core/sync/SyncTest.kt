@@ -28,18 +28,6 @@ class SyncTest {
         fun p(id: String, f: (STx) -> STx) { phone = phone.copy(txs = phone.txs.map { if (it.id == id) f(it) else it }) }
         fun c(id: String, f: (STx) -> STx) { pc = pc.copy(txs = pc.txs.map { if (it.id == id) f(it).copy(edited = true) else it }) }
         fun dropPc(id: String) { pc = pc.copy(txs = pc.txs.filter { it.id != id }, removed = pc.removed + id) }
-
-        private fun Snapshot.take(p: Patch): Snapshot {
-            val gone = p.removed
-            val fresh = p.txs.associateBy { it.id }
-            return copy(
-                accounts = accounts.filter { a -> p.accounts.none { it.id == a.id } } + p.accounts,
-                txs = txs.map { t -> p.renamed[t.id]?.let { t.copy(id = it, bank = it) } ?: t }.filter { it.id !in gone && it.id !in fresh } + fresh.values,
-                removed = removed + p.removed, categories = categories + p.categories - p.dropped,
-                budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
-                subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() },
-            )
-        }
     }
 
     private fun tx(id: String, bank: String?, min: Int, amount: Long, account: String = "m1", kind: String = if (amount > 0) INCOME else EXPENSE, title: String = "АТБ", other: String? = null) =

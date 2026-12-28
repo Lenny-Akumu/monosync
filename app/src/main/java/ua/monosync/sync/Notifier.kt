@@ -133,6 +133,18 @@ object Notifier {
         runCatching { NotificationManagerCompat.from(context).notify(("inbox" + id).hashCode(), n) }
     }
 
+    fun cashIn(context: Context, tx: TransactionEntity) {
+        if (!allowed(context)) return
+        val n = NotificationCompat.Builder(context, CH_ALERTS)
+            .setSmallIcon(R.drawable.ic_stat_mono)
+            .setContentTitle(ua.monosync.i18n.tr("${Money.format(tx.amount, tx.cur, signed = true)} · ${tx.description}"))
+            .setContentText(ua.monosync.i18n.tr("Списати цю суму з готівки? Натисни, щоб вибрати"))
+            .setAutoCancel(true)
+            .setContentIntent(open(context, null))
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(("cash" + tx.id).hashCode(), n) }
+    }
+
     fun recorded(context: Context, tx: TransactionEntity, categoryName: String?) {
         if (!allowed(context)) return
         val n = NotificationCompat.Builder(context, CH_RECORDS)

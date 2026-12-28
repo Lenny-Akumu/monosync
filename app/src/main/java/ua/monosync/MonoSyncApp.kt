@@ -31,15 +31,18 @@ class MonoSyncApp : Application(), coil.ImageLoaderFactory {
         private set
     lateinit var pc: PcSync
         private set
+    lateinit var drive: ua.monosync.data.DriveSync
+        private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
         ua.monosync.i18n.L10n.init(this)
-        ua.monosync.common.decodePicture = ua.monosync.ui.components::decodeAndroid
+        ua.monosync.common.decodePicture = { b -> ua.monosync.ui.components.decodeAndroid(b) }
         repo = Repository(this, AppDatabase.create(this), Settings(this), Secrets(this))
         notion = NotionSync(repo)
         pc = PcSync(this, repo).also { it.watch(scope) }
+        drive = ua.monosync.data.DriveSync(this, repo, pc).also { it.watch(scope) }
         Notifier.createChannels(this)
         scope.launch { repo.keepCash() }
         scope.launch {

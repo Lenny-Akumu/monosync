@@ -44,7 +44,7 @@ class MonoListenerService : NotificationListenerService() {
                     Notifier.recorded(applicationContext, result.tx, if (result.tx.kind == Kind.EXPENSE) cat else null)
                 }
                 BalanceWidget.refresh(applicationContext)
-                if (result.tx.kind == Kind.EXPENSE) afterNewCharges(applicationContext)
+                if (result.tx.kind == Kind.EXPENSE) afterNewCharges(applicationContext) else ua.monosync.sync.askCash(applicationContext)
                 if (result.tx.syncState == SyncState.PENDING) SyncScheduler.notionNow(applicationContext, 5)
                 if (app.repo.secrets.monoToken.value != null) {
                     SyncScheduler.monoNow(
@@ -90,7 +90,7 @@ class MonoListenerService : NotificationListenerService() {
                 if (result !is Repository.IngestResult.Recorded) return@launch
                 if (app.repo.settings.current().notifyOnRecord) Notifier.recorded(applicationContext, result.tx, null)
                 BalanceWidget.refresh(applicationContext)
-                if (result.tx.kind == Kind.EXPENSE) afterNewCharges(applicationContext)
+                if (result.tx.kind == Kind.EXPENSE) afterNewCharges(applicationContext) else ua.monosync.sync.askCash(applicationContext)
                 if (result.tx.syncState == SyncState.PENDING) SyncScheduler.notionNow(applicationContext, 5)
             }
         }

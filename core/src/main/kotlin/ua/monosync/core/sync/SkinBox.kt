@@ -48,6 +48,8 @@ class SkinBox(private val dir: () -> File) {
         return tmp.renameTo(File(dir(), "${name(p.id)}.${p.ext}"))
     }
 
+    fun put(id: String, ext: String, bytes: ByteArray) = write(SkinPart(id, ext, data = Base64.getEncoder().encodeToString(bytes)))
+
     private fun name(id: String) = "s" + id.removePrefix(PREFIX)
     private fun right(id: String) = Regex("own:[0-9a-f]{32}").matches(id)
 

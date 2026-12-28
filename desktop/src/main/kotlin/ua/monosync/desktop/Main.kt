@@ -67,9 +67,12 @@ fun App(state: AppState) {
                 state.editing?.let { e -> state.account(e.id)?.let { CardEditor(state, it) } }
                 state.editingSub?.let { SubDialog(state, it) }
                 if (state.addSub) AddSubDialog(state)
+                state.account(state.editingJar)?.let { JarColorDialog(state, it) }
                 if (state.askPeriod) PeriodDialog(state)
                 state.pairing?.let { PairDialog(state, it) }
                 state.draft?.let { FormSheet(state, it) }
+                val question = remember(state.db, state.cashAsked, state.cashLaterCount) { state.cashQuestion() }
+                if (question != null && state.draft == null && state.askCash == null && state.pairing == null) CashInDialog(state, question)
                 state.askCash?.let { CashDialog(state, state.account(it)) }
                 if (state.prefs.snow) Snowfall(p.dark)
                 val msg = state.message
@@ -96,6 +99,7 @@ fun main(args: Array<String>) {
     state.openLink()
     state.followAccent()
     state.followChanges()
+    state.drive.follow()
     application {
         Window(
             onCloseRequest = { state.flush(); exitApplication() }, title = "MonoSync",

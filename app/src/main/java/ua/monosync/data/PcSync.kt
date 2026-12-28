@@ -79,8 +79,10 @@ class PcSync(private val context: Context, private val repo: Repository) {
     private val _status = MutableStateFlow(PcStatus(at = repo.secrets.pcSeen))
     val status: StateFlow<PcStatus> = _status.asStateFlow()
 
-    private val skins = SkinBox { File(context.filesDir, "skins") }
+    internal val skins = SkinBox { File(context.filesDir, "skins") }
     private var bell: Bell? = null
+    private var onChange: (() -> Unit)? = null
+    fun onChange(f: () -> Unit) { onChange = f }
 
     fun watch(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
         launch {
@@ -90,7 +92,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
             }
         }
         db.invalidationTracker.addObserver(object : InvalidationTracker.Observer("transactions", "accounts", "categories", "subscriptions") {
-            override fun onInvalidated(tables: Set<String>) { dirty.value = true }
+            override fun onInvalidated(tables: Set<String>) { dirty.value = true; onChange?.invoke() }
         })
     }
 
@@ -154,7 +156,8 @@ class PcSync(private val context: Context, private val repo: Repository) {
             dirty.value = false
             try {
                 val old = base
-                val r = link.ask(SyncRequest("pull", if (full) "" else old?.rev.orEmpty(), device = Build.MODEL.orEmpty(), bell = bell?.port ?: 0))
+                val r = link.ask(SyncRequest("pull", if (full) "" else old?.rev.orEmpty(), device = Build.MODEL.orEmpty(), bell = bell?.port ?: 0, driveAt = repo.secrets.driveAt))
+                shareDrive(link, r)
                 val pc = when (r.status) {
                     SyncReply.SAME -> { if (!changed) return 0; old!!.pc }
                     SyncReply.DEMO -> throw PcRefused("На ПК увімкнено демо-дані. Натисни там «Стерти все»")
@@ -188,6 +191,14 @@ class PcSync(private val context: Context, private val repo: Repository) {
         throw java.io.IOException("data keeps changing")
     }
 
+    /** The newer Google Drive sign-in wins on both devices. */
+    private fun shareDrive(link: LinkClient, r: SyncReply) {
+        if (r.status == SyncReply.DEMO) return
+        val mine = repo.secrets.drive.value
+        r.drive?.takeIf { it.at > repo.secrets.driveAt }?.let { repo.secrets.setDrive(it); SyncScheduler.driveNow(context) }
+            ?: mine?.takeIf { it.at > r.driveAt }?.let { runCatching { link.ask(SyncRequest("drive", drive = it)) } }
+    }
+
     private fun sendSkin(link: LinkClient, id: String?) {
         if (!SkinBox.own(id)) return
         var i = 0
@@ -216,7 +227,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
 
     private fun shortName(a: AccountEntity) = if (a.isJar) a.name.removePrefix("Банка «").removeSuffix("»") else a.name.removeSuffix(" картка")
 
-    private suspend fun snapshot(id: String): Snapshot = db.withTransaction {
+    internal suspend fun snapshot(id: String): Snapshot = db.withTransaction {
         val cats = db.categories().all()
         val main = repo.settings.current().budgetCur
         val names = cats.associate { it.id to it.name.trim() }
@@ -227,7 +238,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                 SAccount(
                     a.id, shortName(a), a.currency, a.cardKey, a.type.takeUnless { a.isJar }, a.isJar, a.fromApi,
                     balance = a.balance.takeUnless { a.isCash }, at = if (a.isCash) 0 else a.updatedAt, credit = a.creditLimit, pan = a.maskedPan, goal = a.goal, hidden = a.hidden,
-                    skin = a.skin?.let { if (it.startsWith("preset:") || it.startsWith("anim:")) it else skins.id(it) ?: OWN_SKIN },
+                    skin = a.skin?.let { if (it.startsWith("preset:") || it.startsWith("anim:") || it.startsWith("tint:")) it else skins.id(it) ?: OWN_SKIN },
                 )
             },
             txs = rows.map { t ->
@@ -254,7 +265,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
         Receipt.fromJson(json)?.let { r -> r.copy(items = r.items.map { i -> i.copy(category = i.category?.let(name)) }).toJson() }
 
     /** Returns the phone's ids of the rows that came as new. */
-    private suspend fun take(p: Patch): Map<String, String> {
+    internal suspend fun take(p: Patch): Map<String, String> {
         val s = repo.settings.current()
         var order = 100 + db.accounts().all().size
         p.accounts.forEach { a ->

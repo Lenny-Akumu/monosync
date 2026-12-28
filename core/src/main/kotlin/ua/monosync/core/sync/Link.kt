@@ -52,10 +52,10 @@ data class Pairing(val hosts: List<String>, val port: Int, val key: String, val 
 }
 
 @Serializable
-data class SyncRequest(val op: String, val rev: String = "", val patch: Patch? = null, val device: String = "", val bell: Int = 0, val skin: SkinPart? = null)
+data class SyncRequest(val op: String, val rev: String = "", val patch: Patch? = null, val device: String = "", val bell: Int = 0, val skin: SkinPart? = null, val driveAt: Long = 0, val drive: DriveKey? = null)
 
 @Serializable
-data class SyncReply(val status: String, val snapshot: Snapshot? = null, val skin: SkinPart? = null) {
+data class SyncReply(val status: String, val snapshot: Snapshot? = null, val skin: SkinPart? = null, val driveAt: Long = 0, val drive: DriveKey? = null) {
     companion object {
         const val OK = "ok"
         const val SAME = "same"

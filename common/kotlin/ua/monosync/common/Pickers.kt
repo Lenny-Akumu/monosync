@@ -130,3 +130,20 @@ private fun Plus(color: Color) = Canvas(Modifier.size(16.dp)) {
     drawLine(color, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), w, StrokeCap.Round)
     drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), w, StrokeCap.Round)
 }
+
+/** A colour for a jar; [own] is null while it keeps its usual one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TintPicker(own: Color?, usual: Color, look: PickerInk, modifier: Modifier = Modifier, onPick: (Color?) -> Unit) {
+    val hex = own?.let(Accent::hex)
+    val free = hex != null && Accent.ready.none { it.first.equals(hex, true) }
+    var open by remember { mutableStateOf(false) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Dot(solid(usual), Accent.ink(usual), own == null, look.tr("Звичайний колір"), 38.dp, look.ink) { open = false; onPick(null) }
+            Accent.ready.forEach { (h, title) -> Accent.parse(h)!!.let { c -> Dot(solid(c), Accent.ink(c), h.equals(hex, true), look.tr(title), 38.dp, look.ink) { open = false; onPick(c) } } }
+            Dot(if (free) solid(own!!) else rainbow, if (free) Accent.ink(own!!) else Color.White, free, look.tr("Свій колір"), 38.dp, look.ink) { open = !open }
+        }
+        if (open) ColorField(own ?: usual, Modifier.fillMaxWidth()) { onPick(it) }
+    }
+}

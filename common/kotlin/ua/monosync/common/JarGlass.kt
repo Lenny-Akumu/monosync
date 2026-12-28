@@ -1,0 +1,81 @@
+package ua.monosync.common
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.sin
+
+private const val TINT = "tint:"
+
+/** A jar keeps its colour where a card keeps its skin, so it travels between devices the same way. */
+fun jarSkin(color: Color): String = TINT + Accent.hex(color)
+fun jarOwnColor(skin: String?): Color? = skin?.takeIf { it.startsWith(TINT) }?.let { Accent.parse(it.removePrefix(TINT)) }
+fun jarColor(skin: String?, index: Int): Color = jarOwnColor(skin) ?: jarTint(index)
+
+/** A glass jar with a lid, filled up to [part]; without a goal it shows the jar's sign. The liquid rises and calms down. */
+@Composable
+fun JarGlass(name: String, part: Float?, tint: Color, dark: Boolean, font: TextStyle, modifier: Modifier = Modifier) {
+    val run = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { run.animateTo(1f, tween(2600, easing = LinearOutSlowInEasing)) }
+    val level = (part ?: 0.5f).coerceIn(0f, 1f)
+    val glass = if (dark) Color.White else Color.Black
+    Box(
+        modifier.drawBehind {
+            val t = run.value
+            val w = size.width; val h = size.height
+            val line = 2.dp.toPx()
+            drawRoundRect(glass.copy(alpha = if (dark) 0.22f else 0.3f), Offset(w * 0.09f, 0f), Size(w * 0.82f, h * 0.1f), CornerRadius(h * 0.04f))
+            val body = Rect(line / 2, h * 0.13f, w - line / 2, h - line / 2)
+            val shape = Path().apply { addRoundRect(RoundRect(body, CornerRadius(w * 0.17f))) }
+            drawPath(shape, glass.copy(alpha = 0.06f))
+            val swing = body.height * (0.018f + 0.05f * (1 - t))
+            val top = body.bottom - body.height * level * minOf(1f, t * 1.8f)
+            fun wave(shift: Float) = Path().apply {
+                moveTo(body.left, body.bottom)
+                for (i in 0..24) lineTo(body.left + body.width * i / 24, top + swing * sin((i / 24f + shift) * 2 * PI).toFloat())
+                lineTo(body.right, body.bottom); close()
+            }
+            if (level > 0f) clipPath(shape) {
+                drawPath(wave(0.45f - t * 1.5f), lerp(tint, Color.Black, 0.18f))
+                drawPath(wave(t * 2f), tint)
+            }
+            drawPath(shape, glass.copy(alpha = 0.3f), style = Stroke(line))
+        },
+    ) {
+        Box(Modifier.fillMaxSize().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+            val under = level > 0.5f
+            val ink = if (under) Accent.ink(tint) else if (dark) Color.White else Color(0xFF16181D)
+            if (part != null) BasicText("${(part * 100).toInt().coerceAtMost(999)}%", style = font.copy(color = ink, fontWeight = FontWeight.Bold))
+            else Image(rememberVectorPainter(jarIcon(name)), null, Modifier.fillMaxHeight(0.34f).fillMaxWidth(0.4f), colorFilter = ColorFilter.tint(if (dark) Color.White else Color(0xFF16181D)))
+        }
+    }
+}

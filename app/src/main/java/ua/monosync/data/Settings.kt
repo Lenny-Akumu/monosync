@@ -341,6 +341,28 @@ class Secrets(context: Context) {
         get() = get("pc_seen")?.toLongOrNull() ?: 0
         set(v) = put("pc_seen", v.takeIf { it > 0 }?.toString())
 
+    private val _drive = MutableStateFlow(get("drive")?.let { runCatching { Json.decodeFromString<ua.monosync.core.sync.DriveKey>(it) }.getOrNull() })
+    val drive: StateFlow<ua.monosync.core.sync.DriveKey?> = _drive.asStateFlow()
+
+    fun setDrive(k: ua.monosync.core.sync.DriveKey?) {
+        put("drive", k?.let { Json.encodeToString(it) }); _drive.value = k
+        if (k != null) driveAt = k.at
+    }
+
+    /** Age of the last key seen here: one that was disconnected does not come back from the PC by itself. */
+    var driveAt: Long
+        get() = get("drive_at")?.toLongOrNull() ?: 0
+        set(v) = put("drive_at", v.takeIf { it > 0 }?.toString())
+
+    var driveSeen: Long
+        get() = get("drive_seen")?.toLongOrNull() ?: 0
+        set(v) = put("drive_seen", v.takeIf { it > 0 }?.toString())
+
+    /** The last top-up the user was asked about. */
+    var cashAsked: Long
+        get() = get("cash_asked")?.toLongOrNull() ?: 0
+        set(v) = put("cash_asked", v.toString())
+
     fun setMonoToken(v: String?) {
         val t = v?.trim()?.takeIf { it.isNotEmpty() }
         put("mono", t); _monoToken.value = t

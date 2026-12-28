@@ -22,13 +22,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ua.monosync.common.jarIcon
-import ua.monosync.common.jarTint
+import ua.monosync.common.JarGlass
+import ua.monosync.common.jarColor
 import ua.monosync.core.Exchange
 import ua.monosync.core.Jars
 import ua.monosync.core.Money
@@ -57,7 +55,7 @@ internal fun TransferCards(accounts: List<AccountEntity>, from: AccountEntity, t
     val rate = if (out != null && into != null) Exchange.rate(out, from.cur, into, to.cur) else null
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Mini(accounts, from, out, Modifier.weight(1f), onFrom)
                 Mini(accounts, to, into, Modifier.weight(1f), onTo)
             }
@@ -77,8 +75,7 @@ private fun Mini(accounts: List<AccountEntity>, a: AccountEntity, amount: Long?,
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(Jars.title(a.name), style = MaterialTheme.typography.titleSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (a.isJar) Icon(jarIcon(a.name), null, tint = ink, modifier = Modifier.size(18.dp))
-                else a.maskedPan?.let { Text("•• " + it.takeLast(4), style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.75f)) }
+                a.maskedPan?.let { Text("•• " + it.takeLast(4), style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.75f)) }
             }
             Spacer(Modifier.weight(1f))
             if (amount != null) {
@@ -88,7 +85,14 @@ private fun Mini(accounts: List<AccountEntity>, a: AccountEntity, amount: Long?,
         }
     }
     if (a.isJar) {
-        val c = jarTint(accounts.filter { it.isJar && it.confirmed && !it.hidden }.sortedBy { it.sortOrder }.indexOfFirst { it.id == a.id })
-        Box(open.background(Brush.linearGradient(listOf(c, lerp(c, Color.Black, 0.45f))))) { body(Color.White) }
+        val i = accounts.filter { it.isJar && it.confirmed && !it.hidden }.sortedBy { it.sortOrder }.indexOfFirst { it.id == a.id }
+        Column(modifier.clip(shape).clickable(onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            JarGlass(Jars.title(a.name), a.goal?.takeIf { it > 0 }?.let { (a.balance ?: 0).toFloat() / it }, jarColor(a.skin, i), isDark(), bigNumber(18), Modifier.size(84.dp, 96.dp))
+            Text(Jars.title(a.name), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            if (amount != null) {
+                Text(if (amount < 0) "Знято" else "Поповнено", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FitLine(Money.format(amount, a.cur, signed = true), bigNumber(18))
+            }
+        }
     } else CardFace(a, homeCards(accounts, null), shape, open) { body(it) }
 }

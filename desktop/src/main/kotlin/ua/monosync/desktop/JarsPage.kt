@@ -18,7 +18,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.monosync.common.Road
 import ua.monosync.common.jarIcon
+import ua.monosync.common.JarGlass
+import ua.monosync.common.TintPicker
+import ua.monosync.common.jarColor
+import ua.monosync.common.jarOwnColor
+import ua.monosync.common.jarSkin
 import ua.monosync.common.jarTint
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.ui.text.TextStyle
 import ua.monosync.core.Currency
 import ua.monosync.core.JarMove
 import ua.monosync.core.Jars
@@ -72,7 +83,14 @@ fun JarsScreen(state: AppState) {
         BoxWithConstraints(Modifier.weight(1f)) {
             val h = ((maxHeight - 16.dp * (jars.size - 1)) / jars.size).coerceIn(112.dp, 190.dp)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                jars.forEachIndexed { i, j -> JarRoad(state, j, i, Modifier.fillMaxWidth().height(h)) }
+                jars.forEachIndexed { i, j ->
+                    ContextMenuArea(items = {
+                        listOf(
+                            MenuItem(tr("Показати операції"), Icons.Rounded.ReceiptLong) { state.drill(OpsFilter(query = j.name)) },
+                            MenuItem(tr("Змінити колір"), Icons.Rounded.Palette) { state.editingJar = j.a.id },
+                        )
+                    }) { JarRoad(state, j, i, Modifier.fillMaxWidth().height(h)) }
+                }
             }
         }
     }
@@ -90,7 +108,7 @@ private fun RowScope.Fact(title: String, values: List<String>, color: Color? = n
 @Composable
 private fun JarRoad(state: AppState, j: JarInfo, i: Int, modifier: Modifier) {
     val p = LocalPal.current
-    Road(grown(j.part.coerceIn(0f, 1f), i * 60), jarTint(i), p.panel, RoundedCornerShape(p.radius.dp), modifier.tap(lift = true) { state.drill(OpsFilter(query = j.name)) }) { over ->
+    Road(grown(j.part.coerceIn(0f, 1f), i * 60), jarColor(j.a.skin, i), p.panel, RoundedCornerShape(p.radius.dp), modifier.tap(lift = true) { state.drill(OpsFilter(query = j.name)) }) { over ->
         val ink = if (over) Color.White else p.ink
         val sub = if (over) Color.White.copy(alpha = 0.85f) else p.sub
         Row(Modifier.fillMaxSize().padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -111,6 +129,26 @@ private fun JarRoad(state: AppState, j: JarInfo, i: Int, modifier: Modifier) {
                 j.goal?.let { T("з ${Money.formatShort(it, j.cur)}", color = sub) }
             }
             if (j.goal != null) Box(Modifier.width(118.dp), contentAlignment = Alignment.CenterEnd) { T("${(j.part * 100).toInt().coerceAtMost(999)}%", color = ink, size = 26.sp, weight = FontWeight.Bold) }
+            Box(Modifier.padding(start = 16.dp).size(40.dp).clip(CircleShape).tap("Змінити колір") { state.editingJar = j.a.id }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Palette, null, tint = if (j.part > 0.97f) ink else p.sub, modifier = Modifier.size(20.dp)) }
+        }
+    }
+}
+
+@Composable
+fun JarColorDialog(state: AppState, a: Account) {
+    val p = LocalPal.current
+    val i = state.jars.indexOfFirst { it.id == a.id }
+    val close = { state.editingJar = null }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { close() }, contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.padding(vertical = 16.dp).width(460.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            T("Колір банки", size = 20.sp, weight = FontWeight.Bold)
+            JarGlass(Jars.title(a.name), a.goal?.takeIf { it > 0 }?.let { a.balance.toFloat() / it }, jarColor(a.skin, i), p.dark, TextStyle(fontFamily = if (p.cash) Onest else null, fontSize = 30.sp), Modifier.size(140.dp, 160.dp))
+            T(Jars.title(a.name), weight = FontWeight.SemiBold)
+            TintPicker(jarOwnColor(a.skin), jarTint(i), pickerInk(), Modifier.fillMaxWidth()) { state.setJarColor(a.id, it) }
+            Btn("Готово", close, primary = true)
         }
     }
 }

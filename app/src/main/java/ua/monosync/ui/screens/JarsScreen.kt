@@ -34,7 +34,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ua.monosync.common.Road
 import ua.monosync.common.jarIcon
+import ua.monosync.common.JarGlass
+import ua.monosync.common.TintPicker
+import ua.monosync.common.jarColor
+import ua.monosync.common.jarOwnColor
+import ua.monosync.common.jarSkin
 import ua.monosync.common.jarTint
+import ua.monosync.i18n.tr
+import ua.monosync.ui.theme.pickerInk
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.luminance
 import ua.monosync.core.Currency
 import ua.monosync.core.JarMove
 import ua.monosync.core.Jars
@@ -65,7 +81,8 @@ private fun monthText(m: YearMonth): String =
     DateTimeFormatter.ofPattern(if (m < YearMonth.now().plusMonths(11)) "LLLL" else "LLLL yyyy", Uk).format(m.atDay(1)).lowercase()
 
 @Composable
-fun JarsScreen(accounts: List<AccountEntity>, transactions: List<TransactionEntity>, onBack: () -> Unit, onOpen: (AccountEntity) -> Unit) {
+fun JarsScreen(accounts: List<AccountEntity>, transactions: List<TransactionEntity>, onBack: () -> Unit, onTint: (AccountEntity, String?) -> Unit = { _, _ -> }, onOpen: (AccountEntity) -> Unit) {
+    var paint by rememberSaveable { mutableStateOf<String?>(null) }
     val jars = remember(accounts, transactions) {
         val now = YearMonth.now()
         val list = accounts.filter { it.isJar && it.confirmed && !it.hidden }.sortedBy { it.sortOrder }
@@ -88,11 +105,29 @@ fun JarsScreen(accounts: List<AccountEntity>, transactions: List<TransactionEnti
             }
         }) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                jars.forEachIndexed { i, j -> JarRoad(j, i) { onOpen(j.a) } }
+                jars.forEachIndexed { i, j -> JarRoad(j, i, { paint = j.a.id }) { onOpen(j.a) } }
             }
         }
     }
+    jars.indexOfFirst { it.a.id == paint }.takeIf { it >= 0 }?.let { i ->
+        val a = jars[i].a
+        AlertDialog(
+            onDismissRequest = { paint = null },
+            title = { Text("Колір банки") },
+            text = {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    JarGlass(jars[i].name, jars[i].goal?.let { jars[i].part }, jarColor(a.skin, i), isDark(), bigNumber(26), Modifier.size(120.dp, 138.dp))
+                    Text(jars[i].name, style = MaterialTheme.typography.titleMedium)
+                    TintPicker(jarOwnColor(a.skin), jarTint(i), pickerInk(), Modifier.fillMaxWidth()) { onTint(a, it?.let(::jarSkin)) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { paint = null }) { Text("Готово") } },
+        )
+    }
 }
+
+@Composable
+internal fun isDark() = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
 @Composable
 internal fun RowScope.Tile(title: String, values: List<String>, color: Color = Color.Unspecified) {
@@ -104,12 +139,12 @@ internal fun RowScope.Tile(title: String, values: List<String>, color: Color = C
 }
 
 @Composable
-private fun JarRoad(j: JarInfo, i: Int, onClick: () -> Unit) {
+private fun JarRoad(j: JarInfo, i: Int, onPaint: () -> Unit, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val part by animateFloatAsState(if (shown) j.part.coerceIn(0f, 1f) else 0f, tween(700, i * 70), label = "road")
-    Road(part, jarTint(i), scheme.surfaceContainerLow, RoundedCornerShape(28.dp), Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(28.dp)).clickable(onClick = onClick)) { over ->
+    Road(part, jarColor(j.a.skin, i), scheme.surfaceContainerLow, RoundedCornerShape(28.dp), Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(28.dp)).clickable(onClick = onClick)) { over ->
         val ink = if (over) Color.White else scheme.onSurface
         val sub = if (over) Color.White.copy(alpha = 0.85f) else scheme.onSurfaceVariant
         Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -129,6 +164,7 @@ private fun JarRoad(j: JarInfo, i: Int, onClick: () -> Unit) {
                 )
             }
             if (j.goal != null) Text("${(j.part * 100).toInt().coerceAtMost(999)}%", style = bigNumber(24, ink), modifier = Modifier.padding(start = 10.dp))
+            IconButton(onClick = onPaint, modifier = Modifier.padding(start = 4.dp)) { Icon(Icons.Rounded.Palette, tr("Змінити колір"), tint = if (j.part > 0.95f) ink else scheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
         }
     }
 }

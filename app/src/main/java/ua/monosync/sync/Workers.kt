@@ -53,6 +53,11 @@ object SyncScheduler {
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()).build(),
         )
         wm.enqueueUniquePeriodicWork(
+            "drive_periodic",
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<DriveWorker>(15, TimeUnit.MINUTES).setConstraints(network).build(),
+        )
+        wm.enqueueUniquePeriodicWork(
             "subscriptions_periodic",
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<SubscriptionWorker>(6, TimeUnit.HOURS).build(),
@@ -73,6 +78,12 @@ object SyncScheduler {
             else -> MONO_NOW
         }
         WorkManager.getInstance(context).enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, req)
+    }
+
+    fun driveNow(context: Context, delaySeconds: Long = 0) {
+        val req = OneTimeWorkRequestBuilder<DriveWorker>().setConstraints(network).setInitialDelay(delaySeconds, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
+        WorkManager.getInstance(context).enqueueUniqueWork("drive_now", ExistingWorkPolicy.REPLACE, req)
     }
 
     fun notionNow(context: Context, delaySeconds: Long = 0) {
@@ -181,6 +192,11 @@ class PcWorker(context: Context, params: WorkerParameters) : CoroutineWorker(con
     }
 }
 
+class DriveWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result =
+        if (applicationContext.app.drive.run() || runAttemptCount >= 3) Result.success() else Result.retry()
+}
+
 class SubscriptionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val repo = applicationContext.app.repo
@@ -194,6 +210,7 @@ class SubscriptionWorker(context: Context, params: WorkerParameters) : Coroutine
 
 suspend fun afterNewCharges(context: Context) {
     val repo = context.app.repo
+    askCash(context)
     runCatching {
         repo.refreshSubscriptions()
         repo.dueReminders().forEach { (sub, days) -> Notifier.subscriptionDue(context, sub, days) }
@@ -223,4 +240,13 @@ class EbWorker(context: Context, params: WorkerParameters) : CoroutineWorker(con
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }
+}
+
+/** Tells once about a card top-up that looks like the user's own cash. */
+suspend fun askCash(context: Context) = runCatching {
+    val repo = context.app.repo
+    val tx = repo.cashIns().maxByOrNull { it.id } ?: return@runCatching
+    if (tx.id <= repo.secrets.cashAsked) return@runCatching
+    repo.secrets.cashAsked = tx.id
+    Notifier.cashIn(context, tx)
 }

@@ -67,6 +67,12 @@ class DemoActivity : Activity() {
                 // An ATM withdrawal has to land in the cash account: 1 250 + 500.
                 repo.ingestNotification("atm", System.currentTimeMillis() + 1000, "Банкомат ПриватБанк", "−500.00₴\nБаланс 1 980.55₴")
             }
+            if (intent.getBooleanExtra("moneygram", false)) repo.db.transactions().insert(
+                TransactionEntity(
+                    monoId = "mg", accountId = "a", time = System.currentTimeMillis() + 2000, amount = 200_000, currency = 980, description = "MoneyGram", mcc = 4829,
+                    kind = Kind.INCOME, source = Source.API, syncState = SyncState.SKIPPED,
+                ),
+            )
             repo.db.subscriptions().insert(SubscriptionEntity(key = "netflix", name = "Netflix", amount = 29_900, currency = 980, accountId = "a", period = "MONTHLY", lastCharge = now, nextCharge = now + 20 * 86_400_000L, manual = true))
             if (intent.getBooleanExtra("pc", false)) runCatching { FakePc.check(application as MonoSyncApp) }.onFailure { android.util.Log.e("monosync", "PC-SYNC FAILED", it) }
         }

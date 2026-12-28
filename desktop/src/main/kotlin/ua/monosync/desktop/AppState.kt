@@ -24,6 +24,10 @@ import ua.monosync.core.StatementRow
 import ua.monosync.core.ai.readReceipt
 import kotlinx.coroutines.swing.Swing
 import ua.monosync.core.CashBox
+import ua.monosync.core.CashIn
+import ua.monosync.core.sync.CloudSide
+import ua.monosync.core.sync.DriveStore
+import ua.monosync.core.sync.Patch
 import ua.monosync.core.sync.LinkServer
 import ua.monosync.core.sync.Pairing
 import ua.monosync.core.sync.Snapshot
@@ -204,6 +208,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         }
         tidySkins()
     }
+
+    var editingJar by mutableStateOf<String?>(null)
+    fun setJarColor(id: String, c: androidx.compose.ui.graphics.Color?) = updateDb { d -> d.copy(accounts = d.accounts.map { if (it.id == id) it.copy(skin = c?.let { ua.monosync.common.jarSkin(it) }) else it }) }
 
     private fun tidySkins() = Pictures.keepOnly(db.accounts.mapNotNull { it.skin }.toSet())
 
@@ -422,7 +429,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 server?.peer?.takeIf { r.bell > 0 }?.let { "$it:${r.bell}" }?.let { at -> if (at != prefs.phoneAt) updatePrefs { it.copy(phoneAt = at) } }
                 pulls++; phoneRev = rev
                 if (r.rev != rev) phoneHere()
-                if (r.rev == rev) SyncReply(SyncReply.SAME) else SyncReply(SyncReply.OK, now)
+                (if (r.rev == rev) SyncReply(SyncReply.SAME) else SyncReply(SyncReply.OK, now)).copy(driveAt = prefs.driveAt, drive = prefs.drive?.takeIf { it.at > r.driveAt })
             }
             "push" -> {
                 val patch = r.patch
@@ -433,9 +440,53 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 tidySkins()
                 share().let { (s, v) -> phoneRev = v; SyncReply(SyncReply.OK, s) }
             }
+            "drive" -> { r.drive?.let(drive::accept); SyncReply(SyncReply.OK) }
             "skin-put" -> SyncReply(if (r.skin?.let { Pictures.box.write(it) } == true) SyncReply.OK else SyncReply.CONFLICT)
             "skin-get" -> r.skin?.let { Pictures.box.read(it.id, it.part) }?.let { SyncReply(SyncReply.OK, skin = it) } ?: SyncReply(SyncReply.CONFLICT)
             else -> SyncReply(SyncReply.CONFLICT)
+        }
+    }
+
+    val drive = DriveLink(this, scope, object : CloudSide {
+        override val same = true
+        override fun snapshot(db: String) = synchronized(lock) { share().first }
+        override fun take(p: Patch, was: Snapshot): Map<String, String>? = synchronized(lock) {
+            if (prefs.demo || share().first != was) return null
+            updateDb { it.with(p) }
+            updatePrefs { it.with(p) }
+            tidySkins()
+            emptyMap()
+        }
+    }, { synchronized(lock) { share().second } }, { cloudDisk(it) })
+    internal var cloudDisk: (ua.monosync.core.sync.DriveKey) -> ua.monosync.core.sync.CloudDisk = ::DriveStore
+
+    // Cash that was put on a card through MoneyGram or a terminal.
+    var cashAsked by mutableStateOf<Tx?>(null)
+    private var cashLater by mutableStateOf(emptySet<String>())
+
+    fun cashBoxes(t: Tx) = cards.filter { b -> b.isCash && !b.hidden && t.time >= (cashSince(db.txs, b.id) ?: Long.MAX_VALUE) }
+
+    fun cashQuestion(): Tx? {
+        cashAsked?.let { return it }
+        if (cards.none { it.isCash }) return null
+        val from = System.currentTimeMillis() - CashIn.ASK_DAYS * 86_400_000
+        return db.txs.asSequence().takeWhile { it.time >= from }.firstOrNull {
+            it.amount > 0 && it.kindNow == "income" && !it.edited && it.id !in cashLater && !CashBox.isCash(it.accountId) && CashIn.matches(it.mcc, it.description) && cashBoxes(it).isNotEmpty()
+        }
+    }
+
+    val cashLaterCount get() = cashLater.size
+    fun cashLater(t: Tx) { cashAsked = null; cashLater = cashLater + t.id }
+    fun notCash(t: Tx) { cashAsked = null; saveTx(t.copy(kind = "income", edited = true)) }
+
+    /** The top-up becomes a move from the cash box, the fee an expense of its own. */
+    fun fromCash(t: Tx, box: Account, given: Long, fee: Long) {
+        cashAsked = null
+        val same = box.currency == t.currency
+        val moved = t.copy(kind = "transfer", transferId = box.id, category = null, edited = true, opAmount = if (same) null else CashIn.paid(given, fee) ?: return, opCurrency = if (same) null else box.currency)
+        updateDb { d ->
+            val cost = Tx("own:" + java.util.UUID.randomUUID(), box.id, t.time + 1000, CashIn.feeTitle(t.description), amount = -fee, currency = box.currency, category = "Готівка", kind = "expense", edited = true)
+            d.copy(txs = (d.txs.filter { it.id != t.id } + moved + listOfNotNull(cost.takeIf { fee > 0 })).sortedByDescending { it.time })
         }
     }
 

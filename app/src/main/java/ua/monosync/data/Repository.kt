@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ua.monosync.core.CardKeys
 import ua.monosync.core.CashBox
+import ua.monosync.core.CashIn
 import ua.monosync.ai.aiConfig
 import ua.monosync.core.BankPush
 import ua.monosync.core.ai.AiClient
@@ -642,6 +643,39 @@ class Repository(
         )
         id
     }
+
+    /** Cash boxes that already existed when the operation happened. */
+    suspend fun cashBoxes(tx: TransactionEntity): List<AccountEntity> =
+        db.accounts().all().filter { it.isCash && !it.hidden && tx.time >= (db.transactions().cashSince(it.id) ?: Long.MAX_VALUE) }
+
+    /** Recent top-ups that look like the user's own cash and were not answered yet. */
+    suspend fun cashIns(): List<TransactionEntity> {
+        if (db.accounts().all().none { it.isCash && !it.hidden }) return emptyList()
+        val from = System.currentTimeMillis() - CashIn.ASK_DAYS * 86_400_000
+        return db.transactions().everything().filter {
+            it.time >= from && it.kind == Kind.INCOME && !it.deleted && !it.userEdited && !CashBox.isCash(it.accountId) && CashIn.matches(it.mcc, it.description)
+        }.filter { cashBoxes(it).isNotEmpty() }
+    }
+
+    /** The top-up becomes a move from the cash box, the fee an expense of its own. */
+    suspend fun fromCash(tx: TransactionEntity, box: AccountEntity, given: Long, fee: Long) {
+        val same = box.currency == tx.currency
+        val paid = if (same) null else CashIn.paid(given, fee) ?: return
+        write(
+            tx.copy(
+                kind = Kind.TRANSFER, transferAccountId = box.id, categoryId = null, userEdited = true, syncState = resync(tx),
+                operationAmount = paid, operationCurrency = if (same) null else box.currency,
+            )
+        )
+        if (fee > 0) addManual(
+            TransactionEntity(
+                accountId = box.id, time = tx.time + 1000, amount = -fee, currency = box.currency, kind = Kind.EXPENSE, description = CashIn.feeTitle(tx.description),
+                categoryId = pickCategory(CashIn.feeTitle(tx.description), 6011), source = Source.MANUAL,
+            )
+        )
+    }
+
+    suspend fun notCash(tx: TransactionEntity) = write(tx.copy(userEdited = true))
 
     /** Money taken from an ATM moves to the cash account instead of being spent. */
     private suspend fun asCash(tx: TransactionEntity): TransactionEntity {
