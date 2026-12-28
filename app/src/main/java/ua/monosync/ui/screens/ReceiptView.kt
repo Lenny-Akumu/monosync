@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -75,6 +74,26 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.layout.positionOnScreen
+import android.app.Activity
+import android.content.ContextWrapper
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntRect
+import androidx.core.view.WindowInsetsCompat
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -135,22 +154,16 @@ private val faint = Color(0xFF7B827F)
 
 /** The small receipt beside the sum: opens the big one, or offers to take a photo. */
 @Composable
-fun ReceiptThumb(receipt: Receipt?, photo: File?, busy: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ReceiptThumb(receipt: Receipt?, photo: File?, busy: Boolean, currency: Currency, categories: List<CategoryEntity>, mainCategory: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val label = tr(if (receipt != null || photo != null) "Відкрити чек" else "Додати чек")
     val box = modifier.size(74.dp, 98.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = label, enabled = !busy, onClick = onClick)
     when {
         busy -> ReceiptScan(boardLook(), modifier.size(74.dp, 98.dp))
-        receipt != null -> Canvas(box.background(paper)) {
-            val bar = 4.dp.toPx(); val r = CornerRadius(bar / 2); val x = 12.dp.toPx(); val w = size.width - x * 2
-            drawRoundRect(print, Offset(x + w * 0.2f, 13.dp.toPx()), Size(w * 0.6f, bar * 1.2f), r)
-            val rows = receipt.items.size.coerceIn(2, 6)
-            for (i in 0 until rows) {
-                val y = (28 + i * 9).dp.toPx()
-                drawRoundRect(Color(0xFFC9CECB), Offset(x, y), Size(w * (0.58f - i % 3 * 0.1f), bar), r)
-                drawRoundRect(Color(0xFF8F9693), Offset(x + w * 0.76f, y), Size(w * 0.24f, bar), r)
+        receipt != null -> CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
+            Box(modifier.clip(torn).background(paper).clickable(onClickLabel = label, onClick = onClick).clearAndSetSemantics { contentDescription = label; onClick(label) { onClick(); true } }.shrink(230.dp, 92.dp, 124.dp)) {
+                PaperText(receipt, 0, currency, categories, mainCategory, null)
             }
-            drawRoundRect(print, Offset(x + w * 0.45f, size.height - 14.dp.toPx()), Size(w * 0.55f, bar * 1.3f), r)
         }
         photo != null -> AsyncImage(photo, label, box, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         else -> Box(box, contentAlignment = Alignment.Center) {
@@ -163,6 +176,15 @@ fun ReceiptThumb(receipt: Receipt?, photo: File?, busy: Boolean, onClick: () -> 
                 Text("Чек", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+/** Laid out [from] wide, drawn [to] wide and at most [max] high. */
+private fun Modifier.shrink(from: Dp, to: Dp, max: Dp) = layout { m, _ ->
+    val p = m.measure(Constraints.fixedWidth(from.roundToPx()))
+    val k = to / from
+    layout(to.roundToPx(), (p.height * k).toInt().coerceAtMost(max.roundToPx())) {
+        p.placeWithLayer(0, 0) { scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0f) }
     }
 }
 
@@ -196,29 +218,30 @@ fun ReceiptViewer(
         }
         val pages = listOfNotNull("receipt".takeIf { receipt != null }, "photo".takeIf { photo != null })
         val pager = rememberPagerState { pages.size }
-        Column(
-            Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = tr("Закрити"), onClick = ::close).systemBarsPadding().graphicsLayer {
-                val g = grow.value
-                val s = 0.16f + 0.84f * g
-                scaleX = s; scaleY = s; alpha = (g * 2.5f).coerceIn(0f, 1f)
-                transformOrigin = TransformOrigin(from.x, from.y)
-            },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), pageSpacing = 16.dp) { n ->
-                Box(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
-                    if (pages.getOrNull(n) == "photo") photo?.let { PhotoPage(it) }
+        Box(Modifier.fillMaxSize().onScreen().clickable(remember { MutableInteractionSource() }, null, onClickLabel = tr("Закрити"), onClick = ::close).graphicsLayer {
+            val g = grow.value
+            val s = 0.16f + 0.84f * g
+            scaleX = s; scaleY = s; alpha = (g * 2.5f).coerceIn(0f, 1f)
+            transformOrigin = TransformOrigin(from.x, from.y)
+        }) {
+            HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 16.dp) { n ->
+                val shot = pages.getOrNull(n) == "photo"
+                Sheet(
+                    buttons = {
+                        if (photo == null) Pill(Icons.Rounded.AddPhotoAlternate, "Додати фото", onAddPhoto)
+                        else if (kept) Pill(Icons.Rounded.BookmarkRemove, "Видалити фото") { onKeep(false); if (receipt == null) close() }
+                        else Pill(Icons.Rounded.BookmarkAdd, "Зберегти фото") { onKeep(true) }
+                        if (receipt != null && !shot) Pill(Icons.Rounded.Close, "Прибрати чек") { onChange(null); close() }
+                    },
+                    dots = {
+                        if (pages.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            repeat(pages.size) { Box(Modifier.size(if (it == pager.currentPage) 20.dp else 7.dp, 7.dp).clip(CircleShape).background(Color.White.copy(alpha = if (it == pager.currentPage) 1f else 0.45f))) }
+                        }
+                    },
+                ) {
+                    if (shot) photo?.let { PhotoPage(it) }
                     else receipt?.let { PaperPage(it, spent, currency, categories, mainCategory) { i -> editing = i } }
                 }
-            }
-            if (pages.size > 1) Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                repeat(pages.size) { Box(Modifier.size(if (it == pager.currentPage) 20.dp else 7.dp, 7.dp).clip(CircleShape).background(Color.White.copy(alpha = if (it == pager.currentPage) 1f else 0.45f))) }
-            }
-            Row(Modifier.padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (photo == null) Pill(Icons.Rounded.AddPhotoAlternate, "Додати фото", onAddPhoto)
-                else if (kept) Pill(Icons.Rounded.BookmarkRemove, "Видалити фото") { onKeep(false); if (receipt == null) close() }
-                else Pill(Icons.Rounded.BookmarkAdd, "Зберегти фото") { onKeep(true) }
-                if (receipt != null) Pill(Icons.Rounded.Close, "Прибрати чек") { onChange(null); close() }
             }
         }
     }
@@ -227,6 +250,41 @@ fun ReceiptViewer(
         SelectDialog("Категорія", categories, categories.firstOrNull { it.id == (item.category ?: mainCategory) }, { it.name }, { c ->
             onChange(receipt.copy(items = receipt.items.mapIndexed { n, x -> if (n == i) x.copy(category = c.id) else x }))
         }, { editing = null })
+    }
+}
+
+/** The dialog can be taller than the screen, so the free space is counted from the real one. */
+@Composable
+private fun Modifier.onScreen(): Modifier {
+    val screen = generateSequence(LocalContext.current) { (it as? ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? Activity }?.window?.decorView ?: return this
+    val density = LocalDensity.current
+    var pad by remember { mutableStateOf(IntRect.Zero) }
+    val inner = with(density) { Modifier.padding(pad.left.toDp(), pad.top.toDp(), pad.right.toDp(), pad.bottom.toDp()) }
+    return onGloballyPositioned { c ->
+        val at = IntArray(2).also(screen::getLocationOnScreen)
+        val p = c.positionOnScreen()
+        val x = p.x.toInt() - at[0]; val y = p.y.toInt() - at[1]
+        val bars = ViewCompat.getRootWindowInsets(screen)?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()) ?: Insets.NONE
+        pad = IntRect(
+            (bars.left - x).coerceAtLeast(0), (bars.top - y).coerceAtLeast(0),
+            (x + c.size.width - screen.width + bars.right).coerceAtLeast(0), (y + c.size.height - screen.height + bars.bottom).coerceAtLeast(0),
+        )
+    }.then(inner)
+}
+
+/** Buttons stand right under the page, or beside it when the screen is low. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Sheet(buttons: @Composable () -> Unit, dots: @Composable () -> Unit, page: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val side = maxWidth > maxHeight && maxHeight < 560.dp
+    val gap = if (maxWidth < 360.dp) 12.dp else 22.dp
+    if (side) Row(Modifier.padding(horizontal = gap, vertical = 10.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) { page() }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) { buttons(); dots() }
+    } else Column(Modifier.padding(horizontal = gap, vertical = 14.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) { page() }
+        dots()
+        FlowRow(Modifier.widthIn(max = 520.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) { buttons() }
     }
 }
 
@@ -249,20 +307,22 @@ private val torn = GenericShape { size, _ ->
 }
 
 @Composable
-private fun PaperPage(receipt: Receipt, spent: Long, currency: Currency, categories: List<CategoryEntity>, mainCategory: String?, onItem: (Int) -> Unit) {
+private fun PaperPage(receipt: Receipt, spent: Long, currency: Currency, categories: List<CategoryEntity>, mainCategory: String?, onItem: (Int) -> Unit) = Box(
+    Modifier.widthIn(max = 460.dp).fillMaxWidth().clip(torn).background(paper).clickable(remember { MutableInteractionSource() }, null) {}.verticalScroll(rememberScrollState()),
+) { PaperText(receipt, spent, currency, categories, mainCategory, onItem) }
+
+@Composable
+private fun PaperText(receipt: Receipt, spent: Long, currency: Currency, categories: List<CategoryEntity>, mainCategory: String?, onItem: ((Int) -> Unit)?) {
     val cur = receipt.currency ?: currency
     val type = MaterialTheme.typography
-    Column(
-        Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(torn).background(paper).clickable(remember { MutableInteractionSource() }, null) {}
-            .verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 30.dp),
-    ) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 30.dp)) {
         receipt.store?.let { androidx.compose.material3.Text(it, style = type.titleLarge, color = print, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
         receipt.bought(java.time.LocalDateTime.now())?.let {
             Text(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Uk).format(it), style = type.bodySmall, color = faint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
         }
         Cut()
         receipt.items.forEachIndexed { i, item ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = tr("Змінити категорію")) { onItem(i) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).then(if (onItem == null) Modifier else Modifier.clickable(onClickLabel = tr("Змінити категорію")) { onItem(i) }).padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     androidx.compose.material3.Text(item.name, style = type.bodyMedium, color = print, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val id = item.category ?: mainCategory

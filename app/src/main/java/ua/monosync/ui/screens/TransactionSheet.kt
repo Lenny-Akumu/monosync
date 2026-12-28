@@ -310,7 +310,7 @@ fun TransactionSheet(
                     Sum(amount, currency, if (wide) 40 else 52)
                 }
                 if (expense) ReceiptThumb(
-                    receipt, picture, source.busy || album.busy,
+                    receipt, picture, source.busy || album.busy, currency, categories, categoryId,
                     onClick = { if (receipt != null || picture != null) viewing = true else panel = if (panel == Panel.RECEIPT) null else Panel.RECEIPT },
                     modifier = Modifier.onGloballyPositioned { c -> c.boundsInWindow().center.let { from = Offset((it.x / view.rootView.width).coerceIn(0f, 1f), (it.y / view.rootView.height).coerceIn(0f, 1f)) } },
                 )

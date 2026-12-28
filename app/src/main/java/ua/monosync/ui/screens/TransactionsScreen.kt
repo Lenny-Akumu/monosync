@@ -157,6 +157,8 @@ fun TransactionsScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         ) { items(chips.size) { chips[it]() } }
     }) {
+        // A question that comes later is put above the first visible row.
+        LaunchedEffect(questions.firstOrNull()?.tx?.id) { if (questions.isNotEmpty() && scroll.firstVisibleItemIndex <= 1) scroll.scrollToItem(0) }
         val grouped = remember(filtered) { filtered.groupBy { dayOf(it.time) } }
         LazyColumn(
             state = scroll,
