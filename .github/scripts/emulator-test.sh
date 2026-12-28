@@ -379,7 +379,7 @@ adb shell input tap $(seek "^(Download, |Завантажити, )" || echo 1 1)
 p=$(at "^(Download now|Завантажити зараз)$") && adb shell input tap $p; sleep 4; shot device-loading
 for i in $(seq 24); do sleep 10; at "^(Runs on|Працює на)" && break; done
 shot device-ready; adb logcat -d | grep -E "monosync|litert|FATAL|WM-Worker" | tail -40
-at "^(Runs on|Працює на)" || { echo "DEVICE AI FAILED"; exit 1; }
+seek "^(Runs on|Працює на)" || { echo "DEVICE AI FAILED"; exit 1; }
 adb logcat -d | grep "self test on CPU" || { echo "DEVICE AI SILENT"; exit 1; }
 echo "DEVICE AI PASSED"
 # The same through the sensor, swinging both ways.

@@ -125,11 +125,7 @@ fun AiScreen(
     val provider = aiProvider(settings.aiProvider)
     var picking by rememberSaveable { mutableStateOf(false) }
     val done = @Composable { Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) }
-    SubScreen("ШІ-помічник", onBack) {
-        Hint(
-            if (provider.device) "ШІ відповідає на питання про твої фінанси, читає чеки й розпізнає сповіщення банків, з якими не впорались правила."
-            else "ШІ відповідає на питання про твої фінанси й розпізнає сповіщення банків, з якими не впорались правила. Вибери сервіс і встав свій ключ API. Запити оплачуються за тарифами сервісу.",
-        )
+    val features = @Composable {
         if (connected) {
             Group {
                 SettingRow(
@@ -150,10 +146,17 @@ fun AiScreen(
                 )
             }
         }
+    }
+    SubScreen("ШІ-помічник", onBack) {
+        Hint(
+            if (provider.device) "ШІ відповідає на питання про твої фінанси, читає чеки й розпізнає сповіщення банків, з якими не впорались правила."
+            else "ШІ відповідає на питання про твої фінанси й розпізнає сповіщення банків, з якими не впорались правила. Вибери сервіс і встав свій ключ API. Запити оплачуються за тарифами сервісу.",
+        )
+        if (!provider.device) features()
         SectionLabel("Сервіс")
         Group {
             // Servers on this device make no sense on a phone.
-            (if (picking) AI_PROVIDERS.filter { !it.local && (!it.device || ua.monosync.BuildConfig.SMOKE) } else listOf(provider)).forEachIndexed { i, p ->
+            (if (picking) AI_PROVIDERS.filter { !it.local } else listOf(provider)).forEachIndexed { i, p ->
                 if (i > 0) GroupDivider()
                 SettingRow(
                     null, p.title, if (p.device) PHONE_AI_PROMISE else if (!picking) "GPT, Gemini, Grok, DeepSeek та інші: натисни, щоб вибрати" else if (p.custom) "Будь-який сервіс, сумісний з OpenAI" else null,
@@ -163,7 +166,7 @@ fun AiScreen(
             }
         }
         if (picking) return@SubScreen
-        if (provider.device) { PhoneAiCard(phone); return@SubScreen }
+        if (provider.device) { PhoneAiCard(phone); features(); return@SubScreen }
         key(provider.id) {
             if (provider.custom) {
                 var url by rememberSaveable { mutableStateOf(settings.aiUrl) }
