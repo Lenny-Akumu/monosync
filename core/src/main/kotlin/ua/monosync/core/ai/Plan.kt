@@ -32,6 +32,8 @@ data class Step(
     /** What was there when the step was prepared, and when the changed operation took place. */
     val seen: String? = null,
     val opAt: Long = 0,
+    /** Categories next to the main one; null leaves them as they are. */
+    val tags: List<String>? = null,
 ) {
     @Serializable
     enum class Verb { ADD, EDIT, DELETE, BUDGET, CASH, ACCOUNT, CATEGORY, SUB, UNSUB, SETTING }
@@ -82,7 +84,7 @@ data class Plan(val steps: List<Step>, val state: State = State.WAIT, val id: St
     }
 }
 
-internal fun AiTx.print() = "$amount|${currency.iso}|$time|$description|$category|$comment"
+internal fun AiTx.print() = "$amount|${currency.iso}|$time|$description|$category|$comment" + if (tags.isEmpty()) "" else "|$tags"
 
 /** An operation with the same sum around the same time. */
 internal suspend fun FinanceData.twin(kind: String, amount: Long, cur: Currency, at: Long): AiTx? {

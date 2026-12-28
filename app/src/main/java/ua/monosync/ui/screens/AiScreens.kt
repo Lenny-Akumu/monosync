@@ -66,6 +66,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material3.Button
@@ -117,6 +118,7 @@ fun AiScreen(
     onUrl: (String) -> Unit,
     onModel: (String) -> Unit,
     onParse: (Boolean) -> Unit,
+    onSort: (Boolean) -> Unit,
     onChat: () -> Unit,
 ) {
     val provider = aiProvider(settings.aiProvider)
@@ -135,6 +137,12 @@ fun AiScreen(
                     Icons.Rounded.AutoAwesome, "Розпізнавати незнайомі сповіщення", "Текст сповіщення банку надсилається вибраному ШІ, якщо застосунок не зміг його прочитати",
                     trailing = { Switch(checked = settings.aiParse, onCheckedChange = onParse) },
                     onClick = { onParse(!settings.aiParse) },
+                )
+                GroupDivider()
+                SettingRow(
+                    Icons.Rounded.Category, "Розкладати по моїх категоріях", "ШІ вивчає створені тобою категорії й пропонує їх для схожих магазинів. Надсилаються назви магазинів, їхні типи й товари з чеків, без сум і рахунків",
+                    trailing = { Switch(checked = settings.aiSort, onCheckedChange = onSort) },
+                    onClick = { onSort(!settings.aiSort) },
                 )
             }
         }

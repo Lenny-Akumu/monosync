@@ -7,6 +7,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
@@ -117,11 +120,43 @@ fun ReceiptPaper(state: AppState, t: Tx, modifier: Modifier, onClose: () -> Unit
                 }
             }
             Dashes()
+            val photo = remember(t.photo, state.db) { t.photo?.let(Pictures.box::path)?.let(Pictures::still) }
+            if (photo != null) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Photo(photo, Modifier.size(44.dp, 56.dp).clip(RoundedCornerShape(10.dp)).tap("Відкрити фото") { state.photoOpen = t.photo }, crop = true)
+                T("Фото чека", weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Box(Modifier.size(32.dp).clip(CircleShape).tap("Видалити фото") { state.setPhoto(t.id, null) }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, tr("Видалити фото"), tint = p.sub, modifier = Modifier.size(18.dp)) }
+            } else if (t.photo == null) Row(Modifier.padding(bottom = 10.dp)) {
+                if (state.shot?.first == t.id) Btn("Зберегти фото", { state.keepShot(t.id)?.let { state.setPhoto(t.id, it) }; state.updatePrefs { it.copy(keepPhoto = true) } }, icon = Icons.Rounded.AddPhotoAlternate)
+                else Btn("Додати фото", { pickFile("Чек", "jpg", "jpeg", "png", "webp")?.let { state.addPhoto(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 T("Разом", size = 18.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f)); T(Money.format(r.total, r.currency ?: cur), size = 18.sp, weight = FontWeight.Bold)
             }
             if ((r.currency ?: cur) == cur && abs(r.total + t.amount) > -t.amount / 100)
                 T("Сума чека ${Money.format(r.total, cur)} не збігається з операцією", color = p.bad, size = 12.sp, maxLines = 2)
+        }
+    }
+}
+
+@Composable
+private fun Photo(img: Image, modifier: Modifier, crop: Boolean) = Canvas(modifier) {
+    val k = if (crop) maxOf(size.width / img.width, size.height / img.height) else minOf(size.width / img.width, size.height / img.height)
+    val w = img.width * k; val h = img.height * k
+    // A receipt is long, its top says more than its middle.
+    val top = if (crop) 0f else (size.height - h) / 2
+    drawIntoCanvas { it.nativeCanvas.drawImageRect(img, Rect.makeWH(img.width.toFloat(), img.height.toFloat()), Rect.makeXYWH((size.width - w) / 2, top, w, h), FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true) }
+}
+
+@Composable
+fun PhotoView(id: String, onClose: () -> Unit) {
+    val img = remember(id) { Pictures.box.path(id)?.let(Pictures::still) } ?: return
+    var full by remember(id) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.82f)).tap("Закрити", onClick = onClose), contentAlignment = Alignment.Center) {
+        if (full) Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            Photo(img, Modifier.width(900.dp).aspectRatio(img.width.toFloat() / img.height).tap("Зменшити") { full = false }, crop = false)
+        } else BoxWithConstraints(Modifier.padding(32.dp)) {
+            val k = minOf(maxWidth / img.width, maxHeight / img.height)
+            Photo(img, Modifier.size(k * img.width, k * img.height).clip(RoundedCornerShape(14.dp)).tap("Збільшити") { full = true }, crop = false)
         }
     }
 }

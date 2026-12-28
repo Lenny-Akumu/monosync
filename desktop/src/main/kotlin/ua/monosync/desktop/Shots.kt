@@ -90,6 +90,7 @@ object Shots {
         state.setReceipt(t.id, ua.monosync.core.Receipt(listOf(ua.monosync.core.ReceiptItem("Хліб", 4500, "Продукти"), ua.monosync.core.ReceiptItem("Шампунь", 12900, "Краса")), -t.amount, null, "Сільпо", null))
         state.openTx(t); shot(state, File(out, "receipt.png"))
         opsCheck(state, out, t)
+        sortCheck(state, out, t)
         budgetCheck(state, out)
         pagesCheck(state, out)
         leanCheck(state, out)
@@ -180,6 +181,7 @@ object Shots {
         state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.TILES) }
         state.setStyle(Style.PANES); state.open(Screen.CARDS); shot(state, File(out, "skins-cards.png"))
         state.editing = state.cards.first(); shot(state, File(out, "skins-editor-small.png"), 1100, 700); state.editing = null
+        File(own).setLastModified(0)
         was.forEach { state.editCard(it.id, it.name, it.color, it.skin) }
         check(!File(own).exists()) { "unused skin was left on disk" }
         state.setAiKey("")
@@ -254,6 +256,23 @@ object Shots {
     }
 
     /** The page with and without a receipt in every design; a click on a day, a card and a category filters the list. */
+    private fun sortCheck(state: AppState, out: File, t: Tx) {
+        val was = state.db
+        val list = state.prefs.categories
+        state.addCategory("Вейпи")
+        val shop = Tx("own:vape", t.accountId, t.time + 1, "VapeCity", 5993, -42_000, t.currency)
+        state.updateDb { it.copy(txs = listOf(shop) + it.txs, sorting = it.sorting + ("c|вейпи" to "vape*,картридж*")) }
+        state.open(Screen.OPS); state.openTx(t); shot(state, File(out, "sort-ask.png"))
+        state.openTx(state.db.txs.first { it.id == shop.id }); shot(state, File(out, "sort-details.png"))
+        state.accept(state.db.txs.first { it.id == shop.id }, "Вейпи"); shot(state, File(out, "sort-two.png"))
+        check("Вейпи" in state.db.txs.first { it.id == shop.id }.let { it.tags + it.category })
+        val photo = org.jetbrains.skia.Surface.makeRasterN32Premul(600, 1400).apply { canvas.clear(-0x111112) }.makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG, 80)!!.bytes
+        state.setPhoto(t.id, Pictures.box.keep(photo)); state.openTx(state.db.txs.first { it.id == t.id }); shot(state, File(out, "receipt-kept.png"))
+        state.photoOpen = state.db.txs.first { it.id == t.id }.photo; shot(state, File(out, "receipt-photo.png")); state.photoOpen = null
+        state.setPhoto(t.id, null)
+        state.updateDb { was }; state.updatePrefs { it.copy(categories = list) }
+    }
+
     private fun opsCheck(state: AppState, out: File, bill: Tx) {
         val cash = state.prefs.cash
         state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }

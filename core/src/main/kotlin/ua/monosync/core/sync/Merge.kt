@@ -43,7 +43,8 @@ class Merge(
         val subInfo = LinkedHashMap<String, SSub>()
         val subIcons = LinkedHashMap<String, String>()
         val loans = LinkedHashMap<String, Loan>()
-        fun done() = Patch(accounts, txs, renamed, removed, categories, dropped, budgets, moreBudgets, subs, unsubs, subInfo, subIcons, loans)
+        val sorting = LinkedHashMap<String, String>()
+        fun done() = Patch(accounts, txs, renamed, removed, categories, dropped, budgets, moreBudgets, subs, unsubs, subInfo, subIcons, loans, sorting)
     }
 
     private val outPhone = Out()
@@ -205,6 +206,9 @@ class Merge(
             pick(p.category.orEmpty(), c.category.orEmpty(), base { it.category.orEmpty() }) { (p.category ?: c.category).orEmpty() }?.let { v -> both { it.copy(category = v.ifEmpty { null }) } }
             pick(p.comment.orEmpty(), c.comment.orEmpty(), base { it.comment.orEmpty() }) { (p.comment ?: c.comment).orEmpty() }?.let { v -> both { it.copy(comment = v.ifEmpty { null }) } }
             pick(p.receipt.orEmpty(), c.receipt.orEmpty(), base { it.receipt.orEmpty() }) { (p.receipt ?: c.receipt).orEmpty() }?.let { v -> both { it.copy(receipt = v.ifEmpty { null }) } }
+            pick(p.tags, c.tags, base { it.tags }) { p.tags.ifEmpty { c.tags } }?.let { v -> both { it.copy(tags = v) } }
+            pick(p.photo.orEmpty(), c.photo.orEmpty(), base { it.photo.orEmpty() }) { (p.photo ?: c.photo).orEmpty() }?.let { v -> both { it.copy(photo = v.ifEmpty { null }) } }
+            if (np.category in np.tags || nc.category in nc.tags) both { t -> t.copy(tags = t.tags - setOfNotNull(t.category)) }
             // "Not my cash" is an answer too, though nothing else in the row changes.
             if (p.edited != c.edited && np.kind == INCOME && nc.kind == INCOME) both { it.copy(edited = true) }
             if (p.mcc == null && c.mcc != null) np = np.copy(mcc = c.mcc) else if (c.mcc == null && p.mcc != null) nc = nc.copy(mcc = p.mcc)
@@ -282,6 +286,12 @@ class Merge(
             if (v != p) outPhone.subIcons[k] = v
             if (v != c) outPc.subIcons[k] = v
         }
+        (phone.sorting.keys + pc.sorting.keys).forEach { k ->
+            val p = phone.sorting[k].orEmpty(); val c = pc.sorting[k].orEmpty()
+            val v = pick(p, c, state?.let { it.phone.sorting[k].orEmpty() to it.pc.sorting[k].orEmpty() }) { p.ifEmpty { c } }?.ifEmpty { null } ?: return@forEach
+            if (v != p) outPhone.sorting[k] = v
+            if (v != c) outPc.sorting[k] = v
+        }
     }
 
     private fun loans() = (phone.loans.keys + pc.loans.keys).forEach { k ->
@@ -323,7 +333,7 @@ internal fun Snapshot.plus(p: Patch, rows: Map<String, String>): Snapshot {
     return copy(
         accounts = acc.values.toList(), txs = list.values.toList(), categories = categories + p.categories - p.dropped,
         budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo,
-        subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans,
+        subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans, sorting = sorting + p.sorting,
     )
 }
 
@@ -338,6 +348,6 @@ internal fun Snapshot.take(p: Patch): Snapshot {
     return copy(
         accounts = acc.values.toList(), txs = list.values.toList(), removed = removed + p.removed - p.txs.mapTo(HashSet()) { it.id }, categories = categories + p.categories - p.dropped,
         budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 },
-        subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans,
+        subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans, sorting = sorting + p.sorting,
     )
 }

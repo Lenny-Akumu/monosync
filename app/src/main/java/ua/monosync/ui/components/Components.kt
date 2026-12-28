@@ -167,6 +167,7 @@ fun TxRow(
     category: CategoryEntity?,
     transferTo: AccountEntity?,
     showSync: Boolean,
+    more: List<String> = emptyList(),
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -174,7 +175,7 @@ fun TxRow(
         when (tx.kind) {
             Kind.TRANSFER -> if (tx.transferAccountId == null) append(account?.name ?: "?") else if (tx.amount < 0) append("${account?.name ?: "?"} → ${transferTo?.name ?: "?"}") else append("${transferTo?.name ?: "?"} → ${account?.name ?: "?"}")
             Kind.INCOME -> append("Надходження")
-            else -> append(category?.name ?: "Без категорії")
+            else -> (listOf(category?.name ?: "Без категорії") + more).joinTo(this) { ua.monosync.i18n.tr(it) }
         }
         append(" · ")
         append(timeOf(tx.time))

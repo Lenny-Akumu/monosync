@@ -60,7 +60,7 @@ class CloudSync(private val disk: CloudDisk, private val side: CloudSide, privat
             var seq = if (lost) seen else state.seq
             val push = entry == null || !m.toPc.isEmpty
             if (push) {
-                sendSkins(files, m.toPc)
+                sendSkins(files, m.toPc.pictures(file.data))
                 after = after.take(m.toPc)
                 seq = maxOf(seq, state.seq) + 1
                 val bytes = pack(file.copy(data = after, seen = file.seen + (state.me to seq), renamed = file.renamed + m.toPc.renamed))
@@ -68,7 +68,7 @@ class CloudSync(private val disk: CloudDisk, private val side: CloudSide, privat
                 if (disk.files().firstOrNull { it.name == NAME }?.let { it.id to it.tag } != entry?.let { it.id to it.tag }) return@repeat
                 tag = (if (entry == null) disk.create(NAME, bytes) else disk.update(entry.id, bytes)).tag
             }
-            fetchSkins(files, toMe)
+            fetchSkins(files, toMe.pictures(null))
             val rows = if (toMe.isEmpty) emptyMap() else side.take(toMe, was) ?: return@repeat
             val own = if (side.same) side.snapshot(was.db) else null
             state = state.copy(seq = seq, tag = tag, now = m.finish(rows, after, own), before = if (push) base else state.before)
@@ -87,13 +87,13 @@ class CloudSync(private val disk: CloudDisk, private val side: CloudSide, privat
 
     private fun skinName(id: String) = "skin-" + id.removePrefix(SkinBox.PREFIX)
 
-    private fun sendSkins(files: List<DriveFile>, p: Patch) = p.accounts.mapNotNull { it.skin }.filter(SkinBox::own).distinct().forEach { id ->
+    private fun sendSkins(files: List<DriveFile>, ids: Set<String>) = ids.forEach { id ->
         if (files.any { it.name.substringBeforeLast('.') == skinName(id) }) return@forEach
         val f = File(skins.path(id) ?: return@forEach)
         disk.create("${skinName(id)}.${f.extension.lowercase()}", f.readBytes())
     }
 
-    private fun fetchSkins(files: List<DriveFile>, p: Patch) = p.accounts.mapNotNull { it.skin }.filter(SkinBox::own).distinct().forEach { id ->
+    private fun fetchSkins(files: List<DriveFile>, ids: Set<String>) = ids.forEach { id ->
         if (skins.path(id) != null) return@forEach
         val f = files.firstOrNull { it.name.substringBeforeLast('.') == skinName(id) } ?: return@forEach
         skins.put(id, f.name.substringAfterLast('.'), disk.read(f.id))

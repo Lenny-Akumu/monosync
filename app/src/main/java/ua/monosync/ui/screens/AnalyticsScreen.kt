@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
+import ua.monosync.data.db.tagIds
 import ua.monosync.common.groupTint
 import ua.monosync.data.db.limit
 import ua.monosync.data.db.limitSum
@@ -954,7 +955,7 @@ private fun CalendarPane(
             Text("Цього дня операцій не було", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         } else {
             Column(Modifier.clip(RoundedCornerShape(18.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                list.forEach { tx -> TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], showSync) { onOpenTx(tx) } }
+                list.forEach { tx -> TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], showSync, tx.tagIds.mapNotNull { catById[it]?.name }) { onOpenTx(tx) } }
             }
         }
     }

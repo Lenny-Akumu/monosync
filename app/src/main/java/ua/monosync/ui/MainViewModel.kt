@@ -303,6 +303,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addManual(tx: TransactionEntity) = viewModelScope.launch {
         repo.addManual(tx)
+        tx.categoryId?.let { withContext(Dispatchers.IO) { repo.sorter.settle(tx, it) } }
         afterChange()
     }
 
@@ -652,12 +653,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun aiReady() = repo.settings.current().aiConfig(repo.secrets.aiKeys.value).ready
 
-    fun readReceipt(photo: android.net.Uri, onDone: (Result<Receipt>) -> Unit) = viewModelScope.launch {
+    /** Answers with the receipt and the stored photo, which is dropped later unless the user keeps it. */
+    fun readReceipt(photo: android.net.Uri, onDone: (Result<Receipt>, String?) -> Unit) { viewModelScope.launch {
+        var id: String? = null
         val res = try {
-            val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
-            if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ в налаштуваннях")
             Result.success(withContext(Dispatchers.IO) {
                 val jpeg = ReceiptPhoto.load(app, photo)
+                id = app.pc.skins.keep(jpeg)
+                val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
+                if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ в налаштуваннях")
                 val cats = repo.db.categories().all().associate { it.name to it.id }
                 config.open().run { try { readReceipt(jpeg, cats) } finally { close() } }
             })
@@ -667,18 +671,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             Result.failure(e)
         }
         withContext(Dispatchers.IO) { ReceiptPhoto.clear(app) }
-        onDone(res)
+        onDone(res, id)
+    } }
+
+    fun addPhoto(photo: android.net.Uri, onDone: (String?) -> Unit) { viewModelScope.launch {
+        onDone(withContext(Dispatchers.IO) { runCatching { app.pc.skins.keep(ReceiptPhoto.load(app, photo)) }.getOrNull().also { ReceiptPhoto.clear(app) } })
+    } }
+
+    fun photoFile(id: String): java.io.File? = app.pc.skins.path(id)?.let { java.io.File(it) }
+
+    fun dropPhoto(id: String) = viewModelScope.launch(Dispatchers.IO) {
+        if (repo.db.transactions().everything().none { it.photo == id && !it.deleted }) photoFile(id)?.delete()
     }
+
+    fun setKeepPhoto(v: Boolean) = viewModelScope.launch { repo.settings.setKeepPhoto(v) }
+    fun setAiSort(v: Boolean) = viewModelScope.launch { repo.settings.setAiSort(v) }
+
+    val sortBook = repo.sorter.book
+    val questions: StateFlow<List<ua.monosync.data.Sorter.Question>> = combine(recent, repo.db.categories().observeAll(), sortBook, repo.settings.flow) { all, cats, book, s -> if (s.aiSort) ua.monosync.data.Sorter.questions(all, cats, book) else emptyList() }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun acceptSort(tx: TransactionEntity, categoryId: String) = viewModelScope.launch(Dispatchers.IO) { repo.sorter.accept(tx, categoryId); afterChange() }
+    fun refuseSort(tx: TransactionEntity, c: CategoryEntity) = viewModelScope.launch(Dispatchers.IO) { repo.sorter.refuse(tx, c) }
 
     /** Emulator check: a drawn picture goes the whole way to a saved operation. */
     fun smokeReceipt(onSaved: (Long) -> Unit) = viewModelScope.launch {
         val f = java.io.File(app.cacheDir, "smoke.jpg")
         val bmp = android.graphics.Bitmap.createBitmap(1200, 3000, android.graphics.Bitmap.Config.ARGB_8888)
         f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }
-        readReceipt(android.net.Uri.fromFile(f)) { res ->
+        readReceipt(android.net.Uri.fromFile(f)) { res, photo ->
             val r = res.getOrThrow()
             viewModelScope.launch {
-                onSaved(repo.addManual(TransactionEntity(accountId = "", time = System.currentTimeMillis(), amount = -r.total, currency = 980, description = r.store.orEmpty(), kind = "EXPENSE", source = "MANUAL", receipt = r.toJson())))
+                onSaved(repo.addManual(TransactionEntity(accountId = "", time = System.currentTimeMillis(), amount = -r.total, currency = 980, description = r.store.orEmpty(), kind = "EXPENSE", source = "MANUAL", receipt = r.toJson(), photo = photo)))
             }
         }
     }

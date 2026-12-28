@@ -38,6 +38,7 @@ class AiTx(
     val parts: Map<String?, Long> = mapOf(category to -amount),
     val items: List<String> = emptyList(),
     val id: String = "",
+    val tags: List<String> = emptyList(),
 )
 
 class AiSub(val name: String, val amount: Long, val currency: Currency, val period: String, val next: Long)
@@ -162,7 +163,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
             "search_transactions" -> {
                 val q = input.str("query").orEmpty().trim().lowercase()
                 val limit = input.str("limit")?.toDoubleOrNull()?.toInt()?.coerceIn(1, 100) ?: 30
-                val list = txs().filter { t -> q.isEmpty() || (listOfNotNull(t.description, t.comment, t.category) + t.parts.keys.filterNotNull() + t.items).any { q in it.lowercase() } }
+                val list = txs().filter { t -> q.isEmpty() || (listOfNotNull(t.description, t.comment, t.category) + t.parts.keys.filterNotNull() + t.items + t.tags).any { q in it.lowercase() } }
                 buildJsonObject {
                     put("total_found", list.size)
                     put(
@@ -175,6 +176,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
                                     put("amount", Money.format(it.amount, it.currency, signed = true))
                                     put("description", it.description)
                                     it.category?.let { v -> put("category", v) }
+                                    if (it.tags.isNotEmpty()) put("more_categories", it.tags.joinToString())
                                     it.account?.let { v -> put("account", v) }
                                     if (it.transfer) put("kind", "transfer")
                                     it.comment?.let { v -> put("comment", v) }

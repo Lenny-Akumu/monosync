@@ -38,6 +38,7 @@ import ua.monosync.data.db.RuleEntity
 import ua.monosync.data.db.Source
 import ua.monosync.data.db.SubscriptionEntity
 import ua.monosync.data.db.Tags
+import ua.monosync.data.db.tagIds
 import ua.monosync.data.db.SyncState
 import ua.monosync.data.db.TransactionEntity
 import kotlinx.coroutines.flow.map
@@ -78,6 +79,7 @@ class Repository(
     val mono = MonoApi { secrets.monoToken.value }
     val eb = EnableBankingApi({ ebAppId }, { secrets.ebKey.value })
     @Volatile var ebAppId: String? = null
+    val sorter = Sorter(context, this)
     private val lock = Mutex()
     private val fetchLock = Mutex()
     private val subsLock = Mutex()
@@ -607,6 +609,7 @@ class Repository(
     suspend fun pickCategory(description: String, mcc: Int?): String? {
         val desc = description.lowercase().trim()
         db.rules().all().firstOrNull { desc.contains(it.pattern) }?.let { return it.categoryId }
+        sorter.agreed(description)?.let { return it }
         val cats = db.categories().all()
         val group = Mcc.groupForMerchant(desc) ?: Mcc.group(mcc)
         return Mcc.matchCategory(group, cats) { it.name }?.id
@@ -626,8 +629,9 @@ class Repository(
     }
 
     suspend fun setCategory(tx: TransactionEntity, categoryId: String?, remember: Boolean) {
-        write(tx.copy(categoryId = categoryId, userEdited = true, syncState = resync(tx)))
+        write(tx.copy(categoryId = categoryId, tags = Tags.join(tx.tagIds - setOfNotNull(categoryId)), userEdited = true, syncState = resync(tx)))
         if (remember && categoryId != null) {
+            sorter.settle(tx, categoryId)
             val pattern = tx.description.lowercase().trim()
             if (pattern.length >= 3 && !tx.genericDescription) {
                 db.rules().upsert(RuleEntity(pattern, categoryId))

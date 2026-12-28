@@ -99,8 +99,8 @@ object Pictures {
         return out.path
     }
 
-    fun keepOnly(used: Set<String>) {
-        dir.listFiles()?.filter { it.path !in used && System.currentTimeMillis() - it.lastModified() > 10 * 60_000 }?.forEach { seen.remove(it.path); it.delete() }
+    fun keepOnly(used: Set<String>, photos: Set<String> = emptySet()) {
+        dir.listFiles()?.filter { it.path !in used && it.nameWithoutExtension !in photos && System.currentTimeMillis() - it.lastModified() > 10 * 60_000 }?.forEach { seen.remove(it.path); it.delete() }
     }
 }
 

@@ -53,6 +53,10 @@ data class Tx(
     val opAmount: Long? = null,
     val opCurrency: Int? = null,
     val edited: Boolean = false,
+    /** Categories next to the main one. */
+    val tags: List<String> = emptyList(),
+    /** The kept receipt photo, an id for [Pictures.box]. */
+    val photo: String? = null,
 ) {
     val isTransfer get() = kind == "transfer"
     val isOut get() = amount < 0 && !isTransfer
@@ -73,6 +77,8 @@ data class Prefs(
     val aiUrl: String = "",
     val mode: String = Mode.STYLE.id,
     val askReceipt: Boolean = true,
+    val keepPhoto: Boolean = false,
+    val aiSort: Boolean = true,
     val snow: Boolean = true,
     val winterIcon: Boolean = false,
     val slim: Boolean? = null,
@@ -101,6 +107,7 @@ data class Db(val accounts: List<Account> = emptyList(), val txs: List<Tx> = emp
     val subInfo: Map<String, ua.monosync.core.sync.SSub> = emptyMap(),
     val subIcons: Map<String, String> = emptyMap(),
     val loans: Map<String, ua.monosync.core.Loan> = emptyMap(),
+    val sorting: Map<String, String> = emptyMap(),
     val id: String = java.util.UUID.randomUUID().toString())
 
 object Store {

@@ -1,104 +1,177 @@
 package ua.monosync.ui.screens
 
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.ui.draw.rotate
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.animation.animateContentSize
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.CreditCard
-import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.CreditScore
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import ua.monosync.ui.components.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+import ua.monosync.common.avatarTint
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
-import ua.monosync.common.ReceiptScan
 import ua.monosync.core.Payer
 import ua.monosync.core.Receipt
-import android.net.Uri
+import ua.monosync.core.ai.SortBook
+import ua.monosync.data.Sorter
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.Source
 import ua.monosync.data.db.SyncState
+import ua.monosync.data.db.Tags
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.cur
 import ua.monosync.data.db.isCash
 import ua.monosync.data.db.isJar
-import ua.monosync.ui.components.Group
-import ua.monosync.ui.components.GroupDivider
-import ua.monosync.ui.components.IconBadge
-import ua.monosync.ui.components.SelectDialog
-import ua.monosync.ui.components.SettingRow
-import ua.monosync.ui.components.dateTimeOf
-import ua.monosync.ui.components.iconFor
+import ua.monosync.data.db.tagIds
+import ua.monosync.i18n.tr
+import ua.monosync.ui.components.Text
+import ua.monosync.ui.components.Uk
+import ua.monosync.ui.components.dayOf
 import ua.monosync.ui.components.iconForGroup
-import java.time.Instant
-import java.time.LocalTime
-import java.time.ZoneId
-import java.time.ZoneOffset
-import kotlin.math.abs
+import ua.monosync.ui.components.isWide
+import ua.monosync.ui.components.timeOf
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+private val GREEN = Color(0xFF17A673)
+private val BLUE = Color(0xFF2F7DE1)
+private val RED = Color(0xFFD8475B)
+private val VIOLET = Color(0xFF8E5CF7)
+private val GREY = Color(0xFF6B7370)
+
+private enum class Panel { SUM, CATEGORIES, ACCOUNT, OTHER, DATE, KIND, COMMENT, RECEIPT, MORE }
+
+/** What the user can do with the photo of a receipt. */
+class ReceiptTools(
+    val read: (Uri, (Result<Receipt>, String?) -> Unit) -> Unit = { _, _ -> },
+    val add: (Uri, (String?) -> Unit) -> Unit = { _, _ -> },
+    val file: (String) -> File? = { null },
+    val drop: (String) -> Unit = {},
+    val keep: Boolean = false,
+    val onKeep: (Boolean) -> Unit = {},
+)
+
+/** The user's own categories and what the AI has learned about them. */
+class SortTools(
+    val book: SortBook = SortBook(emptyMap()),
+    val accept: (TransactionEntity, CategoryEntity) -> Unit = { _, _ -> },
+    val refuse: (TransactionEntity, CategoryEntity) -> Unit = { _, _ -> },
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TransactionSheet(
     initial: TransactionEntity,
@@ -114,23 +187,29 @@ fun TransactionSheet(
     notionCategories: Boolean = false,
     onCreateCategory: (String, Long?, String?, (String) -> Unit) -> Unit = { _, _, _, _ -> },
     onMarkSubscription: ((TransactionEntity) -> Unit)? = null,
-    onReceipt: (Uri, (Result<Receipt>) -> Unit) -> Unit = { _, _ -> },
+    receipts: ReceiptTools = ReceiptTools(),
+    sorting: SortTools = SortTools(),
     scan: Boolean = false,
     pick: Boolean = false,
     twin: suspend (Receipt) -> TransactionEntity? = { null },
-    onTwin: (TransactionEntity, Receipt) -> Unit = { _, _ -> },
+    onTwin: (TransactionEntity, Receipt, String?) -> Unit = { _, _, _ -> },
     onLoan: ((TransactionEntity) -> Unit)? = null,
     onAddCash: (Map<Currency, Long>, (String) -> Unit) -> Unit = { _, _ -> },
     otherAmount: Long? = null,
     onOwnCash: ((TransactionEntity) -> Unit)? = null,
 ) {
+    var panel by rememberSaveable { mutableStateOf(if (isNew && !scan && !pick && initial.amount == 0L) Panel.SUM else null) }
     var addCash by rememberSaveable { mutableStateOf(false) }
-    var reading by remember { mutableStateOf(false) }
-    var same by remember { mutableStateOf<TransactionEntity?>(null) }
-    var receipt by rememberSaveable { mutableStateOf(initial.receipt) }
     var newCategory by rememberSaveable { mutableStateOf(false) }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val usable = accounts.filter { !it.hidden }
+    var pickDay by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var viewing by rememberSaveable { mutableStateOf(false) }
+    var same by remember { mutableStateOf<TransactionEntity?>(null) }
+
+    var receiptJson by rememberSaveable { mutableStateOf(initial.receipt) }
+    // The kept photo, and the one that has just been read.
+    var photo by rememberSaveable { mutableStateOf(initial.photo) }
+    var shot by rememberSaveable { mutableStateOf<String?>(null) }
     var description by rememberSaveable { mutableStateOf(initial.description) }
     var amountText by rememberSaveable { mutableStateOf(if (initial.amount == 0L) "" else Money.toDecimal(abs(initial.amount)).toPlainString()) }
     var kind by rememberSaveable { mutableStateOf(initial.kind) }
@@ -138,249 +217,247 @@ fun TransactionSheet(
     var transferId by rememberSaveable { mutableStateOf(initial.transferAccountId) }
     var incoming by rememberSaveable { mutableStateOf(initial.amount > 0) }
     var categoryId by rememberSaveable { mutableStateOf(initial.categoryId) }
+    var tags by rememberSaveable(saver = listSaver<MutableState<List<String>>, String>({ it.value }, { mutableStateOf(it) })) { mutableStateOf(initial.tagIds) }
     var comment by rememberSaveable { mutableStateOf(initial.comment ?: "") }
     var time by rememberSaveable { mutableStateOf(initial.time) }
-    var pickAccount by rememberSaveable { mutableStateOf(false) }
-    var pickTransfer by rememberSaveable { mutableStateOf(false) }
-    var pickDate by rememberSaveable { mutableStateOf(false) }
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
-    val account = accounts.firstOrNull { it.id == accountId }
-    val currency = account?.cur ?: initial.cur
-    val amountMinor = Money.parseMinor(amountText)
-    val category = categories.firstOrNull { it.id == categoryId }
     val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val usable = accounts.filter { !it.hidden }
+    val account = accounts.firstOrNull { it.id == accountId }
+    val other = accounts.firstOrNull { it.id == transferId }
+    val currency = account?.cur ?: initial.cur
+    val amount = Money.parseMinor(amountText)
+    val receipt = remember(receiptJson) { Receipt.fromJson(receiptJson) }
+    val expense = kind == Kind.EXPENSE
+    val byId = categories.associateBy { it.id }
+    val chosen = listOfNotNull(byId[categoryId]) + tags.mapNotNull(byId::get)
+    val vague = byId[categoryId]?.name?.trim().equals("Інше", true)
+
+    fun tap(c: String) = SortBook.tap(categoryId, tags, c, vague).let { categoryId = it.first; tags = it.second }
+    fun lead(c: String) = SortBook.lead(categoryId, tags, c).let { categoryId = it.first; tags = it.second }
 
     fun build(): TransactionEntity? {
-        val a = amountMinor ?: return null
-        if (a <= 0) return null
-        val signed = when (kind) {
-            Kind.INCOME -> a
-            Kind.TRANSFER -> if (incoming) a else -a
-            else -> -a
-        }
+        val a = amount?.takeIf { it > 0 } ?: return null
         return initial.copy(
             description = description.trim().ifBlank { if (kind == Kind.INCOME) "Поповнення" else "Витрата" },
             genericDescription = initial.genericDescription && description == initial.description,
-            amount = signed,
-            currency = (account?.cur ?: initial.cur).iso,
+            amount = when (kind) { Kind.INCOME -> a; Kind.TRANSFER -> if (incoming) a else -a; else -> -a },
+            currency = currency.iso,
             kind = kind,
             accountId = accountId,
             transferAccountId = if (kind == Kind.TRANSFER) transferId else null,
-            categoryId = if (kind == Kind.EXPENSE) categoryId else null,
+            categoryId = if (expense) categoryId else null,
+            tags = if (expense) Tags.join(tags - setOfNotNull(categoryId)) else null,
             comment = comment.trim().ifBlank { null },
             time = time,
-            receipt = if (kind == Kind.EXPENSE) receipt else null,
+            receipt = if (expense) receiptJson else null,
+            photo = if (expense) photo else null,
         )
     }
+    fun close(saved: String?) { shot?.takeIf { it != saved && it != initial.photo }?.let(receipts.drop); onDismiss() }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = scheme.surfaceContainerLow) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            val other = accounts.firstOrNull { it.id == transferId }
-            if (kind == Kind.TRANSFER && !isNew && account != null && other != null) {
-                val mine = amountMinor?.let { if (incoming) it else -it }
+    fun take(r: Receipt) {
+        // A new operation is filled from the receipt, an existing one keeps what the bank said.
+        if (isNew) {
+            if (amountText.isBlank()) amountText = Money.toDecimal(r.total).toPlainString()
+            if (description.isBlank()) description = r.store.orEmpty()
+            r.bought(java.time.LocalDateTime.now())?.let { time = it.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+            r.payer(usable.filter { !it.isJar }.map { Payer(it.id, it.currency, it.maskedPan?.takeLast(4), it.isCash) }, accountId)?.let { accountId = it }
+        }
+        if (categoryId == null) categoryId = r.split(r.total, null, currency).maxByOrNull { it.value }?.key
+        receiptJson = r.toJson()
+        panel = null
+    }
+    val source = rememberPhotoSource(scan, pick) { uri, done ->
+        receipts.read(uri) { res, id ->
+            if (id != null) { shot = id; if (receipts.keep) photo = id }
+            res.onSuccess { take(it); done(null) }.onFailure { panel = Panel.RECEIPT; done(it.message ?: it.javaClass.simpleName) }
+        }
+    }
+    val album = rememberPhotoSource(false, false) { uri, done -> receipts.add(uri) { id -> if (id != null) { shot = id; photo = id }; done(if (id == null) "Не вдалося відкрити фото" else null) } }
+    val picture = (photo ?: shot)?.let { id -> remember(id) { receipts.file(id) } }
+
+    var refused by rememberSaveable { mutableStateOf(false) }
+    val proposal = remember(description, receiptJson, categoryId, tags, categories, sorting.book, refused, kind) {
+        if (!expense || refused) null
+        else Sorter.suggest(initial.copy(description = description, genericDescription = initial.genericDescription && description == initial.description, kind = kind, categoryId = categoryId, tags = Tags.join(tags), receipt = receiptJson), categories, sorting.book)
+    }
+    fun accept(c: CategoryEntity) {
+        if (!isNew) sorting.accept(initial, c)
+        Sorter.place(categoryId, tags, c.id, categories).let { categoryId = it.first; tags = it.second }
+    }
+    fun refuse(c: CategoryEntity) { refused = true; sorting.refuse(initial.copy(description = description, receipt = receiptJson), c) }
+
+    LaunchedEffect(receiptJson) { same = if (isNew) receipt?.let { twin(it) } else null }
+
+    val blur by animateDpAsState(if (viewing) 10.dp else 0.dp, tween(220), label = "blur")
+    val dim by animateFloatAsState(if (panel == null || panel == Panel.SUM) 1f else 0.42f, label = "dim")
+    val view = LocalView.current
+    var from by remember { mutableStateOf(Offset(0.85f, 0.4f)) }
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val wide = isWide()
+
+    val head: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().alpha(dim), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = tr("Змінити суму й назву")) { panel = Panel.SUM }.padding(vertical = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (description.isBlank()) Text("Назва", style = type.titleMedium, color = scheme.onSurfaceVariant)
+                        else androidx.compose.material3.Text(description, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Icon(Icons.Rounded.EditNote, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    }
+                    Sum(amount, currency, if (wide) 40 else 52)
+                }
+                if (expense) ReceiptThumb(
+                    receipt, picture, source.busy || album.busy,
+                    onClick = { if (receipt != null || picture != null) viewing = true else panel = if (panel == Panel.RECEIPT) null else Panel.RECEIPT },
+                    modifier = Modifier.onGloballyPositioned { c -> c.boundsInWindow().center.let { from = Offset((it.x / view.rootView.width).coerceIn(0f, 1f), (it.y / view.rootView.height).coerceIn(0f, 1f)) } },
+                )
+            }
+            if (source.busy) Text("ШІ читає чек…", style = type.titleSmall, color = scheme.primary)
+            else FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Fact(kindIcon(kind), kindName(kind), kindTint(kind)) { panel = Panel.KIND }
+                if (kind != Kind.TRANSFER) Fact(null, account?.name ?: "Не вибрано", GREEN) { panel = Panel.ACCOUNT }
+                Fact(null, timeOf(time), null) { panel = Panel.DATE }
+            }
+            if (kind == Kind.TRANSFER && account != null && other != null) {
+                val mine = amount?.let { if (incoming) it else -it }
                 val far = when {
                     mine == initial.amount && other.id == initial.transferAccountId && account.id == initial.accountId -> otherAmount
                     other.currency == account.currency -> mine?.unaryMinus()
                     else -> null
                 }
-                if (incoming) TransferCards(accounts, other, account, far, mine, { pickTransfer = true }, { pickAccount = true })
-                else TransferCards(accounts, account, other, mine, far, { pickAccount = true }, { pickTransfer = true })
-            } else if (reading && isNew) {
-                ReceiptScan(boardLook(), Modifier.fillMaxWidth().height(170.dp))
-                Text("ШІ читає чек…", style = MaterialTheme.typography.titleMedium)
-            } else IconBadge(
-                iconFor(initial.copy(kind = kind), category),
-                if (kind == Kind.INCOME) scheme.tertiaryContainer else scheme.secondaryContainer,
-                if (kind == Kind.INCOME) scheme.onTertiaryContainer else scheme.onSecondaryContainer,
-                size = 56.dp, corner = 18.dp,
-            )
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = { v -> amountText = v.filter { it.isDigit() || it == '.' || it == ',' }.take(12) },
-                placeholder = { Text("0,00", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
-                suffix = { Text(currency.symbol) },
-                textStyle = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, fontFeatureSettings = "tnum"),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
-                label = { Text("Назва") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            val kinds = listOf(Kind.EXPENSE to "Витрата", Kind.INCOME to "Надходження", Kind.TRANSFER to "Переказ")
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                kinds.forEachIndexed { i, (k, label) ->
-                    SegmentedButton(
-                        selected = kind == k,
-                        onClick = {
-                            kind = k
-                            if (k == Kind.INCOME) incoming = true
-                            if (k == Kind.EXPENSE) incoming = false
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(i, kinds.size),
-                    ) { Text(label, maxLines = 1) }
-                }
+                if (incoming) TransferCards(accounts, other, account, far, mine, { panel = Panel.OTHER }, { panel = Panel.ACCOUNT })
+                else TransferCards(accounts, account, other, mine, far, { panel = Panel.ACCOUNT }, { panel = Panel.OTHER })
             }
+        }
+    }
 
-            if (isNew && kind != Kind.TRANSFER) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                usable.filter { !it.isJar }.sortedBy { it.sortOrder }.forEach { a ->
-                    val place = remember { BringIntoViewRequester() }
-                    if (a.id == initial.accountId) LaunchedEffect(Unit) { place.bringIntoView() }
-                    FilterChip(
-                        modifier = Modifier.bringIntoViewRequester(place),
-                        selected = a.id == accountId,
-                        onClick = { accountId = a.id },
-                        label = { Text(a.name) },
-                        leadingIcon = { Icon(if (a.isCash) Icons.Rounded.Payments else Icons.Rounded.CreditCard, null, Modifier.size(FilterChipDefaults.IconSize)) },
-                    )
-                }
-                if (usable.none { it.isCash }) FilterChip(
-                    selected = false,
-                    onClick = { addCash = true },
-                    label = { Text("Готівка") },
-                    leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(FilterChipDefaults.IconSize)) },
-                )
-            }
-
-            if (kind == Kind.EXPENSE) {
-                val chosen = categories.firstOrNull { it.id == categoryId }
-                var catOpen by rememberSaveable { mutableStateOf(false) }
-                val turn by animateFloatAsState(if (catOpen) 180f else 0f, label = "cat")
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, if (catOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth().animateContentSize(),
-                ) {
-                    Column {
-                        Row(
-                            Modifier.fillMaxWidth().clickable { catOpen = !catOpen }.padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(iconForGroup(chosen?.groupKey), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("Категорія", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(chosen?.name ?: "Без категорії", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Icon(Icons.Rounded.KeyboardArrowDown, if (catOpen) "Згорнути" else "Вибрати", Modifier.rotate(turn))
-                        }
-                        if (catOpen) {
-                            FlowRow(
-                                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(0.dp),
-                            ) {
-                                categories.forEach { c ->
-                                    FilterChip(
-                                        selected = c.id == categoryId,
-                                        onClick = {
-                                            categoryId = if (categoryId == c.id) null else c.id
-                                            catOpen = false
-                                        },
-                                        label = { Text(c.name) },
-                                        leadingIcon = {
-                                            Icon(if (c.id == categoryId) Icons.Rounded.Check else iconForGroup(c.groupKey), null, Modifier.size(FilterChipDefaults.IconSize))
-                                        },
-                                    )
-                                }
-                                FilterChip(
-                                    selected = false,
-                                    onClick = { newCategory = true },
-                                    label = { Text("Нова") },
-                                    leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(FilterChipDefaults.IconSize)) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (kind == Kind.EXPENSE) ReceiptBlock(
-                receipt = remember(receipt) { Receipt.fromJson(receipt) },
-                spent = amountMinor ?: 0,
-                currency = currency,
-                categories = categories,
-                mainCategory = categoryId,
-                read = { uri, done -> reading = true; onReceipt(uri) { reading = false; done(it) } },
-                scan = scan,
-                pick = pick,
-                onChange = { r ->
-                    // A new operation is filled from the receipt, an existing one keeps what the bank said.
-                    if (r != null && isNew) {
-                        if (amountText.isBlank()) amountText = Money.toDecimal(r.total).toPlainString()
-                        if (description.isBlank()) description = r.store.orEmpty()
-                        r.bought(java.time.LocalDateTime.now())?.let { time = it.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
-                        r.payer(usable.filter { !it.isJar }.map { Payer(it.id, it.currency, it.maskedPan?.takeLast(4), it.isCash) }, accountId)?.let { accountId = it }
-                    }
-                    if (r != null && categoryId == null) categoryId = r.split(r.total, null, currency).maxByOrNull { it.value }?.key
-                    receipt = r?.toJson()
-                },
-            )
-            LaunchedEffect(receipt) { same = if (isNew) Receipt.fromJson(receipt)?.let { twin(it) } else null }
+    val tiles: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             same?.let { t ->
-                Surface(shape = RoundedCornerShape(20.dp), color = scheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(24.dp), color = scheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Ця покупка вже є в операціях: ${t.description}, ${Money.format(-t.amount, t.cur)}. Додай чек до неї, щоб не було двох однакових.", style = MaterialTheme.typography.bodyMedium)
-                        Button(onClick = { Receipt.fromJson(receipt)?.let { onTwin(t, it) }; onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Додати чек до неї") }
+                        Text("Ця покупка вже є в операціях: ${t.description}, ${Money.format(-t.amount, t.cur)}. Додай чек до неї, щоб не було двох однакових.", style = type.bodyMedium)
+                        Button(onClick = { receipt?.let { onTwin(t, it, photo) }; close(photo) }, modifier = Modifier.fillMaxWidth()) { Text("Додати чек до неї") }
                     }
                 }
             }
-
-            Group {
-                SettingRow(
-                    if (account?.isCash == true) Icons.Rounded.Payments else Icons.Rounded.CreditCard,
-                    if (kind == Kind.TRANSFER && incoming) "На рахунок" else if (kind == Kind.TRANSFER) "З рахунку" else if (account?.isCash == true) "Рахунок" else "Картка",
-                    account?.let { "${it.name} · ${it.cur.code}" } ?: "Не вибрано",
-                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
-                    onClick = { pickAccount = true },
-                )
-                if (kind == Kind.TRANSFER) {
-                    GroupDivider()
-                    SettingRow(
-                        Icons.Rounded.SwapHoriz,
-                        if (incoming) "З рахунку" else "На рахунок",
-                        accounts.firstOrNull { it.id == transferId }?.name ?: "Не вибрано",
-                        trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
-                        onClick = { pickTransfer = true },
-                    )
-                    GroupDivider()
-                    SettingRow(
-                        null, "Напрямок", if (incoming) "Гроші прийшли на цей рахунок" else "Гроші пішли з цього рахунку",
-                        trailing = { TextButton(onClick = { incoming = !incoming }) { Text("Змінити") } },
-                    )
+            if (expense) Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(scheme.surfaceContainerHigh).clickable { panel = Panel.CATEGORIES }.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Категорії", style = type.labelLarge, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = scheme.onSurfaceVariant)
                 }
-                GroupDivider()
-                SettingRow(
-                    Icons.Rounded.CalendarMonth, "Дата", dateTimeOf(time),
-                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
-                    onClick = { pickDate = true },
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    if (chosen.isEmpty()) CategoryChip("Без категорії", null, scheme.surfaceContainerHighest, scheme.onSurface)
+                    chosen.forEach { c ->
+                        if (c.id == categoryId) CategoryChip(c.name, Icons.Rounded.Star, scheme.primary, scheme.onPrimary)
+                        else CategoryChip(c.name, null, scheme.primary.copy(alpha = 0.2f), scheme.onSurface)
+                    }
+                    proposal?.let { CategoryChip("${tr(it.name)}?", Icons.Rounded.AutoAwesome, Color.Transparent, scheme.onSurface, Modifier.border(1.5.dp, aiInk, CircleShape)) }
+                }
+            }
+            val from = if (kind == Kind.TRANSFER) (if (incoming) "На рахунок" else "З рахунку") else "Рахунок"
+            val when_ = shortDay(dayOf(time)) + ", " + timeOf(time)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                InfoTile(accountIcon(account), from, account?.name ?: "Не вибрано", GREEN) { panel = Panel.ACCOUNT }
+                if (kind == Kind.TRANSFER) InfoTile(accountIcon(other), if (incoming) "З рахунку" else "На рахунок", other?.name ?: "Не вибрано", VIOLET) { panel = Panel.OTHER }
+                else InfoTile(Icons.Rounded.CalendarMonth, "Дата", when_, BLUE) { panel = Panel.DATE }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                InfoTile(kindIcon(kind), "Тип", kindName(kind), kindTint(kind)) { panel = Panel.KIND }
+                if (kind == Kind.TRANSFER) InfoTile(Icons.Rounded.CalendarMonth, "Дата", when_, BLUE) { panel = Panel.DATE }
+                else InfoTile(Icons.Rounded.ChatBubble, "Коментар", comment.ifBlank { "Додати" }, GREY) { panel = Panel.COMMENT }
+            }
+            if (kind == Kind.TRANSFER) Row { InfoTile(Icons.Rounded.ChatBubble, "Коментар", comment.ifBlank { "Додати" }, GREY) { panel = Panel.COMMENT } }
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!isNew) Round(Icons.Rounded.MoreHoriz, "Ще") { panel = Panel.MORE }
+                Wide(
+                    if (isNew) "Додати" else "Зберегти", Icons.Rounded.Check, Modifier.weight(1f),
+                    enabled = (amount ?: 0) > 0 && account != null && !source.busy && (kind != Kind.TRANSFER || transferId != null || (!isNew && account.isCash && initial.transferAccountId == null)),
+                ) { build()?.let { onSave(it, it.categoryId != initial.categoryId && it.receipt == initial.receipt); close(it.photo) } }
+            }
+        }
+    }
+
+    val open: @Composable (Panel) -> Unit = { p ->
+        val done = { panel = null }
+        when (p) {
+            Panel.SUM -> PanelBox("Сума й назва", done) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); runCatching { focus.requestFocus() } }
+                OutlinedTextField(
+                    amountText, { v -> amountText = v.filter { it.isDigit() || it == '.' || it == ',' }.take(12) },
+                    label = { Text("Сума") }, suffix = { Text(currency.symbol) }, singleLine = true, shape = RoundedCornerShape(18.dp),
+                    textStyle = type.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+                OutlinedTextField(
+                    description, { description = it }, label = { Text("Назва") }, singleLine = true, shape = RoundedCornerShape(18.dp),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { done() }, modifier = Modifier.fillMaxWidth(),
                 )
             }
-
-            OutlinedTextField(
-                value = comment,
-                onValueChange = { comment = it },
-                label = { Text("Коментар") },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (!isNew) {
-                Surface(shape = RoundedCornerShape(20.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Panel.CATEGORIES -> CategoryPanel(categories, categoryId, tags, proposal, ::tap, ::lead, ::accept, ::refuse, { newCategory = true }, done)
+            Panel.ACCOUNT, Panel.OTHER -> {
+                val mine = p == Panel.ACCOUNT
+                val title = if (kind != Kind.TRANSFER) "Рахунок" else if (mine == incoming) "На рахунок" else "З рахунку"
+                PanelBox(title, done, button = false) {
+                    val list = usable.filter { if (mine) kind == Kind.TRANSFER || !isNew || !it.isJar else it.id != accountId }.sortedWith(compareBy({ it.isJar }, { it.sortOrder }))
+                    val all = homeCards(accounts, null)
+                    list.forEach { a ->
+                        Choice(a.id == (if (mine) accountId else transferId), {
+                            if (a.isJar) Box(Modifier.size(54.dp, 36.dp).clip(RoundedCornerShape(10.dp)).background(VIOLET), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Savings, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+                            else CardFace(a, all, RoundedCornerShape(10.dp), Modifier.size(54.dp, 36.dp)) {}
+                        }, a.name, a.balance?.let { Money.format(it, a.cur) } ?: a.cur.code) { if (mine) accountId = a.id else transferId = a.id; done() }
+                    }
+                    if (mine && usable.none { it.isCash }) Choice(false, { Badge(Icons.Rounded.Add, GREEN) }, "Готівка", "Додати гаманець") { addCash = true }
+                }
+            }
+            Panel.KIND -> PanelBox("Тип операції", done, button = kind == Kind.TRANSFER) {
+                listOf(Kind.EXPENSE, Kind.INCOME, Kind.TRANSFER).forEach { k ->
+                    Choice(kind == k, { Badge(kindIcon(k), kindTint(k)) }, kindName(k), null) {
+                        kind = k
+                        if (k == Kind.INCOME) incoming = true
+                        if (k == Kind.EXPENSE) incoming = false
+                        if (k != Kind.TRANSFER) done()
+                    }
+                }
+                if (kind == Kind.TRANSFER) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (incoming) "Гроші прийшли на цей рахунок" else "Гроші пішли з цього рахунку", style = type.bodyMedium, modifier = Modifier.weight(1f))
+                    TextButton({ incoming = !incoming }) { Text("Змінити") }
+                }
+            }
+            Panel.DATE -> DatePanel(time, { time = it }, { pickDay = true }, done)
+            Panel.COMMENT -> PanelBox("Коментар", done) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); runCatching { focus.requestFocus() } }
+                OutlinedTextField(comment, { comment = it }, shape = RoundedCornerShape(18.dp), minLines = 2, maxLines = 5, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth().focusRequester(focus))
+            }
+            Panel.RECEIPT -> PanelBox("Чек", done, button = false) {
+                Text("ШІ прочитає позиції й розкладе суму по категоріях.", style = type.bodyMedium, color = scheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    InfoTile(Icons.Rounded.PhotoCamera, "Сфотографувати", "Камера", VIOLET, source.camera)
+                    InfoTile(Icons.Rounded.PhotoLibrary, "Вибрати фото", "Галерея", BLUE, source.gallery)
+                }
+                source.error?.let {
+                    Text(it, style = type.bodySmall, color = scheme.error)
+                    if (shot != null) TextButton({ photo = shot; done() }) { Text("Зберегти лише фото") }
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { receipts.onKeep(!receipts.keep) }.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Зберігати фото чека", style = type.titleSmall)
+                        Text("Його видно в операції поруч із чеком", style = type.bodySmall, color = scheme.onSurfaceVariant)
+                    }
+                    Switch(receipts.keep, { receipts.onKeep(it) })
+                }
+            }
+            Panel.MORE -> PanelBox("Ще", done, button = false) {
+                Surface(shape = RoundedCornerShape(22.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         InfoLine("Джерело", when (initial.source) {
                             Source.NOTIFICATION -> when {
                                 initial.monoId?.startsWith("imp:") == true -> "Сповіщення, звірено з випискою"
@@ -392,105 +469,279 @@ fun TransactionSheet(
                             else -> "Вручну"
                         })
                         initial.mcc?.let { InfoLine("MCC", it.toString()) }
-                        if (initial.operationAmount != null && initial.operationCurrency != null) {
-                            InfoLine("Сума операції", Money.format(initial.operationAmount, Currency.byIso(initial.operationCurrency), signed = true))
-                        }
+                        if (initial.operationAmount != null && initial.operationCurrency != null) InfoLine("Сума операції", Money.format(initial.operationAmount, Currency.byIso(initial.operationCurrency), signed = true))
                         initial.balanceAfter?.let { InfoLine("Баланс після", Money.format(it, initial.cur)) }
-                        if (notionEnabled) {
-                            InfoLine("Notion", when (initial.syncState) {
-                                SyncState.SYNCED -> "Відправлено"
-                                SyncState.PENDING -> "У черзі"
-                                SyncState.ERROR -> "Помилка: ${initial.syncError ?: "невідома"}"
-                                else -> "Не відправляється"
-                            })
-                        }
+                        if (notionEnabled) InfoLine("Notion", when (initial.syncState) {
+                            SyncState.SYNCED -> "Відправлено"
+                            SyncState.PENDING -> "У черзі"
+                            SyncState.ERROR -> "Помилка: ${initial.syncError ?: "невідома"}"
+                            else -> "Не відправляється"
+                        })
                     }
                 }
-                if (notionEnabled && initial.syncState != SyncState.SYNCED && account?.confirmed == true) {
-                    TextButton(onClick = { onResend(initial); onDismiss() }) { Text("Надіслати в Notion") }
-                }
-                if (onOwnCash != null && initial.kind == Kind.INCOME && account?.isCash != true) {
-                    TextButton(onClick = { onOwnCash(initial); onDismiss() }) { Text("Це моя готівка") }
-                }
-                if (onMarkSubscription != null && initial.kind == Kind.EXPENSE) {
-                    TextButton(onClick = { onMarkSubscription(initial); onDismiss() }) { Text("Це підписка") }
-                }
-                if (onLoan != null && initial.kind == Kind.EXPENSE) {
-                    TextButton(onClick = { onLoan(initial); onDismiss() }) { Text("Це кредит або частини") }
-                }
+                val leave = { close(initial.photo) }
+                if (notionEnabled && initial.syncState != SyncState.SYNCED && account?.confirmed == true) Choice(false, { Badge(Icons.Rounded.CloudUpload, BLUE) }, "Надіслати в Notion", null) { onResend(initial); leave() }
+                if (onOwnCash != null && initial.kind == Kind.INCOME && account?.isCash != true) Choice(false, { Badge(Icons.Rounded.Payments, GREEN) }, "Це моя готівка", null) { onOwnCash(initial); leave() }
+                if (onMarkSubscription != null && initial.kind == Kind.EXPENSE) Choice(false, { Badge(Icons.Rounded.Autorenew, VIOLET) }, "Це підписка", null) { onMarkSubscription(initial); leave() }
+                if (onLoan != null && initial.kind == Kind.EXPENSE) Choice(false, { Badge(Icons.Rounded.CreditScore, BLUE) }, "Це кредит або частини", null) { onLoan(initial); leave() }
+                Choice(false, { Badge(Icons.Rounded.Delete, RED) }, "Видалити", null) { confirmDelete = true }
             }
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!isNew) {
-                    OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text("Видалити")
-                    }
-                }
-                Button(
-                    onClick = {
-                        build()?.let { onSave(it, it.categoryId != initial.categoryId && it.receipt == initial.receipt); onDismiss() }
-                    },
-                    enabled = (amountMinor ?: 0) > 0 && account != null && (kind != Kind.TRANSFER || transferId != null || (!isNew && account.isCash && initial.transferAccountId == null)),
-                    modifier = Modifier.weight(1f),
-                ) { Text(if (isNew) "Додати" else "Зберегти") }
-            }
-            Spacer(Modifier.height(12.dp))
         }
     }
 
-    if (addCash) CashDialog(null, accounts, { sums -> onAddCash(sums) { accountId = it } }, { addCash = false })
-    if (newCategory) {
-        CategoryDialog(
-            initial = null,
-            currency = budgetCurrency,
-            toNotion = notionCategories,
-            onSave = { name, budget, group -> onCreateCategory(name, budget, group) { id -> categoryId = id } },
-            onDelete = null,
-            onDismiss = { newCategory = false },
-        )
+    ModalBottomSheet(
+        onDismissRequest = { close(initial.photo) }, sheetState = sheet, containerColor = scheme.surfaceContainerLow,
+        sheetMaxWidth = if (wide) 900.dp else 640.dp, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = panel == null),
+    ) {
+        BackHandler(panel != null) { panel = null }
+        val body: @Composable () -> Unit = {
+            AnimatedContent(panel, transitionSpec = { (slideInVertically(tween(260)) { it / 5 } + fadeIn(tween(200))) togetherWith fadeOut(tween(90)) }, label = "panel") { p -> if (p == null) tiles() else open(p) }
+        }
+        val pad = Modifier.fillMaxWidth().blur(blur).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 14.dp)
+        if (wide) Row(pad, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Column(Modifier.weight(0.8f).verticalScroll(rememberScrollState())) { head() }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { body() }
+        } else Column(pad.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Box(Modifier.padding(horizontal = 4.dp)) { head() }
+            body()
+        }
     }
-    if (pickAccount) {
-        SelectDialog("Рахунок", usable, account, { "${it.name} · ${it.cur.code}" }, { accountId = it.id }, { pickAccount = false })
-    }
-    if (pickTransfer) {
-        SelectDialog(
-            if (incoming) "З рахунку" else "На рахунок",
-            usable.filter { it.id != accountId },
-            accounts.firstOrNull { it.id == transferId },
-            { "${it.name} · ${it.cur.code}" },
-            { transferId = it.id },
-            { pickTransfer = false },
-        )
-    }
-    if (pickDate) {
+
+    if (viewing && (receipt != null || picture != null)) ReceiptViewer(
+        receipt, picture, photo != null, from, amount ?: 0, currency, categories, categoryId,
+        onChange = { r -> receiptJson = r?.toJson(); if (r == null && photo == null) shot = null },
+        onKeep = { on -> if (on) photo = shot else { photo = null; if (receipt == null) shot = null }; receipts.onKeep(on) },
+        onAddPhoto = album.gallery,
+        onClose = { viewing = false },
+    ) else if (viewing) LaunchedEffect(Unit) { viewing = false }
+
+    if (addCash) CashDialog(null, accounts, { sums -> onAddCash(sums) { accountId = it; panel = null } }, { addCash = false })
+    if (newCategory) CategoryDialog(
+        initial = null, currency = budgetCurrency, toNotion = notionCategories,
+        onSave = { name, budget, group -> onCreateCategory(name, budget, group) { id -> if (id != categoryId && id !in tags) tap(id) } },
+        onDelete = null, onDismiss = { newCategory = false },
+    )
+    if (pickDay) {
         val zone = ZoneId.systemDefault()
         val local = Instant.ofEpochMilli(time).atZone(zone)
         val state = rememberDatePickerState(initialSelectedDateMillis = local.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
         DatePickerDialog(
-            onDismissRequest = { pickDate = false },
+            onDismissRequest = { pickDay = false },
             confirmButton = {
                 TextButton(onClick = {
-                    state.selectedDateMillis?.let { ms ->
-                        val day = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-                        val t: LocalTime = local.toLocalTime()
-                        time = day.atTime(t).atZone(zone).toInstant().toEpochMilli()
-                    }
-                    pickDate = false
+                    state.selectedDateMillis?.let { time = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().atTime(local.toLocalTime()).atZone(zone).toInstant().toEpochMilli() }
+                    pickDay = false
                 }) { Text("OK") }
             },
-            dismissButton = { TextButton(onClick = { pickDate = false }) { Text("Скасувати") } },
+            dismissButton = { TextButton(onClick = { pickDay = false }) { Text("Скасувати") } },
         ) { DatePicker(state = state) }
     }
-    if (confirmDelete) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Видалити операцію?") },
-            text = { Text(if (initial.notionPageId != null) "Рядок у Notion теж буде видалено." else "Це не вплине на Monobank.") },
-            confirmButton = { TextButton(onClick = { onDelete(initial); confirmDelete = false; onDismiss() }) { Text("Видалити") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Скасувати") } },
-        )
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Видалити операцію?") },
+        text = { Text(if (initial.notionPageId != null) "Рядок у Notion теж буде видалено." else "Це не вплине на Monobank.") },
+        confirmButton = { TextButton(onClick = { onDelete(initial); confirmDelete = false; close(initial.photo) }) { Text("Видалити") } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Скасувати") } },
+    )
+}
+
+internal val aiInk = Brush.horizontalGradient(listOf(Color(0xFFE0559B), Color(0xFF8E7BFF), Color(0xFF3E9BFF)))
+
+private fun kindIcon(k: String) = when (k) { Kind.INCOME -> Icons.Rounded.ArrowDownward; Kind.TRANSFER -> Icons.Rounded.SwapHoriz; else -> Icons.Rounded.ArrowUpward }
+private fun kindName(k: String) = when (k) { Kind.INCOME -> "Надходження"; Kind.TRANSFER -> "Переказ"; else -> "Витрата" }
+private fun kindTint(k: String) = when (k) { Kind.INCOME -> GREEN; Kind.TRANSFER -> BLUE; else -> RED }
+private fun accountIcon(a: AccountEntity?) = when { a?.isJar == true -> Icons.Rounded.Savings; a?.isCash == true -> Icons.Rounded.Payments; else -> Icons.Rounded.CreditCard }
+
+private fun shortDay(d: LocalDate): String = LocalDate.now().let { now ->
+    when (d) { now -> tr("Сьогодні"); now.minusDays(1) -> tr("Вчора"); else -> DateTimeFormatter.ofPattern(if (d.year == now.year) "d MMM" else "d MMM yyyy", Uk).format(d) }
+}
+
+/** The kopecks stay in the shade. */
+@Composable
+private fun Sum(amount: Long?, currency: Currency, size: Int) {
+    val scheme = MaterialTheme.colorScheme
+    val s = Money.format(amount ?: 0, currency)
+    val cents = Regex("[.,]\\d{2}(?!\\d)").findAll(s).lastOrNull()?.range
+    val line = buildAnnotatedString {
+        s.forEachIndexed { i, c -> if (cents != null && i in cents) withStyle(SpanStyle(color = scheme.onSurfaceVariant.copy(alpha = 0.55f))) { append(c) } else append(c) }
+    }
+    var fit by remember(s.length, size) { mutableStateOf(1f) }
+    Text(
+        line, style = bigNumber(size, if ((amount ?: 0) == 0L) scheme.onSurfaceVariant else scheme.onSurface).let { it.copy(fontSize = it.fontSize * fit) },
+        maxLines = 1, softWrap = false, onTextLayout = { if (it.hasVisualOverflow && fit > 0.4f) fit *= 0.92f },
+    )
+}
+
+@Composable
+private fun Fact(icon: ImageVector?, text: String, tint: Color?, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.height(34.dp).clip(CircleShape).background(tint?.copy(alpha = 0.2f) ?: scheme.surfaceContainerHighest).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        icon?.let { Icon(it, null, tint = tint ?: scheme.onSurface, modifier = Modifier.size(16.dp)) }
+        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun CategoryChip(name: String, icon: ImageVector?, back: Color, ink: Color, modifier: Modifier = Modifier) = Row(
+    modifier.height(36.dp).clip(CircleShape).background(back).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    icon?.let { Icon(it, null, tint = ink, modifier = Modifier.size(17.dp)) }
+    Text(name, color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun Badge(icon: ImageVector, tint: Color, size: Int = 34) = Box(Modifier.size(size.dp).clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
+    Icon(icon, null, tint = Color.White, modifier = Modifier.size((size * 0.56f).dp))
+}
+
+@Composable
+private fun RowScope.InfoTile(icon: ImageVector, label: String, value: String, tint: Color, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(scheme.surfaceContainerHigh).clickable(onClick = onClick).padding(14.dp), verticalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Badge(icon, tint, 30)
+            Text(label, style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun Round(icon: ImageVector, label: String, onClick: () -> Unit) = Box(
+    Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClick = onClick), contentAlignment = Alignment.Center,
+) { Icon(icon, tr(label), modifier = Modifier.size(26.dp)) }
+
+@Composable
+private fun Wide(text: String, icon: ImageVector?, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) = Button(onClick, modifier.height(56.dp), enabled = enabled, shape = CircleShape) {
+    icon?.let { Icon(it, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
+    Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+}
+
+@Composable
+private fun PanelBox(title: String, onDone: () -> Unit, button: Boolean = true, label: String = "Готово", extra: @Composable RowScope.() -> Unit = {}, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            extra()
+        }
+        Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * if (isWide()) 0.6f else 0.5f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+        if (button) Wide(label, null, Modifier.fillMaxWidth(), onClick = onDone)
+        else TextButton(onDone, Modifier.align(Alignment.CenterHorizontally)) { Text("Назад") }
+    }
+}
+
+@Composable
+private fun Choice(on: Boolean, lead: @Composable () -> Unit, title: String, note: String?, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(shape).background(if (on) scheme.primary.copy(alpha = 0.18f) else scheme.surfaceContainerHigh)
+            .then(if (on) Modifier.border(2.dp, scheme.primary, shape) else Modifier).clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        lead()
+        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        note?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, maxLines = 1) }
+        if (on) Icon(Icons.Rounded.Check, null, tint = scheme.primary)
+    }
+}
+
+/** Asks about a category of the user's own that the AI has recognised. */
+@Composable
+internal fun SortCard(title: String, note: String?, onNo: () -> Unit, onYes: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier.fillMaxWidth().clip(shape).background(scheme.surfaceContainerHigh).border(1.5.dp, aiInk, shape).padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Rounded.AutoAwesome, null, tint = VIOLET, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        for ((label, main, act) in listOf(Triple("Ні", false, onNo), Triple("Так", true, onYes))) Box(
+            Modifier.height(42.dp).clip(CircleShape).background(if (main) scheme.primary else scheme.surfaceContainerHighest).clickable(onClick = act).padding(horizontal = 16.dp), contentAlignment = Alignment.Center,
+        ) { Text(label, color = if (main) scheme.onPrimary else scheme.onSurface, style = MaterialTheme.typography.labelLarge) }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CategoryPanel(
+    all: List<CategoryEntity>, main: String?, tags: List<String>, proposal: CategoryEntity?, onTap: (String) -> Unit, onLead: (String) -> Unit,
+    onYes: (CategoryEntity) -> Unit, onNo: (CategoryEntity) -> Unit, onNew: () -> Unit, onDone: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var search by rememberSaveable { mutableStateOf<String?>(null) }
+    val n = tags.size + if (main != null) 1 else 0
+    PanelBox("Категорії", onDone, label = if (n > 0) "Готово · $n" else "Готово", extra = {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(scheme.surfaceContainerHighest).clickable { search = if (search == null) "" else null }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Search, tr("Пошук"), modifier = Modifier.size(21.dp)) }
+    }) {
+        proposal?.let { c -> SortCard(if (n == 0) "Це «${tr(c.name)}»?" else "Додати ще «${tr(c.name)}»?", null, { onNo(c) }, { onYes(c) }) }
+        search?.let { OutlinedTextField(it, { v -> search = v }, placeholder = { Text("Назва категорії") }, singleLine = true, shape = CircleShape, modifier = Modifier.fillMaxWidth()) }
+        val shown = all.filter { c -> search.isNullOrBlank() || c.name.contains(search!!.trim(), true) || tr(c.name).contains(search!!.trim(), true) }
+        val columns = 4
+        (shown + null).chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                row.forEach { c ->
+                    val state = when { c == null -> 0; c.id == main -> 1; c.id in tags -> 2; else -> 0 }
+                    val shape = RoundedCornerShape(20.dp)
+                    Column(
+                        Modifier.weight(1f).clip(shape).combinedClickable(
+                            onClickLabel = c?.name?.let(::tr), onLongClickLabel = tr("Зробити головною"), onLongClick = { if (c != null) onLead(c.id) }, onClick = { if (c == null) onNew() else onTap(c.id) },
+                        ).padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box {
+                            Box(
+                                Modifier.then(if (state > 0) Modifier.border(2.5.dp, scheme.primary, RoundedCornerShape(23.dp)) else Modifier).padding(4.dp).size(54.dp).clip(RoundedCornerShape(19.dp))
+                                    .background(if (c == null) scheme.surfaceContainerHighest else avatarTint(c.name)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when {
+                                    c == null -> Icon(Icons.Rounded.Add, null, modifier = Modifier.size(25.dp))
+                                    c.groupKey == null -> Text(c.name.trim().take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge)
+                                    else -> Icon(iconForGroup(c.groupKey), null, tint = Color.White, modifier = Modifier.size(25.dp))
+                                }
+                            }
+                            if (state > 0) Box(Modifier.align(Alignment.TopEnd).offset(5.dp, (-3).dp).size(24.dp).clip(CircleShape).background(scheme.surfaceContainerLow).padding(2.dp).clip(CircleShape).background(scheme.primary), contentAlignment = Alignment.Center) {
+                                Icon(if (state == 1) Icons.Rounded.Star else Icons.Rounded.Check, if (state == 1) tr("Головна категорія") else null, tint = scheme.onPrimary, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                        Text(c?.name ?: "Нова", style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = if (state > 0) FontWeight.Bold else null, modifier = Modifier.padding(horizontal = 2.dp))
+                    }
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        Text("★ Головна рахується в аналітиці й лімітах. Щоб змінити її, утримуй іншу.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DatePanel(time: Long, onTime: (Long) -> Unit, onCalendar: () -> Unit, onDone: () -> Unit) {
+    val zone = ZoneId.systemDefault()
+    val now = Instant.ofEpochMilli(time).atZone(zone)
+    fun set(d: LocalDate, t: LocalTime) = onTime(d.atTime(t).atZone(zone).toInstant().toEpochMilli())
+    val today = LocalDate.now()
+    PanelBox("Дата", onDone) {
+        listOf(today to "Сьогодні", today.minusDays(1) to "Вчора").forEach { (d, name) -> Choice(now.toLocalDate() == d, { Badge(Icons.Rounded.CalendarMonth, BLUE) }, name, null) { set(d, now.toLocalTime()) } }
+        val far = now.toLocalDate().let { it != today && it != today.minusDays(1) }
+        Choice(far, { Badge(Icons.Rounded.CalendarMonth, VIOLET) }, "Інша дата", if (far) shortDay(now.toLocalDate()) else null, onCalendar)
+        var clock by rememberSaveable { mutableStateOf(false) }
+        Choice(false, { Badge(Icons.Rounded.Schedule, GREEN) }, "Час", timeOf(time)) { clock = !clock }
+        if (clock) {
+            val state = rememberTimePickerState(now.hour, now.minute, true)
+            LaunchedEffect(state.hour, state.minute) { if (state.hour != now.hour || state.minute != now.minute) set(now.toLocalDate(), LocalTime.of(state.hour, state.minute)) }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimeInput(state) }
+        }
     }
 }
 

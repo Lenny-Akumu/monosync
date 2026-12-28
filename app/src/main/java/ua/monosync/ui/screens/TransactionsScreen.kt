@@ -28,6 +28,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import ua.monosync.ui.components.Text
+import ua.monosync.core.Plural
+import ua.monosync.data.db.tagIds
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -68,6 +70,9 @@ fun TransactionsScreen(
     contentPadding: PaddingValues,
     ask: ua.monosync.core.ai.AppAction? = null,
     onAsked: () -> Unit = {},
+    questions: List<ua.monosync.data.Sorter.Question> = emptyList(),
+    onYes: (ua.monosync.data.Sorter.Question) -> Unit = {},
+    onNo: (ua.monosync.data.Sorter.Question) -> Unit = {},
     onOpenTx: (TransactionEntity) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -91,9 +96,10 @@ fun TransactionsScreen(
         transactions.filter { tx ->
             (kind == null || tx.kind == kind) &&
                 (accountId == null || tx.accountId == accountId || tx.transferAccountId == accountId) &&
-                (categoryId == null || categoryId in tx.parts) &&
+                (categoryId == null || categoryId in tx.parts || categoryId in tx.tagIds) &&
                 (q.isEmpty() || tx.description.lowercase().contains(q) || (tx.comment?.lowercase()?.contains(q) ?: false) ||
                     tx.bill?.items?.any { it.name.lowercase().contains(q) } == true ||
+                    tx.tagIds.any { catById[it]?.name?.lowercase()?.contains(q) == true } ||
                     Money.format(tx.amount, null).contains(q))
         }
     }
@@ -157,6 +163,11 @@ fun TransactionsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            questions.firstOrNull()?.let { q ->
+                item(key = "sort") {
+                    SortCard("${q.tx.description}: це «${ua.monosync.i18n.tr(q.category.name)}»?", if (q.more > 0) "І ще ${Plural.uk(q.more, "операція", "операції", "операцій")} цього магазину" else null, { onNo(q) }, { onYes(q) }, Modifier.animateItem().padding(top = 6.dp))
+                }
+            }
             if (filtered.isEmpty()) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
@@ -182,7 +193,7 @@ fun TransactionsScreen(
                 }
                 items(list, key = { it.id }) { tx ->
                     Box(Modifier.clip(groupShape(tx == list.first(), tx == list.last()))) {
-                        TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], showSync) { onOpenTx(tx) }
+                        TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], showSync, tx.tagIds.mapNotNull { catById[it]?.name }) { onOpenTx(tx) }
                     }
                 }
             }

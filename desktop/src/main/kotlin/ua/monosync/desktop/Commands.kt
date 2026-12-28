@@ -55,7 +55,7 @@ private fun AppState.run(p: Step): Undo {
             val a = acc(p.account)
             val t = Tx(
                 "own:" + UUID.randomUUID(), a.id, p.at, p.name.orEmpty(), amount = if (p.kind == "income") p.amount else -p.amount, currency = a.currency, kind = p.kind,
-                transferId = p.to?.let { acc(it).id }, category = p.category.takeIf { p.kind == "expense" }, comment = p.comment, receipt = p.receipt, edited = true,
+                transferId = p.to?.let { acc(it).id }, category = p.category.takeIf { p.kind == "expense" }, comment = p.comment, receipt = p.receipt, edited = true, tags = p.tags.orEmpty(),
             )
             saveTx(t);
             { removeTx(t.id) }
@@ -66,6 +66,7 @@ private fun AppState.run(p: Step): Undo {
                 was.copy(
                     description = p.name ?: was.description, amount = if (p.amount > 0) (if (was.amount < 0) -p.amount else p.amount) else was.amount,
                     category = p.category ?: was.category, time = if (p.at > 0) p.at else was.time, comment = p.comment ?: was.comment, note = if (p.comment != null) null else was.note, edited = true,
+                    tags = (p.tags ?: was.tags) - setOfNotNull(p.category ?: was.category),
                 ),
             );
             {
@@ -76,6 +77,7 @@ private fun AppState.run(p: Step): Undo {
                         amount = if (p.amount > 0 && abs(n.amount) == p.amount) was.amount else n.amount,
                         category = if (p.category != null && n.category == p.category) was.category else n.category,
                         time = if (p.at > 0 && n.time == p.at) was.time else n.time, comment = if (said) was.comment else n.comment, note = if (said && n.note == null) was.note else n.note,
+                        tags = if (p.tags != null && n.tags == p.tags || p.category != null) was.tags else n.tags,
                     )
                     saveTx(if (old.copy(edited = was.edited) == was) was else old)
                 }

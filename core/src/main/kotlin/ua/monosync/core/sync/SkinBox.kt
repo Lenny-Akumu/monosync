@@ -50,18 +50,29 @@ class SkinBox(private val dir: () -> File) {
 
     fun put(id: String, ext: String, bytes: ByteArray) = write(SkinPart(id, ext, data = Base64.getEncoder().encodeToString(bytes)))
 
-    private fun name(id: String) = "s" + id.removePrefix(PREFIX)
+    /** Keeps a receipt photo and returns its id. */
+    fun keep(jpeg: ByteArray): String? = (PREFIX + short(MessageDigest.getInstance("SHA-256").digest(jpeg))).takeIf { put(it, "jpg", jpeg) }
+
+    fun name(id: String) = "s" + id.removePrefix(PREFIX)
     private fun right(id: String) = Regex("own:[0-9a-f]{32}").matches(id)
 
     private fun sha(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")
         f.inputStream().use { s -> val buf = ByteArray(1 shl 16); while (true) { val n = s.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
-        return md.digest().take(16).joinToString("") { "%02x".format(it) }
+        return short(md.digest())
     }
+
+    private fun short(b: ByteArray) = b.take(16).joinToString("") { "%02x".format(it) }
 
     companion object {
         const val PREFIX = "own:"
         const val PIECE = 3 shl 20
         fun own(skin: String?) = skin?.startsWith(PREFIX) == true
     }
+}
+
+/** Card pictures and receipt photos the other side needs; [there] already has the photos it knows. */
+fun Patch.pictures(there: Snapshot?): Set<String> {
+    val known = there?.txs?.mapNotNullTo(HashSet()) { it.photo }.orEmpty()
+    return (accounts.mapNotNull { it.skin } + txs.mapNotNull { it.photo }.filter { it !in known }).filterTo(LinkedHashSet(), SkinBox::own)
 }

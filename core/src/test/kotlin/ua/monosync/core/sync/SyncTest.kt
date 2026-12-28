@@ -71,6 +71,24 @@ class SyncTest {
         assertEquals("own:2", w.phone.accounts[0].skin)
     }
 
+    @Test fun tagsPhotosAndSortingTravel() {
+        val w = world(listOf(tx("1", "a", 0, -100).copy(category = "Готівка")), listOf(tx("a", "a", 0, -100).copy(category = "Готівка")))
+        w.settle()
+        w.p("1") { it.copy(tags = listOf("Вейпи"), photo = "own:1") }
+        w.phone = w.phone.copy(sorting = mapOf("c|вейпи" to "vape*"))
+        w.settle()
+        assertEquals(listOf("Вейпи") to "own:1", w.pc.txs[0].let { it.tags to it.photo })
+        w.c("a") { it.copy(category = "Вейпи", tags = listOf("Готівка"), photo = null) }
+        w.pc = w.pc.copy(sorting = w.pc.sorting + ("n|атб|вейпи" to "1"))
+        w.settle()
+        assertEquals(Triple("Вейпи", listOf("Готівка"), null), w.phone.txs[0].let { Triple(it.category, it.tags, it.photo) })
+        assertEquals(2, w.phone.sorting.size)
+        // Both sides changed: a category is never the main one and an extra one at once.
+        w.p("1") { it.copy(category = "Готівка") }; w.c("a") { it.copy(tags = listOf("Готівка", "Їжа")) }
+        w.settle()
+        assertEquals("Готівка" to listOf("Їжа"), w.pc.txs[0].let { it.category to it.tags })
+    }
+
     @Test fun loansTravel() {
         val w = world()
         val l = ua.monosync.core.Loan("l", "Ноутбук", 980, 100_000, 10_000, 10, 20_000)

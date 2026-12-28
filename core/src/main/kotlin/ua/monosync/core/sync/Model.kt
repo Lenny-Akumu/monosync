@@ -50,6 +50,10 @@ data class STx(
     val balance: Long? = null,
     val edited: Boolean = false,
     val deleted: Boolean = false,
+    /** Categories next to the main one, by name. */
+    val tags: List<String> = emptyList(),
+    /** The receipt photo, see [SkinBox]. */
+    val photo: String? = null,
 )
 
 /** A subscription the user changed or dismissed. [was] is the price of its latest charge, it tells apart subscriptions of one merchant. */
@@ -76,6 +80,8 @@ data class Snapshot(
     /** Pictures and colours, see [ua.monosync.core.SubIcon]; empty in a patch takes the picture away. */
     val subIcons: Map<String, String> = emptyMap(),
     val loans: Map<String, Loan> = emptyMap(),
+    /** What the AI has learned about own categories, see [ua.monosync.core.ai.SortBook]. */
+    val sorting: Map<String, String> = emptyMap(),
 ) {
     fun rev(): String = MessageDigest.getInstance("SHA-256").digest(syncJson.encodeToString(this).toByteArray()).joinToString("") { "%02x".format(it) }
 }
@@ -97,9 +103,11 @@ data class Patch(
     /** Pictures and colours, see [ua.monosync.core.SubIcon]; empty in a patch takes the picture away. */
     val subIcons: Map<String, String> = emptyMap(),
     val loans: Map<String, Loan> = emptyMap(),
+    /** What the AI has learned about own categories, see [ua.monosync.core.ai.SortBook]. */
+    val sorting: Map<String, String> = emptyMap(),
 ) {
     val isEmpty get() = this == Patch()
-    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + moreBudgets.size + subs.size + unsubs.size + subInfo.size + subIcons.size + loans.size
+    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + moreBudgets.size + subs.size + unsubs.size + subInfo.size + subIcons.size + loans.size + sorting.size
 }
 
 /** What the phone remembers of the last sync: which rows are the same and how both sides looked. */

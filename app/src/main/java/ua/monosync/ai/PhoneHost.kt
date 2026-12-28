@@ -23,6 +23,8 @@ import ua.monosync.data.Repository
 import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.Source
+import ua.monosync.data.db.Tags
+import ua.monosync.data.db.tagIds
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.limit
 import ua.monosync.data.db.withLimit
@@ -81,6 +83,7 @@ class PhoneHost(
                     accountId = a.id, time = p.at, amount = if (p.kind == "income") p.amount else -p.amount, currency = a.currency, description = p.name.orEmpty(),
                     kind = when (p.kind) { "income" -> Kind.INCOME; "transfer" -> Kind.TRANSFER; else -> Kind.EXPENSE }, transferAccountId = p.to?.let { acc(it).id },
                     categoryId = if (p.kind == "expense") category(p.category)?.id else null, comment = p.comment, receipt = p.receipt, source = Source.MANUAL,
+                    tags = Tags.join(p.tags.orEmpty().mapNotNull { category(it)?.id }),
                 ),
             );
             { db.transactions().byId(id)?.let { repo.deleteTransaction(it) } }
@@ -91,6 +94,7 @@ class PhoneHost(
                 was.copy(
                     description = p.name ?: was.description, amount = if (p.amount > 0) (if (was.amount < 0) -p.amount else p.amount) else was.amount,
                     categoryId = category(p.category)?.id ?: was.categoryId, time = if (p.at > 0) p.at else was.time, comment = p.comment ?: was.comment,
+                    tags = Tags.join((p.tags?.mapNotNull { category(it)?.id } ?: was.tagIds) - setOfNotNull(category(p.category)?.id ?: was.categoryId)),
                 ),
             );
             {
@@ -103,6 +107,7 @@ class PhoneHost(
                             amount = if (sum) was.amount else n.amount, operationAmount = if (sum) was.operationAmount else n.operationAmount,
                             categoryId = if (p.category != null && category(p.category)?.id == n.categoryId) was.categoryId else n.categoryId,
                             time = if (p.at > 0 && n.time == p.at) was.time else n.time, comment = if (p.comment != null && n.comment == p.comment) was.comment else n.comment,
+                            tags = if (p.tags != null || p.category != null) was.tags else n.tags,
                         ),
                     )
                 }

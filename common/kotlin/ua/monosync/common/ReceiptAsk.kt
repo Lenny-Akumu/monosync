@@ -106,6 +106,6 @@ fun ReceiptAsk(look: BoardLook, ready: Boolean, modifier: Modifier = Modifier, o
             }
             line("Не показувати знову", 14, look.sub)
         }
-        if (ready) line("Фото надсилається у вибраний сервіс ШІ й не зберігається в застосунку.", 11, look.sub)
+        if (ready) line("Фото надсилається у вибраний сервіс ШІ. У застосунку воно лишається, лише якщо його зберегти.", 11, look.sub)
     }
 }

@@ -512,4 +512,26 @@ class AppStateTest {
         s.ops = OpsFilter(from = before.atDay(1), to = before.atEndOfMonth())
         assertEquals(before to 0L, monthSums(s).let { it.ym to it.spent })
     }
+
+    @Test fun severalCategories() {
+        val s = AppState().apply { resetData() }
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000))))
+        val now = System.currentTimeMillis() / 1000
+        s.mergeItems(s.account("c1")!!, listOf(MonoItem("a", now, "VapeCity", 5993, -7_000), MonoItem("b", now - 90, "VapeCity", 5993, -1_000), MonoItem("c", now - 99, "Vape Room", 5993, -900)))
+        s.addCategory("Вейпи")
+        s.updateDb { it.copy(sorting = mapOf("c|вейпи" to "vape*")) }
+        fun tx(id: String) = s.db.txs.first { it.id == id }
+        assertEquals("Вейпи", s.suggest(tx("a")))
+        assertEquals(2, s.questions().size)
+        s.accept(tx("a"), "Вейпи")
+        assertEquals("Вейпи", s.category(tx("b")))
+        s.refuse(tx("c"), "Вейпи")
+        assertEquals(0, s.questions().size)
+        s.setCategory("a", "Вейпи", listOf("Готівка"))
+        assertEquals(listOf("Готівка"), tx("a").tags)
+        val id = Pictures.box.keep(byteArrayOf(1, 2, 3))!!
+        s.setPhoto("a", id)
+        assertEquals(id, tx("a").photo)
+        assertTrue(java.io.File(Pictures.box.path(id)!!).isFile)
+    }
 }

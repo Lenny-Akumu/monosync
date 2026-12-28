@@ -205,8 +205,28 @@ adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActi
 adb shell input swipe 280 180 40 180 200; sleep 2
 adb shell input tap $(at "^Додати$"); sleep 3; shot receipt-ask
 adb shell input tap $(at "^Не показувати знову$"); sleep 1; adb shell input tap $(at "^Заповнити вручну$"); sleep 3; shot add-second
-seek "^Біла · UAH$" || { echo "ADD IGNORES THE CARD"; exit 1; }
+adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2; shot add-tiles
+seek "^Біла$" || { echo "ADD IGNORES THE CARD"; exit 1; }
 echo "ADD CARD OK"
+# Several categories, and a question about a category of one's own, in every design.
+for look in "premium card" "glass tiles" "classic tiles"; do
+  set -- $look
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $1 --es cash $2 --ez token true --ez vape true; sleep 9
+  adb shell input tap $(at "^Фінанси$"); sleep 3; shot sort-$1
+  at "VapeCity: це «Вейпи»" || { echo "SORT QUESTION MISSING"; exit 1; }
+  adb shell input tap $(at "^VapeCity$"); sleep 3; shot op-$1
+  adb shell input tap $(at "^Категорії$"); sleep 2; shot op-categories-$1
+done
+adb shell input tap $(at "^Так$"); sleep 1; adb shell input tap $(at "^Готівка$|^Кафе"); sleep 1; shot op-two
+at "^Готово · 2$" || { echo "ONLY ONE CATEGORY"; exit 1; }
+adb shell input keyevent 4; sleep 1
+for tile in Рахунок Дата Тип Коментар; do adb shell input tap $(at "^$tile$"); sleep 2; shot op-$tile; adb shell input keyevent 4; sleep 1; at "^Зберегти$" || { adb shell input keyevent 4; sleep 1; }; done
+adb shell input tap $(at "^Ще$"); sleep 2; shot op-more
+at "^Видалити$" || { echo "OPERATION MENU MISSING"; exit 1; }
+adb shell input keyevent 4; sleep 1; adb shell input tap $(at "^Зберегти$"); sleep 2; shot op-saved
+at "Вейпи, " || at ", Вейпи" || { echo "CATEGORIES NOT SAVED"; exit 1; }
+timeout 20 adb shell pidof $PKG || { echo "OPERATION CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+echo "OPERATION OK"
 # A credit: empty page, the form, the card with payments.
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open loans; sleep 8; shot loans-empty
 adb shell input tap $(at "^Додати$"); sleep 3; shot loan-form
@@ -230,9 +250,9 @@ echo "PAGES OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez box true; sleep 10
 shot cash-home
 adb shell am start -W -n $ACT --es open add; sleep 5
-C=$(at "^Біла$"); adb shell input swipe 280 ${C#* } 30 ${C#* } 300; sleep 1; shot cash-add
+adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2; adb shell input tap $(at "^Рахунок$"); sleep 2; shot cash-add
 at "^Готівка$" || { echo "CASH CHIP MISSING"; exit 1; }
-adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2
+adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2
 adb shell am start -W -n $ACT; sleep 3
 adb shell input tap $(at "^Фінанси$"); sleep 3; shot cash-operations
 grep -q "→ Готівка" $OUT/ui.xml || { adb shell uiautomator dump /sdcard/ui.xml; adb pull /sdcard/ui.xml $OUT/ui.xml; }
@@ -272,6 +292,7 @@ adb shell settings put system accelerometer_rotation 0; adb shell settings put s
 at "^лишилось$" || { echo "BUDGET LOST ON ROTATION"; exit 1; }
 adb shell input tap $(at "^Календар$"); sleep 2; shot wide-calendar
 adb shell input tap $(at "^Фінанси$"); sleep 3; shot wide-operations
+adb shell input tap $(at "^Rozetka$|^Сільпо$"); sleep 3; shot wide-op; adb shell input keyevent 4; sleep 2
 adb shell input tap $(at "^Налаштування$"); sleep 3; shot wide-settings
 for look in "wide-card premium card" "wide-tiles premium tiles" "wide-classic classic tiles" "wide-bento bento tiles" "wide-glass glass tiles"; do
   set -- $look
@@ -341,6 +362,10 @@ kill $FAKE
 cat $OUT/fake-ai.txt
 grep -q SMOKE-OK $OUT/ai.xml || { echo "AI SMOKE FAILED"; exit 1; }
 grep -q SMOKE-SHOP $OUT/receipt.xml || { echo "RECEIPT SMOKE FAILED"; exit 1; }
+adb shell input tap $(at "^(Open receipt|Відкрити чек)$"); sleep 3; shot receipt-big
+at "^(Remove receipt|Прибрати чек)$" || { echo "RECEIPT DID NOT OPEN"; exit 1; }
+adb shell input swipe 280 300 40 300 200; sleep 2; shot receipt-photo
+at "^(Receipt photo|Фото чека)$" || { echo "RECEIPT PHOTO MISSING"; exit 1; }
 echo "AI SMOKE PASSED"
 # The same through the sensor, swinging both ways.
 adb shell settings put global animator_duration_scale 1

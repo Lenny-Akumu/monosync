@@ -72,6 +72,7 @@ import ua.monosync.ui.components.SectionLabel
 import ua.monosync.ui.components.SelectDialog
 import ua.monosync.ui.components.TxRow
 import ua.monosync.ui.components.Uk
+import ua.monosync.data.db.tagIds
 import ua.monosync.ui.components.dayOf
 import ua.monosync.ui.components.dayTitle
 import ua.monosync.ui.theme.LocalLook
@@ -181,7 +182,7 @@ fun AccountScreen(
         own.filter { tx ->
             tx.time in from until to &&
                 abs(tx.amount) >= range.from && abs(tx.amount) < range.to &&
-                (categoryId == null || categoryId in tx.parts) &&
+                (categoryId == null || categoryId in tx.parts || categoryId in tx.tagIds) &&
                 (!noTransfers || tx.kind != Kind.TRANSFER)
         }
     }
@@ -290,7 +291,7 @@ fun AccountScreen(
                 item(key = "h_$day") { SectionLabel(dayTitle(day)) }
                 items(list, key = { it.id }) { tx ->
                     Box(Modifier.clip(groupShape(tx == list.first(), tx == list.last()))) {
-                        TxRow(tx, account, catById[tx.categoryId], accById[tx.transferAccountId], showSync) { onOpenTx(tx) }
+                        TxRow(tx, account, catById[tx.categoryId], accById[tx.transferAccountId], showSync, tx.tagIds.mapNotNull { catById[it]?.name }) { onOpenTx(tx) }
                     }
                 }
             }

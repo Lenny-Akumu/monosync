@@ -53,6 +53,13 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
         return AppAction.find(all.toList(), name) { it } ?: fail("no category «$name». Pick one of: ${all.joinToString()}")
     }
 
+    /** The other categories of an operation: names through a comma, "none" for an empty list. */
+    private suspend fun more(o: JsonObject, main: String?): List<String>? {
+        val s = o.text("more_categories", 300) ?: return null
+        if (s.equals("none", true)) return emptyList()
+        return s.split(',', ';').filter { it.isNotBlank() }.mapNotNull { category(it.trim()) }.distinct() - setOfNotNull(main)
+    }
+
     private fun moment(o: JsonObject, old: Long? = null): Long? {
         val day = o.text("date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() ?: fail("date must be YYYY-MM-DD") }
         val clock = o.text("time")?.let { runCatching { LocalTime.parse(it.padStart(5, '0')) }.getOrNull() ?: fail("time must be HH:MM") }
@@ -96,12 +103,13 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
             val cat = if (kind == "expense") category(o.text("category")) else null
             val name = o.text("name") ?: when (kind) { "income" -> "Надходження"; "transfer" -> "Переказ"; else -> "Витрата" }
             val comment = o.text("comment", 300)
+            val tags = if (kind == "expense") more(o, cat)?.takeIf { it.isNotEmpty() } else null
             put(
                 Step(
-                    Step.Verb.ADD, kind, amount, from.currency.iso, name, cat, from.id, to?.id, at, comment, twin = twin(kind, amount, from.currency, at), seen = "",
+                    Step.Verb.ADD, kind, amount, from.currency.iso, name, cat, from.id, to?.id, at, comment, twin = twin(kind, amount, from.currency, at), seen = "", tags = tags,
                     rows = listOfNotNull(
                         row("Назва", name, own = true), row(if (to != null) "З рахунку" else "Рахунок", from.name, own = true), row("На рахунок", to?.name, own = true),
-                        row("Категорія", cat), row("Дата", at.toString(), time = true), row("Коментар", comment, own = true),
+                        row("Категорія", cat), row("Ще категорії", tags?.joinToString()), row("Дата", at.toString(), time = true), row("Коментар", comment, own = true),
                     ),
                 ),
             )
@@ -113,15 +121,16 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
             val cat = o.text("category")?.let { if (t.transfer || t.amount > 0) fail("only expenses have a category") else category(it) }?.takeIf { it != t.category }
             val at = moment(o, t.time)?.takeIf { it != t.time }
             val comment = o.text("comment", 300)?.takeIf { it != t.comment }
-            if (listOf(name, amount, cat, at, comment).all { it == null }) fail("nothing changes: these values are already there")
+            val tags = more(o, cat ?: t.category)?.also { if (t.transfer || t.amount > 0) fail("only expenses have a category") }?.takeIf { it != t.tags }
+            if (listOf(name, amount, cat, at, comment, tags).all { it == null }) fail("nothing changes: these values are already there")
             if (t.transfer && amount != null) fail("the sum of a transfer is changed by hand: open the operation with a button")
             put(
                 Step(
-                    Step.Verb.EDIT, amount = amount ?: 0, currency = t.currency.iso, name = name, category = cat, at = at ?: 0, comment = comment, op = t.id, seen = t.print(), opAt = t.time,
+                    Step.Verb.EDIT, amount = amount ?: 0, currency = t.currency.iso, name = name, category = cat, at = at ?: 0, comment = comment, op = t.id, seen = t.print(), opAt = t.time, tags = tags,
                     rows = listOfNotNull(
                         row("Операція", t.description, own = true), row("Назва", name, t.description, own = true),
                         row("Сума", amount?.let { ua.monosync.core.Money.format(it, t.currency) }, ua.monosync.core.Money.format(abs(t.amount), t.currency)),
-                        row("Категорія", cat, t.category), row("Дата", at?.toString(), t.time.toString(), time = true), row("Коментар", comment, t.comment, own = true),
+                        row("Категорія", cat, t.category), row("Ще категорії", tags?.joinToString()?.ifEmpty { "—" }, t.tags.joinToString().ifEmpty { null }), row("Дата", at?.toString(), t.time.toString(), time = true), row("Коментар", comment, t.comment, own = true),
                     ),
                 ),
             )
@@ -220,12 +229,12 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
                 schema(
                     "kind" to """{"type":"string","enum":["expense","income","transfer"]}""", "amount" to """{"type":"number","description":"Positive, in units of the currency"}""",
                     "currency" to """{"type":"string","description":"ISO code when the user named it, else empty"}""", "name" to """{"type":"string","description":"Shop or what it was for, short, as the user would write it"}""",
-                    "category" to """{"type":"string","description":"The best match from the user's categories; for an expense always pick one"}""", "account" to """{"type":"string","description":"Exact account name; empty for the main card"}""",
+                    "category" to """{"type":"string","description":"The best match from the user's categories; for an expense always pick one. It is the main one, limits and analytics count it"}""", "more_categories" to """{"type":"string","description":"Other categories the user named for the same purchase, through a comma, else empty"}""", "account" to """{"type":"string","description":"Exact account name; empty for the main card"}""",
                     "to_account" to """{"type":"string","description":"Only for a transfer"}""", "date" to DATE, "time" to TIME, "comment" to S,
                 ),
             ),
             AiTool("add_receipt", "Prepares an expense with all the lines from a photo of a receipt attached to this chat.", schema("photo" to """{"type":"integer","description":"Number of the photo in the last message with photos, from 1"}""", "account" to """{"type":"string","description":"Account name if the user said it, else empty"}""")),
-            AiTool("edit_operation", "Prepares a change of an existing operation. Fields that stay as they are: empty string, amount 0.", schema("id" to ID, "name" to S, "amount" to N, "category" to S, "date" to """{"type":"string","description":"YYYY-MM-DD or empty"}""", "time" to TIME, "comment" to S)),
+            AiTool("edit_operation", "Prepares a change of an existing operation. Fields that stay as they are: empty string, amount 0.", schema("id" to ID, "name" to S, "amount" to N, "category" to S, "more_categories" to """{"type":"string","description":"The whole new list of other categories through a comma, none to clear it, empty to keep it"}""", "date" to """{"type":"string","description":"YYYY-MM-DD or empty"}""", "time" to TIME, "comment" to S)),
             AiTool("delete_operation", "Prepares deleting one operation. Only when the user directly asks to delete it.", schema("id" to ID)),
             AiTool("set_budget", "Prepares a monthly limit for a category; amount 0 removes the limit.", schema("category" to S, "amount" to N, "currency" to """{"type":"string","description":"ISO code or empty"}""")),
             AiTool("set_cash", "Prepares the balance of the cash account in this currency; creates the account when there is none.", schema("currency" to S, "amount" to N)),

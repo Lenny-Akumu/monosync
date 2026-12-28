@@ -42,6 +42,8 @@ import ua.monosync.core.ai.AiException
 import ua.monosync.core.ai.CLAUDE_MODELS
 import ua.monosync.core.ai.AppAction
 import ua.monosync.core.ai.FinanceChat
+import ua.monosync.core.ai.SortBook
+import ua.monosync.core.ai.SortTx
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -114,6 +116,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun closeTop(): Boolean {
         val question = if (draft == null) cashQuestion() else null
         when {
+            photoOpen != null -> photoOpen = null
             askCash != null -> askCash = null
             question != null && pairing == null -> cashLater(question)
             draft != null -> draft = null
@@ -163,7 +166,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     private var saved: Db? = null
 
-    private fun updateDb(f: (Db) -> Db) = synchronized(lock) {
+    internal fun updateDb(f: (Db) -> Db) = synchronized(lock) {
         db = countCash(f(db))
         scope.launch(io) { if (db !== saved) db.let { Store.save(it); saved = it } }
     }
@@ -239,7 +242,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     var editingJar by mutableStateOf<String?>(null)
     fun setJarColor(id: String, c: androidx.compose.ui.graphics.Color?) = updateDb { d -> d.copy(accounts = d.accounts.map { if (it.id == id) it.copy(skin = c?.let { ua.monosync.common.jarSkin(it) }) else it }) }
 
-    private fun tidySkins() = Pictures.keepOnly(db.accounts.mapNotNull { it.skin }.toSet())
+    private fun tidySkins() = Pictures.keepOnly(db.accounts.mapNotNull { it.skin }.toSet(), db.txs.mapNotNullTo(HashSet()) { t -> t.photo?.let(Pictures.box::name) })
 
     fun moveCard(id: String, delta: Int) {
         val list = cards.toMutableList()
@@ -303,7 +306,14 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     // operations
     fun setNote(txId: String, note: String) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(note = note.ifBlank { null }) else it }) }
-    fun setCategory(txId: String, cat: String?) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(category = cat) else it }) }
+    /** [tags] stand next to the main category; null leaves them. */
+    fun setCategory(txId: String, cat: String?, tags: List<String>? = null) {
+        val t = db.txs.firstOrNull { it.id == txId } ?: return
+        val shop = sortTx(t).shop
+        updateDb { d ->
+            d.copy(txs = d.txs.map { if (it.id == txId) it.copy(category = cat, tags = (tags ?: it.tags) - setOfNotNull(cat)) else it }, sorting = if (cat == null || cat == t.category) d.sorting else SortBook(d.sorting).settle(shop, ownCategories, cat).map)
+        }
+    }
 
     fun saveTx(t: Tx) = updateDb { d -> d.copy(txs = (d.txs.filter { it.id != t.id } + t).sortedByDescending { it.time }) }
 
@@ -355,6 +365,68 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         t.category != null -> t.category
         t.amount > 0 -> "Надходження"
         else -> Mcc.group(t.mcc)?.title ?: Mcc.groupForMerchant(t.description)?.title ?: "Інше"
+    }
+
+    /** The main category and how many stand beside it. */
+    fun label(t: Tx) = tr(category(t)) + if (t.tags.isEmpty()) "" else " +${t.tags.size}"
+    fun labels(t: Tx) = (listOf(category(t)) + t.tags).joinToString(", ") { tr(it) }
+
+    val ownCategories get() = prefs.categories
+    private var book = SortBook()
+        get() = field.takeIf { it.map === db.sorting } ?: SortBook(db.sorting).also { field = it }
+
+    private fun sortTx(t: Tx) = SortTx(t.description, t.mcc, bill(t)?.items?.map { it.name }.orEmpty(), category(t), t.tags, t.description == "Витрата")
+    private fun agreed(t: Tx) = if (t.isOut && t.category == null) book.agreed(sortTx(t).shop, ownCategories)?.let { t.copy(category = it) } ?: t else t
+
+    /** An own category the operation looks like, for the user to confirm. */
+    fun suggest(t: Tx): String? = if (!prefs.aiSort || !t.isOut || ownCategories.isEmpty() || db.sorting.isEmpty()) null else book.suggest(sortTx(t), ownCategories)
+
+    /** Other operations of the same shop that get the same answer. */
+    fun alike(t: Tx, c: String): List<Tx> {
+        val shop = sortTx(t).shop
+        return if (shop.isEmpty()) emptyList() else db.txs.filter { it.id != t.id && it.isOut && sortTx(it).shop == shop && suggest(it) == c }
+    }
+
+    /** What to ask about, one question for a shop, the newest first. */
+    fun questions(): List<Pair<Tx, String>> {
+        if (!prefs.aiSort || db.sorting.isEmpty() || ownCategories.isEmpty()) return emptyList()
+        val from = System.currentTimeMillis() - 180 * 86_400_000L
+        val seen = HashSet<String>()
+        return db.txs.asSequence().filter { it.isOut && it.time > from }.mapNotNull { t -> suggest(t)?.let { c -> (t to c).takeIf { seen.add(sortTx(t).shop.ifEmpty { t.id } + "|" + c) } } }.toList()
+    }
+
+    fun accept(t: Tx, c: String) {
+        val ids = (alike(t, c) + t).mapTo(HashSet()) { it.id }
+        val own = ownCategories.toSet(); val shop = sortTx(t).shop
+        updateDb { d ->
+            d.copy(
+                txs = d.txs.map { x -> if (x.id !in ids) x else SortBook.place(category(x), x.tags, c, own, setOf("Інше")).let { (m, l) -> x.copy(category = m, tags = l) } },
+                sorting = SortBook(d.sorting).agree(shop, c).map,
+            )
+        }
+    }
+
+    fun refuse(t: Tx, c: String) = sortTx(t).let { s -> updateDb { d -> d.copy(sorting = SortBook(d.sorting).refuse(s, c).map) } }
+
+    private var sortAfter = 0L
+
+    /** Lets the AI look at new categories and shops once the data has calmed down. */
+    fun followSorting() = scope.launch(Dispatchers.IO) {
+        androidx.compose.runtime.snapshotFlow { Triple(db.txs, prefs.categories, prefs.aiSort to aiConfig) }.collectLatest {
+            delay(4_000)
+            if (System.currentTimeMillis() < sortAfter) delay(sortAfter - System.currentTimeMillis())
+            if (!prefs.demo) learnSorting()
+        }
+    }
+
+    internal fun learnSorting() {
+        val config = aiConfig
+        if (!prefs.aiSort || !config.ready || ownCategories.isEmpty()) return
+        val from = System.currentTimeMillis() - 180 * 86_400_000L
+        val rows = db.txs.filter { it.isOut && it.time > from }.map(::sortTx)
+        try {
+            while (true) { val more = SortBook(db.sorting).learn({ config.open() }, rows, ownCategories) ?: break; updateDb { it.copy(sorting = it.sorting + more) } }
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { sortAfter = System.currentTimeMillis() + 3600_000 }
     }
 
     val categories: List<String> get() = (Mcc.groups.map { it.title } + "Інше" + prefs.categories).distinct()
@@ -607,7 +679,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             val foreign = m.currencyCode.takeIf { it != acc.currency }
             if (prev?.edited == true) prev.copy(balance = m.balance)
             else Tx(m.id, acc.id, m.time * 1000, m.description, m.mcc, m.amount, acc.currency, m.balance, m.comment, prev?.note, prev?.category, prev?.receipt,
-                prev?.kind, prev?.transferId, if (foreign != null) m.operationAmount else null, foreign).let { asJar(d.accounts, if (prev == null) asCash(d, it) else it) }
+                prev?.kind, prev?.transferId, if (foreign != null) m.operationAmount else null, foreign, tags = prev?.tags.orEmpty(), photo = prev?.photo).let { asJar(d.accounts, if (prev == null) agreed(asCash(d, it)) else it) }
         }
         val ids = added.map { it.id }.toMutableSet()
         // The phone may have brought the same purchase earlier, from a notification.
@@ -616,7 +688,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             if (t.id in known) return@map t
             val e = early.filter { (it.amount == t.amount || (it.opAmount != null && it.opAmount == t.opAmount)) && kotlin.math.abs(it.time - t.time) <= 15 * 60_000L }.minByOrNull { kotlin.math.abs(it.time - t.time) } ?: return@map t
             early -= e; ids += e.id
-            t.copy(note = e.note, category = e.category, receipt = e.receipt, kind = e.kind, transferId = e.transferId)
+            t.copy(note = e.note, category = e.category, tags = e.tags, photo = e.photo, receipt = e.receipt, kind = e.kind, transferId = e.transferId)
         }
         d.copy(txs = pairTransfers((d.txs.filter { it.id !in ids } + fresh).sortedByDescending { it.time }))
     }
@@ -700,7 +772,22 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         bill(t)?.split(-t.amount, main, cur(t))?.mapKeys { it.key ?: main } ?: mapOf(main to -t.amount)
     }
 
-    fun setReceipt(txId: String, r: Receipt?) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(receipt = r?.toJson()) else it }) }
+    fun setReceipt(txId: String, r: Receipt?) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(receipt = r?.toJson(), photo = it.photo.takeIf { r != null }) else it }) }
+
+    /** The picture last read by the AI, waiting for the user to keep it. */
+    var shot by mutableStateOf<Pair<String, ByteArray>?>(null)
+        private set
+    var photoOpen by mutableStateOf<String?>(null)
+
+    fun setPhoto(txId: String, id: String?) {
+        updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(photo = id) else it }) }
+        if (shot?.first == txId) shot = null
+    }
+    fun dropShot() { shot = null }
+    fun keepShot(txId: String): String? = shot?.takeIf { it.first == txId }?.let { Pictures.box.keep(it.second) }
+    fun addPhoto(txId: String, file: java.io.File) = scope.launch(Dispatchers.IO) {
+        try { Pictures.box.keep(photoJpeg(file.readBytes()))?.let { setPhoto(txId, it) } } catch (e: Exception) { receiptError = txId to (e.message ?: "Не вдалося відкрити фото") }
+    }
 
     var reading by mutableStateOf<String?>(null)
         private set
@@ -716,13 +803,14 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun scan(file: java.io.File) {
         val id = draft?.id ?: return
+        shot = null
         val config = aiConfig
         asksReceipt = false; scanning = true; receiptError = null
         scanJob = scope.launch {
             try {
                 if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ на його вкладці")
-                val r = withContext(Dispatchers.IO) { bill(config, file) }
-                if (draft?.id == id) scanned = r
+                val (r, jpeg) = withContext(Dispatchers.IO) { bill(config, file) }
+                if (draft?.id == id) { shot = id to jpeg; scanned = r }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -741,9 +829,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         return db.txs.filter { it.isOut && it.receipt == null && it.amount == -r.total && (r.currency == null || r.currency!!.iso == it.currency) && kotlin.math.abs(it.time - at) <= day + day / 2 }.minByOrNull { kotlin.math.abs(it.time - at) }
     }
 
-    private fun bill(config: AiConfig, file: java.io.File): ua.monosync.core.Receipt {
+    private fun bill(config: AiConfig, file: java.io.File): Pair<ua.monosync.core.Receipt, ByteArray> {
         val jpeg = photoJpeg(file.readBytes())
-        return config.open().run { try { readReceipt(jpeg, categories.associateWith { it }) } finally { close() } }
+        return config.open().run { try { readReceipt(jpeg, categories.associateWith { it }) } finally { close() } } to jpeg
     }
 
     fun readReceipt(txId: String, file: java.io.File) {
@@ -753,7 +841,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         scope.launch {
             try {
                 if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ на його вкладці")
-                setReceipt(txId, withContext(Dispatchers.IO) { bill(config, file) })
+                val (r, jpeg) = withContext(Dispatchers.IO) { bill(config, file) }
+                setReceipt(txId, r); shot = txId to jpeg
+                if (prefs.keepPhoto) withContext(Dispatchers.IO) { keepShot(txId) }?.let { setPhoto(txId, it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -927,14 +1017,14 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         return db.txs.filter { t ->
             (account == null || t.accountId == account || t.transferId == account) &&
                 when (filter) { "out" -> t.isOut; "in" -> t.isIn; "transfer" -> t.isTransfer; else -> true } &&
-                (q.isEmpty() || t.description.lowercase().contains(q) || category(t).lowercase().contains(q) || bill(t)?.items?.any { it.name.lowercase().contains(q) } == true || (t.note?.lowercase()?.contains(q) == true) || (t.comment?.lowercase()?.contains(q) == true) ||
+                (q.isEmpty() || t.description.lowercase().contains(q) || category(t).lowercase().contains(q) || t.tags.any { it.lowercase().contains(q) } || bill(t)?.items?.any { it.name.lowercase().contains(q) } == true || (t.note?.lowercase()?.contains(q) == true) || (t.comment?.lowercase()?.contains(q) == true) ||
                     ua.monosync.core.Money.format(kotlin.math.abs(t.amount), cur(t)).contains(q))
         }
     }
 
     fun shown(): List<Tx> = ops.let { f ->
         txs(f.kind, f.query).filter { t ->
-            (f.category == null || (t.isOut && f.category in parts(t)) || (!t.isOut && f.category == category(t))) &&
+            (f.category == null || (t.isOut && (f.category in parts(t) || f.category in t.tags)) || (!t.isOut && f.category == category(t))) &&
                 (f.currency == null || t.currency == f.currency) && (f.from == null || day(t) >= f.from) && (f.to == null || day(t) <= f.to)
         }
     }

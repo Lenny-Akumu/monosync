@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.data.db.tagIds
 import ua.monosync.data.db.limitSum
 import ua.monosync.ui.components.isWide
 import androidx.compose.foundation.lazy.LazyListScope
@@ -257,7 +258,7 @@ internal fun CashHome(
                 Text(dayTitle(day), style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, modifier = sheet.padding(start = 20.dp, top = 12.dp, bottom = 2.dp))
             }
             items(list, key = { it.id }) { tx ->
-                Box(sheet) { TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], settings.notionEnabled) { onOpenTx(tx) } }
+                Box(sheet) { TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], settings.notionEnabled, tx.tagIds.mapNotNull { catById[it]?.name }) { onOpenTx(tx) } }
             }
         }
         item(key = "end") {

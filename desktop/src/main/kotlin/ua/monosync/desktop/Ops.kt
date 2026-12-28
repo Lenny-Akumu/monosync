@@ -130,6 +130,7 @@ fun OpsScreen(state: AppState) {
                 }
                 MonthPanel(state, sums, low)
                 Filters(state)
+                remember(state.db, state.prefs.categories, state.prefs.aiSort) { state.questions() }.firstOrNull { it.first.id != state.selectedTx }?.let { (t, c) -> SortAsk(state, t, c, named = true) }
                 if (state.db.txs.isEmpty()) Empty(state)
                 else if (list.isEmpty()) T("Нічого не знайдено", color = p.sub, modifier = Modifier.padding(10.dp))
                 else OpsList(state, list, main >= 740.dp, main >= 700.dp) { closed = null }
@@ -250,12 +251,12 @@ private fun OpRow(state: AppState, t: Tx, on: Boolean, wide: Boolean, four: Bool
                     T(t.description, size = 15.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
                     if (t.receipt != null) Icon(Icons.Rounded.ReceiptLong, tr("Чек"), tint = p.link, modifier = Modifier.size(16.dp))
                 }
-                if (!wide) T("${tr(state.category(t))} · ${a?.name ?: ""} · ${hm(t.time)}", color = p.sub, size = 12.sp)
+                if (!wide) T("${state.label(t)} · ${a?.name ?: ""} · ${hm(t.time)}", color = p.sub, size = 12.sp)
                 else if (!t.note.isNullOrBlank()) T(t.note, color = p.sub, size = 12.sp)
             }
             if (wide) {
                 Box(Modifier.width(140.dp)) {
-                    Box(Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.panel else p.panel2).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T(state.category(t), size = 12.sp, weight = FontWeight.Medium) }
+                    Box(Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.panel else p.panel2).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T(state.label(t), size = 12.sp, weight = FontWeight.Medium) }
                 }
                 Row(Modifier.width(112.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (a != null) { Thumb(state, a, 28.dp); T(a.name, color = p.sub, size = 13.sp) }
@@ -291,16 +292,18 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
         if (t.isTransfer) {
             // Both cards are drawn above when both are known.
             if (other == null) state.account(t.accountId)?.let { a -> add(Fact(if (t.amount > 0) "На картку" else "З картки", a.name, Icons.Rounded.ChevronRight) { state.drill(OpsFilter(kind = "transfer"), a.id) }) }
-        } else add(Fact("Категорія", state.category(t), if (picking) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore) { picking = !picking })
+        } else add(Fact(if (t.tags.isEmpty()) "Категорія" else "Категорії", state.labels(t), if (picking) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore) { picking = !picking })
         t.balance?.let { add(Fact("Залишок після", Money.format(it, cur))) }
         if (t.isOut) add(Fact("Тут за місяць", Money.format(same, cur), Icons.Rounded.ChevronRight) { state.drill(OpsFilter.month(YearMonth.from(state.day(t)), "out", currency = t.currency, query = t.description)) })
         if (t.opCurrency != null) add(Fact("Сума операції", t.opAmount?.let { Money.format(it, Currency.byIso(t.opCurrency), signed = true) } ?: Currency.byIso(t.opCurrency)?.code ?: "—"))
         if (t.mcc > 0) add(Fact("MCC", "${t.mcc}" + (Mcc.group(t.mcc)?.let { " · " + tr(it.title) } ?: "")))
         t.comment?.let { add(Fact("Коментар", it)) }
+        if (t.receipt == null) t.photo?.let { id -> add(Fact("Чек", "Фото", Icons.Rounded.ChevronRight) { state.photoOpen = id }) }
         add(Fact("Джерело", if (t.id.startsWith("demo")) "Демо-дані" else if (t.id.startsWith("imp:")) "Виписка з файлу" else if (t.id.startsWith("own:")) "Вручну" else "Monobank API"))
     }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (other != null) TransferPair(state, t, other)
+        remember(t, state.db.sorting, state.prefs.categories, state.prefs.aiSort) { state.suggest(t) }?.let { SortAsk(state, t, it, named = false) }
         facts.chunked(columns).forEach { line ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 line.forEach { f ->
@@ -314,8 +317,11 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
         }
         AnimatedVisibility(picking) {
             Column(Modifier.clip(RoundedCornerShape(16.dp)).background(p.panel).fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CategoryPicker(state, state.category(t)) { state.setCategory(t.id, it); picking = false }
-                if (t.category != null) Btn("Як було", { state.setCategory(t.id, null); picking = false })
+                CategoryPicker(state, state.category(t), t.tags, t.category == null) { c, l -> state.setCategory(t.id, c, l) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("Готово", { picking = false }, primary = true)
+                    if (t.category != null || t.tags.isNotEmpty()) Btn("Як було", { state.setCategory(t.id, null, emptyList()); picking = false })
+                }
             }
         }
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.panel).padding(horizontal = 16.dp, vertical = 11.dp)) {
@@ -335,7 +341,7 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
                 Btn(if (sure) "Точно видалити?" else "Видалити", { if (sure) state.removeTx(t.id) else sure = true }, icon = Icons.Rounded.Delete)
             }
         }
-        if (t.isOut && t.receipt == null) T("Фото чека надсилається у вибраний сервіс ШІ й не зберігається в застосунку", color = p.sub, size = 11.sp, maxLines = 2)
+        if (t.isOut && t.receipt == null) T("Фото чека надсилається у вибраний сервіс ШІ. У застосунку воно лишається, лише якщо його зберегти", color = p.sub, size = 11.sp, maxLines = 2)
         state.receiptError?.takeIf { it.first == t.id }?.let { T(it.second, color = p.bad, size = 13.sp, maxLines = 4) }
     }
 }

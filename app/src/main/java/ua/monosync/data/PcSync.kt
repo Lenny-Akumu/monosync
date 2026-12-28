@@ -35,6 +35,9 @@ import ua.monosync.core.sync.EXPENSE
 import ua.monosync.core.sync.Bell
 import ua.monosync.core.sync.LinkClient
 import ua.monosync.core.sync.SkinBox
+import ua.monosync.core.sync.pictures
+import ua.monosync.data.db.Tags
+import ua.monosync.data.db.tagIds
 import ua.monosync.core.sync.SkinPart
 import ua.monosync.core.sync.Merge
 import ua.monosync.core.sync.NEW
@@ -166,8 +169,8 @@ class PcSync(private val context: Context, private val repo: Repository) {
                 val mine = snapshot(old?.phone?.db ?: UUID.randomUUID().toString())
                 val m = Merge(old, mine, pc)
                 var after = pc
-                m.toPc.accounts.forEach { sendSkin(link, it.skin) }
-                m.toPhone.accounts.forEach { fetchSkin(link, it.skin) }
+                m.toPc.pictures(pc).forEach { sendSkin(link, it) }
+                m.toPhone.pictures(null).forEach { fetchSkin(link, it) }
                 if (!m.toPc.isEmpty) {
                     val answer = link.ask(SyncRequest("push", pc.rev(), m.toPc))
                     if (answer.status != SyncReply.OK) { dirty.value = true; return@repeat }
@@ -218,6 +221,13 @@ class PcSync(private val context: Context, private val repo: Repository) {
         } while (i < p.parts)
     }
 
+    /** Photos that were read but not kept, or belonged to deleted operations. */
+    suspend fun tidyPhotos() {
+        val used = db.transactions().everything().filter { !it.deleted }.mapNotNullTo(HashSet()) { t -> t.photo?.let(skins::name) }
+        val cards = db.accounts().all().mapNotNullTo(HashSet()) { it.skin }
+        File(context.filesDir, "skins").listFiles()?.filter { Regex("s[0-9a-f]{32}").matches(it.nameWithoutExtension) && it.nameWithoutExtension !in used && it.path !in cards && System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.delete() }
+    }
+
     private fun load(): Base? = runCatching { syncJson.decodeFromString<Base>(GZIPInputStream(file.inputStream()).use { it.readBytes().decodeToString() }) }.getOrNull()
 
     private fun save(b: Base) {
@@ -245,7 +255,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
             txs = rows.map { t ->
                 STx(
                     t.id.toString(), t.monoId, t.accountId, t.time, t.amount, t.currency, t.kind.lowercase(), t.description, t.transferAccountId, t.operationAmount, t.operationCurrency, t.mcc,
-                    names[t.categoryId], t.comment?.takeIf { it.isNotBlank() }, t.receipt?.let { r -> named(r) { names[it] } }, t.balanceAfter, t.userEdited, t.deleted,
+                    names[t.categoryId], t.comment?.takeIf { it.isNotBlank() }, t.receipt?.let { r -> named(r) { names[it] } }, t.balanceAfter, t.userEdited, t.deleted, t.tagIds.mapNotNull(names::get), t.photo,
                 )
             },
             categories = names.values.filterTo(LinkedHashSet()) { it.isNotEmpty() },
@@ -260,6 +270,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
             },
             subIcons = db.subscriptions().all().mapNotNull { s -> s.icon?.let { s.key to it } }.toMap(),
             loans = repo.allLoans().associateBy { it.id },
+            sorting = repo.sorter.book.value.map,
         )
     }
 
@@ -309,6 +320,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
         val rows = HashMap<String, String>()
         p.txs.forEach { t ->
             val cat = t.category?.let { category(it) }
+            val tags = Tags.join(t.tags.map { category(it) } - setOfNotNull(cat))
             val bill = t.receipt?.let { r -> Receipt.fromJson(r)?.let { b -> b.copy(items = b.items.map { i -> i.copy(category = i.category?.let { category(it) }) }).toJson() } }
             val cur = if (t.id.startsWith(NEW)) null else db.transactions().byId(t.id.toLong()) ?: return@forEach
             if (cur == null) {
@@ -317,7 +329,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                     TransactionEntity(
                         monoId = t.bank, accountId = t.account, time = t.time, amount = t.amount, currency = t.currency, operationAmount = t.opAmount, operationCurrency = t.opCurrency,
                         description = t.title, mcc = t.mcc, categoryId = cat ?: if (t.kind == EXPENSE) repo.pickCategory(t.title, t.mcc) else null, kind = t.kind.uppercase(),
-                        transferAccountId = t.other, balanceAfter = t.balance, comment = t.comment, receipt = bill, userEdited = t.edited, deleted = t.deleted,
+                        transferAccountId = t.other, balanceAfter = t.balance, comment = t.comment, receipt = bill, tags = tags, photo = t.photo, userEdited = t.edited, deleted = t.deleted,
                         source = when { t.bank == null -> Source.MANUAL; t.bank!!.startsWith("imp:") -> Source.IMPORT; else -> Source.API },
                         syncState = if (t.deleted || acc == null) SyncState.SKIPPED else repo.initialSyncState(acc, t.time, s),
                     )
@@ -328,7 +340,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                     monoId = cur.monoId ?: t.bank?.takeIf { db.transactions().byMonoId(it) == null },
                     accountId = t.account, time = t.time, amount = t.amount, currency = t.currency, operationAmount = t.opAmount, operationCurrency = t.opCurrency,
                     description = t.title, genericDescription = cur.genericDescription && cur.description == t.title, mcc = t.mcc, categoryId = if (t.kind.uppercase() == Kind.TRANSFER) null else cat,
-                    kind = t.kind.uppercase(), transferAccountId = t.other, comment = t.comment, receipt = bill, userEdited = cur.userEdited || t.edited, deleted = t.deleted, syncState = repo.resync(cur),
+                    kind = t.kind.uppercase(), transferAccountId = t.other, comment = t.comment, receipt = bill, tags = tags, photo = t.photo, userEdited = cur.userEdited || t.edited, deleted = t.deleted, syncState = repo.resync(cur),
                 )
             )
         }
@@ -342,6 +354,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
         if (p.subInfo.isNotEmpty()) takeSubs(p.subInfo)
         if (p.subIcons.isNotEmpty()) db.subscriptions().all().forEach { s -> p.subIcons[s.key]?.let { db.subscriptions().update(s.copy(icon = it.ifEmpty { null })) } }
         p.loans.values.forEach { repo.saveLoan(it) }
+        if (p.sorting.isNotEmpty()) repo.sorter.update { it.with(p.sorting) }
         return rows
     }
 

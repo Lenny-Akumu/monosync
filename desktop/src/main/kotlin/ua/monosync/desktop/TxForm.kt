@@ -17,6 +17,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.monosync.core.Receipt
+import ua.monosync.core.Plural
+import ua.monosync.core.ai.SortBook
+import androidx.compose.foundation.border
+import androidx.compose.material3.Icon
 import ua.monosync.core.Payer
 import ua.monosync.core.Currency
 import java.time.LocalDateTime
@@ -44,6 +48,7 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
     var accountId by remember(t.id) { mutableStateOf(t.accountId) }
     var otherId by remember(t.id) { mutableStateOf(t.transferId) }
     var category by remember(t.id) { mutableStateOf(if (t.isOut || isNew) t.category else null) }
+    var tags by remember(t.id) { mutableStateOf(t.tags) }
     var comment by remember(t.id) { mutableStateOf(t.comment ?: "") }
     var date by remember(t.id) { mutableStateOf(was.toLocalDate()) }
     var clock by remember(t.id) { mutableStateOf(hm(t.time)) }
@@ -83,6 +88,8 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
             comment = comment.trim().ifBlank { null }, time = if (sameTime) t.time else date.atTime(time).atZone(zone).toInstant().toEpochMilli(),
             receipt = if (kind == "expense") receipt?.toJson() else null, edited = true,
             opAmount = if (swap != null) sign * got!! else if (cashTarget != null) null else t.opAmount, opCurrency = if (swap != null) swap.currency else if (cashTarget != null) null else t.opCurrency,
+            tags = if (kind == "expense") tags - setOfNotNull(category) else emptyList(),
+            photo = if (kind != "expense") null else if (isNew && receipt != null && state.prefs.keepPhoto) state.keepShot(t.id) else t.photo,
         ))
         state.selectedTx = t.id
         onDone()
@@ -109,11 +116,15 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
             if (swap != null) { Label("Сума готівкою, " + state.cur(swap).symbol); Input(gotText, { v -> gotText = v.filter { it.isDigit() || it in ".," }.take(12) }, "0,00", Modifier.width(220.dp)) }
             Btn(if (incoming) "Гроші прийшли на цей рахунок" else "Гроші пішли з цього рахунку", { incoming = !incoming }, icon = Icons.Rounded.SwapHoriz)
         }
-        if (kind == "expense") { Label("Категорія"); CategoryPicker(state, category ?: state.category(t.copy(category = null, description = name, amount = -1, kind = null))) { category = it } }
-        if (kind == "expense" && isNew) ReceiptPart(state, receipt, account?.let(state::cur) ?: Currency.UAH, category, { receipt = null }, t.id)
+        if (kind == "expense") {
+            Label("Категорії")
+            val auto = state.category(t.copy(category = null, description = name, amount = -1, kind = null))
+            CategoryPicker(state, category ?: auto, tags, category == null) { c, l -> category = c; tags = l }
+        }
+        if (kind == "expense" && isNew) ReceiptPart(state, receipt, account?.let(state::cur) ?: Currency.UAH, category, { receipt = null; state.dropShot() }, t.id)
         if (twin != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.panel2).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             T("Ця покупка вже є в операціях: ${twin.description}, ${Money.format(-twin.amount, state.cur(twin))}. Додай чек до неї, щоб не було двох однакових.", size = 13.sp, maxLines = 3)
-            Btn("Додати чек до неї", { state.setReceipt(twin.id, receipt); state.selectedTx = twin.id; onDone() }, icon = Icons.Rounded.ReceiptLong)
+            Btn("Додати чек до неї", { state.setReceipt(twin.id, receipt); if (state.prefs.keepPhoto) state.keepShot(t.id)?.let { state.setPhoto(twin.id, it) }; state.selectedTx = twin.id; onDone() }, icon = Icons.Rounded.ReceiptLong)
         }
         Label("Дата й час")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -147,24 +158,61 @@ private fun ReceiptPart(state: AppState, r: Receipt?, cur: Currency, main: Strin
                 T(Money.format(i.amount, r.currency ?: cur), size = 13.sp, weight = FontWeight.SemiBold)
             }
         }
+        if (state.shot?.first == id) Switcher("Зберегти фото чека", state.prefs.keepPhoto) { state.updatePrefs { it.copy(keepPhoto = !it.keepPhoto) } }
         Btn("Прибрати чек", onDrop, icon = Icons.Rounded.Close)
     }
     state.receiptError?.takeIf { it.first == id }?.let { T(it.second, color = p.bad, size = 13.sp, maxLines = 4) }
 }
 
+/** The first category is the main one, the next ones stand beside it. [auto] is a main one nobody chose yet. */
 @Composable
-fun CategoryPicker(state: AppState, picked: String?, onPick: (String) -> Unit) {
+fun CategoryPicker(state: AppState, picked: String?, tags: List<String>, auto: Boolean, onPick: (String?, List<String>) -> Unit) {
+    val p = LocalPal.current
     var adding by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
+    fun tap(c: String) = SortBook.tap(picked, tags, c, auto && (c == picked || picked.equals("Інше", true))).let { onPick(it.first, it.second) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRowCompat {
-            state.categories.forEach { c -> Chip(c, c == picked) { onPick(c) } }
+            state.categories.forEach { c ->
+                val main = c == picked; val on = main || c in tags
+                val ink = if (main) p.onAccent else if (on) (if (p.dark) Color(0xFF111111) else Color.White) else p.ink
+                Row(
+                    Modifier.height(32.dp).clip(CircleShape).background(if (main) p.accent else if (on) p.ink else p.panel2).tap { tap(c) }.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (main) Icon(Icons.Rounded.Star, tr("Головна категорія"), tint = ink, modifier = Modifier.size(16.dp))
+                    else if (on) Icon(Icons.Rounded.StarBorder, null, tint = ink, modifier = Modifier.size(18.dp).clip(CircleShape).tap("Зробити головною") { SortBook.lead(picked, tags, c).let { onPick(it.first, it.second) } })
+                    T(c, color = ink, size = 13.sp, weight = FontWeight.Medium)
+                }
+            }
             Chip("+ Нова", adding) { adding = !adding }
         }
+        T("Можна вибрати кілька. Головна, із зіркою, рахується в аналітиці й лімітах.", color = p.sub, size = 12.sp, maxLines = 2)
         if (adding) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Input(name, { name = it.take(32) }, "Назва категорії", Modifier.width(260.dp))
-            Btn("Додати", { if (name.isNotBlank()) { onPick(state.addCategory(name)); name = ""; adding = false } }, primary = true)
+            Btn("Додати", {
+                if (name.isNotBlank()) state.addCategory(name).let { if (it != picked && it !in tags) tap(it); name = ""; adding = false }
+            }, primary = true)
         }
+    }
+}
+
+/** The AI asks whether an operation belongs to one of the user's own categories. */
+@Composable
+fun SortAsk(state: AppState, t: Tx, c: String, named: Boolean, modifier: Modifier = Modifier) {
+    val p = LocalPal.current
+    val more = remember(t.id, c, state.db) { state.alike(t, c).size }
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.panel).border(1.5.dp, androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFE0559B), Color(0xFF8E7BFF), Color(0xFF3E9BFF))), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Rounded.AutoAwesome, null, tint = p.link, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            T(if (named) "${t.description}: це «${tr(c)}»?" else "Схоже на «${tr(c)}». Додати категорію?", weight = FontWeight.SemiBold)
+            if (more > 0) T("І ще ${Plural.uk(more, "операція", "операції", "операцій")} цього магазину", color = p.sub, size = 12.sp)
+        }
+        Btn("Ні", { state.refuse(t, c) })
+        Btn("Так", { state.accept(t, c) }, primary = true)
     }
 }
 

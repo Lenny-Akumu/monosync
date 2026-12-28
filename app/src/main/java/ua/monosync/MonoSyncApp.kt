@@ -40,11 +40,13 @@ class MonoSyncApp : Application(), coil.ImageLoaderFactory {
         ua.monosync.i18n.L10n.init(this)
         ua.monosync.common.decodePicture = { b -> ua.monosync.ui.components.decodeAndroid(b) }
         repo = Repository(this, AppDatabase.create(this), Settings(this), Secrets(this))
+        repo.sorter.watch(scope)
         notion = NotionSync(repo)
         pc = PcSync(this, repo).also { it.watch(scope) }
         drive = ua.monosync.data.DriveSync(this, repo, pc).also { it.watch(scope) }
         Notifier.createChannels(this)
         scope.launch { repo.keepCash() }
+        scope.launch(Dispatchers.IO) { pc.tidyPhotos() }
         scope.launch {
             repo.ensureLocalCategories()
             runCatching { repo.refreshSubscriptions() }

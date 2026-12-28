@@ -84,7 +84,7 @@ class LocalFinance(private val state: AppState) : FinanceData {
         val names = state.db.accounts.associate { it.id to it.name }
         return state.db.txs.filter { it.time in from until to }
             .map { AiTx(it.time, it.amount, state.cur(it), it.description, state.category(it), names[it.accountId], it.note ?: it.comment, transfer = it.isTransfer,
-                parts = state.parts(it).mapKeys { e -> e.key }, items = state.bill(it)?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty(), id = it.id) }
+                parts = state.parts(it).mapKeys { e -> e.key }, items = state.bill(it)?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty(), id = it.id, tags = it.tags) }
     }
 
     override suspend fun subscriptions() = subscriptions(state.db)
@@ -314,6 +314,10 @@ internal fun AiSetup(state: AppState, modifier: Modifier, open: Boolean = false)
                 T("Модель", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                 val current = state.aiConfig.model
                 if (provider.id == "claude") CLAUDE_MODELS.forEach { (id, label) -> Pick(label, id == current) { state.setAiModel(id) } } else Models(state, current)
+            }
+            if (hasKey || provider.local) {
+                Switcher("Розкладати по моїх категоріях", state.prefs.aiSort) { state.updatePrefs { it.copy(aiSort = !it.aiSort) } }
+                T("ШІ вивчає створені тобою категорії й пропонує їх для схожих магазинів. Для цього сервісу надсилаються назви магазинів, їхні типи й товари з чеків, без сум і рахунків.", color = p.sub, size = 12.sp, maxLines = 5)
             }
         }
     }

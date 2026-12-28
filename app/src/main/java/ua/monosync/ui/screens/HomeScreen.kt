@@ -3,6 +3,7 @@ package ua.monosync.ui.screens
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
+import ua.monosync.data.db.tagIds
 import ua.monosync.ui.components.barsAndCutout
 import ua.monosync.ui.components.isWide
 import androidx.compose.foundation.lazy.LazyListScope
@@ -425,7 +426,7 @@ fun HomeScreen(
                 }
                 items(list, key = { it.id }) { tx ->
                     Box(Modifier.clip(groupShape(tx == list.first(), tx == list.last()))) {
-                        TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], settings.notionEnabled) { onOpenTx(tx) }
+                        TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], settings.notionEnabled, tx.tagIds.mapNotNull { catById[it]?.name }) { onOpenTx(tx) }
                     }
                 }
             }
@@ -1248,7 +1249,7 @@ private fun GlassHome(
                         ),
                     ) {
                         Column {
-                            TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], settings.notionEnabled) { onOpenTx(tx) }
+                            TxRow(tx, accById[tx.accountId], catById[tx.categoryId], accById[tx.transferAccountId], settings.notionEnabled, tx.tagIds.mapNotNull { catById[it]?.name }) { onOpenTx(tx) }
                             if (!last) Box(Modifier.fillMaxWidth().background(scheme.surfaceContainer).padding(start = 72.dp).height(0.5.dp).background(scheme.outlineVariant))
                         }
                     }

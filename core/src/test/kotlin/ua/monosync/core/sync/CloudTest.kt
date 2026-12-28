@@ -78,6 +78,20 @@ class CloudTest {
         assertEquals(1, b.live.size)
     }
 
+    @Test fun receiptPhotoTravelsOnce() {
+        val d = Disk(); val a = phone(d, tx("1", "a", 0, -100, "АТБ")); val b = pc(d)
+        settle(a, b)
+        val jpeg = ByteArray(5000) { it.toByte() }
+        val id = a.box.keep(jpeg)!!
+        a.edit("АТБ") { it.copy(photo = id) }
+        settle(a, b)
+        assertEquals(id, b.live[0].photo)
+        assertTrue(jpeg.contentEquals(java.io.File(b.box.path(id)!!).readBytes()))
+        b.edit("АТБ") { it.copy(comment = "ще", edited = true) }
+        settle(a, b)
+        assertEquals(1, d.all.count { it.first.name.startsWith("skin-") })
+    }
+
     @Test fun nothingIsUploadedTwice() {
         val d = Disk(); val a = phone(d, tx("1", "a", 0, -100, "АТБ"))
         a.go(); val tag = d.files()[0].tag

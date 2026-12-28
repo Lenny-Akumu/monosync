@@ -123,6 +123,7 @@ import ua.monosync.ui.screens.NotionScreen
 import ua.monosync.ui.screens.PcScreen
 import ua.monosync.ui.screens.SettingsScreen
 import ua.monosync.ui.screens.SubscriptionsScreen
+import ua.monosync.ui.screens.ReceiptTools
 import ua.monosync.ui.screens.TransactionSheet
 import ua.monosync.ui.screens.TransactionsScreen
 
@@ -450,7 +451,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 }
             }
             composable("transactions") {
-                TransactionsScreen(accounts, categories, recent, settings.notionEnabled, padding, findOps, { findOps = null }) { openTxId = it.id }
+                TransactionsScreen(accounts, categories, recent, settings.notionEnabled, padding, findOps, { findOps = null }, vm.questions.collectAsStateWithLifecycle().value, { vm.acceptSort(it.tx, it.category.id) }, { vm.refuseSort(it.tx, it.category) }) { openTxId = it.id }
             }
             composable("analytics") {
                 val month by vm.month.collectAsStateWithLifecycle()
@@ -633,6 +634,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onUrl = { vm.setAiUrl(it) },
                     onModel = { vm.setAiModel(settings.aiProvider, it) },
                     onParse = { vm.setAiParse(it) },
+                    onSort = { vm.setAiSort(it) },
                     onChat = { if (!nav.popBackStack("chat", false)) go("chat") },
                 )
             }
@@ -768,6 +770,10 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
 
     UpdatePrompt()
 
+    val book by vm.sortBook.collectAsStateWithLifecycle()
+    val photoTools = ReceiptTools(vm::readReceipt, vm::addPhoto, vm::photoFile, { vm.dropPhoto(it) }, settings.keepPhoto, { vm.setKeepPhoto(it) })
+    val sortTools = ua.monosync.ui.screens.SortTools(if (settings.aiSort) book else ua.monosync.core.ai.SortBook(emptyMap()), { t, c -> vm.acceptSort(t, c.id) }, { t, c -> vm.refuseSort(t, c) })
+
     openTx?.let { tx -> key(tx.id) {
         TransactionSheet(
             initial = tx,
@@ -786,7 +792,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             budgetCurrency = categoryCurrency,
             notionCategories = settings.notionConfig != null && settings.notionEnabled,
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
-            onReceipt = { uri, done -> vm.readReceipt(uri, done) },
+            receipts = photoTools,
+            sorting = sortTools,
             onOwnCash = if (accounts.any { it.isCash && !it.hidden }) ({ t -> vm.askCash(t) }) else null,
             onDismiss = { openTxId = null },
         )
@@ -830,12 +837,13 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             budgetCurrency = categoryCurrency,
             notionCategories = settings.notionConfig != null && settings.notionEnabled,
             onCreateCategory = { name, budget, group, done -> vm.createCategory(name, budget, group, done) },
-            onReceipt = { uri, done -> vm.readReceipt(uri, done) },
+            receipts = photoTools,
+            sorting = sortTools,
             onDismiss = ::closeNew,
             scan = scanNew,
             pick = pickNew,
             twin = { vm.twin(it) },
-            onTwin = { t, r -> vm.saveTransaction(t.copy(receipt = r.toJson())); openTxId = t.id },
+            onTwin = { t, r, photo -> vm.saveTransaction(t.copy(receipt = r.toJson(), photo = photo ?: t.photo)); openTxId = t.id },
             onAddCash = { sums, done -> vm.setCash(sums, done) },
         )
     } }

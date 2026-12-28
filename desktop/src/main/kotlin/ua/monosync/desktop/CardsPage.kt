@@ -189,7 +189,7 @@ private fun Look(title: String, on: Boolean, onClick: () -> Unit, content: @Comp
 }
 
 @Composable
-private fun Switcher(title: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun Switcher(title: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val p = LocalPal.current
     Row(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).tap(enabled = enabled, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         T(title, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
