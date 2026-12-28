@@ -194,6 +194,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             DeepLink.Subscriptions -> { nav.navigate("subscriptions") { launchSingleTop = true }; onDeepLinkHandled() }
             is DeepLink.Inbox -> { vm.markInboxRead(deepLink.id); nav.navigate("inbox") { launchSingleTop = true }; onDeepLinkHandled() }
             is DeepLink.Open -> if (navReady) {
+                openTxId = null
                 when (deepLink.what) {
                     "add", "receipt" -> { scanNew = deepLink.what == "receipt"; pickNew = false; asked = scanNew; openTxId = null; newTxAt = System.currentTimeMillis() }
                     "chat" -> nav.navigate(if (vm.aiReady()) "chat" else "ai") { launchSingleTop = true }

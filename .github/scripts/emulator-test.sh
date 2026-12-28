@@ -143,8 +143,8 @@ adb shell input tap $(at "Violet|Фіолетовий"); sleep 1; shot config-co
 adb shell input tap $(at "^(Done|Готово)$"); sleep 5; shot widgets-setup-done
 # Buttons of the quick actions open their own places.
 adb shell am start -W -n $ACT --es open add; sleep 6; shot receipt-ask
-M=$(seek "^(Fill in by hand|Заповнити вручну)$") || { echo "RECEIPT OFFER MISSING"; exit 1; }
-adb shell input tap $(seek "^(Don.t show again|Не показувати знову)$"); sleep 1
+M=$(at "^(Fill in by hand|Заповнити вручну)$") || { echo "RECEIPT OFFER MISSING"; exit 1; }
+adb shell input tap $(at "^(Don.t show again|Не показувати знову)$"); sleep 1
 adb shell input tap $(at "^(Fill in by hand|Заповнити вручну)$"); sleep 3; shot open-add
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open add; sleep 8; shot open-add-again
 ! at "^(Don.t show again|Не показувати знову)$" || { echo "RECEIPT OFFER CAME BACK"; exit 1; }
@@ -203,12 +203,12 @@ at "^Колір банки$" || { echo "JAR COLOR MISSING"; exit 1; }
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
 adb shell input swipe 280 180 40 180 200; sleep 2
 adb shell input tap $(at "^Додати$"); sleep 3; shot receipt-ask
-adb shell input tap $(seek "^Не показувати знову$"); sleep 1; adb shell input tap $(at "^Заповнити вручну$"); sleep 3; shot add-second
+adb shell input tap $(at "^Не показувати знову$"); sleep 1; adb shell input tap $(at "^Заповнити вручну$"); sleep 3; shot add-second
 seek "^Біла · UAH$" || { echo "ADD IGNORES THE CARD"; exit 1; }
 echo "ADD CARD OK"
 # A credit: empty page, the form, the card with payments.
 adb shell am start -W -n $ACT --es open loans; sleep 4; shot loans-empty
-adb shell input tap $(seek "^Додати$"); sleep 3; shot loan-form
+adb shell input tap $(at "^Додати$"); sleep 3; shot loan-form
 at "^Новий кредит$" || { echo "LOAN FORM MISSING"; exit 1; }
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez loans true; sleep 9
 adb shell am start -W -n $ACT --es open loans; sleep 5; shot loans
