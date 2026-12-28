@@ -21,13 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import ua.monosync.common.glowRing
 
 /** Way into the AI chat that looks like its input field. */
 @Composable
 fun AskAi(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(scheme.surfaceContainerLow)
+        modifier.fillMaxWidth().height(54.dp).glowRing(scheme.primary).clip(CircleShape).background(scheme.surfaceContainerLow)
             .then(if (LocalLook.current.premium) Modifier.border(1.dp, scheme.outlineVariant, CircleShape) else Modifier).clickable(onClick = onClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
