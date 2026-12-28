@@ -68,7 +68,18 @@ private fun AppState.run(p: Step): Undo {
                     category = p.category ?: was.category, time = if (p.at > 0) p.at else was.time, comment = p.comment ?: was.comment, note = if (p.comment != null) null else was.note, edited = true,
                 ),
             );
-            { saveTx(was) }
+            {
+                db.txs.firstOrNull { it.id == was.id }?.let { n ->
+                    val said = p.comment != null && n.comment == p.comment
+                    val old = n.copy(
+                        description = if (p.name != null && n.description == p.name) was.description else n.description,
+                        amount = if (p.amount > 0 && abs(n.amount) == p.amount) was.amount else n.amount,
+                        category = if (p.category != null && n.category == p.category) was.category else n.category,
+                        time = if (p.at > 0 && n.time == p.at) was.time else n.time, comment = if (said) was.comment else n.comment, note = if (said && n.note == null) was.note else n.note,
+                    )
+                    saveTx(if (old.copy(edited = was.edited) == was) was else old)
+                }
+            }
         }
         Step.Verb.DELETE -> { val was = tx(); removeTx(was.id); { bringBack(was) } }
         Step.Verb.BUDGET -> {
@@ -84,7 +95,7 @@ private fun AppState.run(p: Step): Undo {
             val added = db.txs.filter { it.accountId == id && it.id !in known }.map { it.id };
             {
                 added.forEach(::removeTx)
-                if (old == null) removeCash(id) else if (old.hidden && account(id)?.hidden == false) toggleHidden(id)
+                if (old == null) { if (db.txs.none { it.accountId == id || it.transferId == id }) removeCash(id) } else if (old.hidden && account(id)?.hidden == false) toggleHidden(id)
             }
         }
         Step.Verb.ACCOUNT -> {

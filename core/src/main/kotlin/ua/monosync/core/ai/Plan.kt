@@ -2,6 +2,10 @@ package ua.monosync.core.ai
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import ua.monosync.core.Currency
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
 
 /** One change the AI prepared. Nothing is saved until the user says yes. */
 @Serializable
@@ -25,6 +29,9 @@ data class Step(
     val rows: List<Row> = emptyList(),
     /** An operation that looks the same: its name and time. */
     val twin: Row? = null,
+    /** What was there when the step was prepared, and when the changed operation took place. */
+    val seen: String? = null,
+    val opAt: Long = 0,
 ) {
     @Serializable
     enum class Verb { ADD, EDIT, DELETE, BUDGET, CASH, ACCOUNT, CATEGORY, SUB, UNSUB, SETTING }
@@ -55,15 +62,45 @@ data class Step(
 }
 
 @Serializable
-data class Plan(val steps: List<Step>, val state: State = State.WAIT) {
+data class Plan(val steps: List<Step>, val state: State = State.WAIT, val id: String = UUID.randomUUID().toString()) {
+    /** STALE: the data has changed since the card was made. */
     @Serializable
-    enum class State { WAIT, DONE, UNDONE, NO, OLD }
+    enum class State { WAIT, DONE, UNDONE, NO, OLD, STALE }
 
     /** What the user may want to correct. */
     val doubts: List<String> get() = buildList {
         val adds = steps.filter { it.verb == Step.Verb.ADD }
         if (steps.any { it.sum != null || it.verb == Step.Verb.EDIT }) add("Сума")
         if (adds.isNotEmpty()) { add("Рахунок"); if (adds.any { it.kind == "expense" }) add("Категорія"); add("Дата"); add("Назва") }
+    }
+
+    /** For the model: what the card holds. */
+    fun brief(zone: ZoneId = ZoneId.systemDefault()) = steps.joinToString("; ") { s ->
+        fun at(v: String) = v.toLongOrNull()?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime().toString().take(16) } ?: v
+        s.title + s.sum?.let { " " + ua.monosync.core.Money.format(it, Currency.byIso(s.currency)) }.orEmpty() +
+            s.rows.joinToString("") { r -> ", ${r.label}: " + (r.was?.let { (if (r.time) at(it) else it) + " → " }.orEmpty()) + if (r.time) at(r.value) else r.value }
+    }
+}
+
+internal fun AiTx.print() = "$amount|${currency.iso}|$time|$description|$category|$comment"
+
+/** An operation with the same sum around the same time. */
+internal suspend fun FinanceData.twin(kind: String, amount: Long, cur: Currency, at: Long): AiTx? {
+    if (kind == "transfer") return null
+    val signed = if (kind == "income") amount else -amount
+    val gap = 36 * 3600_000L
+    return transactions(at - gap, at + gap).firstOrNull { !it.transfer && it.amount == signed && it.currency == cur }
+}
+
+/** Nothing that the card relies on has changed since it was made. */
+suspend fun FinanceData.fits(p: Plan): Boolean = p.steps.all { s ->
+    val cur = Currency.byIso(s.currency) ?: Currency.UAH
+    when (s.verb) {
+        Step.Verb.ADD -> s.twin != null || s.seen == null || twin(s.kind, s.amount, cur, s.at) == null
+        Step.Verb.EDIT, Step.Verb.DELETE -> s.seen == null || transactions(s.opAt, s.opAt + 1).firstOrNull { it.id == s.op }?.print() == s.seen
+        Step.Verb.CASH -> s.seen == null || s.seen == accounts().firstOrNull { it.type == "cash" && it.currency == cur }?.balance.toString()
+        Step.Verb.BUDGET -> s.seen == null || s.seen == budgets().firstOrNull { it.category == s.category && it.currency == cur }?.limit.toString()
+        else -> true
     }
 }
 
@@ -99,7 +136,8 @@ object Chats {
                 null -> ""
                 else -> "\n[These changes were not saved.]"
             }
-            out += (l.text + l.files.joinToString("") { "\n[File: $it]" }) to (a.text + done).ifBlank { "…" }
+            val card = a.plan?.let { "\n[Card: ${it.brief()}]" }.orEmpty()
+            out += (l.text + l.files.joinToString("") { "\n[File: $it]" }) to (a.text + card + done).ifBlank { "…" }
         }
         return out.takeLast(12)
     }

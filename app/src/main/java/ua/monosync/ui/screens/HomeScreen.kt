@@ -1339,9 +1339,11 @@ private fun GlassWallpaper(colors: List<Color>?) {
     val light = bg.luminance() > 0.5f
     val a = colors?.getOrNull(0)?.takeIf { it.luminance() > 0.08f } ?: Color(0xFF0A84FF)
     val b = colors?.getOrNull(1)?.takeIf { it.luminance() > 0.08f } ?: Color(0xFFBF5AF2)
-    val t by rememberInfiniteTransition(label = "wall").animateFloat(
+    val run = rememberInfiniteTransition(label = "wall").animateFloat(
         0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(20000, easing = LinearEasing), RepeatMode.Restart), label = "t",
     )
+    // Slow colours do not need every frame, and each redraw makes the glass over them work.
+    val t by remember { androidx.compose.runtime.derivedStateOf { (run.value * 38).toInt() / 38f } }
     val k = if (light) 0.45f else 0.55f
     Canvas(Modifier.fillMaxSize()) {
         drawRect(bg)

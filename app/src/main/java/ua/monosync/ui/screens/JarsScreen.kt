@@ -141,7 +141,7 @@ internal fun RowScope.Tile(title: String, values: List<String>, color: Color = C
 @Composable
 private fun JarRoad(j: JarInfo, i: Int, onPaint: () -> Unit, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    var shown by remember { mutableStateOf(false) }
+    var shown by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val part by animateFloatAsState(if (shown) j.part.coerceIn(0f, 1f) else 0f, tween(700, i * 70), label = "road")
     Road(part, jarColor(j.a.skin, i), scheme.surfaceContainerLow, RoundedCornerShape(28.dp), Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(28.dp)).clickable(onClick = onClick)) { over ->

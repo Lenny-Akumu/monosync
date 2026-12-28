@@ -20,15 +20,22 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
     val steps = ArrayList<Step>()
 
     /** A short id the model can repeat without mistakes. */
-    fun ref(t: AiTx): String = "op" + (seen.indexOfFirst { it.id == t.id }.takeIf { it >= 0 } ?: seen.also { it += t }.lastIndex).plus(1)
+    fun ref(t: AiTx): String {
+        val i = seen.indexOfFirst { it.id == t.id }
+        if (i >= 0) seen[i] = t else seen += t
+        return "op" + if (i >= 0) i + 1 else seen.size
+    }
 
     private fun fail(why: String): Nothing = throw IllegalArgumentException(why)
     private fun JsonObject.text(k: String, max: Int = 120) = str(k)?.trim()?.take(max)?.takeIf { it.isNotEmpty() && it != "null" }
     private fun JsonObject.sum(k: String): Long? = str(k)?.replace(',', '.')?.replace(" ", "")?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { if (abs(it) > 1e8) fail("the amount is too big") else (it * 100).roundToLong() }
 
-    private fun find(what: String): AiTx {
+    private suspend fun find(what: String): AiTx {
         val n = what.removePrefix("#").removePrefix("op").toIntOrNull()
-        return n?.let { seen.getOrNull(it - 1) } ?: fail("no operation with id $what: call search_transactions first and take the id from there")
+        val t = n?.let { seen.getOrNull(it - 1) } ?: fail("no operation with id $what: call search_transactions first and take the id from there")
+        val now = data.transactions(t.time, t.time + 1).firstOrNull { it.id == t.id } ?: data.transactions(0, Long.MAX_VALUE).firstOrNull { it.id == t.id } ?: fail("this operation is already deleted")
+        seen[n - 1] = now
+        return now
     }
 
     private suspend fun account(name: String?, currency: Currency?, jars: Boolean = false): AiAccount {
@@ -62,7 +69,7 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
 
     private fun put(s: Step): String {
         if (steps.size >= MAX) fail("no more than $MAX changes at once; tell the user to confirm these first")
-        if (steps.any { it.copy(at = 0, rows = emptyList(), twin = null) == s.copy(at = 0, rows = emptyList(), twin = null) }) fail("exactly this is already prepared; for two equal operations give them different time")
+        if (steps.any { it.copy(at = 0, rows = emptyList(), twin = null) == s.copy(at = 0, rows = emptyList(), twin = null) && abs(it.at - s.at) < 60_000 }) fail("exactly this is already prepared; for two equal operations give them different time")
         if (s.verb == Step.Verb.DELETE && steps.count { it.verb == Step.Verb.DELETE } >= MAX_DELETE) fail("no more than $MAX_DELETE operations can be deleted at once")
         steps += s
         return "Prepared, NOT saved yet. The app itself shows the user a card with all the details and the buttons Yes and No. Answer with one short sentence and do not repeat the details. Never say it is done."
@@ -71,9 +78,7 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
     private fun row(label: String, value: String?, was: String? = null, own: Boolean = false, time: Boolean = false) = value?.let { Step.Row(label, it, was, time, own) }
 
     private suspend fun twin(kind: String, amount: Long, cur: Currency, at: Long): Step.Row? {
-        if (kind == "transfer") return null
-        val signed = if (kind == "income") amount else -amount
-        val t = data.transactions(at - 36 * HOUR, at + 36 * HOUR).firstOrNull { !it.transfer && it.amount == signed && it.currency == cur } ?: return null
+        val t = data.twin(kind, amount, cur, at) ?: return null
         return Step.Row(t.description, t.time.toString(), time = true)
     }
 
@@ -93,7 +98,7 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
             val comment = o.text("comment", 300)
             put(
                 Step(
-                    Step.Verb.ADD, kind, amount, from.currency.iso, name, cat, from.id, to?.id, at, comment, twin = twin(kind, amount, from.currency, at),
+                    Step.Verb.ADD, kind, amount, from.currency.iso, name, cat, from.id, to?.id, at, comment, twin = twin(kind, amount, from.currency, at), seen = "",
                     rows = listOfNotNull(
                         row("Назва", name, own = true), row(if (to != null) "З рахунку" else "Рахунок", from.name, own = true), row("На рахунок", to?.name, own = true),
                         row("Категорія", cat), row("Дата", at.toString(), time = true), row("Коментар", comment, own = true),
@@ -112,7 +117,7 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
             if (t.transfer && amount != null) fail("the sum of a transfer is changed by hand: open the operation with a button")
             put(
                 Step(
-                    Step.Verb.EDIT, amount = amount ?: 0, currency = t.currency.iso, name = name, category = cat, at = at ?: 0, comment = comment, op = t.id,
+                    Step.Verb.EDIT, amount = amount ?: 0, currency = t.currency.iso, name = name, category = cat, at = at ?: 0, comment = comment, op = t.id, seen = t.print(), opAt = t.time,
                     rows = listOfNotNull(
                         row("Операція", t.description, own = true), row("Назва", name, t.description, own = true),
                         row("Сума", amount?.let { ua.monosync.core.Money.format(it, t.currency) }, ua.monosync.core.Money.format(abs(t.amount), t.currency)),
@@ -125,7 +130,7 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
             val t = find(o.text("id") ?: fail("the id is missing"))
             put(
                 Step(
-                    Step.Verb.DELETE, if (t.transfer) "transfer" else if (t.amount > 0) "income" else "expense", abs(t.amount), t.currency.iso, op = t.id,
+                    Step.Verb.DELETE, if (t.transfer) "transfer" else if (t.amount > 0) "income" else "expense", abs(t.amount), t.currency.iso, op = t.id, seen = t.print(), opAt = t.time,
                     rows = listOfNotNull(row("Назва", t.description, own = true), row("Рахунок", t.account, own = true), row("Дата", t.time.toString(), time = true)),
                 ),
             )
@@ -142,7 +147,7 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
             val name = r.store ?: "Витрата"
             put(
                 Step(
-                    Step.Verb.ADD, "expense", r.total, acc.currency.iso, name, cat, acc.id, at = at, receipt = r.toJson(), twin = twin("expense", r.total, acc.currency, at),
+                    Step.Verb.ADD, "expense", r.total, acc.currency.iso, name, cat, acc.id, at = at, receipt = r.toJson(), twin = twin("expense", r.total, acc.currency, at), seen = "",
                     rows = listOfNotNull(
                         row("Назва", name, own = true), row("Рахунок", acc.name, own = true), row("Категорія", cat), row("Дата", at.toString(), time = true),
                         row("Чек", r.items.take(4).joinToString { it.name } + if (r.items.size > 4) " +${r.items.size - 4}" else "", own = true),
@@ -156,14 +161,14 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
             val cur = o.text("currency")?.let { Currency.byCode(it) ?: Currency.bySymbol(it) ?: fail("unknown currency $it") } ?: data.budgetCurrency()
             val was = data.budgets().firstOrNull { it.category == cat && it.currency == cur }?.limit
             if (was == amount || was == null && amount == 0L) fail("the limit is already like that")
-            put(Step(Step.Verb.BUDGET, amount = amount, currency = cur.iso, category = cat, rows = listOfNotNull(row("Категорія", cat), was?.let { row("Було", ua.monosync.core.Money.format(it, cur)) })))
+            put(Step(Step.Verb.BUDGET, amount = amount, currency = cur.iso, category = cat, seen = was.toString(), rows = listOfNotNull(row("Категорія", cat), was?.let { row("Було", ua.monosync.core.Money.format(it, cur)) })))
         }
         "set_cash" -> {
             val cur = Currency.byCode(o.text("currency") ?: "UAH") ?: fail("unknown currency")
             val amount = o.sum("amount")?.takeIf { it >= 0 } ?: fail("the amount is missing")
             val was = data.accounts().firstOrNull { it.type == "cash" && it.currency == cur }
             if (was?.balance == amount) fail("the balance is already like that")
-            put(Step(Step.Verb.CASH, amount = amount, currency = cur.iso, account = was?.id, rows = listOfNotNull(row("Рахунок", was?.name ?: "Нова картка готівки", own = was != null), was?.balance?.let { row("Було", ua.monosync.core.Money.format(it, cur)) })))
+            put(Step(Step.Verb.CASH, amount = amount, currency = cur.iso, account = was?.id, seen = was?.balance.toString(), rows = listOfNotNull(row("Рахунок", was?.name ?: "Нова картка готівки", own = was != null), was?.balance?.let { row("Було", ua.monosync.core.Money.format(it, cur)) })))
         }
         "edit_account" -> {
             val a = account(o.text("account") ?: fail("the account is missing"), null, jars = true)
@@ -201,7 +206,6 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
     var receipt: ((Int) -> Receipt?)? = null
 
     companion object {
-        private const val HOUR = 3600_000L
         const val MAX = 20
         const val MAX_DELETE = 5
         private const val S = """{"type":"string"}"""

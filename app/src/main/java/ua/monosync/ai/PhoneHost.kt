@@ -2,6 +2,7 @@ package ua.monosync.ai
 
 import android.content.Context
 import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -49,7 +50,12 @@ class PhoneHost(
     override val device = Device.PHONE
     override suspend fun config() = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
     override suspend fun finance() = RoomFinance(repo, about)
-    override suspend fun load(): List<Chat> = if (file.exists()) json.decodeFromString(file.readText()) else emptyList()
+    override suspend fun load(): List<Chat> = if (!file.exists()) emptyList() else try {
+        json.decodeFromString(file.readText())
+    } catch (e: Exception) {
+        file.renameTo(File(context.filesDir, "chats.bad"))
+        emptyList()
+    }
 
     override suspend fun save(all: List<Chat>) {
         val tmp = File(context.filesDir, "chats.tmp")
@@ -87,7 +93,20 @@ class PhoneHost(
                     categoryId = category(p.category)?.id ?: was.categoryId, time = if (p.at > 0) p.at else was.time, comment = p.comment ?: was.comment,
                 ),
             );
-            { repo.saveTransaction(was) }
+            {
+                // Only what this step changed, and only if nobody has changed it since.
+                db.transactions().byId(was.id)?.takeIf { !it.deleted }?.let { n ->
+                    val sum = p.amount > 0 && abs(n.amount) == p.amount
+                    repo.saveTransaction(
+                        n.copy(
+                            description = if (p.name != null && n.description == p.name) was.description else n.description,
+                            amount = if (sum) was.amount else n.amount, operationAmount = if (sum) was.operationAmount else n.operationAmount,
+                            categoryId = if (p.category != null && category(p.category)?.id == n.categoryId) was.categoryId else n.categoryId,
+                            time = if (p.at > 0 && n.time == p.at) was.time else n.time, comment = if (p.comment != null && n.comment == p.comment) was.comment else n.comment,
+                        ),
+                    )
+                }
+            }
         }
         Step.Verb.DELETE -> { val was = tx(p.op); repo.deleteTransaction(was); { repo.saveTransaction(was) } }
         Step.Verb.BUDGET -> {
@@ -127,7 +146,13 @@ class PhoneHost(
             else {
                 val id = if (notion.canWriteCategories()) notion.createCategory(name, null).also { db.categories().upsert(listOf(CategoryEntity(it, name, null, null, fromNotion = true, sortOrder = -1))) }
                 else repo.addLocalCategory(name, null, null);
-                { db.categories().all().firstOrNull { it.id == id }?.let { repo.deleteCategory(it) } }
+                {
+                    val used = db.rules().all().any { it.categoryId == id } || db.transactions().everything().any { !it.deleted && (it.categoryId == id || it.receipt?.contains(id) == true) }
+                    if (!used) {
+                        db.categories().all().firstOrNull { it.id == id }?.let { repo.deleteCategory(it) }
+                        if (!id.startsWith("user:")) runCatching { notion.dropCategory(id) }
+                    }
+                }
             }
         }
         Step.Verb.SUB, Step.Verb.UNSUB -> {

@@ -249,7 +249,7 @@ fun ChatScreen(provider: String, desk: ChatDesk, accounts: List<AccountEntity>, 
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, ua.monosync.i18n.tr("Назад")) }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                Text("ШІ-помічник", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Чат", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 androidx.compose.material3.Text(provider, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1)
             }
             IconButton(onClick = onSetup) { Icon(Icons.Rounded.Tune, ua.monosync.i18n.tr("Налаштування ШІ")) }

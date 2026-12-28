@@ -94,7 +94,7 @@ fun Db.with(p: Patch): Db {
             edited = s.edited || t?.edited == true || (t != null && !same),
         )
     }
-    return copy(accounts = list, txs = old.values.sortedByDescending { it.time }, removed = removed + p.removed, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans)
+    return copy(accounts = list, txs = old.values.sortedByDescending { it.time }, removed = removed + p.removed - p.txs.mapTo(HashSet()) { it.id }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans)
 }
 
 fun Prefs.with(p: Patch): Prefs {

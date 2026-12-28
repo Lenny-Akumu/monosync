@@ -170,9 +170,12 @@ class Merge(
             it.id != t.id && abs(it.time - t.time) <= 5 * 60_000L && (it.currency != t.currency || it.amount == -t.amount)
         }
         val removedOnPhone = HashSet<String>()
+        // Deleted before the last sync and then brought back by hand.
+        val backOnPc = state?.pc?.removed.orEmpty().filterTo(HashSet()) { it in pcs && it !in pc.removed }
+        fun backOnPhone(p: STx) = pBase[p.id]?.deleted == true || state != null && p.id in state.phone.removed
         phone.txs.filter { it.deleted && !mirrored(it.forPc()) }.forEach { p ->
             listOfNotNull(p.bank, state?.txs?.get(p.id)).forEach { id ->
-                if (id !in taken && id !in pc.removed && (id in pcs || id == p.bank)) { removedOnPhone += id; outPc.removed += id }
+                if (id !in taken && id !in pc.removed && id !in backOnPc && (id in pcs || id == p.bank)) { removedOnPhone += id; outPc.removed += id }
             }
         }
 
@@ -180,7 +183,7 @@ class Merge(
             val cid = links[p.id]
             if (cid == null) {
                 val was = state?.txs?.get(p.id)
-                if (idOf(p) in pc.removed || was in pc.removed) { outPhone.removed += p.id; continue }
+                if ((idOf(p) in pc.removed || was in pc.removed) && !backOnPhone(p)) { outPhone.removed += p.id; continue }
                 if (p.account !in known) continue
                 val id = idOf(p) ?: ("own:" + newId())
                 links[p.id] = id
@@ -224,11 +227,12 @@ class Merge(
         }
 
         for (c in pc.txs) {
-            if (c.id in taken || c.id in stale || c.id in removedOnPhone || c.id in dead) continue
+            val old = if (c.id in backOnPc) phone.txs.firstOrNull { it.deleted && (it.bank == c.id || it.id == c.id) }?.id else null
+            if (c.id in taken || c.id in stale || c.id in removedOnPhone || c.id in dead && old == null) continue
             if (c.account !in back) continue
-            val id = if (same) c.id else NEW + c.id
+            val id = if (same) c.id else old ?: (NEW + c.id)
             links[id] = c.id
-            outPhone.txs += c.forPhone().copy(id = id, deleted = c.bank != null && mirrored(c))
+            outPhone.txs += c.forPhone().copy(id = id, deleted = old == null && c.bank != null && mirrored(c))
         }
     }
 
@@ -332,7 +336,7 @@ internal fun Snapshot.take(p: Patch): Snapshot {
     p.removed.forEach(list::remove)
     p.txs.forEach { list[it.id] = it }
     return copy(
-        accounts = acc.values.toList(), txs = list.values.toList(), removed = removed + p.removed, categories = categories + p.categories - p.dropped,
+        accounts = acc.values.toList(), txs = list.values.toList(), removed = removed + p.removed - p.txs.mapTo(HashSet()) { it.id }, categories = categories + p.categories - p.dropped,
         budgets = (budgets + p.budgets).filterValues { it > 0 }, moreBudgets = (moreBudgets + p.moreBudgets).filterValues { it > 0 },
         subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans,
     )

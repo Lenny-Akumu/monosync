@@ -204,7 +204,7 @@ fun monthLabel(ym: YearMonth) = java.time.format.DateTimeFormatter.ofPattern("LL
 @Composable
 fun CategoryBars(state: AppState, ym: YearMonth, limit: Int = 6) {
     val p = LocalPal.current
-    val cats = state.byCategory(ym).take(limit)
+    val cats = remember(state.db, ym, limit) { state.byCategory(ym).take(limit) }
     val max = (cats.maxOfOrNull { it.second } ?: 1L).coerceAtLeast(1)
     if (cats.isEmpty()) T("Витрат за цей місяць ще немає", color = p.sub)
     cats.forEach { (c, v) ->
@@ -344,8 +344,8 @@ fun SettingsScreen(state: AppState) {
             T("Дані", weight = FontWeight.SemiBold)
             T("Папка: ${Store.dir.absolutePath}", color = p.sub, size = 13.sp, maxLines = 2, modifier = Modifier.padding(vertical = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Btn("Демо-дані", { state.loadDemo() })
-                Btn("Стерти все", { state.resetData() })
+                SureBtn("Демо-дані", "Замінити мої дані на демо?", state.db.txs.isNotEmpty() && !state.prefs.demo) { state.loadDemo() }
+                SureBtn("Стерти все", "Точно стерти все?") { state.resetData() }
             }
         }
     }

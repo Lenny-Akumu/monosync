@@ -66,7 +66,7 @@ private fun Mini(state: AppState, a: Account, amount: Long?, modifier: Modifier)
             Spacer(Modifier.weight(1f))
             if (amount != null) {
                 T(if (amount < 0) "Списано" else "Зараховано", color = ink.copy(alpha = 0.8f), size = 11.sp)
-                T(Money.format(amount, state.cur(a), signed = true), color = ink, size = 18.sp, weight = FontWeight.Bold)
+                T((if (amount > 0) "+" else "") + Money.formatShort(amount, state.cur(a)), color = ink, size = 18.sp, weight = FontWeight.Bold)
             }
         }
     }
@@ -87,7 +87,7 @@ private fun JarSide(state: AppState, a: Account, amount: Long?, w: Dp) {
             T(name, weight = FontWeight.SemiBold)
             if (amount != null) {
                 T(if (amount < 0) "Знято" else "Поповнено", color = p.sub, size = 11.sp, modifier = Modifier.padding(top = 6.dp))
-                T(Money.format(amount, state.cur(a), signed = true), size = 17.sp, weight = FontWeight.Bold)
+                T((if (amount > 0) "+" else "") + Money.formatShort(amount, state.cur(a)), size = 17.sp, weight = FontWeight.Bold)
             }
         }
     }

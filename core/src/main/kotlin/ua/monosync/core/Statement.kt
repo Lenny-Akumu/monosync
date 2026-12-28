@@ -27,13 +27,18 @@ data class StatementRow(
     val operationMinor: Long? = null,
     val operationCurrency: Currency? = null,
     val hasTime: Boolean = true,
+    /** The moment earlier versions read from the same row, when it differs. */
+    val localTime: Long? = null,
 )
 
 class StatementException(message: String) : Exception(message)
 
 /** Reads bank statement exports (CSV or XLSX) by recognising column names. */
 object StatementImport {
-    fun read(bytes: ByteArray, zone: ZoneId = ZoneId.systemDefault()): List<StatementRow> {
+    /** Ukrainian banks print Kyiv time wherever the phone is. */
+    private val kyiv: ZoneId = runCatching { ZoneId.of("Europe/Kyiv") }.getOrElse { ZoneId.of("Europe/Kiev") }
+
+    fun read(bytes: ByteArray, zone: ZoneId = kyiv): List<StatementRow> {
         val table = when {
             bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte() -> Xlsx.read(bytes)
             bytes.size > 4 && bytes[0] == 0xD0.toByte() && bytes[1] == 0xCF.toByte() ->
@@ -126,6 +131,7 @@ object StatementImport {
                 operationMinor = op?.let { if ((it < 0) != (amount < 0)) -it else it }?.takeIf { opCur != null && opCur != cur },
                 operationCurrency = opCur?.takeIf { it != cur },
                 hasTime = hasTime,
+                localTime = dt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli().takeIf { it != dt.atZone(zone).toInstant().toEpochMilli() },
             )
         }
         if (out.isEmpty()) throw StatementException("У файлі немає операцій")

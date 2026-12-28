@@ -1550,5 +1550,14 @@
 "Зображення": "Image",
 "Немає доступу до мікрофона. Перевір, чи він підключений і дозволений у системі": "No access to the microphone. Check that it is connected and allowed in the system",
 "Скільки я витратив цього місяця?": "How much did I spend this month?",
-"Відмінити": "Undo"
+"Відмінити": "Undo",
+"Чат": "Chat",
+"Відповідь обірвалась, тут може бути не все": "The answer was cut off, something may be missing",
+"Вдалося відмінити не все": "Some changes could not be undone",
+"Дані вже змінились, тому нічого не збережено. Попроси ще раз": "The data has changed since, so nothing was saved. Ask again",
+"Дані на цьому комп'ютері стерто": "The data on this computer has been erased",
+"MonoSync уже відкрито": "MonoSync is already open",
+"Замінити мої дані на демо?": "Replace my data with the demo?",
+"Точно стерти все?": "Really erase everything?",
+"Завантаження зупинилось, спробуй ще раз": "The download stalled, try again"
 }

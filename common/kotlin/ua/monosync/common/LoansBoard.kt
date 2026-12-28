@@ -79,8 +79,9 @@ fun loanTint(l: Loan, index: Int): Color = l.color?.let(Accent::parse) ?: jarTin
 /** One segment for each payment; long credits get a plain bar. */
 @Composable
 fun LoanSteps(part: Float, count: Int, tint: Color, back: Color, modifier: Modifier = Modifier) {
-    val run = remember { Animatable(0f) }
-    LaunchedEffect(part) { run.animateTo(part.coerceIn(0f, 1f), tween(700)) }
+    var seen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val run = remember { Animatable(if (seen) part.coerceIn(0f, 1f) else 0f) }
+    LaunchedEffect(part) { seen = true; run.animateTo(part.coerceIn(0f, 1f), tween(700)) }
     Box(modifier.drawBehind {
         val n = if (count in 1..36) count else 1
         val gap = if (n > 24) 2.dp.toPx() else 4.dp.toPx()

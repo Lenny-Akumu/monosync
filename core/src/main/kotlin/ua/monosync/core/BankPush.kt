@@ -32,6 +32,7 @@ object UaBanks {
 object BankPush {
     private const val NUM = "(\\d{1,3}(?:,\\d{3})+\\.\\d{1,2}|\\d{1,3}(?:\\.\\d{3})+,\\d{1,2}|\\d{1,3}(?:[ \\u00A0\\u202F\\u2009'`’]\\d{3})+(?:[.,]\\d{1,2})?|\\d{1,7}(?:[.,]\\d{1,2})?)"
     private const val CUR = "(₴|грн\\.?|гривень|гривні|UAH|€|EUR|\\$|USD|£|GBP|zł|PLN|CHF|NOK|SEK|DKK|CZK|HUF|CNY|TRY|RUB|RUR)"
+    private val strange = setOf("CZK", "HUF", "CNY", "TRY", "RUB", "RUR")
     private const val L = "(?<![\\p{L}\\p{N}])"
     private val I = RegexOption.IGNORE_CASE
 
@@ -80,7 +81,7 @@ object BankPush {
         I,
     )
 
-    private data class Hit(val start: Int, val end: Int, val sign: String, val raw: String, val cur: Currency?, val role: String)
+    private data class Hit(val start: Int, val end: Int, val sign: String, val raw: String, val cur: Currency?, val role: String, val foreign: Boolean = false)
 
     fun isNoise(text: String) = skip.containsMatchIn(text)
 
@@ -99,8 +100,9 @@ object BankPush {
         for (m in money.findAll(all)) {
             val sign = m.groupValues[1].ifEmpty { m.groupValues[5] }
             val raw = m.groupValues[2].ifEmpty { m.groupValues[6] }
-            val cur = Currency.bySymbol(m.groupValues[3].ifEmpty { m.groupValues[4] })
-            hits += Hit(m.range.first, m.range.last + 1, sign, raw, cur, role(all, m.range.first))
+            val sym = m.groupValues[3].ifEmpty { m.groupValues[4] }
+            val cur = Currency.bySymbol(sym)
+            hits += Hit(m.range.first, m.range.last + 1, sign, raw, cur, role(all, m.range.first), sym.uppercase() in strange)
         }
         val firstAmount = hits.firstOrNull { it.role == "amount" }
         keyed.find(all)?.let { m ->
@@ -114,6 +116,8 @@ object BankPush {
         val bracket = hits.firstOrNull { it.start > main.end && all.substring(main.end, it.start).trim() == "(" }
         val op = if (bracket != null) main else null
         if (bracket != null) main = bracket.copy(sign = main.sign)
+        // A sum in koruny or lira must not be written down as hryvnias: another figure or nothing.
+        if (main.foreign) main = hits.firstOrNull { it.role == "amount" && !it.foreign && it.cur != null }?.copy(sign = main.sign) ?: return null
         val amount = Money.parseMinor(main.raw)?.let { kotlin.math.abs(it) }?.takeIf { it > 0 } ?: return null
 
         val balanceHit = hits.firstOrNull { it.role == "balance" }

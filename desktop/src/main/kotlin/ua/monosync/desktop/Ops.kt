@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import kotlinx.coroutines.delay
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -110,7 +111,7 @@ fun monthSums(state: AppState): MonthSums {
 @Composable
 fun OpsScreen(state: AppState) {
     val p = LocalPal.current
-    val list = remember(state.db, state.ops, state.accountFilter, state.prefs) { state.shown().take(1500) }
+    val list = remember(state.db, state.ops, state.accountFilter, state.prefs) { state.shown() }
     val sums = remember(state.db, state.ops, state.accountFilter, state.prefs) { monthSums(state) }
     val open = state.db.txs.firstOrNull { it.id == state.selectedTx }
     var closed by remember { mutableStateOf<String?>(null) }
@@ -146,7 +147,7 @@ private fun MonthPanel(state: AppState, s: MonthSums, low: Boolean) {
     fun month(ym: YearMonth) { state.ops = f.copy(from = ym.atDay(1), to = ym.atEndOfMonth()) }
     Panel(Modifier.fillMaxWidth(), padding = 0.dp) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            BoxWithConstraints { val bare = maxWidth < 560.dp; Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (bare) 14.dp else 24.dp)) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Step(Icons.Rounded.ChevronLeft, "Попередній місяць") { month(s.ym.minusMonths(1)) }
@@ -155,9 +156,9 @@ private fun MonthPanel(state: AppState, s: MonthSums, low: Boolean) {
                     }
                     BoxWithConstraints { val sum = rolled(-s.spent); T(if (maxWidth < 190.dp) Money.formatShort(sum, s.currency) else Money.format(sum, s.currency), size = if (maxWidth < 150.dp) 22.sp else 28.sp, weight = FontWeight.Bold) }
                 }
-                Sum(Icons.Rounded.CallReceived, "Надійшло", Money.formatShort(s.income, s.currency), p.good) { state.ops = f.copy(kind = "in", category = null, from = s.ym.atDay(1), to = s.ym.atEndOfMonth()) }
-                Sum(Icons.Rounded.SwapHoriz, "Між своїми", Money.formatShort(s.own, s.currency), p.ink) { state.ops = f.copy(kind = "transfer", category = null, from = s.ym.atDay(1), to = s.ym.atEndOfMonth()) }
-            }
+                Sum(Icons.Rounded.CallReceived, "Надійшло", Money.formatShort(s.income, s.currency), p.good, bare) { state.ops = f.copy(kind = "in", category = null, from = s.ym.atDay(1), to = s.ym.atEndOfMonth()) }
+                Sum(Icons.Rounded.SwapHoriz, "Між своїми", Money.formatShort(s.own, s.currency), p.ink, bare) { state.ops = f.copy(kind = "transfer", category = null, from = s.ym.atDay(1), to = s.ym.atEndOfMonth()) }
+            } }
             val max = s.days.max().coerceAtLeast(1)
             BoxWithConstraints { val tight = maxWidth < 560.dp; Row(Modifier.padding(top = 6.dp).fillMaxWidth().height(if (low) 58.dp else 92.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 s.days.forEachIndexed { i, v ->
@@ -169,7 +170,7 @@ private fun MonthPanel(state: AppState, s: MonthSums, low: Boolean) {
                     Column(Modifier.weight(1f).fillMaxHeight().hoverable(source).tap("${day.dayOfMonth}: ${Money.format(v, s.currency)}") { if (picked) month(s.ym) else state.ops = f.copy(from = day, to = day) }, horizontalAlignment = Alignment.CenterHorizontally) {
                         val h = grown((v.toFloat() / max).coerceAtLeast(0.05f), i * 12)
                         Spacer(Modifier.weight((1f - h).coerceAtLeast(0.001f)))
-                        Box(Modifier.weight(h.coerceAtLeast(0.001f)).widthIn(max = 24.dp).fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(if (on) p.accent else if (hover) p.sub else p.panel2))
+                        Box(Modifier.weight(h.coerceAtLeast(0.001f)).widthIn(max = 24.dp).fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(if (on) p.accent else if (hover) p.sub else if (p.dark) p.panel2 else p.sub.copy(alpha = 0.3f)))
                         T(if (tight && i % 5 != 0 && !on) "" else "${i + 1}", color = if (on || hover) p.ink else p.sub, size = 10.sp, weight = if (on) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 5.dp).wrapContentWidth(unbounded = true))
                     }
                 }
@@ -183,10 +184,10 @@ private fun Step(icon: ImageVector, label: String, go: () -> Unit) =
     Box(Modifier.size(24.dp).clip(CircleShape).tap(label, onClick = go), contentAlignment = Alignment.Center) { Icon(icon, tr(label), tint = LocalPal.current.sub, modifier = Modifier.size(18.dp)) }
 
 @Composable
-private fun Sum(icon: ImageVector, title: String, value: String, color: Color, go: () -> Unit) {
+private fun Sum(icon: ImageVector, title: String, value: String, color: Color, bare: Boolean, go: () -> Unit) {
     val p = LocalPal.current
     Row(Modifier.clip(RoundedCornerShape(20.dp)).tap(onClick = go).padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Avatar(icon, p.panel2, 36.dp, color)
+        if (!bare) Avatar(icon, p.panel2, 36.dp, color)
         Column { T(title, color = p.sub, size = 12.sp); T(value, color = color, size = 17.sp, weight = FontWeight.Bold) }
     }
 }
@@ -276,6 +277,9 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
     val p = LocalPal.current
     val cur = state.cur(t)
     var note by remember(t.id) { mutableStateOf(t.note ?: "") }
+    fun keepNote() { if (note.ifBlank { null } != state.db.txs.firstOrNull { it.id == t.id }?.let { it.note ?: "" }?.ifBlank { null }) state.setNote(t.id, note) }
+    LaunchedEffect(note) { delay(600); keepNote() }
+    DisposableEffect(t.id) { onDispose { keepNote() } }
     var picking by remember(t.id) { mutableStateOf(false) }
     var sure by remember(t.id) { mutableStateOf(false) }
     val same = remember(state.db, t.id) {
@@ -316,7 +320,7 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
         }
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.panel).padding(horizontal = 16.dp, vertical = 11.dp)) {
             if (note.isEmpty()) T("Додай нотатку", color = p.sub)
-            BasicTextField(note, { note = it; state.setNote(t.id, it) }, textStyle = TextStyle(color = p.ink, fontSize = 14.sp), cursorBrush = SolidColor(p.accent), modifier = Modifier.fillMaxWidth())
+            BasicTextField(note, { note = it }, textStyle = TextStyle(color = p.ink, fontSize = 14.sp), cursorBrush = SolidColor(p.accent), modifier = Modifier.fillMaxWidth())
         }
         CompositionLocalProvider(LocalPal provides p.copy(panel2 = p.panel)) {
             FlowRowCompat {

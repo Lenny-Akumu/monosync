@@ -115,6 +115,15 @@ object Store {
         System.getProperty("monosync.dir")?.let(::File) ?: base
     }
 
+    private var lock: java.nio.channels.FileLock? = null
+
+    /** Two copies would overwrite each other's data. */
+    fun claim(): Boolean = try {
+        dir.mkdirs()
+        lock = java.io.RandomAccessFile(file("lock"), "rw").channel.tryLock()
+        lock != null
+    } catch (e: java.nio.channels.OverlappingFileLockException) { false } catch (e: java.io.IOException) { true }
+
     private fun file(name: String) = File(dir, name)
 
     fun loadPrefs(): Prefs = read("prefs.json") ?: Prefs()

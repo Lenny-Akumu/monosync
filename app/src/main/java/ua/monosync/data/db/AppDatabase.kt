@@ -25,7 +25,7 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun byId(id: String): AccountEntity?
 
-    @Query("SELECT * FROM accounts WHERE cardKey = :key")
+    @Query("SELECT * FROM accounts WHERE cardKey = :key OR instr('|' || IFNULL(aliases, '') || '|', '|' || :key || '|') > 0")
     suspend fun byKey(key: String): List<AccountEntity>
 
     @Upsert
@@ -107,8 +107,8 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND kind = 'EXPENSE' AND time >= :from")
     suspend fun expensesSince(from: Long): List<TransactionEntity>
 
-    @Query("SELECT * FROM transactions WHERE accountId = :accountId AND source = 'API' AND time BETWEEN :from AND :to")
-    suspend fun apiRowsAround(accountId: String, from: Long, to: Long): List<TransactionEntity>
+    @Query("SELECT * FROM transactions WHERE accountId = :accountId AND monoId IS NOT NULL AND source != 'NOTIFICATION' AND time BETWEEN :from AND :to")
+    suspend fun bankRowsAround(accountId: String, from: Long, to: Long): List<TransactionEntity>
 
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND time BETWEEN :from AND :to AND kind != 'TRANSFER'")
     suspend fun around(from: Long, to: Long): List<TransactionEntity>
@@ -171,9 +171,19 @@ interface TransactionDao {
     @Query("UPDATE transactions SET receipt = REPLACE(receipt, :from, :to) WHERE receipt IS NOT NULL")
     suspend fun replaceInReceipts(from: String, to: String)
 
+    @Query("SELECT * FROM transactions WHERE instr('|' || IFNULL(tags, '') || '|', '|' || :id || '|') > 0")
+    suspend fun withTag(id: String): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET tags = :tags WHERE id = :id")
+    suspend fun setTags(id: Long, tags: String?)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE deleted = 0 AND categoryId = :id)")
+    suspend fun usesCategory(id: String): Boolean
+
     suspend fun remapCategory(from: String, to: String?) {
         remapMainCategory(from, to)
         replaceInReceipts("\"c\":\"$from\"", if (to == null) "\"c\":null" else "\"c\":\"$to\"")
+        withTag(from).forEach { t -> setTags(t.id, Tags.join(Tags.of(t.tags).mapNotNull { if (it == from) to else it } - setOfNotNull(t.categoryId))) }
     }
 
     @Query(
@@ -235,7 +245,7 @@ interface RuleDao {
 
 @Dao
 interface RawDao {
-    @Query("SELECT * FROM raw_notifications ORDER BY postedAt DESC LIMIT 300")
+    @Query("SELECT * FROM raw_notifications WHERE title IS NOT NULL OR text IS NOT NULL ORDER BY postedAt DESC LIMIT 300")
     fun observe(): Flow<List<RawNotificationEntity>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -244,13 +254,17 @@ interface RawDao {
     @Query("UPDATE raw_notifications SET parsed = :parsed, transactionId = :txId WHERE id = :id")
     suspend fun mark(id: Long, parsed: Boolean, txId: Long?)
 
-    @Query("SELECT * FROM raw_notifications WHERE source = :source ORDER BY postedAt DESC LIMIT 50")
+    @Query("SELECT * FROM raw_notifications WHERE source = :source AND (title IS NOT NULL OR text IS NOT NULL) ORDER BY postedAt DESC LIMIT 50")
     fun observeBySource(source: String): Flow<List<RawNotificationEntity>>
 
     @Query("SELECT COUNT(*) FROM raw_notifications WHERE transactionId = :txId")
     suspend fun countFor(txId: Long): Int
 
-    @Query("DELETE FROM raw_notifications")
+    @Query("DELETE FROM raw_notifications WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    /** The hashes stay: a notification shown again must not be recorded twice. */
+    @Query("UPDATE raw_notifications SET title = NULL, text = NULL")
     suspend fun clear()
 }
 
@@ -319,7 +333,7 @@ interface InboxDao {
         AccountEntity::class, TransactionEntity::class, CategoryEntity::class, RuleEntity::class,
         RawNotificationEntity::class, SubscriptionEntity::class, InboxEntity::class, LoanEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -335,9 +349,17 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "monosync.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .fallbackToDestructiveMigration()
                 .build()
+    }
+}
+
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE transactions ADD COLUMN tags TEXT")
+        db.execSQL("ALTER TABLE transactions ADD COLUMN photo TEXT")
+        db.execSQL("ALTER TABLE accounts ADD COLUMN aliases TEXT")
     }
 }
 

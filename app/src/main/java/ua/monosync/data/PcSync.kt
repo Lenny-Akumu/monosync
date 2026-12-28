@@ -328,7 +328,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                     monoId = cur.monoId ?: t.bank?.takeIf { db.transactions().byMonoId(it) == null },
                     accountId = t.account, time = t.time, amount = t.amount, currency = t.currency, operationAmount = t.opAmount, operationCurrency = t.opCurrency,
                     description = t.title, genericDescription = cur.genericDescription && cur.description == t.title, mcc = t.mcc, categoryId = if (t.kind.uppercase() == Kind.TRANSFER) null else cat,
-                    kind = t.kind.uppercase(), transferAccountId = t.other, comment = t.comment, receipt = bill, userEdited = cur.userEdited || t.edited, syncState = repo.resync(cur),
+                    kind = t.kind.uppercase(), transferAccountId = t.other, comment = t.comment, receipt = bill, userEdited = cur.userEdited || t.edited, deleted = t.deleted, syncState = repo.resync(cur),
                 )
             )
         }

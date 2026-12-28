@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalWindowInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -99,7 +100,7 @@ object Pictures {
     }
 
     fun keepOnly(used: Set<String>) {
-        dir.listFiles()?.filter { it.path !in used && (System.currentTimeMillis() - it.lastModified() > 10 * 60_000 || !it.name.startsWith("s")) }?.forEach { seen.remove(it.path); it.delete() }
+        dir.listFiles()?.filter { it.path !in used && System.currentTimeMillis() - it.lastModified() > 10 * 60_000 }?.forEach { seen.remove(it.path); it.delete() }
     }
 }
 
@@ -107,7 +108,7 @@ object Pictures {
 fun CardSkin(skin: String?, live: Boolean = true) {
     if (skin == null || skin.startsWith("tint:") || ReadySkin(skin, live)) return
     var img by remember(skin) { mutableStateOf(Pictures.still(skin)) }
-    if (live) LaunchedEffect(skin) {
+    if (live && LocalWindowInfo.current.isWindowFocused) LaunchedEffect(skin) {
         val film = withContext(Dispatchers.Default) { runCatching { Pictures.film(skin) }.getOrNull() } ?: return@LaunchedEffect
         var i = 0
         var own = false

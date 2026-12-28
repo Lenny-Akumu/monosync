@@ -124,13 +124,21 @@ fun screenIcon(s: Screen): ImageVector = when (s) {
     Screen.SETTINGS -> Icons.Rounded.Settings
 }
 
+/** Asks once more before doing something that cannot be undone. */
+@Composable
+fun SureBtn(text: String, sure: String, ask: Boolean = true, onClick: () -> Unit) {
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(asked) { if (asked) { kotlinx.coroutines.delay(5000); asked = false } }
+    Btn(if (asked) sure else text, { if (asked || !ask) { asked = false; onClick() } else asked = true })
+}
+
 @Composable
 fun Sidebar(state: AppState) {
     val p = LocalPal.current
     val screens = if (state.style == Style.PANES) Screen.entries.filter { it != Screen.HOME } else Screen.entries
     val slim = state.prefs.slim ?: p.rail
     val shape = RoundedCornerShape(if (p.glass) 28.dp else 0.dp)
-    val width by animateDpAsState(if (slim) (if (p.glass) 104.dp else 80.dp) else 252.dp, tween(260))
+    val width by animateDpAsState(if (slim) (if (p.glass) 104.dp else 80.dp) else if (p.glass) 280.dp else 252.dp, tween(260))
     val align = if (slim) Alignment.CenterHorizontally else Alignment.Start
     Column(
         Modifier.width(width).fillMaxHeight()

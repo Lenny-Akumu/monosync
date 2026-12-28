@@ -106,7 +106,9 @@ object WidgetLoader {
             return WidgetData("monosync", "—", empty = "Додай картку в застосунку")
         }
 
-        val month = repo.range(monthStart, Long.MAX_VALUE).first()
+        val weekStart = today.minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli()
+        val recent = repo.range(minOf(monthStart, weekStart), Long.MAX_VALUE).first()
+        val month = recent.filter { it.time >= monthStart }
         val categories = repo.db.categories().all()
         val catNames = categories.associate { it.id to it.name }
 
@@ -144,7 +146,6 @@ object WidgetLoader {
                 val sums = sums(ex.map { it.cur to -it.amount })
                 val main = sums.firstOrNull() ?: ((picked?.cur ?: Currency.UAH) to 0L)
                 val budget = categories.limitSum(main.first, s.budgetCur).takeIf { it > 0 }
-                val weekStart = today.minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli()
                 val inMain = ex.filter { it.cur == main.first }
                 WidgetData(
                     label = "$scopeName · ${today.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, L10n.locale)}",
@@ -154,7 +155,7 @@ object WidgetLoader {
                     progress = budget?.let { main.second.toFloat() / it },
                     rows = listOf(
                         WidgetRow("Сьогодні", Money.formatShort(inMain.filter { it.time >= dayStart }.sumOf { -it.amount }, main.first)),
-                        WidgetRow("За 7 днів", Money.formatShort(inMain.filter { it.time >= weekStart }.sumOf { -it.amount }, main.first)),
+                        WidgetRow("За 7 днів", Money.formatShort(recent.filter { scope(it) && it.kind == Kind.EXPENSE && it.cur == main.first && it.time >= weekStart }.sumOf { -it.amount }, main.first)),
                         WidgetRow("В середньому за день", Money.formatShort(main.second / today.dayOfMonth, main.first)),
                     ) + sums.drop(1).map { WidgetRow("У ${it.first.code}", Money.formatShort(it.second, it.first)) } +
                         inMain.spentByCategory().mapValues { it.value.first }.toList()

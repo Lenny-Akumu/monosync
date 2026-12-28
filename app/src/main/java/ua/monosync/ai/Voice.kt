@@ -40,7 +40,7 @@ class Voice(private val context: Context, private val desk: ChatDesk, private va
 
     fun start() {
         close()
-        before = desk.draft.trim()
+        keep()
         ear = SpeechRecognizer.createSpeechRecognizer(context).also { it.setRecognitionListener(this); it.startListening(intent()) }
         state = MicState.LISTEN
     }
@@ -48,6 +48,8 @@ class Voice(private val context: Context, private val desk: ChatDesk, private va
     fun finish() { state = MicState.WORK; ear?.stopListening() }
 
     fun close() { ear?.run { setRecognitionListener(null); cancel(); destroy() }; ear = null; state = MicState.OFF; level = 0f }
+
+    fun keep() { before = desk.draft.trim() }
 
     fun put(words: String?) { if (!words.isNullOrBlank()) desk.draft = "$before $words".trim() }
 
@@ -80,7 +82,7 @@ fun rememberVoice(desk: ChatDesk, onSay: (String) -> Unit): Pair<Voice, () -> Un
     val context = LocalContext.current
     val say by rememberUpdatedState(onSay)
     val voice = remember(desk) { Voice(context.applicationContext, desk) { say(it) } }
-    DisposableEffect(voice) { onDispose { voice.close() } }
+    DisposableEffect(voice) { desk.hush = voice::close; onDispose { voice.close(); desk.hush = {} } }
     val window = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) voice.put(r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull())
     }
@@ -89,7 +91,7 @@ fun rememberVoice(desk: ChatDesk, onSay: (String) -> Unit): Pair<Voice, () -> Un
         when {
             voice.state == MicState.LISTEN -> voice.finish()
             voice.state == MicState.WORK -> voice.close()
-            !SpeechRecognizer.isRecognitionAvailable(context) -> runCatching { window.launch(voice.intent()) }.onFailure { say("На телефоні немає розпізнавання голосу. Встанови застосунок Google") }
+            !SpeechRecognizer.isRecognitionAvailable(context) -> runCatching { voice.keep(); window.launch(voice.intent()) }.onFailure { say("На телефоні немає розпізнавання голосу. Встанови застосунок Google") }
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> voice.start()
             else -> allow.launch(Manifest.permission.RECORD_AUDIO)
         }

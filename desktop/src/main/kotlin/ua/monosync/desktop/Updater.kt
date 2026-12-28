@@ -85,6 +85,8 @@ object Updater {
         return File(base ?: Store.dir, "updates").apply { mkdirs() }
     }
 
+    private const val STALL = 30_000_000_000L
+
     private fun download(r: Release, progress: (Float) -> Unit): File {
         val sha = r.sha256 ?: error("У релізі немає контрольної суми, онови вручну")
         dir().listFiles()?.forEach { it.deleteRecursively() }
@@ -93,18 +95,27 @@ object Updater {
         if (res.statusCode() != 200) error("Не вдалося завантажити оновлення")
         val md = MessageDigest.getInstance("SHA-256")
         var done = 0L; var last = 0f
+        val beat = java.util.concurrent.atomic.AtomicLong(System.nanoTime())
+        var stalled = false
         res.body().use { input ->
+            val guard = kotlin.concurrent.fixedRateTimer(daemon = true, period = 2000) {
+                if (System.nanoTime() - beat.get() > STALL) { stalled = true; cancel(); runCatching { input.close() } }
+            }
+            try {
             out.outputStream().use { o ->
                 val buf = ByteArray(1 shl 16)
                 while (true) {
                     val n = input.read(buf)
                     if (n < 0) break
+                    beat.set(System.nanoTime())
                     o.write(buf, 0, n); md.update(buf, 0, n); done += n
                     val p = if (r.size > 0) (done.toFloat() / r.size).coerceAtMost(1f) else 0f
                     if (p - last >= 0.01f) { last = p; progress(p) }
                 }
             }
+            } catch (e: java.io.IOException) { if (!stalled) throw e } finally { guard.cancel() }
         }
+        if (stalled) { out.delete(); error("Завантаження зупинилось, спробуй ще раз") }
         if (!hex(md.digest()).equals(sha, true)) { out.delete(); error("Файл пошкоджений, спробуй ще раз") }
         return out
     }

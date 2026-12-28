@@ -190,7 +190,7 @@ fun PlanCard(plan: Plan, look: AnswerLook, asking: Boolean, canUndo: Boolean, on
                     AskChip(look.tr("Нічого не треба"), look, onClick = onLeave)
                 }
             }
-            else -> look.Say(look.tr(when (plan.state) { Plan.State.OLD -> "Є новіший варіант нижче"; Plan.State.UNDONE -> "Скасовано, все як було"; else -> "Не збережено" }), 13, look.sub)
+            else -> look.Say(look.tr(when (plan.state) { Plan.State.OLD -> "Є новіший варіант нижче"; Plan.State.STALE -> "Дані вже змінились, тому нічого не збережено. Попроси ще раз"; Plan.State.UNDONE -> "Скасовано, все як було"; else -> "Не збережено" }), 13, look.sub)
         }
     }
 }
@@ -205,8 +205,9 @@ private fun StepView(s: Step, look: AnswerLook, short: Boolean) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(tint), Alignment.Center) { Glyph(icon, Color.White, 20.dp) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                look.Say(if (short && name != null) name.value else look.tr(s.title), 15, weight = FontWeight.SemiBold)
-                if (short) look.Say(s.rows.filter { it.label != "Назва" }.joinToString(" · ") { (if (it.was != null && !it.time) it.shown(it.was!!, look) + " → " else "") + it.shown(it.value, look) }, 12, look.sub, lines = 2)
+                look.Say(if (short && name != null) name.value else look.tr(s.title), 15, weight = FontWeight.SemiBold, lines = 2)
+                if (short && name != null) look.Say((if (name.was != null) look.tr("Було") + " " + name.was + " · " else "") + look.tr(s.title), 12, look.sub, FontWeight.Medium, lines = 2)
+                if (short) look.Say(s.rows.filter { it.label != "Назва" }.joinToString(" · ") { (if (s.verb == Step.Verb.ADD) "" else look.tr(it.label) + ": ") + (if (it.was != null && !it.time) it.shown(it.was!!, look) + " → " else "") + it.shown(it.value, look) }, 12, look.sub, lines = 8)
                 else if (name != null && s.sum != null) look.Say(name.value, 13, look.sub)
             }
             s.sum?.let { v ->

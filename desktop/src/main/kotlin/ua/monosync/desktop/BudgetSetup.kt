@@ -122,13 +122,13 @@ private fun CurrencySwitch(state: AppState, c: Currency) {
     val list = (state.budgetCurrencies + c).distinct().sortedBy { it.ordinal }
     val w = 128.dp
     val at by animateDpAsState(w * list.indexOf(c), tween(260))
-    Box(Modifier.clip(RoundedCornerShape(26.dp)).background(p.panel2).border(1.dp, p.line, RoundedCornerShape(26.dp)).padding(4.dp)) {
-        Box(Modifier.offset(x = at).size(w, 44.dp).clip(RoundedCornerShape(22.dp)).background(p.ink))
+    Box(Modifier.clip(RoundedCornerShape(30.dp)).background(p.panel2).border(1.dp, p.line, RoundedCornerShape(30.dp)).padding(4.dp)) {
+        Box(Modifier.offset(x = at).size(w, 52.dp).clip(RoundedCornerShape(26.dp)).background(p.ink))
         Row {
             list.forEach { x ->
                 val ink by animateColorAsState(if (x == c) p.bg.copy(alpha = 1f) else p.ink)
                 val sum = state.budgets(x).values.sum()
-                Row(Modifier.size(w, 44.dp).clip(RoundedCornerShape(22.dp)).tap { state.budgetSetup = x }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.size(w, 52.dp).clip(RoundedCornerShape(26.dp)).tap { state.budgetSetup = x }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     T(x.symbol, color = ink, size = if (x.symbol.length > 2) 12.sp else 18.sp, weight = FontWeight.Bold)
                     Column {
                         T(x.title, color = ink, size = 13.sp, weight = FontWeight.SemiBold)

@@ -24,7 +24,7 @@ enum class Currency(val iso: Int, val code: String, val symbol: String, val titl
         fun bySymbol(raw: String?): Currency? {
             val s = raw?.trim()?.lowercase()?.trimEnd('.') ?: return null
             return when (s) {
-                "₴", "грн", "uah" -> UAH
+                "₴", "грн", "гривень", "гривні", "uah" -> UAH
                 "€", "eur" -> EUR
                 "$", "usd" -> USD
                 "£", "gbp" -> GBP

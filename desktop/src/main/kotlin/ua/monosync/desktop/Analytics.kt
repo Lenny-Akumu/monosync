@@ -89,9 +89,9 @@ internal fun monthName(ym: YearMonth, pattern: String = "LLLL") = DateTimeFormat
 @Composable
 fun AnalyticsScreen(state: AppState) {
     val p = LocalPal.current
-    var ym by remember { mutableStateOf(YearMonth.now()) }
+    var ym by state::month
     val currencies = remember(state.db, state.prefs) { (state.db.txs.map { it.currency }.distinct().mapNotNull(Currency::byIso) + state.budgetCurrencies).distinct().sortedBy { it.ordinal } }
-    var picked by remember { mutableStateOf(Currency.UAH) }
+    var picked by state::statsCurrency
     state.budgetSetup?.let { c -> LaunchedEffect(c) { picked = c }; BudgetSetup(state, c); return }
     val currency = picked.takeIf { it in currencies } ?: currencies.firstOrNull() ?: Currency.UAH
     val s = remember(state.db, state.prefs.budgets, state.prefs.moreBudgets, ym, currency) { statsOf(state, ym, currency) }

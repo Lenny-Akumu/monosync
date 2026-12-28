@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -97,6 +98,11 @@ fun main(args: Array<String>) {
     args.indexOf("--shots").takeIf { it >= 0 }?.let { Shots.run(args.getOrElse(it + 1) { "shots" }); return }
     args.indexOf("--ai-check").takeIf { it >= 0 }?.let { aiCheck(args[it + 1]) }
     args.indexOf("--self-update").takeIf { it >= 0 }?.let { selfUpdate(args[it + 1]) }
+    if (!Store.claim()) {
+        I18n.apply(Store.loadPrefs().lang)
+        javax.swing.JOptionPane.showMessageDialog(null, tr("MonoSync уже відкрито"), "MonoSync", javax.swing.JOptionPane.INFORMATION_MESSAGE)
+        return
+    }
     val state = AppState()
     state.openLink()
     state.followAccent()
@@ -107,6 +113,7 @@ fun main(args: Array<String>) {
             onCloseRequest = { state.flush(); exitApplication() }, title = "MonoSync",
             state = rememberWindowState(size = DpSize(1360.dp, 860.dp)),
             icon = androidx.compose.ui.res.painterResource(if (state.prefs.winterIcon) "icon-winter.png" else "icon.png"),
+            onPreviewKeyEvent = { it.key == Key.Escape && it.type == KeyEventType.KeyDown && state.closeTop() },
         ) {
             LaunchedEffect(Unit) {
                 state.quit = { state.flush(); exitApplication() }

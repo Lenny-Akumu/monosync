@@ -1,5 +1,6 @@
 package ua.monosync.data
 
+import androidx.room.withTransaction
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -140,23 +141,37 @@ class NotionSync(private val repo: Repository) {
         config.categoriesDsId?.let { id ->
             val budgetProp = config.categoriesBudgetProp
             val rows = api.queryAll(id, listOfNotNull(budgetProp))
-            val known = db.categories().all().associateBy { it.id }
+            val before = db.categories().all()
+            val known = before.associateBy { it.id }
+            val named = before.filter { it.fromNotion }.associateBy { it.name.trim().lowercase() }
             val cats = rows.mapIndexed { i, r ->
                 val group = Mcc.groups.firstOrNull { g -> g.title.equals(r.title, true) || g.keywords.any { r.title.lowercase().contains(it) } }
                 CategoryEntity(
                     id = r.id,
                     name = r.title,
                     budget = budgetProp?.let { r.numbers[it] }?.let { Math.round(it * 100) },
-                    groupKey = known[r.id]?.groupKey ?: group?.key,
+                    groupKey = known[r.id]?.groupKey ?: named[r.title.trim().lowercase()]?.groupKey ?: group?.key,
                     fromNotion = true,
                     sortOrder = i,
-                    moreBudgets = known[r.id]?.moreBudgets,
+                    moreBudgets = known[r.id]?.moreBudgets ?: named[r.title.trim().lowercase()]?.moreBudgets,
                 )
             }
             if (cats.isNotEmpty()) {
-                val old = db.categories().all().filter { it.fromNotion }.map { it.id }.toSet() - cats.map { it.id }.toSet()
-                old.forEach { db.categories().delete(it) }
-                db.categories().upsert(cats)
+                val ids = cats.map { it.id }.toSet()
+                val old = before.filter { it.fromNotion && it.id !in ids }
+                // Not one familiar row: this is another database, so used categories move there.
+                val moved = before.none { it.id in ids }
+                db.withTransaction {
+                    db.categories().upsert(cats)
+                    old.forEach { c ->
+                        val same = cats.firstOrNull { it.name.trim().equals(c.name.trim(), true) }
+                        val to = same?.id ?: if (moved && db.transactions().usesCategory(c.id)) "user:" + java.util.UUID.randomUUID() else null
+                        if (same == null && to != null) db.categories().upsert(listOf(c.copy(id = to, fromNotion = false)))
+                        db.transactions().remapCategory(c.id, to)
+                        if (to != null) db.rules().remap(c.id, to) else db.rules().deleteByCategory(c.id)
+                        db.categories().delete(c.id)
+                    }
+                }
                 remapLocalCategories(cats)
                 db.categories().deleteBuiltIn()
             }
@@ -166,15 +181,20 @@ class NotionSync(private val repo: Repository) {
 
     /** Categories made in the app before Notion was connected move into the Notion database. */
     private suspend fun pushOwnCategories(notionCats: List<CategoryEntity>) {
-        db.categories().all().filter { it.id.startsWith("user:") }.forEach { own ->
-            val same = notionCats.firstOrNull { it.name.equals(own.name, true) }
-            val targetId = same?.id ?: runCatching { createCategory(own.name, own.budget) }.getOrNull() ?: return@forEach
+        db.categories().all().filter { it.id.startsWith("user:") }.forEach { pushOwn(it, notionCats) }
+    }
+
+    private suspend fun pushOwn(own: CategoryEntity, notionCats: List<CategoryEntity>): String? {
+        val same = notionCats.firstOrNull { it.name.trim().equals(own.name.trim(), true) }
+        val targetId = same?.id ?: runCatching { createCategory(own.name, own.budget) }.getOrNull() ?: return null
+        db.withTransaction {
             if (same == null) db.categories().upsert(listOf(own.copy(id = targetId, fromNotion = true)))
             else if (own.moreBudgets != null && same.moreBudgets == null) db.categories().upsert(listOf(same.copy(moreBudgets = own.moreBudgets)))
             db.transactions().remapCategory(own.id, targetId)
             db.rules().remap(own.id, targetId)
             db.categories().delete(own.id)
         }
+        return targetId
     }
 
     suspend fun canWriteCategories(): Boolean {
@@ -203,6 +223,8 @@ class NotionSync(private val repo: Repository) {
     suspend fun updateCategory(id: String, name: String, budget: Long?) {
         api.updatePage(id, categoryProps(name, budget).second)
     }
+
+    suspend fun dropCategory(id: String) = api.trashPage(id)
 
     private suspend fun remapLocalCategories(cats: List<CategoryEntity>) {
         db.transactions().withLocalCategory().forEach { tx ->
@@ -244,7 +266,12 @@ class NotionSync(private val repo: Repository) {
         if (tx.kind != Kind.EXPENSE || tx.deleted || config.categoriesDsId == null) return tx
         if (tx.categoryId == null && tx.userEdited) return tx
         val cats = db.categories().all().filter { it.fromNotion }
-        if (cats.isEmpty() || cats.any { it.id == tx.categoryId }) return tx
+        if (cats.any { it.id == tx.categoryId }) return tx
+        // Made here or on the PC: it goes to Notion under its own name.
+        db.categories().all().firstOrNull { it.id == tx.categoryId && it.id.startsWith("user:") }?.let { own ->
+            return pushOwn(own, cats)?.let { tx.copy(categoryId = it) } ?: tx
+        }
+        if (cats.isEmpty()) return tx
         val localKey = tx.categoryId?.takeIf { it.startsWith("local:") }?.removePrefix("local:")
         val group = Mcc.groups.firstOrNull { it.key == localKey }
             ?: Mcc.groupForMerchant(tx.description.lowercase()) ?: Mcc.group(tx.mcc)

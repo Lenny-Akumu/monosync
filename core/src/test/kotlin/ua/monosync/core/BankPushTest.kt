@@ -59,4 +59,11 @@ class BankPushTest {
         assertEquals("privat", UaBanks.byPackage("ua.privatbank.ap24")?.key)
         assertNull(UaBanks.byPackage("com.ftband.mono"))
     }
+
+    @Test fun unknownCurrencyIsNotHryvnias() {
+        assertEquals(null, BankPush.parse(null, "Оплата 250.00 CZK Albert. Баланс 1000.00 UAH"))
+        val p = BankPush.parse(null, "Оплата 250.00 CZK Albert, списано 430.00 UAH. Баланс 1000.00 UAH")!!
+        assertEquals(43000L, p.amountMinor)
+        assertEquals(Currency.UAH, p.currency)
+    }
 }

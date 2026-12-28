@@ -18,10 +18,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CreditCard
-import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Savings
@@ -57,11 +54,8 @@ val financePages = listOf(
     FinancePage("transactions", "Операції", Icons.AutoMirrored.Rounded.ReceiptLong),
     FinancePage("accounts", "Картки", Icons.Rounded.CreditCard),
     FinancePage("subscriptions", "Підписки", Icons.Rounded.EventRepeat),
-    FinancePage("budgets", "Бюджети", Icons.Rounded.DonutLarge),
     FinancePage("jars", "Банки", Icons.Rounded.Savings),
     FinancePage("loans", "Кредити", Icons.Rounded.Payments),
-    FinancePage("banks", "Мої банки", Icons.Rounded.AccountBalance),
-    FinancePage("categories", "Категорії", Icons.Rounded.Category),
 )
 
 /** Room taken by the menus at the bottom of a page in "Фінанси"; null for a page opened on its own. */
@@ -94,10 +88,10 @@ fun FinanceMenu(selected: String?, onSelect: (String) -> Unit, modifier: Modifie
         ) {
             financePages.forEach { p ->
                 val on = p.route == selected
-                val ink by animateColorAsState(if (on) onPill else scheme.onSurfaceVariant, tween(220), label = "ink")
+                val ink by animateColorAsState(if (on) onPill else if (backdrop != null) scheme.onSurface.copy(alpha = 0.7f) else scheme.onSurfaceVariant, tween(220), label = "ink")
                 Row(
                     Modifier.onPlaced { c -> c.boundsInParent().let { places[p.route] = it.left to it.width } }.height(42.dp).clip(CircleShape)
-                        .selectable(on, role = Role.Tab) { onSelect(p.route) }.padding(horizontal = 14.dp),
+                        .selectable(on, role = Role.Tab) { if (!on) onSelect(p.route) }.padding(horizontal = 14.dp),
                     Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
                 ) {
                     Icon(p.icon, null, Modifier.size(18.dp), tint = ink)

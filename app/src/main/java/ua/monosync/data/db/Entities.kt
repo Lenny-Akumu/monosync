@@ -48,6 +48,8 @@ data class AccountEntity(
     val updatedAt: Long = System.currentTimeMillis(),
     val goal: Long? = null,
     val skin: String? = null,
+    /** Card keys of the cards merged into this one, joined by "|". */
+    val aliases: String? = null,
 )
 
 @Entity(
@@ -81,6 +83,10 @@ data class TransactionEntity(
     val deleted: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val receipt: String? = null,
+    /** More categories next to the main one, ids joined by "|". */
+    val tags: String? = null,
+    /** File name of the kept receipt photo. */
+    val photo: String? = null,
 )
 
 @Entity(tableName = "categories")
@@ -195,3 +201,12 @@ val TransactionEntity.parts: Map<String?, Long>
 /** Category to money spent and number of operations. */
 fun List<TransactionEntity>.spentByCategory(): Map<String?, Pair<Long, Int>> =
     flatMap { it.parts.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, l) -> l.sum() to l.size }
+
+/** Ids kept in one column. */
+object Tags {
+    fun of(s: String?): List<String> = s?.split('|')?.filter { it.isNotEmpty() } ?: emptyList()
+    fun join(l: List<String>): String? = l.distinct().joinToString("|").ifEmpty { null }
+    fun add(s: String?, id: String) = join(of(s) + id)
+}
+
+val TransactionEntity.tagIds: List<String> get() = Tags.of(tags)

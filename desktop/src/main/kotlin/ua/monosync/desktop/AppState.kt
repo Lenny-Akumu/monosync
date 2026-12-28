@@ -87,6 +87,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         draft = null; selectedTx = t.id; screen = Screen.OPS
     }
 
+    var month by mutableStateOf(java.time.YearMonth.now())
+    var statsCurrency by mutableStateOf(Currency.UAH)
+
     val spot get() = Spot(screen, analyticsTab, ops, accountFilter, selectedTx, back, budgetSetup)
     private val past = ArrayDeque<Spot>()
     private val next = ArrayDeque<Spot>()
@@ -104,21 +107,31 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun goBack() {
         track(spot)
+        if (!closeTop()) past.removeLastOrNull()?.let { next.addLast(spot); show(it) }
+    }
+
+    /** Closes the window on top, false when there is none. */
+    fun closeTop(): Boolean {
+        val question = if (draft == null) cashQuestion() else null
         when {
             askCash != null -> askCash = null
+            question != null && pairing == null -> cashLater(question)
+            draft != null -> draft = null
             pairing != null -> pairing = null
             askPeriod -> askPeriod = false
+            editingJar != null -> editingJar = null
+            editingLoan != null -> editingLoan = null
             editingSub != null -> editingSub = null
             addSub -> addSub = false
             editing != null -> editing = null
-            draft != null -> draft = null
-            else -> past.removeLastOrNull()?.let { next.addLast(spot); show(it) }
+            else -> return false
         }
+        return true
     }
 
     fun goForward() {
         track(spot)
-        if (askCash != null || pairing != null || askPeriod || editingSub != null || addSub || editing != null || draft != null) return
+        if (askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || editingSub != null || addSub || editing != null || draft != null || cashQuestion() != null) return
         next.removeLastOrNull()?.let { past.addLast(spot); show(it) }
     }
 
@@ -148,10 +161,11 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         Store.save(prefs)
     }
 
+    private var saved: Db? = null
+
     private fun updateDb(f: (Db) -> Db) = synchronized(lock) {
         db = countCash(f(db))
-        val snapshot = db
-        scope.launch(io) { Store.save(snapshot) }
+        scope.launch(io) { if (db !== saved) db.let { Store.save(it); saved = it } }
     }
 
     /** Waits for queued saves and writes the latest data, e.g. before the window closes. */
@@ -345,9 +359,17 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     val categories: List<String> get() = (Mcc.groups.map { it.title } + "Інше" + prefs.categories).distinct()
 
-    fun resetData() { desk.wipe(); updateDb { Db() }; tidySkins(); updatePrefs { it.copy(lastSync = 0, demo = false) } }
+    /** The phone and the cloud are let go first, or they would bring everything back. */
+    fun resetData() {
+        syncJob?.cancel()
+        drive.leave(); unpair()
+        desk.wipe(); updateDb { Db() }; tidySkins()
+        updatePrefs { it.copy(lastSync = 0, demo = false, budgets = emptyMap(), moreBudgets = emptyMap(), categories = emptyList()) }
+        message = "Дані на цьому комп'ютері стерто"
+    }
 
     fun loadDemo() {
+        syncJob?.cancel()
         updateDb { Demo.db() }
         updatePrefs { it.copy(demo = true) }
         message = "Завантажено демо-дані"
@@ -506,7 +528,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     // sync
-    fun saveToken(t: String) = updatePrefs { it.copy(token = t.trim().ifBlank { null }) }
+    fun saveToken(t: String) = updatePrefs { val new = t.trim().ifBlank { null }; it.copy(token = new, lastSync = if (new == it.token) it.lastSync else 0) }
 
     var askPeriod by mutableStateOf(false)
 
@@ -616,10 +638,11 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             val repeats = HashMap<String, Int>()
             val fresh = ArrayList<Tx>()
             for (r in ordered) {
-                val print = "$source|${r.card}|${r.currency}|${r.time}|${r.amountMinor}|${r.description}"
-                val n = repeats.merge(print, 1, Int::plus)!!
-                val id = "imp:" + sha256((if (n > 1) "$print|$n" else print).toByteArray()).take(32)
-                if (id in known) { skipped++; continue }
+                fun print(time: Long) = "$source|${r.card}|${r.currency}|$time|${r.amountMinor}|${r.description}"
+                val n = repeats.merge(print(r.time), 1, Int::plus)!!
+                fun idAt(time: Long) = "imp:" + sha256((if (n > 1) print(time) + "|$n" else print(time)).toByteArray()).take(32)
+                val id = idAt(r.time)
+                if (id in known || r.localTime?.let(::idAt) in known) { skipped++; continue }
                 val i = bankAccount(accounts, source, bank, r.card, r.currency)
                 val a = accounts[i]
                 fresh += Tx(id, a.id, r.time, r.description, r.mcc ?: 0, r.amountMinor, a.currency, r.balanceMinor, opAmount = r.operationMinor, opCurrency = r.operationCurrency?.iso).let { asJar(accounts, asCash(d, it)) }

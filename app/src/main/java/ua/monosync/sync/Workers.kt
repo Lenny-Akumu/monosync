@@ -119,7 +119,9 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         if (!s.monoAutoSync && !inputData.getBoolean("manual", false)) return Result.success()
         val only = inputData.getString("account")
         return try {
-            if (only == null) {
+            val before = repo.db.accounts().all().associate { it.id to it.balance }
+            // Right after connecting the same answer is already here.
+            if (only == null && System.currentTimeMillis() - repo.lastClientInfo > 60_000) {
                 repo.syncClientInfo().forEach { Notifier.newAccount(applicationContext, it) }
             }
             val asked = inputData.getInt("days", 0)
@@ -127,6 +129,7 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val accounts = repo.db.accounts().all()
                 .filter { it.fromApi && !it.hidden && !it.id.startsWith("eb:") && (only == null || it.id == only) }
                 .sortedBy { it.lastStatementAt }
+                .filter { inputData.getBoolean("manual", false) || it.balance != before[it.id] || System.currentTimeMillis() - it.lastStatementAt > 20 * 3600_000L }
                 .take(7)
             val now = System.currentTimeMillis()
             // Only a manual full load goes deeper than one window; background runs must finish in minutes.

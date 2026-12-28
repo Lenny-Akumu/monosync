@@ -1,11 +1,5 @@
 package ua.monosync.common
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,6 +9,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -93,13 +92,19 @@ fun ReadySkin(skin: String, live: Boolean = true): Boolean {
 /** Keeps white text readable on any picture. */
 val pictureShade = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.58f)))
 
+private const val TURN = (2 * Math.PI).toFloat()
+
 @Composable
 private fun FlowSkin(f: Skins.Flow) {
-    val t by rememberInfiniteTransition(label = "flow").animateFloat(
-        0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Restart), label = "t",
-    )
+    var t by remember { mutableFloatStateOf(0f) }
     var seen by remember { mutableStateOf(true) }
-    FlowFrame(f, Modifier.onGloballyPositioned { c -> seen = c.boundsInWindow().let { it.width > 0f && it.height > 0f } }) { if (seen) t else 0f }
+    val on = seen && LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(on) {
+        if (!on || coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) withFrameNanos { n -> t = (t + (n - last) / 16e9f * TURN) % TURN; last = n }
+    }
+    FlowFrame(f, Modifier.onGloballyPositioned { c -> seen = c.boundsInWindow().let { it.width > 0f && it.height > 0f } }) { t }
 }
 
 @Composable

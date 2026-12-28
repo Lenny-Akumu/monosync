@@ -78,7 +78,7 @@ fun JarsScreen(state: AppState) {
             Fact("Відкладено", by { it.a.balance }.map { (c, v) -> Money.formatShort(v, c) })
             Fact("Цього місяця", by { it.month }.map { (c, v) -> (if (v > 0) "+" else "") + Money.formatShort(v, c) }, p.good.takeIf { jars.sumOf { it.month } > 0 })
             Fact("До всіх цілей", by { it.rest ?: 0 }.map { (c, v) -> Money.formatShort(v, c) })
-            Fact("Найближча ціль", listOf(next?.let { "${it.name}, ${dueMonth(it.due!!)}" } ?: "—"))
+            Fact("Найближча ціль", next?.let { listOf(it.name, dueMonth(it.due!!)) } ?: listOf("—"))
         }
         BoxWithConstraints(Modifier.weight(1f)) {
             val h = ((maxHeight - 16.dp * (jars.size - 1)) / jars.size).coerceIn(112.dp, 190.dp)

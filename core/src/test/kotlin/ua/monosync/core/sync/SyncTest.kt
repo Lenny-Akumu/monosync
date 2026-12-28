@@ -116,6 +116,24 @@ class SyncTest {
         assertTrue("a" in w.pc.removed)
     }
 
+    @Test fun broughtBackAfterASync() {
+        val w = world(listOf(tx("1", "a", 0, -100), tx("2", "b", 5, -200)), listOf(tx("a", "a", 0, -100), tx("b", "b", 5, -200)))
+        w.settle()
+        val kept = w.pc.txs.first { it.id == "b" }
+        w.p("1") { it.copy(deleted = true) }; w.dropPc("b")
+        w.settle()
+        assertTrue(w.pc.txs.isEmpty() && w.phone.txs.all { it.deleted })
+        w.p("1") { it.copy(deleted = false) }
+        w.pc = w.pc.copy(txs = listOf(kept), removed = w.pc.removed - "b")
+        w.settle()
+        assertEquals(setOf("a", "b"), w.pc.txs.map { it.id }.toSet())
+        assertEquals(listOf("1", "2"), w.phone.txs.filter { !it.deleted }.map { it.id })
+        assertTrue(w.pc.removed.isEmpty())
+        w.p("1") { it.copy(deleted = true) }
+        w.settle()
+        assertEquals(listOf("b"), w.pc.txs.map { it.id })
+    }
+
     @Test fun notificationRowMeetsTheStatement() {
         // The PC downloaded the statement before the phone did.
         val w = world(listOf(tx("1", null, 0, -100, title = "ATB 12")), listOf(tx("a", "a", 1, -100)))

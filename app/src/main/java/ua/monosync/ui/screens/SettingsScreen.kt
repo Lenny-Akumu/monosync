@@ -97,6 +97,8 @@ fun SettingsScreen(
     contentPadding: PaddingValues,
     onGrantListener: () -> Unit,
     onMono: () -> Unit,
+    onBudgets: () -> Unit,
+    onCategories: () -> Unit,
     onNotion: () -> Unit,
     onAi: () -> Unit,
     aiConnected: Boolean,
@@ -161,6 +163,11 @@ fun SettingsScreen(
                     trailing = chevron, onClick = onMono, tint = Tint.Cash,
                 )
             },
+        )
+
+        Section("Планування",
+            { SettingRow(Icons.Rounded.PieChart, "Бюджети", "Ліміти за категоріями на місяць", trailing = chevron, onClick = onBudgets, tint = Tint.Plan) },
+            { SettingRow(Icons.Rounded.Category, "Категорії та правила", "Звідки беруться категорії і чого навчився застосунок", trailing = chevron, onClick = onCategories, tint = Tint.Plan) },
         )
 
         Section("Копія й синхронізація",
