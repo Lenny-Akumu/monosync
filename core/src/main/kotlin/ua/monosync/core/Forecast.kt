@@ -47,13 +47,13 @@ object Forecast {
 
     fun isNeed(category: String?): Boolean = category != null && everyday.any { Mcc.matchCategory(it, listOf(category)) { n -> n } != null }
 
-    fun free(accounts: List<AiAccount>, txs: List<AiTx>, subs: List<AiSub>, loans: List<LoanState>, currency: Currency, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), salary: Salary? = null, pays: Set<String> = emptySet()): Free? {
+    fun free(accounts: List<AiAccount>, txs: List<AiTx>, subs: List<AiSub>, loans: List<LoanState>, currency: Currency, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), salary: Salary? = null, pays: Set<String> = emptySet(), book: ua.monosync.core.ai.SortBook? = null): Free? {
         val mine = accounts.filter { it.type != "jar" && it.currency == currency && it.balance != null }
         if (mine.isEmpty()) return null
         val own = txs.filter { it.currency == currency }
         val incomes = own.filter { it.isIn && it.day(zone) > today.minusMonths(5) }.map { it.day(zone) to it.amount }
         val plan = salary?.takeIf { it.currency == currency }
-        val next = plan?.next(own.filter { it.id in pays }, today, zone)
+        val next = plan?.next(own.filter { it.id in pays }, today, zone, book)
         val payday = if (plan != null || incomes.map { it.first.withDayOfMonth(1) }.distinct().size < 2) null else Planner.payday(incomes)
         val until = next?.day ?: payday?.let { Planner.nextPayday(it, today) } ?: today.withDayOfMonth(1).plusMonths(1)
         // The payday itself is not counted: its bills are paid from the new money.

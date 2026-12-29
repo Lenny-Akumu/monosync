@@ -208,6 +208,7 @@ class SubscriptionWorker(context: Context, params: WorkerParameters) : Coroutine
             repo.dueReminders().forEach { (sub, days) -> Notifier.subscriptionDue(applicationContext, sub, days) }
             repo.remindLoans()
             tellOdd(repo)
+            askSalary(applicationContext)
             WeekWorker.plan(applicationContext)
             Result.success()
         }.getOrElse { Result.retry() }
@@ -249,6 +250,21 @@ class EbWorker(context: Context, params: WorkerParameters) : CoroutineWorker(con
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }
+}
+
+/** Asks about a salary that has not come on its day. */
+suspend fun askSalary(context: Context) = runCatching {
+    val repo = context.app.repo
+    val book = repo.sorter.book.value
+    val s = book.salary ?: return@runCatching
+    val finance = ua.monosync.ai.RoomFinance(repo)
+    val pays = finance.salaries(emptyList())
+    val paid = finance.transactions(System.currentTimeMillis() - 60 * 86_400_000L, Long.MAX_VALUE).filter { it.id in pays }
+    val m = s.missed(paid, book, java.time.LocalDateTime.now()) ?: return@runCatching
+    val stamp = m.id + "|" + java.time.LocalDate.now()
+    if (repo.secrets.paydayAsked == stamp) return@runCatching
+    repo.secrets.paydayAsked = stamp
+    Notifier.payday(context, m)
 }
 
 /** Tells once about a card top-up that looks like the user's own cash. */

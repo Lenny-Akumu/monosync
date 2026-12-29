@@ -101,6 +101,27 @@ fun SalaryDialog(now: Salary?, accounts: List<AccountEntity>, main: Currency, fi
     SalaryForm(now, used, boardLook(), main = main, find = find, title = { Text("Зарплата", style = MaterialTheme.typography.titleLarge) }, onClose = onDismiss, onSave = onSave)
 }
 
+@Composable
+fun SalaryAskDialog(
+    m: ua.monosync.core.Missed, alike: List<AiTx>, accounts: List<AccountEntity>,
+    onThis: (AiTx) -> Unit, onAdd: (ua.monosync.common.PayPlace, Long) -> Unit, onLater: () -> Unit, onSkip: () -> Unit,
+) = Sheet(onLater) {
+    // Operations of the bank's own cards come by themselves.
+    val own = accounts.filter { !it.hidden && !it.isJar && !it.fromApi }.sortedWith(compareBy({ !it.isCash }, { it.currency != m.currency.iso })).map { ua.monosync.common.PayPlace(it.id, it.name, it.cur) }
+    val cash = ua.monosync.core.CashBox.id(m.currency)
+    val places = if (own.any { it.id == cash }) own else listOf(ua.monosync.common.PayPlace(cash, "Готівка", m.currency)) + own
+    ua.monosync.common.SalaryAsk(m, alike, places, boardLook(), title = { Text(it, style = MaterialTheme.typography.titleLarge) }, onThis = onThis, onAdd = onAdd, onLater = onLater, onSkip = onSkip)
+}
+
+/** Epoch days of the period; null for the whole history. */
+@Composable
+fun PeriodDialog(now: Pair<Long, Long>?, first: java.time.LocalDate?, onDismiss: () -> Unit, onPick: (Pair<Long, Long>?) -> Unit) = Sheet(onDismiss) {
+    ua.monosync.common.PeriodPicker(
+        now?.first?.let(java.time.LocalDate::ofEpochDay), now?.second?.let(java.time.LocalDate::ofEpochDay), first ?: java.time.LocalDate.now(), boardLook(),
+        title = { Text("Період", style = MaterialTheme.typography.titleLarge) }, onClose = onDismiss,
+    ) { p -> onPick(p?.let { it.first.toEpochDay() to it.second.toEpochDay() }) }
+}
+
 /** [onPhoto] gets true for the camera and false for the gallery. */
 @Composable
 fun ReceiptDialog(ready: Boolean, onDismiss: () -> Unit, onNever: () -> Unit, onPhoto: (Boolean) -> Unit, onConnect: () -> Unit, onManual: () -> Unit) = Sheet(onDismiss) { Column(Modifier.verticalScroll(rememberScrollState())) {

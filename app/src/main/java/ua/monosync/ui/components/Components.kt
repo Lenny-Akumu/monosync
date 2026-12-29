@@ -163,7 +163,9 @@ fun TxRow(
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = scheme.surfaceContainerLow),
         leadingContent = {
-            if (LocalLook.current.premium) CashAvatar(tx, transferTo?.isJar == true || account?.isJar == true)
+            val face = if (tx.kind == Kind.TRANSFER) null else ua.monosync.common.faceOf(tx.description, tx.kind == Kind.EXPENSE, tx.mcc)
+            if (face != null) ua.monosync.common.SubCircle(tx.description, face, if (LocalLook.current.premium) 46.dp else 44.dp, font = MaterialTheme.typography.bodyMedium.fontFamily)
+            else if (LocalLook.current.premium) CashAvatar(tx, transferTo?.isJar == true || account?.isJar == true)
             else IconBadge(
                 if (tx.kind == Kind.TRANSFER && (transferTo?.isJar == true || account?.isJar == true)) Icons.Rounded.Savings else iconFor(tx, category),
                 if (tx.kind == Kind.INCOME) scheme.tertiaryContainer else scheme.secondaryContainer,

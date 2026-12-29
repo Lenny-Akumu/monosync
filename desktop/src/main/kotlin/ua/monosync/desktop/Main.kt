@@ -42,7 +42,7 @@ fun App(state: AppState) {
     I18n.lang
     remember(state.categories) { ua.monosync.common.CatTints.learn(state.categories.map { c -> ua.monosync.core.Mcc.groups.firstOrNull { it.title == c }?.key to c }) }
     MaterialTheme(colorScheme = if (p.dark) darkColorScheme(primary = p.accent, background = p.bg) else lightColorScheme(primary = p.accent, background = p.bg)) {
-        CompositionLocalProvider(LocalPal provides p, LocalAccent provides state.accent, LocalContextMenuRepresentation provides AppMenu) {
+        CompositionLocalProvider(LocalPal provides p, LocalAccent provides state.accent, LocalContextMenuRepresentation provides AppMenu, ua.monosync.common.LocalFaces provides remember(state.db.sorting, state.db.subIcons) { state.db.subIcons + ua.monosync.core.ai.SortBook(state.db.sorting).faces }) {
             Box(Modifier.fillMaxSize().background(p.backdrop)) {
                 Row(Modifier.fillMaxSize()) {
                     Sidebar(state)
@@ -73,6 +73,8 @@ fun App(state: AppState) {
                 if (state.addSub) AddSubDialog(state)
                 state.editingLoan?.let { l -> key(l.id) { LoanDialog(state, l) } }
                 if (state.salaryOpen) SalaryDialog(state)
+                if (state.pickDays) DaysDialog(state)
+                state.facing?.let { FaceDialog(state, it) }
                 state.account(state.editingJar)?.let { JarColorDialog(state, it) }
                 if (state.askPeriod) PeriodDialog(state)
                 state.week?.let { WeekSheet(state, it) }
@@ -82,6 +84,8 @@ fun App(state: AppState) {
                 state.draft?.let { FormSheet(state, it) }
                 val question = remember(state.db, state.cashAsked, state.cashLaterCount) { state.cashQuestion() }
                 if (question != null && state.draft == null && state.askCash == null && state.pairing == null) CashInDialog(state, question)
+                val late = remember(state.db, state.salary) { state.missedPay() }
+                if (late != null && question == null && state.quiet) SalaryAskDialog(state, late.first, late.second)
                 state.photoOpen?.let { PhotoView(it, { state.savePhoto(it) }) { state.photoOpen = null } }
                 state.askCash?.let { CashDialog(state, state.account(it)) }
                 if (state.prefs.snow) Snowfall(p.dark)

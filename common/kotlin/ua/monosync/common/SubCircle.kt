@@ -31,6 +31,24 @@ import java.util.Base64
 /** Turns picture bytes into a bitmap; each platform sets its own. */
 var decodePicture: (ByteArray) -> ImageBitmap? = { null }
 
+private val step = Regex("[a-zA-Z][^a-zA-Z]*")
+private val number = Regex("[+-]?(?:\\d*\\.\\d+|\\d+)")
+
+/** The parser reads "a1 1 0 01.5.5" wrong: arc flags may be glued to the next number. */
+internal fun plainArcs(path: String): String = step.replace(path) { m ->
+    if (m.value[0] != 'a' && m.value[0] != 'A') return@replace m.value
+    val s = m.value
+    val out = ArrayList<String>()
+    var i = 1
+    while (i < s.length) {
+        if (s[i] == ' ' || s[i] == ',') { i++; continue }
+        val n = if (out.size % 7 in 3..4) s[i].toString() else number.matchAt(s, i)?.value ?: return@replace s
+        out += n
+        i += n.length
+    }
+    s[0] + out.joinToString(" ")
+}
+
 fun brandOf(name: String): Brand? {
     val n = " " + name.lowercase().replace(Regex("[^\\p{L}\\p{N}.+]+"), " ").trim() + " "
     fun has(w: String): Boolean {
@@ -54,7 +72,7 @@ fun SubCircle(name: String, icon: String?, size: Dp, modifier: Modifier = Modifi
         when {
             photo != null -> Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             path != null -> {
-                val shape = remember(path) { PathParser().parsePathString(path).toPath() }
+                val shape = remember(path) { PathParser().parsePathString(plainArcs(path)).toPath() }
                 val ink = Accent.ink(back)
                 Canvas(Modifier.fillMaxSize()) {
                     val k = this.size.width * 0.54f / 24f

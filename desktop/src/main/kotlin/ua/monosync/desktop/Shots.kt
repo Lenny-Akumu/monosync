@@ -41,6 +41,7 @@ object Shots {
         state.setLang("uk")
         state.loadDemo(); state.message = null
         state.updatePrefs { it.copy(snow = false) }
+        if (System.getProperty("shots.only") == "logos") { logos(out); periods(state, out); return }
         if (System.getProperty("shots.only") == "insights") { insights(state, out); return }
         if (System.getProperty("shots.only") == "notes") { notes(state, out); return }
         if (System.getProperty("shots.only") == "receipt") {
@@ -277,6 +278,53 @@ object Shots {
         state.reorder(order)
         state.editingIcon = "Продукти"; shot(state, File(out, "icons.png")); state.editingIcon = null
         state.setStyle(Style.CLASSIC)
+    }
+
+    private fun periods(state: AppState, out: File) {
+        state.setStyle(Style.PREMIUM); state.open(Screen.OPS)
+        val today = java.time.LocalDate.now()
+        val name = state.db.txs.first { it.isIn }.description
+        state.updateDb { d -> d.copy(txs = d.txs.mapIndexed { i, t -> if (i % 9 == 2 && t.isOut) t.copy(description = "Discord") else t }) }
+        state.pickDays = true; shot(state, File(out, "days.png"))
+        state.ops = OpsFilter(from = today.withDayOfMonth(12), to = today.withDayOfMonth(15)); shot(state, File(out, "days-range.png"))
+        state.ops = OpsFilter.month(java.time.YearMonth.from(today).minusMonths(1), "all"); shot(state, File(out, "days-month.png"))
+        state.ops = OpsFilter(from = today.withDayOfYear(1), to = today.withMonth(12).withDayOfMonth(31)); shot(state, File(out, "days-year.png"))
+        state.pickDays = false; shot(state, File(out, "days-ops.png"))
+        val pay = ua.monosync.core.PayPart(2_000_000, 2_500_000, setOf(today.minusDays(1).dayOfMonth))
+        state.ops = OpsFilter()
+        val gift = state.db.txs.first { it.isIn }.copy(id = "gift", time = System.currentTimeMillis() - 90_000_000, description = "Олена Коваль", amount = 1_500_000)
+        state.saveTx(gift); state.setSalary(ua.monosync.core.Salary(980, pay))
+        val (m, alike) = state.missedPay() ?: error("no question about the salary")
+        shot(state, File(out, "pay-ask.png")); check(alike.isNotEmpty())
+        state.payAdd(m, ua.monosync.common.PayPlace(ua.monosync.core.CashBox.id(ua.monosync.core.Currency.UAH), "Готівка", ua.monosync.core.Currency.UAH), 2_200_000)
+        check(state.missedPay() == null && state.db.txs.first { it.description == "Зарплата" }.id in state.pays) { "the salary in cash is lost" }
+        state.setSalary(null); state.updateDb { d -> d.copy(txs = d.txs - gift) }
+        state.ops = OpsFilter(); state.facing = "Discord"; shot(state, File(out, "face.png")); state.facing = null
+        state.setFace(name, "#0B8043|letter"); state.open(Screen.HOME); shot(state, File(out, "face-home.png")); state.setFace(name, null)
+        state.setStyle(Style.CLASSIC); state.open(Screen.OPS); shot(state, File(out, "face-classic.png"))
+    }
+
+    /** Every service logo: the bare shapes and the circles as they are shown. */
+    private fun logos(out: File) {
+        val known = ua.monosync.common.brands.filter { it.path != null }
+        val white = androidx.compose.ui.graphics.Color.White
+        ImageComposeScene(960, 960, Density(1f)) {
+            androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.size(960.dp)) {
+                known.forEachIndexed { i, b ->
+                    val p = androidx.compose.ui.graphics.vector.PathParser().parsePathString(ua.monosync.common.plainArcs(b.path!!)).toPath()
+                    drawContext.canvas.save()
+                    drawContext.transform.translate(i % 10 * 96f, i / 10 * 96f)
+                    drawContext.transform.scale(4f, 4f, Offset.Zero)
+                    drawPath(p, white)
+                    drawContext.canvas.restore()
+                }
+            }
+        }.use { File(out, "logos.png").writeBytes(it.render(0).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
+        ImageComposeScene(1200, 1000, Density(1f)) {
+            ua.monosync.common.brands.forEachIndexed { i, b ->
+                ua.monosync.common.SubCircle(b.title, null, 84.dp, androidx.compose.ui.Modifier.offset((i % 12 * 98 + 8).dp, (i / 12 * 98 + 8).dp))
+            }
+        }.use { File(out, "logo-circles.png").writeBytes(it.render(0).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
     }
 
     /** The week, the year, export and the copy, with a credit and a double charge in the data. */

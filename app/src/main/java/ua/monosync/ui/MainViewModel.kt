@@ -27,7 +27,10 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import ua.monosync.MonoSyncApp
 import ua.monosync.core.Currency
@@ -229,6 +232,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         SyncScheduler.monoNow(app, full = full, days = days)
         _message.value = "Синхронізація з Monobank запущена. Банк дозволяє 1 запит на хвилину, тому кілька карток займуть кілька хвилин"
+    }
+
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    /** Pull on the home page: new operations from every connected place. */
+    fun refresh() {
+        if (_refreshing.value) return
+        _refreshing.value = true
+        viewModelScope.launch {
+            try {
+                val mono = repo.secrets.monoToken.value != null
+                val eb = repo.secrets.ebSession.value != null
+                val seen = recent.value.mapTo(HashSet()) { it.id }
+                val started = monoRunning.value
+                if (mono && !started) SyncScheduler.monoNow(app)
+                // European banks allow only a few requests a day.
+                if (eb && System.currentTimeMillis() - repo.settings.current().eb.lastSync > 30 * 60_000L) SyncScheduler.ebNow(app)
+                launch { runCatching { app.pc.run() } }
+                launch { runCatching { app.drive.run(force = true) } }
+                delay(1200)
+                val done = !mono || withTimeoutOrNull(9000) { monoWork.first { l -> l.none { !it.state.isFinished } } } != null
+                delay(300)
+                val fresh = recent.value.count { it.id !in seen }
+                _message.value = when {
+                    !mono && !eb -> "Спершу додай токен Monobank у налаштуваннях"
+                    fresh > 0 -> "Нових операцій: $fresh"
+                    !done -> "Синхронізація триває"
+                    monoWork.value.any { it.state == WorkInfo.State.FAILED } -> "Не вдалося синхронізувати Monobank"
+                    else -> "Нових операцій немає"
+                }
+            } finally {
+                _refreshing.value = false
+            }
+        }
     }
 
     fun setMonoAutoSync(v: Boolean) = viewModelScope.launch { repo.settings.setMonoAutoSync(v) }
@@ -767,6 +805,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         job.join()
     }
     fun setSalary(s: ua.monosync.core.Salary?) { viewModelScope.launch(Dispatchers.IO) { repo.sorter.update { it.salary(s) }; afterChange() } }
+    private suspend fun payday(id: String, f: (ua.monosync.core.ai.SortBook) -> ua.monosync.core.ai.SortBook) { repo.sorter.update { f(it) }; ua.monosync.sync.Notifier.dropPayday(app, id); afterChange() }
+    fun payThis(m: ua.monosync.core.Missed, t: ua.monosync.core.ai.AiTx) { viewModelScope.launch(Dispatchers.IO) { payday(m.id) { b -> (if (t.key.isEmpty()) b else b.paySay(t.key, true)).payday(m.id, true) } } }
+    fun payLater(m: ua.monosync.core.Missed) { viewModelScope.launch(Dispatchers.IO) { payday(m.id) { it.paydayLater(m.id, java.time.LocalDate.now().plusDays(1)) } } }
+    fun paySkip(m: ua.monosync.core.Missed) { viewModelScope.launch(Dispatchers.IO) { payday(m.id) { it.payday(m.id, false) } } }
+    fun payAdd(m: ua.monosync.core.Missed, place: ua.monosync.common.PayPlace, sum: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (repo.db.accounts().byId(place.id) == null) repo.setCash(place.currency, 0)
+            repo.addManual(TransactionEntity(accountId = place.id, time = m.time(java.time.LocalDateTime.now()), amount = sum, currency = place.currency.iso, kind = Kind.INCOME, description = m.name, source = ua.monosync.data.db.Source.MANUAL))
+            payday(m.id) { it.payday(m.id, true) }
+            BalanceWidget.refresh(app)
+        }
+    }
+
+    /** Logos of subscriptions work for their operations too. */
+    val faces: StateFlow<Map<String, String>> = combine(sortBook, subscriptions) { b, subs -> subs.mapNotNull { s -> s.icon?.let { s.key to it } }.toMap() + b.faces }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    fun setFace(name: String, icon: String?) { viewModelScope.launch(Dispatchers.IO) { repo.sorter.update { it.face(name, icon) }; app.pc.run() } }
     fun paySay(t: TransactionEntity, yes: Boolean) { viewModelScope.launch(Dispatchers.IO) { repo.sorter.update { it.paySay(ua.monosync.core.SubscriptionDetector.key(t.description), yes) }; afterChange() } }
     val questions: StateFlow<List<ua.monosync.data.Sorter.Question>> = combine(recent, repo.db.categories().observeAll(), sortBook, repo.settings.flow) { all, cats, book, s -> if (s.aiSort) ua.monosync.data.Sorter.questions(all, cats, book) else emptyList() }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

@@ -144,6 +144,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             editingJar != null -> editingJar = null
             editingLoan != null -> editingLoan = null
             salaryOpen -> salaryOpen = false
+            pickDays -> pickDays = false
+            facing != null -> facing = null
             editingIcon != null -> editingIcon = null
             editingSub != null -> editingSub = null
             addSub -> addSub = false
@@ -153,9 +155,12 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         return true
     }
 
+    /** No window is open. */
+    val quiet get() = !(wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
+
     fun goForward() {
         track(spot)
-        if (wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || editingSub != null || editingIcon != null || addSub || editing != null || draft != null || cashQuestion() != null) return
+        if (!quiet || cashQuestion() != null) return
         next.removeLastOrNull()?.let { past.addLast(spot); show(it) }
     }
 
@@ -457,7 +462,27 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         .map { ua.monosync.core.ai.AiTx(it.time, it.amount, cur(it), it.description, it.category, null, it.note ?: it.comment, id = it.id) }
     fun setSalary(s: ua.monosync.core.Salary?) = updateDb { it.copy(sorting = SortBook(it.sorting).salary(s).map) }
     fun paySay(t: Tx, yes: Boolean) = updateDb { it.copy(sorting = SortBook(it.sorting).paySay(SubscriptionDetector.key(t.description), yes).map) }
+    private fun payday(f: (SortBook) -> SortBook) = updateDb { it.copy(sorting = f(SortBook(it.sorting)).map) }
+    /** A payday that has passed with nothing like the salary, and what could be it. */
+    fun missedPay(): Pair<ua.monosync.core.Missed, List<ua.monosync.core.ai.AiTx>>? {
+        val s = salary ?: return null
+        val all = incomes(); val ids = pays; val b = SortBook(db.sorting)
+        return s.missed(all.filter { it.id in ids }, b, java.time.LocalDateTime.now())?.let { it to ua.monosync.core.Salary.like(it, all, ids, b) }
+    }
+    fun payThis(m: ua.monosync.core.Missed, t: ua.monosync.core.ai.AiTx) = payday { b -> (if (t.key.isEmpty()) b else b.paySay(t.key, true)).payday(m.id, true) }
+    fun payLater(m: ua.monosync.core.Missed) = payday { it.paydayLater(m.id, LocalDate.now().plusDays(1)) }
+    fun paySkip(m: ua.monosync.core.Missed) = payday { it.payday(m.id, false) }
+    fun payAdd(m: ua.monosync.core.Missed, place: ua.monosync.common.PayPlace, sum: Long) {
+        if (account(place.id) == null) setCash(place.currency, 0)
+        saveTx(Tx("own:" + java.util.UUID.randomUUID(), place.id, m.time(java.time.LocalDateTime.now()), m.name, amount = sum, currency = place.currency.iso, kind = "income", edited = true))
+        payday { it.payday(m.id, true) }
+    }
     var salaryOpen by mutableStateOf(false)
+    /** The period of the operations list is being picked. */
+    var pickDays by mutableStateOf(false)
+    /** The name a picture is being picked for. */
+    var facing by mutableStateOf<String?>(null)
+    fun setFace(name: String, icon: String?) = updateDb { it.copy(sorting = SortBook(it.sorting).face(name, icon).map) }
 
     fun suggest(t: Tx): String? = if (!prefs.aiSort || !t.isOut || ownCategories.isEmpty() || db.sorting.isEmpty()) null else book.suggest(sortTx(t), ownCategories)
 

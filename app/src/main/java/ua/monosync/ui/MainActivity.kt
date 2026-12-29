@@ -63,7 +63,10 @@ class MainActivity : ComponentActivity() {
             }
             MonoSyncTheme(dynamic = settings.dynamicColor, bento = bento, premium = cash, glass = settings.homeStyle == HomeStyle.GLASS, dark = dark, accent = settings.accent) {
                 Box(Modifier.fillMaxSize()) {
-                    AppRoot(vm, deepLink.value, onDeepLinkHandled = { deepLink.value = null })
+                    val faces by vm.faces.collectAsStateWithLifecycle()
+                    androidx.compose.runtime.CompositionLocalProvider(ua.monosync.common.LocalFaces provides faces) {
+                        AppRoot(vm, deepLink.value, onDeepLinkHandled = { deepLink.value = null })
+                    }
                     if (settings.snow) Snowfall(dark)
                 }
             }

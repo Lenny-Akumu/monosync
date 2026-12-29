@@ -95,7 +95,7 @@ fun MoneyAhead(state: AppState, c: Currency) {
     val today = LocalDate.now()
     val loans = remember(state.db, today) { loanStates(state.db) }
     val subs = remember(state.db, today) { aiSubs(state) }
-    val free = remember(state.db, state.prefs.categories, c, today) { Forecast.free(aiAccounts(state), aiTxs(state), subs, loans, c, today, salary = state.salary, pays = state.pays) }
+    val free = remember(state.db, state.prefs.categories, c, today) { Forecast.free(aiAccounts(state), aiTxs(state), subs, loans, c, today, salary = state.salary, pays = state.pays, book = ua.monosync.core.ai.SortBook(state.db.sorting)) }
     val dues = remember(subs, loans) { Forecast.dues(subs, loans, today, today.plusDays(7)).take(4) }
     if (free == null && dues.isEmpty()) return
     val left: @Composable () -> Unit = { free?.let { FreeCard(it, look, pad = 22.dp) } }

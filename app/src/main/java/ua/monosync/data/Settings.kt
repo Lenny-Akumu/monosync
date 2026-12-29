@@ -400,6 +400,11 @@ class Secrets(context: Context) {
         get() = get("cash_asked")?.toLongOrNull() ?: 0
         set(v) = put("cash_asked", v.toString())
 
+    /** The payday and the day of the last question about the salary. */
+    var paydayAsked: String?
+        get() = get("payday_asked")
+        set(v) = put("payday_asked", v)
+
     fun setMonoToken(v: String?) {
         val t = v?.trim()?.takeIf { it.isNotEmpty() }
         put("mono", t); _monoToken.value = t

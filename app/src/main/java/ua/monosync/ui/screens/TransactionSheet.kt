@@ -176,6 +176,8 @@ class SortTools(
     /** Whether the operation is the salary; null when it cannot be. */
     val pay: Boolean? = null,
     val paySay: (TransactionEntity, Boolean) -> Unit = { _, _ -> },
+    /** Keeps a picture for everything with this name. */
+    val face: (String, String?) -> Unit = { _, _ -> },
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -287,6 +289,8 @@ fun TransactionSheet(
     val pictures = remember(photo ?: shot) { Photos.ids(photo ?: shot).mapNotNull(receipts.file) }
     val picture = pictures.firstOrNull()
 
+    var facing by rememberSaveable { mutableStateOf(false) }
+    if (facing) FaceDialog(description, { facing = false }) { sorting.face(description, it); facing = false }
     var refused by rememberSaveable { mutableStateOf(false) }
     val proposal = remember(description, receiptJson, categoryId, tags, categories, sorting.book, refused, kind) {
         if (!expense || refused) null
@@ -313,6 +317,10 @@ fun TransactionSheet(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = tr("Змінити суму й назву")) { panel = Panel.SUM }.padding(vertical = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!isNew && kind != Kind.TRANSFER && description.isNotBlank()) {
+                            val face = ua.monosync.common.faceOf(description, expense, initial.mcc)
+                            Box(Modifier.padding(end = 4.dp).clip(CircleShape).clickable(onClickLabel = tr("Змінити картинку")) { facing = true }) { ua.monosync.common.SubCircle(description, face, 38.dp, font = type.bodyMedium.fontFamily) }
+                        }
                         if (description.isBlank()) Text("Назва", style = type.titleMedium, color = scheme.onSurfaceVariant)
                         else androidx.compose.material3.Text(description, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Icon(Icons.Rounded.EditNote, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))

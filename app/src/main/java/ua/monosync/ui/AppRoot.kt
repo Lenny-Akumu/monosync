@@ -379,41 +379,44 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             enterTransition = { fadeIn(tween(220)) }, exitTransition = { fadeOut(tween(140)) },
         ) {
             composable("home") {
-                HomeScreen(
-                    settings = settings,
-                    accounts = accounts,
-                    categories = categories,
-                    transactions = recent,
-                    pendingCount = pending,
-                    listenerEnabled = listener,
-                    monoConnected = monoToken != null,
-                    monoRunning = monoRunning,
-                    monoQueued = monoQueued,
-                    contentPadding = padding,
-                    onSync = { vm.syncMono(days = it) },
-                    onGrantListener = grantListener,
-                    onConfirmAccount = { openAccountId = it.id },
-                    onOpenCard = { acc, tab -> go("account/${android.net.Uri.encode(acc.id)}?tab=$tab") },
-                    onEditCard = { openAccountId = it.id },
-                    onJars = { go("jars") },
-                    onSetPrimary = { vm.setPrimary(it.id) },
-                    onReorder = { vm.reorderAccounts(it) },
-                    onOpenTx = { openTxId = it.id },
-                    onOpenNotion = { go("notion") },
-                    onOpenMono = { go("banks") },
-                    onRestore = if (cloud == null) ({ go("drive") }) else null,
-                    onSeeAll = { go("transactions") },
-                    subscriptions = subscriptions,
-                    onReceipt = ::addReceipt,
-                    onBudgets = { go("budgets?cur=${it.iso}&fill=false") },
-                    onSalary = { salaryOpen = true },
-                    unread = unreadInbox,
-                    onOpenInbox = { go("inbox") },
-                    onAdd = ::addTx,
-                    onCardShown = { homeCard = it },
-                    onAnalytics = { openTab("analytics") },
-                    onAskAi = if (settings.aiConfig(aiKeys).ready) ({ go("chat") }) else null,
-                )
+                val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+                ua.monosync.ui.components.PullBox(refreshing, vm::refresh) {
+                    HomeScreen(
+                        settings = settings,
+                        accounts = accounts,
+                        categories = categories,
+                        transactions = recent,
+                        pendingCount = pending,
+                        listenerEnabled = listener,
+                        monoConnected = monoToken != null,
+                        monoRunning = monoRunning,
+                        monoQueued = monoQueued,
+                        contentPadding = padding,
+                        onSync = { vm.syncMono(days = it) },
+                        onGrantListener = grantListener,
+                        onConfirmAccount = { openAccountId = it.id },
+                        onOpenCard = { acc, tab -> go("account/${android.net.Uri.encode(acc.id)}?tab=$tab") },
+                        onEditCard = { openAccountId = it.id },
+                        onJars = { go("jars") },
+                        onSetPrimary = { vm.setPrimary(it.id) },
+                        onReorder = { vm.reorderAccounts(it) },
+                        onOpenTx = { openTxId = it.id },
+                        onOpenNotion = { go("notion") },
+                        onOpenMono = { go("banks") },
+                        onRestore = if (cloud == null) ({ go("drive") }) else null,
+                        onSeeAll = { go("transactions") },
+                        subscriptions = subscriptions,
+                        onReceipt = ::addReceipt,
+                        onBudgets = { go("budgets?cur=${it.iso}&fill=false") },
+                        onSalary = { salaryOpen = true },
+                        unread = unreadInbox,
+                        onOpenInbox = { go("inbox") },
+                        onAdd = ::addTx,
+                        onCardShown = { homeCard = it },
+                        onAnalytics = { openTab("analytics") },
+                        onAskAi = if (settings.aiConfig(aiKeys).ready) ({ go("chat") }) else null,
+                    )
+                }
             }
             composable("week") {
                 val busy by vm.weekBusy.collectAsStateWithLifecycle()
@@ -823,7 +826,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val book by vm.sortBook.collectAsStateWithLifecycle()
     val photoTools = ReceiptTools(vm::readReceipt, vm::addPhoto, vm::photoFile, { vm.dropPhoto(it) })
     val sortTools = ua.monosync.ui.screens.SortTools(if (settings.aiSort) book else ua.monosync.core.ai.SortBook(emptyMap()), { t, c -> vm.acceptSort(t, c.id) }, { t, c -> vm.refuseSort(t, c) },
-        openTx?.let { t -> insights?.takeIf { it.salary?.currency?.iso == t.currency }?.let { "${t.id}" in it.pays } }, vm::paySay)
+        openTx?.let { t -> insights?.takeIf { it.salary?.currency?.iso == t.currency }?.let { "${t.id}" in it.pays } }, vm::paySay, vm::setFace)
 
     openTx?.let { tx -> key(tx.id) {
         TransactionSheet(
@@ -931,6 +934,9 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             q.tx, q.boxes, accounts.firstOrNull { it.id == q.tx.accountId }?.name,
             onTake = { box, given, fee -> vm.fromCash(q.tx, box, given, fee) }, onForeign = { vm.notCash(q.tx) }, onLater = { vm.cashLater() },
         )
+    } }
+    insights?.missed?.takeIf { openTxId == null && newTxAt == null && question == null && !salaryOpen && openAccountId == null && cashFor == null }?.let { (m, alike) -> key(m.id) {
+        ua.monosync.ui.screens.SalaryAskDialog(m, alike, accounts, { vm.payThis(m, it) }, { p, v -> vm.payAdd(m, p, v) }, { vm.payLater(m) }, { vm.paySkip(m) })
     } }
     cashFor?.let { id -> CashDialog(accounts.firstOrNull { it.id == id }, accounts, { vm.setCash(it) }, { cashFor = null }) }
 }

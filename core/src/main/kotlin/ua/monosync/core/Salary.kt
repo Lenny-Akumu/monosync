@@ -6,6 +6,7 @@ import ua.monosync.core.ai.AiTx
 import ua.monosync.core.ai.SortBook
 import ua.monosync.core.sync.syncJson
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -80,14 +81,40 @@ data class Salary(val cur: Int, val main: PayPart, val advance: PayPart? = null,
     }
 
     /** The next payment after those that have come. A late one is waited for from day to day, if any has ever been noticed. Null when the money comes after every shift. */
-    fun next(paid: Collection<AiTx>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Payday? {
+    fun next(paid: Collection<AiTx>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), book: SortBook? = null): Payday? {
         if (rate?.paid == PaidBy.SHIFT) return null
         val done = paid.mapNotNullTo(HashSet()) { t -> (slot(t.day(zone), t.amount) ?: slot(t.day(zone)))?.id }
-        val s = slots(today.minusDays(35), today.plusDays(65)).sortedBy { it.start }.first { it.id !in done && it.end.plusDays(if (paid.isEmpty()) 0 else near) >= today }
+        val s = slots(today.minusDays(35), today.plusDays(65)).sortedBy { it.start }.first { it.id !in done && book?.payday(mark(it)) !in settled && it.end.plusDays(if (paid.isEmpty()) 0 else near) >= today }
         return Payday(maxOf(s.end, today.plusDays(1)), s.end < today, s.part.sums(currency), advance != null && s.part === parts[0])
     }
 
+    private fun mark(s: Slot) = "${s.start}" + if (advance != null && s.part === parts[0]) "a" else ""
+
+    /** A payday that has passed with no money like that; [paid] are the operations already taken for the salary. */
+    fun missed(paid: Collection<AiTx>, book: SortBook, now: LocalDateTime, zone: ZoneId = ZoneId.systemDefault()): Missed? {
+        val today = now.toLocalDate()
+        val shift = rate?.paid == PaidBy.SHIFT
+        val done = if (shift) paid.flatMapTo(HashSet()) { t -> t.day(zone).let { listOf(it, it.minusDays(1)) } }
+        else paid.mapNotNullTo(HashSet<Any>()) { t -> (slot(t.day(zone), t.amount) ?: slot(t.day(zone)))?.id }
+        val all = if (shift) (0L..2L).map { today.minusDays(it) }.filter { it.dayOfWeek.value in rate!!.work }.map { Slot(it, it, parts[0]) } else slots(today.minusDays(ASK_DAYS), today)
+        // The money may still come during the day itself.
+        val s = all.filter { it.end < today && it.end >= today.minusDays(ASK_DAYS) || it.end == today && now.hour >= 19 }.maxByOrNull { it.end } ?: return null
+        if ((if (shift) s.start else s.id) in done) return null
+        val said = book.payday(mark(s))
+        if (said in settled || said?.toLongOrNull()?.let { today.toEpochDay() < it } == true) return null
+        return Missed(mark(s), s.start, s.end, s.part, currency, advance != null && s.part === parts[0])
+    }
+
     companion object {
+        /** How long after a payday it is still asked about. */
+        const val ASK_DAYS = 7L
+        private val settled = setOf("yes", "no")
+
+        /** Incomes that could be the missing salary, the most alike first. */
+        fun like(m: Missed, txs: List<AiTx>, pays: Set<String>, book: SortBook, zone: ZoneId = ZoneId.systemDefault()): List<AiTx> =
+            txs.filter { it.isIn && it.id !in pays && it.day(zone) >= m.start.minusDays(5) && book.paySaid(it.key) != false }
+                .sortedWith(compareBy({ it.currency != m.currency }, { if (it.amount in m.part.from..m.part.to) 0 else minOf(kotlin.math.abs(it.amount - m.part.from), kotlin.math.abs(it.amount - m.part.to)) })).take(4)
+
         operator fun invoke(from: Long, to: Long, currency: Currency, days: Set<Int>) = Salary(currency.iso, PayPart(from, to, days))
 
         private val words = Regex("зарплат|заробітн|зарпл(?!\\p{L})|(?<!\\p{L})зп(?!\\p{L})|з/п|аванс|salary|payroll|(?<!\\p{L})wages?(?!\\p{L})|zarplat|zarobitn", RegexOption.IGNORE_CASE)
@@ -133,3 +160,13 @@ data class Salary(val cur: Int, val main: PayPart, val advance: PayPart? = null,
 }
 
 class Payday(val day: LocalDate, val late: Boolean, val sums: String, val advance: Boolean)
+
+/** The salary that was waited for on [start]..[end] and has not been seen. */
+class Missed(val id: String, val start: LocalDate, val end: LocalDate, val part: PayPart, val currency: Currency, val advance: Boolean) {
+    val sums get() = part.sums(currency)
+    /** What an operation made from the answer is called; the name makes it the salary. */
+    val name get() = if (advance) "Аванс" else "Зарплата"
+    /** When the money came: now, or on the payday if that was long ago. */
+    fun time(now: LocalDateTime, zone: ZoneId = ZoneId.systemDefault()): Long =
+        (if (ChronoUnit.DAYS.between(end, now.toLocalDate()) <= 3) now else end.atTime(12, 0)).atZone(zone).toInstant().toEpochMilli()
+}

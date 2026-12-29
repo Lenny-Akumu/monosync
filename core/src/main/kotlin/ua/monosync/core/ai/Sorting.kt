@@ -38,6 +38,13 @@ class SortBook(val map: Map<String, String> = emptyMap()) {
     }
     /** Where the user agreed to put everything from this shop. */
     fun agreed(shop: String, own: List<String>): String? = if (shop.isEmpty()) null else map["y|$shop"]?.let { c -> own.firstOrNull { low(it) == c } }
+    /** Pictures by the key of a name. */
+    val faces: Map<String, String> by lazy { map.entries.filter { it.key.startsWith(FACE) && it.value != PLAIN }.associate { it.key.removePrefix(FACE) to it.value } }
+    /** null brings the usual look back. */
+    fun face(name: String, icon: String?): SortBook {
+        val k = SubscriptionDetector.key(name)
+        return if (k.isEmpty()) this else with(mapOf(FACE + k to (icon ?: PLAIN)))
+    }
     fun with(more: Map<String, String>) = if (more.all { map[it.key] == it.value }) this else SortBook(map + more)
 
     private fun itemsKey(t: SortTx) = t.items.joinToString(" ") { SubscriptionDetector.key(it) }.take(60)
@@ -82,6 +89,10 @@ class SortBook(val map: Map<String, String> = emptyMap()) {
     fun salary(s: Salary?) = SortBook(map + (PAY to (s?.encode() ?: "off")))
     fun paySaid(payer: String): Boolean? = map["w|$payer"]?.let { it == "yes" }
     fun payGuess(payer: String): String? = map["v|$payer"]
+    /** What the user said about a payday: "yes", "no" or the day to ask again. */
+    fun payday(id: String): String? = map["q|$id"]
+    fun payday(id: String, came: Boolean) = SortBook(map + ("q|$id" to if (came) "yes" else "no"))
+    fun paydayLater(id: String, day: java.time.LocalDate) = SortBook(map + ("q|$id" to "${day.toEpochDay()}"))
     fun paySay(payer: String, yes: Boolean) = SortBook(map + ("w|$payer" to if (yes) "yes" else "no"))
 
     /** Asks the model who of [payers] pays the salary. */
@@ -130,6 +141,8 @@ class SortBook(val map: Map<String, String> = emptyMap()) {
     }
 
     companion object {
+        const val FACE = "f|"
+        private const val PLAIN = "|"
         private const val NONE = "-"
         private const val MAX = 120
         const val PAY = "pay|"

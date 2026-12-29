@@ -23,13 +23,15 @@ class Insights(val txs: List<AiTx>, val accounts: List<AiAccount>, val subs: Lis
     val salary: Salary? = book.salary
     /** Ids of the operations that are the salary. */
     val pays: Set<String> = Salary.find(txs, salary, book)
-    val payday: ua.monosync.core.Payday? = salary?.next(txs.filter { it.id in pays }, today)
+    val payday: ua.monosync.core.Payday? = salary?.next(txs.filter { it.id in pays }, today, book = book)
+    /** A payday that has passed with nothing like the salary, and what could be it. */
+    val missed: Pair<ua.monosync.core.Missed, List<AiTx>>? = salary?.missed(txs.filter { it.id in pays }, book, java.time.LocalDateTime.now())?.let { it to Salary.like(it, txs, pays, book) }
     /** Days left to the next salary. */
     val payIn: Long? = payday?.let { java.time.temporal.ChronoUnit.DAYS.between(today, it.day) }
     /** The salary of this month, for work that is paid after every shift. */
     val earned: Long? = salary?.takeIf { payday == null }?.let { txs.filter { it.id in pays && it.day(ZoneId.systemDefault()) >= today.withDayOfMonth(1) }.sumOf { t -> t.amount } }
     fun salariesFor(s: Salary): List<AiTx> = Salary.find(txs, s, book).let { ids -> txs.filter { it.id in ids }.sortedByDescending { it.time } }
-    val free: Map<Currency, Free> = accounts.map { it.currency }.distinct().mapNotNull { c -> Forecast.free(accounts, txs, subs, loans, c, today, salary = salary, pays = pays)?.let { c to it } }.toMap()
+    val free: Map<Currency, Free> = accounts.map { it.currency }.distinct().mapNotNull { c -> Forecast.free(accounts, txs, subs, loans, c, today, salary = salary, pays = pays, book = book)?.let { c to it } }.toMap()
     val dues: List<Due> = Forecast.dues(subs, loans, today, today.plusDays(7)).take(4)
     val odds: List<Odd> = Oddities.find(txs, System.currentTimeMillis())
 }

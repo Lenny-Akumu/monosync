@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Search
@@ -84,6 +86,7 @@ fun TransactionsScreen(
     var accountId by rememberSaveable { mutableStateOf<String?>(null) }
     var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var days by rememberSaveable { mutableStateOf<Pair<Long, Long>?>(null) }
+    var pickDays by rememberSaveable { mutableStateOf(false) }
     var pickAccount by rememberSaveable { mutableStateOf(false) }
     var pickCategory by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(ask) {
@@ -138,12 +141,16 @@ fun TransactionsScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         val chips = listOfNotNull<@Composable () -> Unit>(
-            days?.let { (a, b) -> {
+            {
                 FilterChip(
-                    selected = true, onClick = { days = null }, leadingIcon = { Icon(Icons.Rounded.Close, ua.monosync.i18n.tr("Очистити")) },
-                    label = { androidx.compose.material3.Text(period(java.time.LocalDate.ofEpochDay(a), java.time.LocalDate.ofEpochDay(b))) },
+                    selected = days != null, onClick = { pickDays = true }, leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null) },
+                    label = {
+                        val d = days
+                        if (d == null) Text("Дата") else androidx.compose.material3.Text(ua.monosync.common.periodName(java.time.LocalDate.ofEpochDay(d.first), java.time.LocalDate.ofEpochDay(d.second), ua.monosync.i18n.L10n.locale))
+                    },
+                    trailingIcon = if (days == null) null else ({ Icon(Icons.Rounded.Close, ua.monosync.i18n.tr("Очистити дату"), Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable { days = null }) }),
                 )
-            } },
+            },
             { FilterChip(selected = kind == null, onClick = { kind = null }, label = { Text("Усі") }) },
             { FilterChip(selected = kind == Kind.EXPENSE, onClick = { kind = Kind.EXPENSE }, label = { Text("Витрати") }) },
             { FilterChip(selected = kind == Kind.INCOME, onClick = { kind = Kind.INCOME }, label = { Text("Надходження") }) },
@@ -218,6 +225,7 @@ fun TransactionsScreen(
         }
     }
 
+    if (pickDays) PeriodDialog(days, transactions.minOfOrNull { it.time }?.let(::dayOf), onDismiss = { pickDays = false }) { days = it; pickDays = false }
     if (pickAccount) {
         SelectDialog(
             title = "Картка",
@@ -242,11 +250,6 @@ fun TransactionsScreen(
             onNone = { categoryId = null },
         )
     }
-}
-
-private fun period(from: java.time.LocalDate, to: java.time.LocalDate): String {
-    val f = java.time.format.DateTimeFormatter.ofPattern("d MMM", ua.monosync.i18n.L10n.locale)
-    return f.format(from) + " – " + f.format(to)
 }
 
 /** How much the search has found in all. */

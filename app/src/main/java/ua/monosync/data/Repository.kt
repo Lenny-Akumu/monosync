@@ -80,6 +80,7 @@ class Repository(
     val eb = EnableBankingApi({ ebAppId }, { secrets.ebKey.value })
     @Volatile var ebAppId: String? = null
     val sorter = Sorter(context, this)
+    val faces = FaceBox(context, sorter)
     private val lock = Mutex()
     private val fetchLock = Mutex()
     private val subsLock = Mutex()

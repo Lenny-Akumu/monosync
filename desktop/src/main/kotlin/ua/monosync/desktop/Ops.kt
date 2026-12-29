@@ -59,7 +59,9 @@ fun Avatar(icon: ImageVector, fill: Color, size: Dp, tint: Color = Color.White) 
 private fun TxAvatar(state: AppState, t: Tx, size: Dp) {
     val p = LocalPal.current
     val c = state.category(t)
-    if (t.isTransfer) Avatar(Icons.Rounded.SwapHoriz, p.panel2, size, p.ink)
+    val face = if (t.isTransfer) null else ua.monosync.common.faceOf(t.description, t.isOut, t.mcc)
+    if (face != null) ua.monosync.common.SubCircle(t.description, face, size, font = if (p.cash) Onest else null)
+    else if (t.isTransfer) Avatar(Icons.Rounded.SwapHoriz, p.panel2, size, p.ink)
     else if (t.isIn) Avatar(Icons.Rounded.CallReceived, Color(0xFF0B7A37), size)
     else Avatar(state.categoryIcon(c), categoryTint(c), size)
 }
@@ -198,13 +200,9 @@ private fun Filters(state: AppState) {
         val list = state.homeCards.map(state::cur).distinct().sortedBy { it.ordinal }
         if (state.accountFilter == null && list.size > 1) CurrencyPills(list, Currency.byIso(f.currency) ?: state.mainCur) { c -> state.ops = f.copy(currency = c.iso.takeIf { c != state.mainCur }) }
         f.category?.let { Chip(tr(it) + "  ✕", true) { state.ops = f.copy(category = null) } }
-        if (f.from != null && f.to != null) Chip(period(f.from, f.to) + "  ✕", true) { state.ops = f.copy(from = null, to = null, currency = null) }
+        Chip("Дата", false) { state.pickDays = true }
+        if (f.from != null && f.to != null) Chip(ua.monosync.common.periodName(f.from, f.to, I18n.locale) + "  ✕", true) { state.ops = f.copy(from = null, to = null, currency = null) }
     }
-}
-
-private fun period(a: LocalDate, b: LocalDate): String {
-    val f = { pat: String, d: LocalDate -> DateTimeFormatter.ofPattern(pat, I18n.locale).format(d) }
-    return if (a == b) f("d MMMM", a) else if (a.dayOfMonth == 1 && b == YearMonth.from(a).atEndOfMonth()) f("LLLL yyyy", a) else f("d MMM", a) + " – " + f("d MMM", b)
 }
 
 @Composable
@@ -297,6 +295,7 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
             // Both cards are drawn above when both are known.
             if (other == null) state.account(t.accountId)?.let { a -> add(Fact(if (t.amount > 0) "На картку" else "З картки", a.name, Icons.Rounded.ChevronRight) { state.drill(OpsFilter(kind = "transfer"), a.id) }) }
         } else add(Fact(if (t.tags.isEmpty()) "Категорія" else "Категорії", state.labels(t), if (picking) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore) { picking = !picking })
+        if (!t.isTransfer) add(Fact("Картинка", "Змінити", Icons.Rounded.ChevronRight) { state.facing = t.description })
         t.balance?.let { add(Fact("Залишок після", Money.format(it, cur))) }
         if (t.isOut) add(Fact("Тут за місяць", Money.format(same, cur), Icons.Rounded.ChevronRight) { state.drill(OpsFilter.month(YearMonth.from(state.day(t)), "out", currency = t.currency, query = t.description)) })
         if (t.opCurrency != null) add(Fact("Сума операції", t.opAmount?.let { Money.format(it, Currency.byIso(t.opCurrency), signed = true) } ?: Currency.byIso(t.opCurrency)?.code ?: "—"))

@@ -33,9 +33,13 @@ class MonoListenerService : NotificationListenerService() {
 
         val app = applicationContext.app
         app.scope.launch {
+            val face = n.getLargeIcon()
             val result = runCatching { app.repo.ingestNotification(sbn.key ?: sbn.id.toString(), sbn.postTime, title, body) }
                 .getOrElse { return@launch }
             if (result !is Repository.IngestResult.Recorded) return@launch
+            if (face != null && !result.tx.genericDescription && result.tx.kind != Kind.TRANSFER) runCatching {
+                face.loadDrawable(applicationContext)?.let { app.repo.faces.seen(result.tx.description, it) }
+            }
             // The record is saved; a failure in the follow-ups must not take the app down.
             runCatching {
                 if (result.newAccount) Notifier.newAccount(applicationContext, result.account)

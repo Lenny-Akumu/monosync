@@ -284,6 +284,25 @@ at "^Знайдено: 2" || { echo "SEARCH FAILED"; exit 1; }
 adb shell input tap $(at "^Очистити$"); sleep 1; adb shell input tap $(at "^Пошук за назвою"); sleep 1
 adb shell input text "$(adb shell date +%d.%m.%Y)"; sleep 2; adb shell input keyevent 4; sleep 1; shot search-day
 at "^Знайдено: " || { echo "DATE SEARCH FAILED"; exit 1; }
+adb shell input tap $(at "^Очистити$"); sleep 1; adb shell input keyevent 4; sleep 1
+adb shell am start -W -n $ACT --es open transactions; sleep 4
+for i in 1 2 3; do P=$(at "^Дата$") && break; Y=$(at "^Усі$" | cut -d' ' -f2); adb shell input swipe 280 ${Y:-200} 60 ${Y:-200} 300; sleep 1; done
+[ -n "$P" ] || { echo "PERIOD FILTER MISSING"; exit 1; }
+adb shell input tap $P; sleep 3; shot period
+adb shell input tap $(at "^Місяці$"); sleep 2; shot period-months
+at "^Січень$" || { echo "PERIOD MONTHS MISSING"; exit 1; }
+adb shell input tap $(at "^Цей місяць$"); sleep 1; adb shell input tap $(at "^Показати$"); sleep 2; shot period-done
+# Pulling the home page down, then a salary that has not come.
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 7
+adb shell input swipe 160 180 160 520 700; sleep 1; shot pull; sleep 4
+timeout 20 adb shell pidof $PKG || { echo "PULL CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez payday true; sleep 12; shot pay-ask
+at "^Чи прийшла зарплата?$" || at "Чи прийшла зарплата" || { echo "SALARY QUESTION MISSING"; exit 1; }
+adb shell dumpsys notification --noredact | grep -q "Чи прийшла зарплата" || { echo "SALARY NEWS MISSING"; exit 1; }
+at "^Цього разу не буде$" || { echo "SALARY BUTTONS OFF SCREEN"; exit 1; }
+adb shell input tap $(at "^Цього разу не буде$"); sleep 3; shot pay-skip
+at "Чи прийшла зарплата" && { echo "SALARY QUESTION STAYS"; exit 1; }
+echo "SALARY QUESTION OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 8
 adb shell input tap $(at "^Аналітика$"); sleep 4; shot year-banner
 case $(date +%m%d) in 121[5-9]|12[23]?|010?|011[0-5]) at "^Дивитись$" || { echo "YEAR BANNER MISSING"; exit 1; };; esac

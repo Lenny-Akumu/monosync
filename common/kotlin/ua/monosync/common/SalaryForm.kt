@@ -43,6 +43,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import ua.monosync.core.Currency
+import ua.monosync.core.Missed
 import ua.monosync.core.Money
 import ua.monosync.core.PaidBy
 import ua.monosync.core.PayPart
@@ -230,3 +231,51 @@ private fun Sum(value: String, hint: String, look: BoardLook, modifier: Modifier
             textStyle = look.text.copy(color = look.ink, fontSize = 17.sp), cursorBrush = SolidColor(look.accent), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         )
     }
+
+/** Where the money could go: an account or a new cash box. */
+class PayPlace(val id: String, val name: String, val currency: Currency)
+
+/** The payday has passed, but nothing like the salary has come: how was it paid? */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SalaryAsk(
+    m: Missed, alike: List<AiTx>, places: List<PayPlace>, look: BoardLook, modifier: Modifier = Modifier, title: @Composable (String) -> Unit,
+    onThis: (AiTx) -> Unit, onAdd: (PayPlace, Long) -> Unit, onLater: () -> Unit, onSkip: () -> Unit,
+) {
+    var place by remember(m.id) { mutableStateOf(places.first()) }
+    var sum by remember(m.id) { mutableStateOf(if (m.part.from == m.part.to) typed(m.part.to) else "") }
+    val zone = ZoneId.systemDefault()
+    Column(modifier) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            title(if (m.advance) "Чи прийшов аванс?" else "Чи прийшла зарплата?")
+            look.say("Чекали ${periodName(m.start, m.end, look.locale)}, ${m.sums}. Серед надходжень нічого схожого немає.", 14, look.sub, lines = 4)
+            if (alike.isNotEmpty()) {
+                look.say("Може, це одне з цих?", 15, weight = FontWeight.SemiBold)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(look.soft)) {
+                    alike.forEach { t ->
+                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onThis(t) }.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                            look.say(t.day(zone).format(day), 13, look.sub)
+                            look.say(t.description, 14, modifier = Modifier.weight(1f))
+                            look.num(Money.formatShort(t.amount, t.currency), 14, look.good)
+                        }
+                    }
+                }
+            }
+            look.say("Отримано інакше", 15, weight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                places.forEach { p -> look.button(look.tr(p.name) + " " + p.currency.symbol, p.id == place.id) { place = p } }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                look.say("Скільки отримано, ${place.currency.symbol}", 13, look.sub)
+                Sum(sum, "0", look, Modifier.fillMaxWidth()) { sum = it }
+            }
+            look.say("Сума запишеться як надходження «${look.tr(m.name)}».", 13, look.sub, lines = 2)
+        }
+        FlowRow(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val v = minor(sum)
+            look.button("Записати", v != null) { v?.let { onAdd(place, it) } }
+            look.button("Ще ні", false, onClick = onLater)
+            look.button("Цього разу не буде", false, onClick = onSkip)
+        }
+    }
+}

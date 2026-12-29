@@ -94,7 +94,9 @@ fun TxRow(state: AppState, t: Tx, selected: Boolean = false, onClick: () -> Unit
             .tap(onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(if (p.cash) 42.dp else 36.dp).clip(CircleShape).background(if (p.cash) avatarTint(t.description) else p.panel2), contentAlignment = Alignment.Center) {
+        val face = if (t.isTransfer) null else ua.monosync.common.faceOf(t.description, t.isOut, t.mcc)
+        if (face != null) ua.monosync.common.SubCircle(t.description, face, if (p.cash) 42.dp else 36.dp, font = if (p.cash) Onest else null)
+        else Box(Modifier.size(if (p.cash) 42.dp else 36.dp).clip(CircleShape).background(if (p.cash) avatarTint(t.description) else p.panel2), contentAlignment = Alignment.Center) {
             T(t.description.take(1).uppercase(), color = if (p.cash) Color.White else p.sub, size = if (p.cash) 17.sp else 14.sp, weight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f)) {
@@ -273,6 +275,60 @@ fun SubDialog(state: AppState, r: SubRow) {
                 Btn("Скасувати", close)
                 Btn("Це кредит/ОЧ", { close(); state.subToLoan(r) })
                 Btn("Це не підписка", { state.hideSub(r); close() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun Window(width: androidx.compose.ui.unit.Dp, close: () -> Unit, content: @Composable () -> Unit) {
+    val p = LocalPal.current
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { close() }, contentAlignment = Alignment.Center) {
+        Column(Modifier.padding(vertical = 16.dp).width(width).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(24.dp)) { content() }
+    }
+}
+
+@Composable
+fun SalaryAskDialog(state: AppState, m: ua.monosync.core.Missed, alike: List<ua.monosync.core.ai.AiTx>) {
+    val own = state.cards.filter { (it.isCash || it.isBank) && !it.hidden }.sortedWith(compareBy({ !it.isCash }, { it.currency != m.currency.iso })).map { ua.monosync.common.PayPlace(it.id, it.name, state.cur(it)) }
+    val cash = ua.monosync.core.CashBox.id(m.currency)
+    val places = if (own.any { it.id == cash }) own else listOf(ua.monosync.common.PayPlace(cash, "Готівка", m.currency)) + own
+    Window(480.dp, { state.payLater(m) }) {
+        ua.monosync.common.SalaryAsk(
+            m, alike, places, boardLook(), title = { T(it, size = 20.sp, weight = FontWeight.Bold) },
+            onThis = { state.payThis(m, it) }, onAdd = { p, v -> state.payAdd(m, p, v) }, onLater = { state.payLater(m) }, onSkip = { state.paySkip(m) },
+        )
+    }
+}
+
+@Composable
+fun DaysDialog(state: AppState) {
+    val close = { state.pickDays = false }
+    val f = state.ops
+    Window(480.dp, close) {
+        ua.monosync.common.PeriodPicker(
+            f.from, f.to, state.db.txs.minByOrNull { it.time }?.let(state::day) ?: java.time.LocalDate.now(), boardLook(),
+            title = { T("Період", size = 20.sp, weight = FontWeight.Bold) }, onClose = close,
+        ) { p -> state.ops = f.copy(from = p?.first, to = p?.second); close() }
+    }
+}
+
+/** A photo, logo or colour for everything with this name. */
+@Composable
+fun FaceDialog(state: AppState, name: String) {
+    val p = LocalPal.current
+    val now = ua.monosync.common.LocalFaces.current[ua.monosync.core.SubscriptionDetector.key(name)]
+    var icon by remember(name) { mutableStateOf(now) }
+    val close = { state.facing = null }
+    Window(520.dp, close) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            T("Картинка", size = 20.sp, weight = FontWeight.Bold)
+            T("Буде в усіх операціях «$name»", color = p.sub, maxLines = 2)
+            ua.monosync.common.SubIconPicker(name, icon, pickerInk(), onPhoto = { ownIcon(state) { icon = ua.monosync.core.SubIcon(picture = ua.monosync.core.SubIcon.PHOTO + it).text() } }) { icon = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Btn("Зберегти", { state.setFace(name, icon); close() }, primary = true)
+                Btn("Скасувати", close)
+                if (now != null) Btn("Повернути звичайну", { state.setFace(name, null); close() })
             }
         }
     }

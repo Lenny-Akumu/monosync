@@ -147,6 +147,19 @@ object Notifier {
         runCatching { NotificationManagerCompat.from(context).notify(("inbox" + id).hashCode(), n) }
     }
 
+    fun payday(context: Context, m: ua.monosync.core.Missed) {
+        if (!allowed(context)) return
+        val n = NotificationCompat.Builder(context, CH_ALERTS)
+            .setSmallIcon(R.drawable.ic_stat_mono)
+            .setContentTitle(ua.monosync.i18n.tr(if (m.advance) "Чи прийшов аванс?" else "Чи прийшла зарплата?"))
+            .setContentText(ua.monosync.i18n.tr("Серед надходжень її не видно. Натисни, щоб відповісти"))
+            .setAutoCancel(true)
+            .setContentIntent(open(context, null))
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(("payday" + m.id).hashCode(), n) }
+    }
+    fun dropPayday(context: Context, id: String) = NotificationManagerCompat.from(context).cancel(("payday$id").hashCode())
+
     fun cashIn(context: Context, tx: TransactionEntity) {
         if (!allowed(context)) return
         val n = NotificationCompat.Builder(context, CH_ALERTS)

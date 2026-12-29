@@ -96,3 +96,47 @@ class SalaryTest {
         assertNull(Salary.parse(Salary(980, PayPart(1, 1), rate = Rate(100_000, false)).encode()))
     }
 }
+
+class MissedPayTest {
+    private val zone = java.time.ZoneId.of("Europe/Kyiv")
+    private fun at(s: String) = java.time.LocalDateTime.parse(s)
+    private fun tx(day: String, sum: Long, name: String, id: String = day + name) = ua.monosync.core.ai.AiTx(at(day + "T12:00").atZone(zone).toInstant().toEpochMilli(), sum, Currency.UAH, name, null, null, null, id = id)
+    private val book = ua.monosync.core.ai.SortBook()
+    private val plan = Salary(980, PayPart(2_000_000, 2_500_000, setOf(5, 6, 7)), PayPart(500_000, 700_000, setOf(20)))
+
+    @org.junit.Test fun asksAfterThePayday() {
+        fun ask(now: String, paid: List<ua.monosync.core.ai.AiTx> = emptyList(), b: ua.monosync.core.ai.SortBook = book) = plan.missed(paid, b, at(now), zone)
+        org.junit.Assert.assertNull(ask("2026-05-07T12:00"))
+        val m = ask("2026-05-07T20:00")!!
+        org.junit.Assert.assertEquals("2026-05-05", m.id); org.junit.Assert.assertFalse(m.advance)
+        org.junit.Assert.assertNotNull(ask("2026-05-14T10:00")); org.junit.Assert.assertNull(ask("2026-05-15T10:00"))
+        org.junit.Assert.assertTrue(ask("2026-05-21T10:00")!!.advance)
+        org.junit.Assert.assertNull(ask("2026-05-08T10:00", listOf(tx("2026-05-06", 2_200_000, "ТОВ"))))
+        org.junit.Assert.assertNull(ask("2026-05-08T10:00", b = book.payday(m.id, false)))
+        val later = book.paydayLater(m.id, java.time.LocalDate.parse("2026-05-09"))
+        org.junit.Assert.assertNull(ask("2026-05-08T10:00", b = later)); org.junit.Assert.assertNotNull(ask("2026-05-09T10:00", b = later))
+        // An answered payday is not waited for any more.
+        org.junit.Assert.assertEquals("2026-05-20", plan.next(emptyList(), java.time.LocalDate.parse("2026-05-06"), zone, book.payday(m.id, true))!!.day.toString())
+    }
+
+    @org.junit.Test fun offersAlikeIncomes() {
+        val m = plan.missed(emptyList(), book, at("2026-05-08T10:00"), zone)!!
+        val all = listOf(tx("2026-05-06", 1_500_000, "Хтось"), tx("2026-05-07", 10_000, "Друг"), tx("2026-04-20", 2_200_000, "Склад"), tx("2026-05-06", -5_000, "АТБ"))
+        org.junit.Assert.assertEquals(listOf("Хтось", "Друг"), Salary.like(m, all, emptySet(), book, zone).map { it.description })
+    }
+
+    @org.junit.Test fun cashAnswerCounts() {
+        val m = plan.missed(emptyList(), book, at("2026-05-08T10:00"), zone)!!
+        val t = ua.monosync.core.ai.AiTx(m.time(at("2026-05-08T10:00"), zone), 2_100_000, Currency.UAH, m.name, null, null, null, id = "c")
+        org.junit.Assert.assertEquals(setOf("c"), Salary.find(listOf(t), plan, book, zone))
+        org.junit.Assert.assertNull(plan.missed(listOf(t), book, at("2026-05-08T10:00"), zone))
+    }
+
+    @org.junit.Test fun asksAboutShifts() {
+        val s = Salary(980, PayPart(100_000, 100_000), rate = Rate(100_000, false, paid = PaidBy.SHIFT))
+        // Monday, then Sunday after a worked Friday.
+        org.junit.Assert.assertNull(s.missed(emptyList(), book.payday("2026-05-08", true), at("2026-05-10T10:00"), zone))
+        org.junit.Assert.assertEquals("2026-05-11", s.missed(emptyList(), book, at("2026-05-11T20:00"), zone)!!.id)
+        org.junit.Assert.assertNull(s.missed(listOf(tx("2026-05-11", 100_000, "Х")), book, at("2026-05-11T20:00"), zone))
+    }
+}

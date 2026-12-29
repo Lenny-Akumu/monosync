@@ -113,7 +113,7 @@ internal class WidgetPlans(
     private suspend fun free(): WidgetData {
         val f = ua.monosync.ai.RoomFinance(repo)
         val cur = base
-        val v = ua.monosync.core.Forecast.free(f.accounts(), f.transactions(start(today.minusDays(400)), Long.MAX_VALUE), f.subscriptions(), f.loans(), cur, today, salary = f.salary(), pays = f.salaries(emptyList()))
+        val v = ua.monosync.core.Forecast.free(f.accounts(), f.transactions(start(today.minusDays(400)), Long.MAX_VALUE), f.subscriptions(), f.loans(), cur, today, salary = f.salary(), pays = f.salaries(emptyList()), book = repo.sorter.book.value)
             ?: return WidgetData("Можна витратити", "—", empty = "Ще замало даних")
         fun sum(x: Long) = Money.formatShort(x, cur)
         return WidgetData(
@@ -130,7 +130,7 @@ internal class WidgetPlans(
         val incomes = repo.db.transactions().range(start(today.minusDays(100)), Long.MAX_VALUE)
             .filter { it.kind == Kind.INCOME && it.cur == base && onCards(it) }
         val f = ua.monosync.ai.RoomFinance(repo)
-        val plan = f.salary()?.takeIf { own == null && it.currency == base }?.let { s -> f.salaries(emptyList()).let { ids -> s.next(f.transactions(start(today.minusDays(100)), Long.MAX_VALUE).filter { it.id in ids }, today) } }
+        val plan = f.salary()?.takeIf { own == null && it.currency == base }?.let { s -> f.salaries(emptyList()).let { ids -> s.next(f.transactions(start(today.minusDays(100)), Long.MAX_VALUE).filter { it.id in ids }, today, book = repo.sorter.book.value) } }
         val at = if (plan != null) null else own?.toInt()?.takeIf { it in 1..31 } ?: Planner.payday(incomes.map { day(it) to it.amount })
             ?: return WidgetData(label, "—", empty = "Вкажи день зарплати в налаштуваннях віджета")
         val next = plan?.day ?: Planner.nextPayday(at!!, today)
