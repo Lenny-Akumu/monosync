@@ -142,7 +142,7 @@ class WidgetsActivity : Activity() {
 
     private companion object {
         val own = mapOf(
-            "DAY_LIMIT" to "DayLimitWidget", "PAYDAY" to "PaydayWidget", "WEEK" to "WeekWidget", "HEAT" to "HeatWidget", "CARD" to "CardWidget",
+            "DAY_LIMIT" to "DayLimitWidget", "PAYDAY" to "PaydayWidget", "FREE" to "FreeWidget", "WEEK" to "WeekWidget", "HEAT" to "HeatWidget", "CARD" to "CardWidget",
             "JAR" to "JarWidget", "RATES" to "RatesWidget", "COMPARE" to "CompareWidget", "ACTIONS" to "ActionsWidget", "TIP" to "TipWidget", "BUDGETS" to "BudgetsWidget",
         )
     }

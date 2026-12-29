@@ -85,9 +85,57 @@ class DemoActivity : Activity() {
                 ),
             )
             repo.db.subscriptions().insert(SubscriptionEntity(key = "netflix", name = "Netflix", amount = 29_900, currency = 980, accountId = "a", period = "MONTHLY", lastCharge = now, nextCharge = now + 20 * 86_400_000L, manual = true))
+            if (intent.getBooleanExtra("insights", false)) insights(repo, now)
+            if (intent.getBooleanExtra("files", false)) files()
+            if (intent.getBooleanExtra("news", false)) {
+                ua.monosync.sync.tellOdd(repo)
+                androidx.work.WorkManager.getInstance(this@DemoActivity).enqueue(
+                    androidx.work.OneTimeWorkRequestBuilder<ua.monosync.sync.WeekWorker>().setInputData(androidx.work.workDataOf("from" to "${ua.monosync.core.Week.start(java.time.LocalDate.now())}")).build(),
+                )
+            }
             if (intent.getBooleanExtra("pc", false)) runCatching { FakePc.check(application as MonoSyncApp) }.onFailure { android.util.Log.e("monosync", "PC-SYNC FAILED", it) }
         }
         startActivity(Intent(this, MainActivity::class.java))
         finish()
     }
+
+    /** Four months of a usual life with one purchase charged twice. */
+    private suspend fun insights(repo: ua.monosync.data.Repository, now: Long) {
+        if (repo.db.transactions().byMonoId("y0") != null) return
+        val cats = repo.db.categories().all().map { it.id }
+        val shops = listOf(Triple("АТБ", 38_000L, 5411), Triple("Aroma Kava", 8_500L, 5814), Triple("WOG", 120_000L, 5541), Triple("Puzata Hata", 24_000L, 5812), Triple("Нова пошта", 9_000L, 4215))
+        var n = 0
+        suspend fun add(name: String, sum: Long, mcc: Int, time: Long, to: String? = null) = repo.db.transactions().insert(
+            TransactionEntity(
+                monoId = "y${n++}", accountId = "a", time = time, amount = sum, currency = 980, description = name, mcc = mcc, transferAccountId = to,
+                categoryId = if (sum > 0 || to != null || cats.isEmpty()) null else cats[mcc % cats.size],
+                kind = if (to != null) Kind.TRANSFER else if (sum > 0) Kind.INCOME else Kind.EXPENSE, source = Source.API, syncState = SyncState.SKIPPED,
+            ),
+        )
+        for (d in 0 until 125) {
+            val t = now - d * 86_400_000L - 3_600_000L
+            val (name, sum, mcc) = shops[d % shops.size]
+            add(name, -sum - d * 31, mcc, t)
+            if (d % 30 == 12) add("Зарплата", 4_250_000, 0, t)
+            if (d % 30 == 20) add("Поповнення «Відпустка»", -300_000, 4829, t, "j")
+        }
+        add("Comfy", -249_900, 5732, now - 7_500_000L)
+        add("Comfy", -249_900, 5732, now - 7_440_000L)
+    }
+
+    private suspend fun files() = runCatching {
+        val app = application as MonoSyncApp
+        val f = java.io.File(cacheDir, "check.monosync")
+        val files = ua.monosync.data.Files(this)
+        files.save(android.net.Uri.fromFile(f))
+        val copy = files.open(android.net.Uri.fromFile(f))
+        val had = app.repo.db.transactions().range(0, Long.MAX_VALUE).size
+        val gone = app.repo.db.transactions().byMonoId("y3")
+        gone?.let { app.repo.deleteTransaction(it) }
+        files.restore(copy)
+        val now = app.repo.db.transactions().range(0, Long.MAX_VALUE).size
+        val today = java.time.LocalDate.now()
+        val out = listOf(false, true).map { pdf -> java.io.File(cacheDir, "check").let { o -> files.export(android.net.Uri.fromFile(o), today.minusMonths(3), today, pdf); o.length() } }
+        android.util.Log.i("monosync", "FILES copy ${f.length()} rows $had -> $now of ${copy.data.txs.size}, xlsx ${out[0]}, pdf ${out[1]}")
+    }.onFailure { android.util.Log.e("monosync", "FILES FAILED", it) }
 }

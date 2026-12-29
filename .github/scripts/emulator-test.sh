@@ -114,7 +114,7 @@ widgets() {
   # A picture that is too big or a broken layout shows the launcher's stub text.
   ! grep -q "Can.t load widget\|Problem loading widget\|Can.t show content" $OUT/widgets-$name.xml || { echo "WIDGET BROKEN: $name"; adb logcat -d | grep -i "glance\|appwidget" | tail -60; exit 1; }
 }
-SMALL="DAY_LIMIT:148x148,PAYDAY:148x148;JAR:148x148,RATES:148x148;ACTIONS:304x72;TIP:304x148"
+SMALL="FREE:148x148,SUBSCRIPTIONS:148x148;DAY_LIMIT:148x148,PAYDAY:148x148;JAR:148x148,RATES:148x148;ACTIONS:304x72;TIP:304x148"
 WIDE="WEEK:304x148;HEAT:304x148;COMPARE:304x148;BUDGETS:304x130"
 adb shell cmd uimode night no
 widgets small "--es rows '$SMALL'"
@@ -245,6 +245,45 @@ adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActi
 adb shell am start -W -n $ACT --es open loans; sleep 5; shot loans
 at "^Лишилось сплатити$" || { echo "LOANS PAGE MISSING"; adb logcat -b crash -d | tail -80; exit 1; }
 echo "LOANS OK"
+# Free money, charges, odd things, the week, the year, files.
+adb logcat -c
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez insights true --ez files true --ez news true; sleep 14; shot ahead-classic
+adb logcat -d -s monosync | grep "FILES"
+adb logcat -d -s monosync | grep -q "FILES copy" || { echo "FILES FAILED"; adb logcat -d | grep -A25 "FILES FAILED" | head -60; exit 1; }
+seek "Можна витратити" || { echo "FREE MONEY MISSING"; exit 1; }
+shot ahead-classic-more
+seek "^Найближчі списання$" || { echo "CHARGES MISSING"; exit 1; }
+at "Ноутбук|Ремонт" || { echo "LOANS NOT IN CHARGES"; exit 1; }
+adb shell dumpsys notification --noredact > $OUT/notes.txt
+grep -q "Схоже на подвійне списання" $OUT/notes.txt || { echo "ODD NEWS MISSING"; exit 1; }
+grep -q "Статистика за цей тиждень" $OUT/notes.txt || { echo "WEEK NEWS MISSING"; exit 1; }
+for look in "ahead-bento bento tiles" "ahead-glass glass tiles" "ahead-tiles premium tiles" "ahead-card premium card"; do
+  set -- $look
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true; sleep 9
+  seek "Можна витратити" || { echo "FREE MONEY MISSING: $1"; exit 1; }
+  shot $1
+done
+adb shell am start -W -n $ACT --es open week; sleep 4; shot week
+at "^Витрачено за тиждень$" || { echo "WEEK PAGE MISSING"; exit 1; }
+adb shell input swipe 160 500 160 200 400; sleep 2; shot week-more
+adb shell am start -W -n $ACT --es open export; sleep 4; shot export
+adb shell am start -W -n $ACT --es open backup; sleep 4; shot backup
+adb shell am start -W -n $ACT --es open subscriptions; sleep 4; shot subs-loans
+adb shell am start -W -n $ACT --es open transactions; sleep 4
+adb shell input tap $(at "^Пошук за назвою"); sleep 2; adb shell input text "2499"; sleep 2; adb shell input keyevent 4; sleep 1; shot search
+at "^Знайдено: 2" || { echo "SEARCH FAILED"; exit 1; }
+adb shell am start -W -n $ACT --es open year; sleep 3; shot year-1
+for i in 2 3 4 5 6 7 8 9 10 11 12; do adb shell input tap 260 300; sleep 2; shot year-$i; done
+adb shell input tap $(at "^Поділитись$"); sleep 5; shot year-share
+timeout 20 adb shell pidof $PKG || { echo "INSIGHTS CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+adb shell am force-stop $PKG
+# Sunday evening: the row about the week instead of the way to the chat.
+WAS=$(adb shell date +%m%d%H%M%Y.%S); SUN=$(date -d "last sunday" +%m%d2000%Y.00)
+adb shell settings put global auto_time 0; adb shell date $SUN; adb shell am start -W -n $ACT; sleep 8
+seek "^Статистика за цей тиждень$"; R=$?; shot sunday
+adb shell date $WAS; adb shell settings put global auto_time 1
+[ $R = 0 ] || { echo "SUNDAY ROW MISSING"; exit 1; }
+echo "INSIGHTS OK"
 for look in classic bento glass; do
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $look --es cash tiles --ez token true; sleep 9
   for page in accounts jars subscriptions; do adb shell am start -W -n $ACT --es open $page; sleep 4; shot $look-$page; done

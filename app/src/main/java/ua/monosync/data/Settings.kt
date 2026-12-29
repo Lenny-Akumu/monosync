@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -114,6 +115,12 @@ data class AppSettings(
     val cardLean: Boolean = true,
     val snow: Boolean = true,
     val winterIcon: Boolean = false,
+    /** Odd things the user has closed. */
+    val calm: Set<String> = emptySet(),
+    /** AI summaries: the first day of the week and the language to the text. */
+    val weekNotes: Map<String, String> = emptyMap(),
+    val weekNews: Boolean = true,
+    val oddNews: Boolean = true,
 ) {
     /** The currency of category limits that are shared with Notion. */
     val budgetCur: Currency get() = Currency.byCode(notionConfig?.currency) ?: Currency.UAH
@@ -132,6 +139,10 @@ class Settings(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private object K {
+        val calm = stringSetPreferencesKey("calm")
+        val weekNotes = stringPreferencesKey("week_notes")
+        val weekNews = booleanPreferencesKey("week_news")
+        val oddNews = booleanPreferencesKey("odd_news")
         val notionEnabled = booleanPreferencesKey("notion_enabled")
         val notionConfig = stringPreferencesKey("notion_config")
         val notionAccounts = stringPreferencesKey("notion_accounts")
@@ -216,7 +227,20 @@ class Settings(private val context: Context) {
         cardLean = p[K.cardLean] ?: true,
         snow = p[K.snow] ?: true,
         winterIcon = p[K.winterIcon] ?: false,
+        calm = p[K.calm].orEmpty(),
+        weekNotes = notes(p),
+        weekNews = p[K.weekNews] ?: true,
+        oddNews = p[K.oddNews] ?: true,
     )
+
+    private fun notes(p: Preferences): Map<String, String> = p[K.weekNotes]?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
+
+    suspend fun setCalm(key: String) = context.dataStore.edit { p -> p[K.calm] = (p[K.calm].orEmpty() - key).toList().takeLast(199).toSet() + key }
+    suspend fun setWeekNote(key: String, text: String) = context.dataStore.edit { p ->
+        p[K.weekNotes] = json.encodeToString((notes(p) + (key to text)).entries.sortedBy { it.key }.takeLast(12).associate { it.key to it.value })
+    }
+    suspend fun setWeekNews(v: Boolean) = context.dataStore.edit { it[K.weekNews] = v }
+    suspend fun setOddNews(v: Boolean) = context.dataStore.edit { it[K.oddNews] = v }
 
     suspend fun setNotionEnabled(v: Boolean) = context.dataStore.edit {
         it[K.notionEnabled] = v

@@ -277,8 +277,8 @@ fun HomeScreen(
     if (look.glass) {
         GlassHome(
             settings, visible, jars, unconfirmed, categories, spent, earned, mainCurrency, recent, recentByDay, accById, catById,
-            pendingCount, unread, subscriptions, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
-            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onRestore, onSeeAll, onOpenSubscriptions, onOpenInbox,
+            pendingCount, unread, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
+            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onRestore, onSeeAll, onOpenInbox, onAskAi,
         )
         if (reorder) ReorderDialog(visible, jars, onSave = onReorder, onDismiss = { reorder = false })
         return
@@ -394,15 +394,10 @@ fun HomeScreen(
                 }
             }
 
-            if (onAskAi != null) item(key = "ai") { AskAi(Modifier.padding(top = 10.dp), onAskAi) }
+            item(key = "ai") { HomeRows(Modifier.padding(top = 10.dp), onAskAi) }
 
             item(key = "extras") {
-                Spacer(Modifier.height(10.dp))
-                val soon = subscriptions.filter { it.nextCharge > System.currentTimeMillis() - 5 * 24 * 3600_000L && it.nextCharge < System.currentTimeMillis() + 7 * 24 * 3600_000L }.take(3)
-                if (soon.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    UpcomingCard(soon, onOpenSubscriptions)
-                }
+                HomeAhead(mainCurrency, Modifier.padding(top = 10.dp))
             }
 
         }
@@ -760,36 +755,6 @@ private fun OrderList(order: MutableList<AccountEntity>) {
 }
 
 @Composable
-internal fun UpcomingCard(subs: List<SubscriptionEntity>, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Subscriptions, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Text("Найближчі списання", style = MaterialTheme.typography.titleSmall)
-            }
-            subs.forEach { s ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(s.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(dueText(s), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(
-                        Money.format(s.amount, Currency.byIso(s.currency)),
-                        style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum")),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun NotionStatus(settings: AppSettings, pending: Int, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val money = LocalMoneyColors.current
@@ -1088,7 +1053,6 @@ private fun GlassHome(
     catById: Map<String, CategoryEntity>,
     pendingCount: Int,
     unread: Int,
-    subscriptions: List<SubscriptionEntity>,
     listenerEnabled: Boolean,
     monoConnected: Boolean,
     monoRunning: Boolean,
@@ -1103,8 +1067,8 @@ private fun GlassHome(
     onOpenMono: () -> Unit,
     onRestore: (() -> Unit)?,
     onSeeAll: () -> Unit,
-    onOpenSubscriptions: () -> Unit,
     onOpenInbox: () -> Unit,
+    onAskAi: (() -> Unit)?,
 ) {
     val scheme = MaterialTheme.colorScheme
     val list = rememberLazyListState()
@@ -1217,10 +1181,8 @@ private fun GlassHome(
             if (jars.isNotEmpty()) item(key = "jars") {
                 Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { JarsDropdown(jars, actions) }
             }
-            item(key = "soon") {
-                val soon = subscriptions.filter { it.nextCharge > System.currentTimeMillis() - 5 * 24 * 3600_000L && it.nextCharge < System.currentTimeMillis() + 7 * 24 * 3600_000L }.take(3)
-                if (soon.isNotEmpty()) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { UpcomingCard(soon, onOpenSubscriptions) }
-            }
+            item(key = "ai") { HomeRows(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), onAskAi) }
+            item(key = "soon") { HomeAhead(mainCurrency, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) }
 
         }
         val ops: LazyListScope.() -> Unit = {

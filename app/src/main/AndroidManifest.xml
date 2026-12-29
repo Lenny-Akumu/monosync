@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -19,6 +20,53 @@
 
     <queries>
         <package android:name="com.ftband.mono" />
+        <package android:name="com.adobe.lrmobile" />
+        <package android:name="com.adobe.psmobile" />
+        <package android:name="com.adobe.reader" />
+        <package android:name="com.amazon.avod.thirdpartyclient" />
+        <package android:name="com.anthropic.claude" />
+        <package android:name="com.apple.android.music" />
+        <package android:name="com.aspiro.tidal" />
+        <package android:name="com.audible.application" />
+        <package android:name="com.badoo.mobile" />
+        <package android:name="com.bumble.app" />
+        <package android:name="com.canva.editor" />
+        <package android:name="com.discord" />
+        <package android:name="com.disney.disneyplus" />
+        <package android:name="com.dropbox.android" />
+        <package android:name="com.duolingo" />
+        <package android:name="com.figma.mirror" />
+        <package android:name="com.getsomeheadspace.android" />
+        <package android:name="com.glovo" />
+        <package android:name="com.google.android.apps.subscriptions.red" />
+        <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.hbo.hbonow" />
+        <package android:name="com.kyivstar.tv.mobile" />
+        <package android:name="com.linkedin.android" />
+        <package android:name="com.megogo.application" />
+        <package android:name="com.microsoft.office.officehubrow" />
+        <package android:name="com.netflix.mediaclient" />
+        <package android:name="com.nordvpn.android" />
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.patreon.android" />
+        <package android:name="com.soundcloud.android" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.strava" />
+        <package android:name="com.surfshark.vpnclient.android" />
+        <package android:name="com.tinder" />
+        <package android:name="com.wbd.stream" />
+        <package android:name="deezer.android.app" />
+        <package android:name="ee.mtakso.client" />
+        <package android:name="grit.storytel.app" />
+        <package android:name="notion.id" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.telegram.messenger.web" />
+        <package android:name="org.thunderdog.challegram" />
+        <package android:name="tv.sweet.player" />
+        <package android:name="tv.twitch.android.app" />
+        <package android:name="ua.com.uklontaxi" />
+        <package android:name="ua.yakaboo" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -142,6 +190,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_day" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.FreeWidget"
+            android:exported="false"
+            android:label="@string/widget_free">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_free" />
         </receiver>
 
         <receiver

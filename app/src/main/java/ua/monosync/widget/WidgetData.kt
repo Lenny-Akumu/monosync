@@ -3,7 +3,9 @@ package ua.monosync.widget
 import ua.monosync.data.db.limit
 import ua.monosync.data.db.limitSum
 import kotlinx.coroutines.flow.first
+import ua.monosync.ai.RoomFinance
 import ua.monosync.core.Currency
+import ua.monosync.core.Forecast
 import ua.monosync.core.Money
 import ua.monosync.core.Plural
 import ua.monosync.data.Repository
@@ -21,6 +23,7 @@ import java.time.temporal.ChronoUnit
 
 enum class WidgetMode(val title: String, val hint: String, val usesAccount: Boolean = false, val allowsAll: Boolean = false) {
     DAY_LIMIT("Можна сьогодні", "Скільки ще можна витратити, щоб вкластись у бюджет"),
+    FREE("Можна витратити", "Вільні гроші до зарплати, після підписок, кредитів і звичних витрат", usesAccount = true),
     PAYDAY("До зарплати", "Скільки днів лишилось і по скільки на день", usesAccount = true, allowsAll = true),
     WEEK("Тиждень", "Стовпчики витрат по днях", usesAccount = true, allowsAll = true),
     HEAT("Календар витрат", "Що яскравіший день, то більше витрат", usesAccount = true, allowsAll = true),
@@ -38,7 +41,7 @@ enum class WidgetMode(val title: String, val hint: String, val usesAccount: Bool
     RECENT("Останні операції", "Стрічка свіжих записів", usesAccount = true, allowsAll = true),
     CATEGORIES("Топ категорій", "Куди йдуть гроші цього місяця"),
     JARS("Банки", "Накопичення і прогрес до цілі"),
-    SUBSCRIPTIONS("Найближчі списання", "Підписки, що скоро спишуться");
+    SUBSCRIPTIONS("Найближчі списання", "Підписки й кредити, що скоро спишуться");
 
     /** Modes that need the user's cards. */
     val needsCards get() = this !in setOf(SUBSCRIPTIONS, JARS, JAR, RATES, ACTIONS, TIP)
@@ -238,19 +241,16 @@ object WidgetLoader {
             }
 
             WidgetMode.SUBSCRIPTIONS -> {
-                val subs = repo.db.subscriptions().observeActive().first().filter { it.nextCharge > 0 }
-                val next = subs.firstOrNull()
+                val f = RoomFinance(repo)
+                val dues = Forecast.dues(f.subscriptions(), f.loans(), today, today.plusDays(45))
+                val next = dues.firstOrNull()
                 WidgetData(
                     label = "Найближче списання",
                     headline = next?.name ?: "—",
-                    short = next?.let { daysLeft(it.nextCharge, zone, today) } ?: "—",
-                    caption = next?.let {
-                        "${daysLeft(it.nextCharge, zone, today)} · ${Money.formatShort(it.amount, Currency.byIso(it.currency))}"
-                    },
-                    rows = subs.drop(1).map {
-                        WidgetRow(it.name, Money.formatShort(it.amount, Currency.byIso(it.currency)), sub = daysLeft(it.nextCharge, zone, today))
-                    },
-                    empty = if (subs.isEmpty()) "Підписок не знайдено" else null,
+                    short = next?.let { daysLeft(it.day, today) } ?: "—",
+                    caption = next?.let { "${daysLeft(it.day, today)} · ${Money.formatShort(it.sum, it.currency)}" },
+                    rows = dues.drop(1).map { WidgetRow(it.name, Money.formatShort(it.sum, it.currency), sub = daysLeft(it.day, today)) },
+                    empty = if (dues.isEmpty()) "Найближчим часом списань немає" else null,
                 )
             }
 
@@ -278,8 +278,8 @@ object WidgetLoader {
         }
     }
 
-    private fun daysLeft(at: Long, zone: ZoneId, today: LocalDate): String {
-        val d = ChronoUnit.DAYS.between(today, Instant.ofEpochMilli(at).atZone(zone).toLocalDate())
+    internal fun daysLeft(day: LocalDate, today: LocalDate): String {
+        val d = ChronoUnit.DAYS.between(today, day)
         return when {
             d < 0 -> "Мало списатись"
             d == 0L -> "Сьогодні"

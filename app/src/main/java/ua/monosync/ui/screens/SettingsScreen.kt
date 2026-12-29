@@ -52,6 +52,10 @@ import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PieChart
@@ -116,6 +120,10 @@ fun SettingsScreen(
     driveStatus: PcStatus = PcStatus(),
     onDrive: () -> Unit = {},
     onAskReceipt: (Boolean) -> Unit = {},
+    onBackup: () -> Unit = {},
+    onExport: () -> Unit = {},
+    onWeekNews: (Boolean) -> Unit = {},
+    onOddNews: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val chevron: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }
@@ -183,6 +191,8 @@ fun SettingsScreen(
                     trailing = if (drive == null) chevron else mark(driveStatus.error == null), onClick = onDrive, tint = Tint.Sync,
                 )
             },
+            { SettingRow(Icons.Rounded.Save, "Резервна копія", "Усі дані одним файлом: зберегти або відновити", trailing = chevron, onClick = onBackup, tint = Tint.Sync) },
+            { SettingRow(Icons.Rounded.FileDownload, "Експорт операцій", "Excel або PDF за будь-який період", trailing = chevron, onClick = onExport, tint = Tint.Sync) },
             { SettingRow(Icons.Rounded.Computer, "Синхронізація з ПК", pcName ?: "Спільні дані з monosync на комп'ютері", trailing = chevron, onClick = onPc, tint = Tint.Sync) },
             {
                 SettingRow(
@@ -232,6 +242,18 @@ fun SettingsScreen(
                     Icons.Rounded.TaskAlt, "Підтверджувати записи", "Тихе сповіщення після кожної записаної операції",
                     trailing = { Switch(checked = settings.notifyOnRecord, onCheckedChange = onNotifyOnRecord) },
                     onClick = { onNotifyOnRecord(!settings.notifyOnRecord) }, tint = Tint.Alerts,
+                )
+            },
+            {
+                SettingRow(
+                    Icons.Rounded.BarChart, "Підсумок тижня", "Коротке сповіщення щонеділі ввечері",
+                    trailing = { Switch(checked = settings.weekNews, onCheckedChange = onWeekNews) }, onClick = { onWeekNews(!settings.weekNews) }, tint = Tint.Alerts,
+                )
+            },
+            {
+                SettingRow(
+                    Icons.Rounded.Visibility, "Попереджати про дивне", "Подвійне списання або стрибок витрат у категорії",
+                    trailing = { Switch(checked = settings.oddNews, onCheckedChange = onOddNews) }, onClick = { onOddNews(!settings.oddNews) }, tint = Tint.Alerts,
                 )
             },
             battery.takeIf { ignoring },

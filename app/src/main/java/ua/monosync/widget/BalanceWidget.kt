@@ -268,6 +268,7 @@ open class BalanceWidgetReceiver : GlanceAppWidgetReceiver() {
 
 // One entry in the launcher's widget list for each ready content.
 class DayLimitWidget : BalanceWidgetReceiver()
+class FreeWidget : BalanceWidgetReceiver()
 class PaydayWidget : BalanceWidgetReceiver()
 class WeekWidget : BalanceWidgetReceiver()
 class HeatWidget : BalanceWidgetReceiver()
@@ -281,6 +282,7 @@ class BudgetsWidget : BalanceWidgetReceiver()
 
 private val presets = mapOf(
     DayLimitWidget::class.java.name to WidgetMode.DAY_LIMIT,
+    FreeWidget::class.java.name to WidgetMode.FREE,
     PaydayWidget::class.java.name to WidgetMode.PAYDAY,
     WeekWidget::class.java.name to WidgetMode.WEEK,
     HeatWidget::class.java.name to WidgetMode.HEAT,

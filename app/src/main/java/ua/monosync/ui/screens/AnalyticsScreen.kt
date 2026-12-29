@@ -232,7 +232,10 @@ fun AnalyticsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (p) {
-                    0 -> Board(stats, months, wide, onMonth, { pane = it }) { onBudgets(currency, false) }
+                    0 -> {
+                        Board(stats, months, wide, onMonth, { pane = it }) { onBudgets(currency, false) }
+                        MoreInsights()
+                    }
                     1 -> BudgetPane(stats) { fill -> onBudgets(currency, fill) }
                     2 -> Dynamics(stats)
                     3 -> Compare(stats)

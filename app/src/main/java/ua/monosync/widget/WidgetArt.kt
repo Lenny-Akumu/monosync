@@ -77,6 +77,7 @@ internal class WidgetPlans(
 
     suspend fun load(mode: WidgetMode, own: Long?): WidgetData = when (mode) {
         WidgetMode.DAY_LIMIT -> dayLimit(own)
+        WidgetMode.FREE -> free()
         WidgetMode.PAYDAY -> payday(own)
         WidgetMode.WEEK -> week()
         WidgetMode.HEAT -> heat()
@@ -105,6 +106,21 @@ internal class WidgetPlans(
             progress = d.used,
             rows = now.map { WidgetRow(it.description, Money.formatShort(it.amount, it.cur), names[it.categoryId]) },
             art = WidgetArt.Ring(d.used),
+        )
+    }
+
+    private suspend fun free(): WidgetData {
+        val f = ua.monosync.ai.RoomFinance(repo)
+        val cur = picked?.cur ?: Currency.UAH
+        val v = ua.monosync.core.Forecast.free(f.accounts(), f.transactions(start(today.minusDays(400)), Long.MAX_VALUE), f.subscriptions(), f.loans(), cur, today)
+            ?: return WidgetData("Можна витратити", "—", empty = "Ще замало даних")
+        fun sum(x: Long) = Money.formatShort(x, cur)
+        return WidgetData(
+            label = if (v.payday) "Можна витратити до зарплати" else "Можна витратити до кінця місяця",
+            headline = sum(v.left),
+            caption = if (v.left > 0) "${sum(v.perDay)} на день · до ${dayFmt.format(v.until)}" else "Списання більші за залишок",
+            progress = if (v.balance > 0) (v.left.toFloat() / v.balance).coerceIn(0f, 1f) else 0f,
+            rows = v.dues.map { WidgetRow(it.name, sum(it.sum), WidgetLoader.daysLeft(it.day, today)) } + listOfNotNull(WidgetRow("Звичні витрати", sum(v.usual)).takeIf { v.usual > 0 }),
         )
     }
 

@@ -207,6 +207,8 @@ class SubscriptionWorker(context: Context, params: WorkerParameters) : Coroutine
             repo.refreshSubscriptions()
             repo.dueReminders().forEach { (sub, days) -> Notifier.subscriptionDue(applicationContext, sub, days) }
             repo.remindLoans()
+            tellOdd(repo)
+            WeekWorker.plan(applicationContext)
             Result.success()
         }.getOrElse { Result.retry() }
     }
@@ -220,6 +222,7 @@ suspend fun afterNewCharges(context: Context) {
         repo.refreshSubscriptions()
         repo.dueReminders().forEach { (sub, days) -> Notifier.subscriptionDue(context, sub, days) }
         repo.remindLoans()
+        tellOdd(repo)
     }
 }
 

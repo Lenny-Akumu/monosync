@@ -60,6 +60,7 @@ class MonoSyncApp : Application(), coil.ImageLoaderFactory {
             runCatching { repo.refreshSubscriptions() }
             SyncScheduler.schedulePeriodic(this@MonoSyncApp)
             UpdateWorker.schedule(this@MonoSyncApp)
+            ua.monosync.sync.WeekWorker.plan(this@MonoSyncApp)
         }
     }
 }

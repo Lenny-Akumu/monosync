@@ -155,12 +155,24 @@ class InsightTest {
 
     @Test fun writesReports() {
         val r = Report(d("2026-06-01"), d("2026-12-29"), year() + tx(d("2026-12-01"), -77, "Чек <A&B> \"x\" 😀 ₴", "Продукти"), zone, { it }, Locale.forLanguageTag("uk-UA"))
-        val font = File(System.getProperty("fonts") ?: "/home/user/monosync/app/src/main/res/font")
+        val font = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "app/src/main/res/font") }.first { it.isDirectory }
         val dir = File(System.getProperty("java.io.tmpdir"), "monosync-report").apply { mkdirs() }
         File(dir, "r.xlsx").writeBytes(r.xlsx())
         val pdf = r.pdf(File(font, "onest_400.ttf").readBytes(), File(font, "onest_600.ttf").readBytes())
         File(dir, "r.pdf").writeBytes(pdf)
         assertTrue(pdf.size in 50_000..900_000)
         assertEquals(r.ops.size, r.ops.count { it.day(zone) >= d("2026-06-01") })
+    }
+
+    @Test fun findsUnusedServices() {
+        val day = 24 * 3600_000L
+        val now = 400 * day
+        assertEquals(listOf("com.netflix.mediaclient"), Services.of("NETFLIX.COM"))
+        assertTrue(Services.of("Сільпо").isEmpty())
+        assertTrue(Services.of("Claudette").isEmpty())
+        assertEquals(45, Services.idle(now - 45 * day, 0, now))
+        assertNull(Services.idle(now - 3 * day, 0, now))
+        assertNull(Services.idle(null, now - 5 * day, now))
+        assertEquals(60, Services.idle(null, now - 60 * day, now))
     }
 }

@@ -3,6 +3,8 @@
     <string name="widget_description">Balance, spending, transactions, jars or subscriptions, any size</string>
     <string name="widget_day">Can spend today</string>
     <string name="widget_day_about">How much you can still spend today</string>
+    <string name="widget_free">Free to spend</string>
+    <string name="widget_free_about">Money left until payday after charges and usual spending</string>
     <string name="widget_payday">Until payday</string>
     <string name="widget_payday_about">Days left and money per day</string>
     <string name="widget_week">Week</string>

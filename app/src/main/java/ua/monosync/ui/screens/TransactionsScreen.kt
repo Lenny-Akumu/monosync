@@ -69,6 +69,8 @@ fun TransactionsScreen(
     showSync: Boolean,
     contentPadding: PaddingValues,
     ask: ua.monosync.core.ai.AppAction? = null,
+    /** First and last day of the period to show, as epoch days. */
+    askDays: Pair<Long, Long>? = null,
     onAsked: () -> Unit = {},
     questions: List<ua.monosync.data.Sorter.Question> = emptyList(),
     onYes: (ua.monosync.data.Sorter.Question) -> Unit = {},
@@ -79,11 +81,12 @@ fun TransactionsScreen(
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
     var accountId by rememberSaveable { mutableStateOf<String?>(null) }
     var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var days by rememberSaveable { mutableStateOf<Pair<Long, Long>?>(null) }
     var pickAccount by rememberSaveable { mutableStateOf(false) }
     var pickCategory by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(ask) {
         if (ask == null) return@LaunchedEffect
-        query = ask.name.orEmpty(); kind = null
+        query = ask.name.orEmpty(); kind = if (ask.kind == "expense") Kind.EXPENSE else null; days = askDays
         accountId = ua.monosync.core.ai.AppAction.find(accounts, ask.account) { it.name }?.id
         categoryId = ua.monosync.core.ai.AppAction.find(categories, ask.category) { it.name }?.id
         onAsked()
@@ -91,16 +94,18 @@ fun TransactionsScreen(
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     val catById = remember(categories) { categories.associateBy { it.id } }
 
-    val filtered = remember(transactions, query, kind, accountId, categoryId) {
-        val q = query.trim().lowercase()
+    val filtered = remember(transactions, query, kind, accountId, categoryId, days, catById, accById) {
+        val find = ua.monosync.core.Finder(query)
         transactions.filter { tx ->
             (kind == null || tx.kind == kind) &&
                 (accountId == null || tx.accountId == accountId || tx.transferAccountId == accountId) &&
                 (categoryId == null || categoryId in tx.parts || categoryId in tx.tagIds) &&
-                (q.isEmpty() || tx.description.lowercase().contains(q) || (tx.comment?.lowercase()?.contains(q) ?: false) ||
-                    tx.bill?.items?.any { it.name.lowercase().contains(q) } == true ||
-                    tx.tagIds.any { catById[it]?.name?.lowercase()?.contains(q) == true } ||
-                    Money.format(tx.amount, null).contains(q))
+                (days?.let { dayOf(tx.time).toEpochDay() in it.first..it.second } ?: true) &&
+                (find.isEmpty || find.matches(tx.amount, sequence {
+                    yield(tx.description); yield(tx.comment); yield(accById[tx.accountId]?.name)
+                    yieldAll((tx.parts.keys + tx.tagIds).map { id -> catById[id]?.name })
+                    tx.bill?.items?.forEach { yield(it.name) }
+                }))
         }
     }
 
@@ -130,7 +135,13 @@ fun TransactionsScreen(
             ),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
-        val chips = listOf<@Composable () -> Unit>(
+        val chips = listOfNotNull<@Composable () -> Unit>(
+            days?.let { (a, b) -> {
+                FilterChip(
+                    selected = true, onClick = { days = null }, leadingIcon = { Icon(Icons.Rounded.Close, ua.monosync.i18n.tr("Очистити")) },
+                    label = { androidx.compose.material3.Text(period(java.time.LocalDate.ofEpochDay(a), java.time.LocalDate.ofEpochDay(b))) },
+                )
+            } },
             { FilterChip(selected = kind == null, onClick = { kind = null }, label = { Text("Усі") }) },
             { FilterChip(selected = kind == Kind.EXPENSE, onClick = { kind = Kind.EXPENSE }, label = { Text("Витрати") }) },
             { FilterChip(selected = kind == Kind.INCOME, onClick = { kind = Kind.INCOME }, label = { Text("Надходження") }) },
@@ -170,6 +181,7 @@ fun TransactionsScreen(
                     SortCard("${q.tx.description}: це «${ua.monosync.i18n.tr(q.category.name)}»?", if (q.more > 0) "І ще ${Plural.uk(q.more, "операція", "операції", "операцій")} цього магазину" else null, { onNo(q) }, { onYes(q) }, Modifier.animateItem().padding(top = 6.dp))
                 }
             }
+            if ((query.isNotBlank() || days != null) && filtered.isNotEmpty()) item(key = "found") { Found(filtered) }
             if (filtered.isEmpty()) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
@@ -225,5 +237,25 @@ fun TransactionsScreen(
             noneLabel = "Усі категорії",
             onNone = { categoryId = null },
         )
+    }
+}
+
+private fun period(from: java.time.LocalDate, to: java.time.LocalDate): String {
+    val f = java.time.format.DateTimeFormatter.ofPattern("d MMM", ua.monosync.i18n.L10n.locale)
+    return f.format(from) + " – " + f.format(to)
+}
+
+/** How much the search has found in all. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Found(list: List<TransactionEntity>) {
+    val sums = remember(list) { list.filter { it.kind != Kind.TRANSFER }.groupBy { it.cur }.entries.sortedByDescending { it.value.size }.take(3).map { (c, l) -> Triple(c, l.filter { it.amount < 0 }.sumOf { -it.amount }, l.filter { it.amount > 0 }.sumOf { it.amount }) } }
+    val style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum"))
+    FlowRow(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(ua.monosync.i18n.tr("Знайдено") + ": " + ua.monosync.i18n.tr(Plural.ops(list.size)), style = style)
+        sums.forEach { (c, out, got) ->
+            if (out > 0) Text("−" + Money.format(out, c), style = style)
+            if (got > 0) Text("+" + Money.format(got, c), style = style, color = ua.monosync.ui.theme.LocalMoneyColors.current.income)
+        }
     }
 }

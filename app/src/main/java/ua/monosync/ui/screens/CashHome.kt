@@ -95,7 +95,6 @@ import java.time.LocalDate
 import kotlin.math.abs
 
 private val bigNum = TextStyle(fontFamily = Onest, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.05).em)
-private const val DAY = 24 * 3600_000L
 
 @Composable
 internal fun CashHome(
@@ -221,17 +220,13 @@ internal fun CashHome(
             }
         }
 
-        if (onAskAi != null) item(key = "ai") {
-            AskAi(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp), onAskAi)
+        item(key = "ai") {
+            HomeRows(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp), onAskAi)
         }
         if (jarsOpen && jars.isNotEmpty()) item(key = "jars") {
             Box(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp).animateItem()) { JarsDropdown(jars, actions, unfolded = true) }
         }
-        val now = System.currentTimeMillis()
-        val soon = subscriptions.filter { it.nextCharge > now - 5 * DAY && it.nextCharge < now + 7 * DAY }.take(3)
-        if (soon.isNotEmpty()) item(key = "soon") {
-            Box(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp)) { UpcomingCard(soon, onOpenSubscriptions) }
-        }
+        item(key = "soon") { HomeAhead(mainCurrency, Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp)) }
 
     }
     val ops: LazyListScope.() -> Unit = {

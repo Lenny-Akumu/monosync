@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -35,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,6 +113,15 @@ fun SubscriptionsScreen(
         subscriptions.flatMap { s -> Period.byName(s.period).days(s.lastCharge, s.nextCharge, month, ZoneId.systemDefault()).map { it to s } }.groupBy({ it.first }, { it.second })
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val shown = remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { shown.value++; onPauseOrDispose {} }
+    val useful = remember(subscriptions, shown.value) { ua.monosync.data.Usage.known(context, subscriptions) }
+    val access = remember(shown.value) { ua.monosync.data.Usage.allowed(context) }
+    val idle by androidx.compose.runtime.produceState(emptyMap<Long, Int>(), useful, access) {
+        value = if (access) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ua.monosync.data.Usage.idle(context, useful) } else emptyMap()
+    }
+
     SubScreenWith({ BarWithAdd("Підписки", "Додати підписку", onBack, { adding = true }) }) {
         if (busy is Busy.Working) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
         fun by(v: (SubscriptionEntity) -> Long) = subscriptions.groupBy { Currency.byIso(it.currency) ?: Currency.UAH }.map { (c, l) -> c to l.sumOf(v) }.sortedBy { it.first.ordinal }
@@ -124,6 +135,8 @@ fun SubscriptionsScreen(
                 SubsCalendar(month, marks, day, { m -> shift = ChronoUnit.MONTHS.between(YearMonth.now(), m).toInt() }) { day = if (day == it) null else it }
             }
         }) {
+            if (!access && useful.isNotEmpty()) UnusedAsk { ua.monosync.data.Usage.ask(context) }
+            if (idle.isNotEmpty()) Unused(subscriptions.filter { it.id in idle }, idle) { editingId = it.id }
             SectionLabel(day?.let { DateTimeFormatter.ofPattern("d MMMM", Uk).format(it) } ?: "Найближчі")
             val list = day?.let { marks[it] } ?: subscriptions.sortedBy { it.nextCharge }
             if (list.isEmpty()) Text(
@@ -263,5 +276,36 @@ private fun SubscriptionDialog(
     )
     if (pickPeriod) {
         SelectDialog("Як часто", Period.entries.toList(), period, { it.title }, { period = it }, { pickPeriod = false })
+    }
+}
+
+@Composable
+private fun UnusedAsk(onAllow: () -> Unit) = Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(18.dp)) {
+    Text("Якими підписками ти не користуєшся?", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "monosync подивиться, коли ти востаннє відкривав застосунки цих сервісів, і підкаже, що можна скасувати. Знайди monosync у списку й дозволь доступ. Дані лишаються на телефоні",
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
+    )
+    androidx.compose.material3.FilledTonalButton(onClick = onAllow, modifier = Modifier.padding(top = 10.dp)) { Text("Дозволити") }
+}
+
+/** Paid every month but not opened for a long time. */
+@Composable
+private fun Unused(list: List<SubscriptionEntity>, idle: Map<Long, Int>, onOpen: (SubscriptionEntity) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(scheme.errorContainer.copy(alpha = 0.45f)).padding(vertical = 12.dp)) {
+        Text("Схоже, цим ти не користуєшся", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 18.dp))
+        val year = list.groupBy { Currency.byIso(it.currency) ?: Currency.UAH }.map { (c, l) -> Money.formatShort(l.sumOf { Period.byName(it.period).yearly(it.amount) }, c) }
+        Text("Скасуй і зекономиш за рік ${year.joinToString(" + ")}", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 6.dp))
+        list.sortedByDescending { idle[it.id] }.forEach { s ->
+            Row(Modifier.fillMaxWidth().clickable { onOpen(s) }.padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                SubMark(s.name, 38.dp, s.icon)
+                Column(Modifier.weight(1f)) {
+                    Text(s.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Не відкривалась ${Plural.days(idle[s.id] ?: 0)}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                }
+                Text(Money.formatShort(s.amount, Currency.byIso(s.currency)), style = MaterialTheme.typography.titleSmall)
+            }
+        }
     }
 }

@@ -41,7 +41,8 @@ class DriveSync(private val context: Context, private val repo: Repository, priv
     private val _status = MutableStateFlow(PcStatus(at = repo.secrets.driveSeen))
     val status: StateFlow<PcStatus> = _status.asStateFlow()
 
-    private val side = object : CloudSide {
+    /** The data of this phone as one side of an exchange; a backup file uses it too. */
+    internal val side = object : CloudSide {
         override val same = false
         override fun snapshot(db: String): Snapshot = runBlocking { pc.snapshot(db) }
         override fun take(p: Patch, was: Snapshot): Map<String, String>? = runBlocking {

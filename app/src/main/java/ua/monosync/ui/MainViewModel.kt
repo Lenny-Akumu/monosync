@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -65,6 +66,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val accounts: StateFlow<List<AccountEntity>> = repo.accounts.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val categories: StateFlow<List<CategoryEntity>> = repo.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val recent: StateFlow<List<TransactionEntity>> = repo.recent(2000).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** The whole history, only while a page needs it. */
+    val history: StateFlow<List<TransactionEntity>> = repo.recent(Int.MAX_VALUE).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Everything the insights are counted from. */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    val insights: StateFlow<Insights?> = kotlinx.coroutines.flow.combine(repo.recent(Int.MAX_VALUE), repo.accounts, repo.categories, repo.db.subscriptions().observeActive(), repo.loans) { _, _, _, _, _ -> }
+        .debounce(250L).map { ua.monosync.ai.RoomFinance(repo).let { f -> Insights(f.transactions(0, Long.MAX_VALUE), f.accounts(), f.subscriptions(), f.loans()) } }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), null)
+    fun calmOdd(key: String) = viewModelScope.launch { repo.settings.setCalm(key) }
+    fun setWeekNews(v: Boolean) = viewModelScope.launch { repo.settings.setWeekNews(v) }
+    fun setOddNews(v: Boolean) = viewModelScope.launch { repo.settings.setOddNews(v) }
+
+    private val _weekBusy = MutableStateFlow(false)
+    val weekBusy = _weekBusy.asStateFlow()
+    fun askWeek(from: java.time.LocalDate) {
+        if (_weekBusy.value) return
+        _weekBusy.value = true
+        viewModelScope.launch {
+            try { withContext(Dispatchers.IO) { ua.monosync.sync.askWeek(repo, from) } } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { _message.value = e.message ?: "ШІ не відповів" } finally { _weekBusy.value = false }
+        }
+    }
+
+    private val files = ua.monosync.data.Files(app)
+    private val _fileBusy = MutableStateFlow(false)
+    val fileBusy = _fileBusy.asStateFlow()
+    private val _copy = MutableStateFlow<ua.monosync.core.sync.Backup.Opened?>(null)
+    /** A copy that was opened and waits for a yes. */
+    val copy = _copy.asStateFlow()
+
+    private fun file(done: String?, block: suspend () -> Unit) {
+        if (_fileBusy.value) return
+        _fileBusy.value = true
+        viewModelScope.launch {
+            try { withContext(Dispatchers.IO) { block() }; done?.let { _message.value = it } } catch (e: CancellationException) { throw e
+            } catch (e: ua.monosync.core.sync.NotBackup) { _message.value = "Це не резервна копія monosync"
+            } catch (e: ua.monosync.core.sync.CloudNeedsUpdate) { _message.value = "Копію зроблено новішою версією. Онови застосунок"
+            } catch (e: Exception) { _message.value = ua.monosync.i18n.tr("Не вдалося записати файл") + (e.message?.let { ": $it" } ?: "") } finally { _fileBusy.value = false }
+        }
+    }
+    fun saveCopy(to: android.net.Uri) = file("Копію збережено") { files.save(to) }
+    fun openCopy(from: android.net.Uri) = file(null) { _copy.value = files.open(from) }
+    fun leaveCopy() { _copy.value = null }
+    fun restoreCopy() { val c = _copy.value ?: return; _copy.value = null; file("Дані з копії на місці") { files.restore(c) } }
+    fun export(to: android.net.Uri, from: java.time.LocalDate, till: java.time.LocalDate, pdf: Boolean) = file("Файл збережено") { files.export(to, from, till, pdf) }
+
     val pendingCount: StateFlow<Int> = repo.db.transactions().observePendingCount().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val rawLog = repo.db.raw().observe().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val rules = repo.db.rules().observeAll().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())

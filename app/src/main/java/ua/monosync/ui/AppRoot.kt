@@ -176,6 +176,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     /** What a button in the chat wants to fill in or to find. */
     var newTxFrom by remember { mutableStateOf<AppAction?>(null) }
     var findOps by remember { mutableStateOf<AppAction?>(null) }
+    var findDays by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var loanFor by remember { mutableStateOf<ua.monosync.core.Loan?>(null) }
     var loanSub by remember { mutableStateOf<ua.monosync.data.db.SubscriptionEntity?>(null) }
     fun newLoan(title: String = "", payment: Long = 0, currency: Int = 980, first: Long = java.time.LocalDate.now().plusMonths(1).toEpochDay(), parts: Boolean = true) {
@@ -241,7 +242,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 when (deepLink.what) {
                     "add", "receipt" -> { scanNew = deepLink.what == "receipt"; pickNew = false; asked = scanNew; openTxId = null; newTxAt = System.currentTimeMillis() }
                     "chat" -> go(if (vm.aiReady()) "chat" else "ai")
-                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "subscriptions", "drive", "settings" -> go(deepLink.what)
+                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "subscriptions", "drive", "settings", "week", "year", "export", "backup", "transactions" -> go(deepLink.what)
                 }
                 onDeepLinkHandled()
             }
@@ -286,7 +287,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 newTxFrom = a; askPhoto = scan; asked = !scan && a.amount != null
                 newTxAt = System.currentTimeMillis()
             }
-            AppAction.Verb.OPERATIONS -> { findOps = a; openTab("transactions") }
+            AppAction.Verb.OPERATIONS -> { findDays = null; findOps = a; openTab("transactions") }
             AppAction.Verb.CARD -> if (acc != null) openAccountId = acc.id else go("accounts")
             AppAction.Verb.BUDGET -> vm.setLimit(a.category, a.amount ?: 0, a.currency)
             AppAction.Verb.SYNC -> vm.syncMono()
@@ -297,9 +298,19 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 "cards" -> go("accounts")
                 "devices" -> go("pc")
                 "budgets" -> go(a.currency?.let { "budgets?cur=${it.iso}&fill=false" } ?: "budgets")
-                "jars", "loans", "subscriptions", "categories", "banks", "appearance", "drive", "notion", "ai", "errors" -> go(p)
+                "jars", "loans", "subscriptions", "categories", "banks", "appearance", "drive", "notion", "ai", "errors", "week", "year", "export", "backup" -> go(p)
                 else -> openTab("settings")
             }
+        }
+    }
+    val insights by vm.insights.collectAsStateWithLifecycle()
+    val door = InsightDoor(insights, settings.calm, { vm.calmOdd(it) }, ::go) { o ->
+        val id = o.tx?.toLongOrNull()
+        if (id != null) openTxId = id else if (o.kind == ua.monosync.core.OddKind.PRICE) go("subscriptions") else {
+            val now = java.time.LocalDate.now()
+            findDays = now.withDayOfMonth(1).toEpochDay() to now.toEpochDay()
+            findOps = AppAction(AppAction.Verb.OPERATIONS, "", category = o.category, kind = "expense")
+            go("transactions")
         }
     }
     val wide = isWide()
@@ -358,7 +369,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 if (glass) Modifier.layerBackdrop(glassBackdrop).background(MaterialTheme.colorScheme.background) else Modifier,
             ),
         ) {
-        NavHost(
+        androidx.compose.runtime.CompositionLocalProvider(LocalInsights provides door) { NavHost(
             nav, startDestination = "home",
             enterTransition = { fadeIn(tween(220)) }, exitTransition = { fadeOut(tween(140)) },
         ) {
@@ -396,6 +407,27 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onAnalytics = { openTab("analytics") },
                     onAskAi = if (settings.aiConfig(aiKeys).ready) ({ go("chat") }) else null,
                 )
+            }
+            composable("week") {
+                val busy by vm.weekBusy.collectAsStateWithLifecycle()
+                ua.monosync.ui.screens.WeekScreen(
+                    insights, settings.weekNotes, busy, settings.aiConfig(aiKeys).ready, { vm.askWeek(it) }, { vm.desk.ask(it); go("chat") }, { go("ai") },
+                    { w, cat ->
+                        findDays = w.from.toEpochDay() to w.to.toEpochDay()
+                        findOps = AppAction(AppAction.Verb.OPERATIONS, "", category = cat, kind = "expense")
+                        go("transactions")
+                    },
+                ) { nav.popBackStack() }
+            }
+            composable("year") { ua.monosync.ui.screens.YearScreen(insights) { nav.popBackStack() } }
+            composable("export") {
+                val busy by vm.fileBusy.collectAsStateWithLifecycle()
+                ua.monosync.ui.screens.ExportScreen(insights, busy, { uri, a, b, pdf -> vm.export(uri, a, b, pdf) }) { nav.popBackStack() }
+            }
+            composable("backup") {
+                val busy by vm.fileBusy.collectAsStateWithLifecycle()
+                val copy by vm.copy.collectAsStateWithLifecycle()
+                ua.monosync.ui.screens.BackupScreen(busy, copy, { vm.saveCopy(it) }, { vm.openCopy(it) }, { vm.restoreCopy() }, { vm.leaveCopy() }) { nav.popBackStack() }
             }
             composable("errors") {
                 val errors by vm.errors.collectAsStateWithLifecycle()
@@ -452,7 +484,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 }
             }
             composable("transactions") {
-                TransactionsScreen(accounts, categories, recent, settings.notionEnabled, padding, findOps, { findOps = null }, vm.questions.collectAsStateWithLifecycle().value, { vm.acceptSort(it.tx, it.category.id) }, { vm.refuseSort(it.tx, it.category) }) { openTxId = it.id }
+                TransactionsScreen(accounts, categories, vm.history.collectAsStateWithLifecycle().value.ifEmpty { recent }, settings.notionEnabled, padding, findOps, findDays, { findOps = null; findDays = null }, vm.questions.collectAsStateWithLifecycle().value, { vm.acceptSort(it.tx, it.category.id) }, { vm.refuseSort(it.tx, it.category) }) { openTxId = it.id }
             }
             composable("analytics") {
                 val month by vm.month.collectAsStateWithLifecycle()
@@ -499,6 +531,10 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onDynamicColor = { vm.setDynamicColor(it) },
                     onHomeStyle = { vm.setHomeStyle(it) },
                     onNotifyOnRecord = { vm.setNotifyOnRecord(it) },
+                    onBackup = { go("backup") },
+                    onExport = { go("export") },
+                    onWeekNews = { vm.setWeekNews(it) },
+                    onOddNews = { vm.setOddNews(it) },
                     onSnow = { vm.setSnow(it) },
                     onWinterIcon = { vm.setWinterIcon(it) },
                 )
@@ -735,7 +771,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 val log by vm.rawLog.collectAsStateWithLifecycle()
                 LogScreen(log, onBack = { nav.popBackStack() }, onClear = { vm.clearLog() })
             }
-        }
+        } }
         BackHandler(isTab && cameFrom != null) {
             val r = cameFrom ?: return@BackHandler
             if (tabs.any { it.route == r } || financePages.any { it.route == r }) openTab(r) else { cameFrom = null; nav.navigate(r) { launchSingleTop = true } }

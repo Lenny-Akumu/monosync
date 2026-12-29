@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material.icons.rounded.Wallet
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -183,6 +184,7 @@ private val WidgetMode.icon: ImageVector
         WidgetMode.JARS -> Icons.Rounded.Savings
         WidgetMode.SUBSCRIPTIONS -> Icons.Rounded.Subscriptions
         WidgetMode.DAY_LIMIT -> Icons.Rounded.DataUsage
+        WidgetMode.FREE -> Icons.Rounded.Wallet
         WidgetMode.PAYDAY -> Icons.Rounded.HourglassBottom
         WidgetMode.WEEK -> Icons.Rounded.BarChart
         WidgetMode.HEAT -> Icons.Rounded.GridOn
