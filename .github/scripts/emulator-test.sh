@@ -422,11 +422,15 @@ grep -q SMOKE-OK $OUT/ai.xml || { echo "AI SMOKE FAILED"; exit 1; }
 grep -q SMOKE-SHOP $OUT/receipt.xml || { echo "RECEIPT SMOKE FAILED"; exit 1; }
 adb shell input tap $(at "^(Open receipt|Відкрити чек)$"); sleep 3; shot receipt-big
 at "^(Remove receipt|Прибрати чек)$" || { echo "RECEIPT DID NOT OPEN"; exit 1; }
+# Two photos of one receipt share a line: it is counted once.
+[ "$(grep -o 'text="Мило"' $OUT/ui.xml | wc -l)" = 1 ] || { echo "SEAM OF RECEIPT PHOTOS COUNTED TWICE"; exit 1; }
 adb shell input tap $(at "^(Download receipt|Завантажити чек)$"); sleep 3; shot receipt-saved
 adb logcat -d -s monosync | grep -q "PICTURE SAVED" || { echo "RECEIPT PICTURE NOT SAVED"; adb logcat -d -s monosync | tail; exit 1; }
 adb pull "$(adb shell ls -t /sdcard/Pictures/monosync/*.png | head -1 | tr -d '\r')" $OUT/saved.png && { set +x; echo "PNGB64-BEGIN receipt-file"; gzip -c $OUT/saved.png | base64 -w0; echo; echo "PNGB64-END receipt-file"; set -x; }
 adb shell input swipe 280 300 40 300 200; sleep 2; shot receipt-photo
 at "^(Receipt photo|Фото чека)$" || { echo "RECEIPT PHOTO MISSING"; exit 1; }
+adb shell input swipe 280 300 40 300 200; sleep 2; shot receipt-photo-2
+at "^(Receipt photo|Фото чека)$" || { echo "SECOND RECEIPT PHOTO MISSING"; exit 1; }
 echo "AI SMOKE PASSED"
 # The model inside the phone: a tiny one is downloaded, checked and asked.
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open ai; sleep 6; shot device-pick

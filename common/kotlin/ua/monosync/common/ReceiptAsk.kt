@@ -6,6 +6,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,27 +78,19 @@ fun ReceiptScan(look: BoardLook, modifier: Modifier = Modifier) {
 @Composable
 fun ReceiptAsk(look: BoardLook, ready: Boolean, modifier: Modifier = Modifier, onCamera: ((never: Boolean) -> Unit)?, onPick: (never: Boolean) -> Unit, onConnect: (never: Boolean) -> Unit, onManual: (never: Boolean) -> Unit) {
     var never by remember { mutableStateOf(false) }
-    @Composable
-    fun line(s: String, size: Int, color: Color, weight: FontWeight = FontWeight.Normal) =
-        BasicText(look.tr(s), style = look.text.copy(color = color, fontSize = size.sp, lineHeight = (size * 1.35f).sp, fontWeight = weight, textAlign = TextAlign.Center))
-    @Composable
-    fun button(s: String, main: Boolean, onClick: () -> Unit) = Box(
-        Modifier.fillMaxWidth().clip(CircleShape).background(if (main) look.accent else look.soft).clickable(onClick = onClick).padding(vertical = 14.dp), contentAlignment = Alignment.Center,
-    ) { line(s, 15, if (main) look.onAccent else look.ink, FontWeight.SemiBold) }
-
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(look.radius)).background(look.soft).padding(vertical = 18.dp), contentAlignment = Alignment.Center) { ReceiptScan(look, Modifier.fillMaxWidth().height(150.dp)) }
-        line("Є чек?", 22, look.ink, FontWeight.Bold)
-        line(
-            if (ready) "Сфотографуй його, і ШІ сам впише суму, магазин, дату, рахунок і категорії. Перед збереженням усе можна змінити."
+        Line(look, "Є чек?", 22, look.ink, FontWeight.Bold)
+        Line(
+            look, if (ready) "Сфотографуй його, і ШІ сам впише суму, магазин, дату, рахунок і категорії. Довгий чек можна зняти кількома фото. Перед збереженням усе можна змінити."
             else "ШІ може сам заповнити операцію з фото чека. Для цього його треба один раз підключити.", 14, look.sub,
         )
-        if (!ready) button("Підключити ШІ", true) { onConnect(never) }
+        if (!ready) Button(look, "Підключити ШІ", true) { onConnect(never) }
         else {
-            onCamera?.let { button("Сфотографувати", true) { it(never) } }
-            button(if (onCamera == null) "Вибрати фото" else "Вибрати з галереї", onCamera == null) { onPick(never) }
+            onCamera?.let { Button(look, "Сфотографувати", true) { it(never) } }
+            Button(look, if (onCamera == null) "Вибрати фото" else "Вибрати з галереї", onCamera == null) { onPick(never) }
         }
-        button("Заповнити вручну", false) { onManual(never) }
+        Button(look, "Заповнити вручну", false) { onManual(never) }
         Row(Modifier.clip(CircleShape).clickable { never = !never }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Canvas(Modifier.size(20.dp)) {
                 val r = CornerRadius(6.dp.toPx()); val s = size.width
@@ -104,8 +100,43 @@ fun ReceiptAsk(look: BoardLook, ready: Boolean, modifier: Modifier = Modifier, o
                     drawLine(look.onAccent, Offset(s * 0.44f, s * 0.69f), Offset(s * 0.75f, s * 0.33f), s * 0.12f, StrokeCap.Round)
                 }
             }
-            line("Не показувати знову", 14, look.sub)
+            Line(look, "Не показувати знову", 14, look.sub)
         }
-        if (ready) line("Фото надсилається у вибраний сервіс ШІ. У застосунку воно лишається, лише якщо його зберегти.", 11, look.sub)
+        if (ready) Line(look, "Фото надсилається у вибраний сервіс ШІ. У застосунку воно лишається, лише якщо його зберегти.", 11, look.sub)
     }
 }
+
+/** The photos of one long receipt taken so far: add the next part or read them all. */
+@Composable
+fun ReceiptShots(look: BoardLook, count: Int, max: Int, modifier: Modifier = Modifier, photo: @Composable (Int, Modifier) -> Unit, onDrop: (Int) -> Unit, onMore: () -> Unit, onRead: () -> Unit, onClose: () -> Unit) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(look.radius)).background(look.soft).horizontalScroll(rememberScrollState()).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+            repeat(count) { i ->
+                Box {
+                    photo(i, Modifier.size(96.dp, 136.dp).clip(RoundedCornerShape(14.dp)))
+                    Box(Modifier.align(Alignment.BottomStart).padding(6.dp).size(24.dp).clip(CircleShape).background(look.accent), contentAlignment = Alignment.Center) { BasicText("${i + 1}", style = look.text.copy(color = look.onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)) }
+                    val drop = look.tr("Видалити фото")
+                    Canvas(Modifier.align(Alignment.TopEnd).clip(CircleShape).clickable(onClickLabel = drop) { onDrop(i) }.semantics { contentDescription = drop }.padding(6.dp).size(24.dp)) {
+                        drawCircle(Color(0xB3000000))
+                        val a = size.width * 0.34f; val b = size.width - a; val w = 2.dp.toPx()
+                        drawLine(Color.White, Offset(a, a), Offset(b, b), w, StrokeCap.Round); drawLine(Color.White, Offset(a, b), Offset(b, a), w, StrokeCap.Round)
+                    }
+                }
+            }
+        }
+        Line(look, "Чек вліз повністю?", 22, look.ink, FontWeight.Bold)
+        Line(look, if (count < max) "Якщо чек довгий, зніми наступну частину так, щоб кілька рядків повторилися. Двічі вони не порахуються." else "Це найбільше фото для одного чека.", 14, look.sub)
+        Button(look, "Прочитати чек", true, onRead)
+        if (count < max) Button(look, "Ще одне фото", false, onMore)
+        Box(Modifier.clip(CircleShape).clickable(onClick = onClose).padding(horizontal = 16.dp, vertical = 8.dp)) { Line(look, "Скасувати", 14, look.sub) }
+    }
+}
+
+@Composable
+private fun Line(look: BoardLook, s: String, size: Int, color: Color, weight: FontWeight = FontWeight.Normal) =
+    BasicText(look.tr(s), style = look.text.copy(color = color, fontSize = size.sp, lineHeight = (size * 1.35f).sp, fontWeight = weight, textAlign = TextAlign.Center))
+
+@Composable
+private fun Button(look: BoardLook, s: String, main: Boolean, onClick: () -> Unit) = Box(
+    Modifier.fillMaxWidth().clip(CircleShape).background(if (main) look.accent else look.soft).clickable(onClick = onClick).padding(vertical = 14.dp), contentAlignment = Alignment.Center,
+) { Line(look, s, 15, if (main) look.onAccent else look.ink, FontWeight.SemiBold) }

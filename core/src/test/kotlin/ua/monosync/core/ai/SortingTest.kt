@@ -13,7 +13,7 @@ class SortingTest {
     private class Fake(val asked: ArrayList<String>, vararg answers: String?) : AiClient {
         val left = answers.toMutableList()
         override fun chat(system: String, tools: List<AiTool>): AiChat = error("no chat")
-        override fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray?): String? { asked += user; return left.removeFirst() }
+        override fun json(system: String, user: String, schema: JsonObject, photos: List<ByteArray>): String? { asked += user; return left.removeFirst() }
         override fun models() = emptyList<String>()
         override fun close() {}
     }

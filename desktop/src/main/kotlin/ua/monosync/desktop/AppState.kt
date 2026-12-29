@@ -24,6 +24,7 @@ import ua.monosync.core.StatementImport
 import ua.monosync.core.StatementRow
 import ua.monosync.core.ai.readLoan
 import ua.monosync.core.ai.readReceipt
+import ua.monosync.core.sync.Photos
 import kotlinx.coroutines.swing.Swing
 import ua.monosync.core.CashBox
 import ua.monosync.core.CashIn
@@ -290,7 +291,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     var editingJar by mutableStateOf<String?>(null)
     fun setJarColor(id: String, c: androidx.compose.ui.graphics.Color?) = updateDb { d -> d.copy(accounts = d.accounts.map { if (it.id == id) it.copy(skin = c?.let { ua.monosync.common.jarSkin(it) }) else it }) }
 
-    private fun tidySkins() = Pictures.keepOnly(db.accounts.mapNotNull { it.skin }.toSet(), db.txs.mapNotNullTo(HashSet()) { t -> t.photo?.let(Pictures.box::name) })
+    private fun tidySkins() = Pictures.keepOnly(db.accounts.mapNotNull { it.skin }.toSet(), db.txs.flatMapTo(HashSet()) { t -> Photos.ids(t.photo).map(Pictures.box::name) })
 
     fun moveCard(id: String, delta: Int) {
         val list = cards.toMutableList()
@@ -911,8 +912,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun setReceipt(txId: String, r: Receipt?) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(receipt = r?.toJson(), photo = it.photo.takeIf { r != null }) else it }) }
 
-    /** The picture last read by the AI, waiting for the user to keep it. */
-    var shot by mutableStateOf<Pair<String, ByteArray>?>(null)
+    /** The pictures last read by the AI, waiting for the user to keep them. */
+    var shot by mutableStateOf<Pair<String, List<ByteArray>>?>(null)
         private set
     /** Asked again for every new picture. */
     var keepPhoto by mutableStateOf(true)
@@ -923,9 +924,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         if (shot?.first == txId) shot = null
     }
     fun dropShot() { shot = null }
-    fun keepShot(txId: String): String? = shot?.takeIf { it.first == txId }?.let { Pictures.box.keep(it.second) }
-    fun addPhoto(txId: String, file: java.io.File) = scope.launch(Dispatchers.IO) {
-        try { Pictures.box.keep(photoJpeg(file.readBytes()))?.let { setPhoto(txId, it) } } catch (e: Exception) { receiptError = txId to (e.message ?: "Не вдалося відкрити фото") }
+    fun keepShot(txId: String): String? = shot?.takeIf { it.first == txId }?.let { Photos.join(it.second.mapNotNull(Pictures.box::keep)) }
+    fun addPhoto(txId: String, files: List<java.io.File>) = scope.launch(Dispatchers.IO) {
+        try { Photos.join(files.mapNotNull { Pictures.box.keep(photoJpeg(it.readBytes())) })?.let { setPhoto(txId, it) } } catch (e: Exception) { receiptError = txId to (e.message ?: "Не вдалося відкрити фото") }
     }
 
     var reading by mutableStateOf<String?>(null)
@@ -940,7 +941,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     var scanned by mutableStateOf<ua.monosync.core.Receipt?>(null)
     private var scanJob: Job? = null
 
-    fun scan(file: java.io.File) {
+    fun scan(files: List<java.io.File>) {
         val id = draft?.id ?: return
         shot = null
         val config = aiConfig
@@ -948,8 +949,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         scanJob = scope.launch {
             try {
                 if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ на його вкладці")
-                val (r, jpeg) = withContext(Dispatchers.IO) { bill(config, file) }
-                if (draft?.id == id) { shot = id to jpeg; keepPhoto = true; scanned = r }
+                val (r, jpegs) = withContext(Dispatchers.IO) { bill(config, files) }
+                if (draft?.id == id) { shot = id to jpegs; keepPhoto = true; scanned = r }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -968,20 +969,20 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         return db.txs.filter { it.isOut && it.receipt == null && it.amount == -r.total && (r.currency == null || r.currency!!.iso == it.currency) && kotlin.math.abs(it.time - at) <= day + day / 2 }.minByOrNull { kotlin.math.abs(it.time - at) }
     }
 
-    private fun bill(config: AiConfig, file: java.io.File): Pair<ua.monosync.core.Receipt, ByteArray> {
-        val jpeg = photoJpeg(file.readBytes())
-        return config.open().run { try { readReceipt(jpeg, categories.associateWith { it }) } finally { close() } } to jpeg
+    private fun bill(config: AiConfig, files: List<java.io.File>): Pair<ua.monosync.core.Receipt, List<ByteArray>> {
+        val jpegs = files.map { photoJpeg(it.readBytes()) }
+        return config.open().run { try { readReceipt(jpegs, categories.associateWith { it }) } finally { close() } } to jpegs
     }
 
-    fun readReceipt(txId: String, file: java.io.File) {
+    fun readReceipt(txId: String, files: List<java.io.File>) {
         if (reading != null) return
         reading = txId; receiptError = null
         val config = aiConfig
         scope.launch {
             try {
                 if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ на його вкладці")
-                val (r, jpeg) = withContext(Dispatchers.IO) { bill(config, file) }
-                setReceipt(txId, r); shot = txId to jpeg
+                val (r, jpegs) = withContext(Dispatchers.IO) { bill(config, files) }
+                setReceipt(txId, r); shot = txId to jpegs
                 withContext(Dispatchers.IO) { keepShot(txId) }?.let { setPhoto(txId, it) }
             } catch (e: CancellationException) {
                 throw e

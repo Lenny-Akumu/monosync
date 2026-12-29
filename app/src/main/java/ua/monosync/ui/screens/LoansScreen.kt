@@ -87,7 +87,7 @@ private fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) =
 @Composable
 fun LoanDialog(loan: Loan, state: LoanState?, known: Boolean, accounts: List<AccountEntity>, ready: Boolean, read: (Uri, (Result<LoanShot>) -> Unit) -> Unit, onConnect: () -> Unit, onDismiss: () -> Unit, onSave: (Loan) -> Unit) = Sheet(onDismiss) {
     var shot by remember { mutableStateOf<LoanShot?>(null) }
-    val photo = rememberPhotoSource(false, false) { uri, done -> read(uri) { r -> r.onSuccess { shot = it }; done(r.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }) } }
+    val photo = rememberPhotoSource(false, false) { uris, done -> read(uris.first()) { r -> r.onSuccess { shot = it }; done(r.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }) } }
     val used = (accounts.filter { !it.hidden }.map { it.cur } + (Currency.byIso(loan.currency) ?: Currency.UAH)).distinct().sortedBy { it.ordinal }
     LoanForm(loan, state, used, boardLook(), scan = LoanScan(photo.busy, photo.error, ready, shot, photo.gallery, onConnect), title = { Text(if (known) "Змінити кредит" else "Новий кредит", style = MaterialTheme.typography.titleLarge) }, onRemove = if (known) ({ onSave(loan.copy(gone = true)); onDismiss() }) else null, onClose = onDismiss) { onSave(it); onDismiss() }
 }

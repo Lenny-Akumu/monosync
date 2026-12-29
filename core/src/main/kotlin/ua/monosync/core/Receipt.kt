@@ -19,6 +19,9 @@ class Payer(val id: String, val currency: Int, val last4: String?, val cash: Boo
 /** Purchased items of one operation; [date] is YYYY-MM-DD. */
 data class Receipt(val items: List<ReceiptItem>, val total: Long, val currency: Currency?, val store: String? = null, val date: String? = null, val time: String? = null, val cash: Boolean? = null, val last4: String? = null) {
 
+    /** The lines give another sum than the printed total: something is missing or read twice. */
+    val uneven get() = kotlin.math.abs(total - items.sumOf { it.amount }) > 100
+
     /** When it was bought, if the receipt says so and it is not in the future. */
     fun bought(now: LocalDateTime): LocalDateTime? {
         val d = date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null

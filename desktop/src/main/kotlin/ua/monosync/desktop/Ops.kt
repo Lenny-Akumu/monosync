@@ -336,7 +336,7 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
                 if (t.amount > 0 && t.kindNow == "income" && !CashBox.isCash(t.accountId) && state.cashBoxes(t).isNotEmpty()) Btn("Це моя готівка", { state.cashAsked = t }, icon = Icons.Rounded.Payments)
                 if (t.isOut) {
                     if (state.reading == t.id) Btn("Читаю чек…", {}, icon = Icons.Rounded.Sync, spin = true)
-                    else if (t.receipt == null) Btn("Чек", { pickFile("Чек", "jpg", "jpeg", "png", "webp")?.let { state.readReceipt(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)
+                    else if (t.receipt == null) Btn("Чек", { pickReceipt()?.let { state.readReceipt(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)
                     Btn(if (SubscriptionDetector.key(t.description) in state.db.subs) "Не підписка" else "Це підписка", { state.toggleSub(t) }, icon = Icons.Rounded.EventRepeat)
                     Btn("Це кредит або частини", { state.newLoan(t.description, -t.amount, t.currency, java.time.Instant.ofEpochMilli(t.time).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()) }, icon = Icons.Rounded.Payments)
                 }
@@ -463,7 +463,7 @@ fun FormSheet(state: AppState, d: Tx) {
             when {
                 fresh && state.asksReceipt -> ReceiptAsk(
                     boardLook(), state.aiConfig.ready, onCamera = null,
-                    onPick = { never -> pickFile("Чек", "jpg", "jpeg", "png", "webp")?.let { later(never); state.scan(it) } },
+                    onPick = { never -> pickReceipt()?.let { later(never); state.scan(it) } },
                     onConnect = { never -> later(never); state.draft = null; state.open(Screen.AI) },
                     onManual = { never -> later(never); state.asksReceipt = false },
                 )

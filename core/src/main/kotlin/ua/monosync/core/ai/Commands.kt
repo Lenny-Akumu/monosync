@@ -7,9 +7,11 @@ import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import ua.monosync.core.Currency
 import ua.monosync.core.Payer
 import ua.monosync.core.Receipt
+import ua.monosync.core.ReceiptParts
 
 /** A choice in the app's settings; [values] maps codes to labels. */
 class AiOption(val key: String, val title: String, val now: String, val values: Map<String, String>)
@@ -145,7 +147,7 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
             )
         }
         "add_receipt" -> {
-            val r = receipt?.invoke(o.str("photo")?.toDoubleOrNull()?.toInt() ?: 1) ?: fail("there is no such photo in the chat; ask the user to attach it with the paperclip")
+            val r = receipt?.invoke((o.arr("photos")?.mapNotNull { (it as? JsonPrimitive)?.content } ?: listOfNotNull(o.str("photo"))).mapNotNull { it.toDoubleOrNull()?.toInt() }.distinct().take(ReceiptParts.MAX).ifEmpty { listOf(1) }) ?: fail("there is no such photo in the chat; ask the user to attach it with the paperclip")
             val all = data.accounts().filter { it.type != "jar" }
             val given = o.text("account")?.let { account(it, null) }
             val acc = given ?: all.firstOrNull { it.id == r.payer(all.map { a -> Payer(a.id, a.currency.iso, a.last4, a.type == "cash") }, all.firstOrNull { a -> a.main }?.id) } ?: account(null, r.currency)
@@ -211,8 +213,8 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
         else -> null
     }
 
-    /** Reads the photo with this number. */
-    var receipt: ((Int) -> Receipt?)? = null
+    /** Reads one receipt from the photos with these numbers. */
+    var receipt: ((List<Int>) -> Receipt?)? = null
 
     companion object {
         const val MAX = 20
@@ -233,7 +235,7 @@ internal class Commands(private val data: FinanceData, private val zone: ZoneId 
                     "to_account" to """{"type":"string","description":"Only for a transfer"}""", "date" to DATE, "time" to TIME, "comment" to S,
                 ),
             ),
-            AiTool("add_receipt", "Prepares an expense with all the lines from a photo of a receipt attached to this chat.", schema("photo" to """{"type":"integer","description":"Number of the photo in the last message with photos, from 1"}""", "account" to """{"type":"string","description":"Account name if the user said it, else empty"}""")),
+            AiTool("add_receipt", "Prepares an expense with all the lines from a photo of a receipt attached to this chat.", schema("photos" to """{"type":"array","items":{"type":"integer"},"description":"Number of the photo in the last message with photos, from 1. Several numbers, top to bottom, only when they are parts of one long receipt; different receipts need separate calls"}""", "account" to """{"type":"string","description":"Account name if the user said it, else empty"}""")),
             AiTool("edit_operation", "Prepares a change of an existing operation. Fields that stay as they are: empty string, amount 0.", schema("id" to ID, "name" to S, "amount" to N, "category" to S, "more_categories" to """{"type":"string","description":"The whole new list of other categories through a comma, none to clear it, empty to keep it"}""", "date" to """{"type":"string","description":"YYYY-MM-DD or empty"}""", "time" to TIME, "comment" to S)),
             AiTool("delete_operation", "Prepares deleting one operation. Only when the user directly asks to delete it.", schema("id" to ID)),
             AiTool("set_budget", "Prepares a monthly limit for a category; amount 0 removes the limit.", schema("category" to S, "amount" to N, "currency" to """{"type":"string","description":"ISO code or empty"}""")),

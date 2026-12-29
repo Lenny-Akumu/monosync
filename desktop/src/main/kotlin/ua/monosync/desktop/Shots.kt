@@ -5,6 +5,7 @@ import ua.monosync.core.ai.ChatLine
 import ua.monosync.core.ai.Plan
 import ua.monosync.core.ai.Step
 import ua.monosync.core.Currency
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,7 +43,7 @@ object Shots {
         if (System.getProperty("shots.only") == "receipt") {
             val t = state.db.txs.first { it.isOut }
             state.setReceipt(t.id, ua.monosync.core.Receipt(listOf(ua.monosync.core.ReceiptItem("Хліб", 4500, "Продукти"), ua.monosync.core.ReceiptItem("Шампунь", 12900, "Краса")), -t.amount, null))
-            sortCheck(state, out, t); return
+            sortCheck(state, out, t); receiptCheck(state, out); return
         }
         homeCurrency(state, out)
         if (System.getProperty("shots.only") == "home") return
@@ -135,6 +136,17 @@ object Shots {
         state.updatePrefs { it.copy(aiProvider = "claude", aiKeys = mapOf("claude" to "k")) }
         for (s in Style.entries) { state.setStyle(s); shot(state, File(out, "receipt-ask-${s.id}.png")) }
         state.asksReceipt = false; state.scanned = bill; shot(state, File(out, "receipt-form.png"))
+        state.scanned = bill.copy(total = 60_000); shot(state, File(out, "receipt-form-uneven.png"))
+        ImageComposeScene(1160, 560, Density(1f)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides palFor(state.style)) {
+                listOf(1, 3, 5).forEachIndexed { i, n ->
+                    ua.monosync.common.ReceiptShots(
+                        boardLook(), n, 5, androidx.compose.ui.Modifier.offset((10 + i * 385).dp, 10.dp).size(360.dp, 540.dp),
+                        photo = { k, m -> androidx.compose.foundation.layout.Box(m.background(androidx.compose.ui.graphics.Color(0xFFB9C2CC - k * 0x111111))) }, {}, {}, {}, {},
+                    )
+                }
+            }
+        }.use { File(out, "receipt-shots.png").writeBytes(it.render(0).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
         state.draft = null
         state.syncStatus = "Ліміт Monobank: ще 24 с"; state.syncPart = 0.6f
         shot(state, File(out, "sync-line.png")); state.syncStatus = null; state.syncPart = null
@@ -363,6 +375,10 @@ object Shots {
         state.setPhoto(t.id, Pictures.box.keep(photo)); state.openTx(state.db.txs.first { it.id == t.id }); shot(state, File(out, "receipt-kept.png"))
         state.db.txs.first { it.id == t.id }.let { x -> state.bill(x)?.let { File(out, "receipt-file.png").writeBytes(state.receiptPng(x, it, palFor(state.style))) } }
         state.photoOpen = state.db.txs.first { it.id == t.id }.photo; shot(state, File(out, "receipt-photo.png")); state.photoOpen = null
+        val second = org.jetbrains.skia.Surface.makeRasterN32Premul(600, 1000).apply { canvas.clear(-0x221100) }.makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG, 80)!!.bytes
+        state.setPhoto(t.id, ua.monosync.core.sync.Photos.join(listOf(photo, second, photo + 0).mapNotNull(Pictures.box::keep)))
+        state.photoOpen = state.db.txs.first { it.id == t.id }.photo; shot(state, File(out, "receipt-photos.png")); state.photoOpen = null
+        state.openTx(state.db.txs.first { it.id == t.id }); shot(state, File(out, "receipt-kept-several.png"))
         state.setPhoto(t.id, null)
         state.updateDb { was }; state.updatePrefs { it.copy(categories = list) }
     }

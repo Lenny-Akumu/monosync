@@ -11,6 +11,7 @@ import ua.monosync.ai.ReceiptPhoto
 import ua.monosync.core.Receipt
 import ua.monosync.core.ai.readLoan
 import ua.monosync.core.ai.readReceipt
+import ua.monosync.core.sync.Photos
 import ua.monosync.ai.aiConfig
 import ua.monosync.core.ai.AiException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -708,17 +709,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun aiReady() = repo.settings.current().aiConfig(repo.secrets.aiKeys.value).ready
 
-    /** Answers with the receipt and the stored photo, which is dropped later unless the user keeps it. */
-    fun readReceipt(photo: android.net.Uri, onDone: (Result<Receipt>, String?) -> Unit) { viewModelScope.launch {
+    /** Answers with the receipt and its stored photos, which are dropped later unless the user keeps it. */
+    fun readReceipt(photos: List<android.net.Uri>, onDone: (Result<Receipt>, String?) -> Unit) { viewModelScope.launch {
         var id: String? = null
         val res = try {
             Result.success(withContext(Dispatchers.IO) {
-                val jpeg = ReceiptPhoto.load(app, photo)
-                id = app.pc.skins.keep(jpeg)
+                val jpegs = photos.map { ReceiptPhoto.load(app, it) }
+                id = Photos.join(jpegs.mapNotNull(app.pc.skins::keep))
                 val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
                 if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ в налаштуваннях")
                 val cats = repo.db.categories().all().associate { it.name to it.id }
-                config.open().run { try { readReceipt(jpeg, cats) } finally { close() } }
+                config.open().run { try { readReceipt(jpegs, cats) } finally { close() } }
             })
         } catch (e: CancellationException) {
             throw e
@@ -745,14 +746,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onDone(res)
     } }
 
-    fun addPhoto(photo: android.net.Uri, onDone: (String?) -> Unit) { viewModelScope.launch {
-        onDone(withContext(Dispatchers.IO) { runCatching { app.pc.skins.keep(ReceiptPhoto.load(app, photo)) }.getOrNull().also { ReceiptPhoto.clear(app) } })
+    fun addPhoto(photos: List<android.net.Uri>, onDone: (String?) -> Unit) { viewModelScope.launch {
+        onDone(withContext(Dispatchers.IO) { runCatching { Photos.join(photos.mapNotNull { app.pc.skins.keep(ReceiptPhoto.load(app, it)) }) }.getOrNull().also { ReceiptPhoto.clear(app) } })
     } }
 
     fun photoFile(id: String): java.io.File? = app.pc.skins.path(id)?.let { java.io.File(it) }
 
-    fun dropPhoto(id: String) = viewModelScope.launch(Dispatchers.IO) {
-        if (repo.db.transactions().everything().none { it.photo == id && !it.deleted }) photoFile(id)?.delete()
+    fun dropPhoto(photo: String) = viewModelScope.launch(Dispatchers.IO) {
+        val used = repo.db.transactions().everything().filter { !it.deleted }.flatMapTo(HashSet()) { Photos.ids(it.photo) }
+        Photos.ids(photo).filter { it !in used }.forEach { photoFile(it)?.delete() }
     }
 
     fun setAiSort(v: Boolean) = viewModelScope.launch { repo.settings.setAiSort(v) }
@@ -772,10 +774,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Emulator check: a drawn picture goes the whole way to a saved operation. */
     fun smokeReceipt(onSaved: (Long) -> Unit) = viewModelScope.launch {
-        val f = java.io.File(app.cacheDir, "smoke.jpg")
-        val bmp = android.graphics.Bitmap.createBitmap(1200, 3000, android.graphics.Bitmap.Config.ARGB_8888)
-        f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }
-        readReceipt(android.net.Uri.fromFile(f)) { res, photo ->
+        val files = listOf(android.graphics.Color.LTGRAY, android.graphics.Color.WHITE).map { c ->
+            val bmp = android.graphics.Bitmap.createBitmap(1200, 3000, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(c) }
+            java.io.File(app.cacheDir, "smoke$c.jpg").also { f -> f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) } }
+        }
+        readReceipt(files.map(android.net.Uri::fromFile)) { res, photo ->
             val r = res.getOrThrow()
             viewModelScope.launch {
                 onSaved(repo.addManual(TransactionEntity(accountId = "", time = System.currentTimeMillis(), amount = -r.total, currency = 980, description = r.store.orEmpty(), kind = "EXPENSE", source = "MANUAL", receipt = r.toJson(), photo = photo)))

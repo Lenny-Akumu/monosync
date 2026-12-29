@@ -34,12 +34,12 @@ class OpenAi(private val base: String, private val key: String, private val mode
             .distinct()
     }
 
-    override fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray?): String? {
+    override fun json(system: String, user: String, schema: JsonObject, photos: List<ByteArray>): String? {
         val rules = "$system Reply with one JSON object only, no Markdown, matching this JSON Schema: $schema"
         val text = if (responses) {
-            answer(respond(buildJsonArray { add(question(user, listOfNotNull(jpeg))) }, rules, emptyList()).arr("output"))
+            answer(respond(buildJsonArray { add(question(user, photos)) }, rules, emptyList()).arr("output"))
         } else {
-            complete(listOf(message("system", rules), question(user, listOfNotNull(jpeg))), emptyList()).second.text()
+            complete(listOf(message("system", rules), question(user, photos)), emptyList()).second.text()
         }
         val from = text.indexOf('{')
         val to = text.lastIndexOf('}')

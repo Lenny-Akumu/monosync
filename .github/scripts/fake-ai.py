@@ -7,7 +7,10 @@ ARGS = {"from": "2026-01-01", "to": "2026-01-31"}
 
 RECEIPT = {
     "is_receipt": True, "store": "SMOKE-SHOP", "date": "2026-12-20", "time": "14:35", "paid": "card", "card_last4": "", "currency": "UAH", "total": 160.5,
-    "items": [{"name": "Сир Гауда", "amount": 120.5, "category": ""}, {"name": "Мило", "amount": 40, "category": ""}],
+    "items": [
+        {"photo": 1, "again": False, "name": "Сир Гауда", "amount": 120.5, "category": ""}, {"photo": 1, "again": False, "name": "Мило", "amount": 20, "category": ""},
+        {"photo": 2, "again": False, "name": "Мило", "amount": 20, "category": ""}, {"photo": 2, "again": False, "name": "Сік", "amount": 20, "category": ""},
+    ],
 }
 
 

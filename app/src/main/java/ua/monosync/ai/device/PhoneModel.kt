@@ -88,13 +88,13 @@ private class PhoneClient(private val model: PhoneModel) : AiClient {
     override fun models() = emptyList<String>()
     override fun close() {}
 
-    override fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray?): String? = runBlocking {
+    override fun json(system: String, user: String, schema: JsonObject, photos: List<ByteArray>): String? = runBlocking {
         model.use { m ->
-            if (jpeg != null && !m.photos) throw AiException(NO_PHOTOS)
+            if (photos.isNotEmpty() && !m.photos) throw AiException(NO_PHOTOS)
             fun ask(strict: Boolean): String {
                 val order = if (strict) "Reply with JSON only." else "Reply with JSON only, by this schema: $schema"
                 val c = model.conversation(Any(), false) { ConversationConfig(systemInstruction = Contents.of("$system $order"), samplerConfig = EXACT, enableResponseFormat = strict) }
-                val parts = Contents.of(listOfNotNull(jpeg?.let(Content::ImageBytes), Content.Text(user)))
+                val parts = Contents.of(photos.map(Content::ImageBytes) + Content.Text(user))
                 return try { c.sendMessage(parts, maxOutputToken = m.context / 2, responseFormat = if (strict) ResponseFormat.json(schema.toString()) else null).words() } finally { model.drop() }
             }
             // Not every neural processor can hold the model to a schema.

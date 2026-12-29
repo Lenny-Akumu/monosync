@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -117,9 +118,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ua.monosync.ai.ReceiptPhoto
 import ua.monosync.common.ReceiptScan
+import ua.monosync.common.ReceiptShots
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
 import ua.monosync.core.Receipt
+import ua.monosync.core.ReceiptParts
 import ua.monosync.core.fileName
 import ua.monosync.data.db.CategoryEntity
 import ua.monosync.i18n.tr
@@ -130,20 +133,22 @@ import ua.monosync.ui.components.rememberPictureSaver
 
 class PhotoSource(val busy: Boolean, val error: String?, val camera: () -> Unit, val gallery: () -> Unit)
 
-/** The camera and the gallery; [read] answers with an error or null. */
+/** The camera and the gallery; [read] answers with an error or null. With [several] one receipt can take a few photos. */
 @Composable
-fun rememberPhotoSource(scan: Boolean, pick: Boolean, read: (Uri, (String?) -> Unit) -> Unit): PhotoSource {
+fun rememberPhotoSource(scan: Boolean, pick: Boolean, several: Boolean = false, read: (List<Uri>, (String?) -> Unit) -> Unit): PhotoSource {
     val context = LocalContext.current
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
+    var shots by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val act by rememberUpdatedState(read)
 
-    fun start(uri: Uri) { busy = true; error = null; act(uri) { busy = false; error = it } }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let { start(Uri.parse(it)) } }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { start(it) } }
+    fun start(uris: List<Uri>) { busy = true; error = null; act(uris) { busy = false; error = it } }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let { if (several) shots = shots + it else start(listOf(Uri.parse(it))) } }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { start(listOf(it)) } }
+    val album = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(ReceiptParts.MAX)) { l -> if (l.isNotEmpty()) start(l.take(ReceiptParts.MAX)) }
     fun snap() {
-        val uri = ReceiptPhoto.newFile(context)
+        val uri = ReceiptPhoto.newFile(context, shots.isNotEmpty())
         shot = uri.toString()
         runCatching { camera.launch(uri) }.onFailure { error = "На телефоні немає застосунку камери" }
     }
@@ -153,11 +158,23 @@ fun rememberPhotoSource(scan: Boolean, pick: Boolean, read: (Uri, (String?) -> U
         if (context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) snap()
         else allow.launch(android.Manifest.permission.CAMERA)
     }
-    fun choose() = gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    fun choose() = (if (several) album else gallery).launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     var opened by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(scan, pick) {
         if (opened) return@LaunchedEffect
         if (scan) { opened = true; photograph() } else if (pick) { opened = true; choose() }
+    }
+    if (shots.isNotEmpty()) Dialog({ shots = emptyList() }, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
+        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.padding(16.dp).widthIn(max = 460.dp)) {
+            ReceiptShots(
+                boardLook(), shots.size, ReceiptParts.MAX, Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                photo = { i, m -> AsyncImage(Uri.parse(shots[i]), tr("Фото чека"), m, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter) },
+                onDrop = { i -> shots = shots.filterIndexed { n, _ -> n != i } },
+                onMore = ::photograph,
+                onRead = { val all = shots.map(Uri::parse); shots = emptyList(); start(all) },
+                onClose = { shots = emptyList() },
+            )
+        }
     }
     return PhotoSource(busy, error, ::photograph, ::choose)
 }
@@ -202,11 +219,11 @@ private fun Modifier.shrink(from: Dp, to: Dp, max: Dp) = layout { m, _ ->
     }
 }
 
-/** The receipt grows out of [from] (a part of the screen), the next page is its photo. */
+/** The receipt grows out of [from] (a part of the screen), the next pages are its photos. */
 @Composable
 fun ReceiptViewer(
     receipt: Receipt?,
-    photo: File?,
+    photos: List<File>,
     kept: Boolean,
     from: Offset,
     spent: Long,
@@ -215,6 +232,7 @@ fun ReceiptViewer(
     mainCategory: String?,
     onChange: (Receipt?) -> Unit,
     onKeep: (Boolean) -> Unit,
+    onDrop: (Int) -> Unit,
     onAddPhoto: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -230,7 +248,7 @@ fun ReceiptViewer(
             window?.setDimAmount(0.45f)
             if (Build.VERSION.SDK_INT >= 31) window?.apply { addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND); attributes = attributes.apply { blurBehindRadius = 28 } }
         }
-        val pages = listOfNotNull("receipt".takeIf { receipt != null }, "photo".takeIf { photo != null })
+        val pages = listOfNotNull(photos.size.takeIf { receipt != null }) + photos.indices
         val pager = rememberPagerState { pages.size }
         val picture = rememberGraphicsLayer()
         val saver = rememberPictureSaver()
@@ -241,15 +259,17 @@ fun ReceiptViewer(
             transformOrigin = TransformOrigin(from.x, from.y)
         }) {
             HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 16.dp) { n ->
-                val shot = pages.getOrNull(n) == "photo"
+                val photo = pages.getOrNull(n)?.let(photos::getOrNull)
+                val shot = photo != null
                 Sheet(
                     buttons = {
                         Pill(Icons.Rounded.Download, if (shot) "Завантажити фото" else "Завантажити чек") {
-                            if (shot) photo?.let { f -> saver("${fileName(receipt)} ${tr("фото")}.jpg") { withContext(Dispatchers.IO) { f.readBytes() } } }
+                            if (shot) photo?.let { f -> saver("${fileName(receipt)} ${tr("фото")}${if (photos.size > 1) " ${photos.indexOf(f) + 1}" else ""}.jpg") { withContext(Dispatchers.IO) { f.readBytes() } } }
                             else saver("${fileName(receipt)}.png") { png(picture.toImageBitmap()) }
                         }
-                        if (photo == null) Pill(Icons.Rounded.AddPhotoAlternate, "Додати фото", onAddPhoto)
-                        else if (kept) Pill(Icons.Rounded.BookmarkRemove, "Видалити фото") { onKeep(false); if (receipt == null) close() }
+                        if (photos.isEmpty()) Pill(Icons.Rounded.AddPhotoAlternate, "Додати фото", onAddPhoto)
+                        else if (kept && shot && photos.size > 1) Pill(Icons.Rounded.BookmarkRemove, "Видалити фото") { onDrop(photos.indexOf(photo)) }
+                        else if (kept) Pill(Icons.Rounded.BookmarkRemove, if (photos.size > 1) "Видалити всі фото" else "Видалити фото") { onKeep(false); if (receipt == null) close() }
                         else Pill(Icons.Rounded.BookmarkAdd, "Зберегти фото") { onKeep(true) }
                         if (receipt != null && !shot) Pill(Icons.Rounded.Close, "Прибрати чек") { onChange(null); close() }
                     },
@@ -371,6 +391,8 @@ private fun PaperText(receipt: Receipt, spent: Long, currency: Currency, categor
             Text("Разом", style = type.titleMedium, color = print, modifier = Modifier.weight(1f))
             Text(Money.format(receipt.total, cur), style = bigNumber(24, print))
         }
+        if (receipt.uneven)
+            Text("Рядки дають ${Money.format(receipt.items.sumOf { it.amount }, cur)}. Перевір, чи весь чек потрапив на фото", style = type.bodySmall, color = Color(0xFFB3261E), modifier = Modifier.padding(top = 8.dp))
         if (spent > 0 && cur == currency && abs(receipt.total - spent) > spent / 100)
             Text("Сума чека ${Money.format(receipt.total, currency)} не збігається з операцією", style = type.bodySmall, color = Color(0xFFB3261E), modifier = Modifier.padding(top = 8.dp))
     }

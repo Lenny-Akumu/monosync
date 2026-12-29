@@ -90,6 +90,11 @@ class CloudTest {
         b.edit("АТБ") { it.copy(comment = "ще", edited = true) }
         settle(a, b)
         assertEquals(1, d.all.count { it.first.name.startsWith("skin-") })
+        val next = a.box.keep(ByteArray(300) { 7 })!!
+        a.edit("АТБ") { it.copy(photo = Photos.join(listOf(id, next)), edited = true) }
+        settle(a, b)
+        assertEquals(listOf(id, next), Photos.ids(b.live[0].photo))
+        assertTrue(Photos.ids(b.live[0].photo).all { b.box.path(it) != null })
     }
 
     @Test fun nothingIsUploadedTwice() {

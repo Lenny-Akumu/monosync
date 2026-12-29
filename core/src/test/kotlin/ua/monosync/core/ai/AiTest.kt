@@ -174,6 +174,30 @@ class AiTest {
         assertTrue(error { client("gemini").readReceipt(byteArrayOf(1), emptyMap()) }.startsWith("Не вдалося"))
     }
 
+    @Test fun longReceiptInSeveralPhotos() {
+        fun line(photo: Int, name: String, amount: Int, again: Boolean = false) = """{"photo":$photo,"again":$again,"name":"$name","amount":$amount,"category":""}"""
+        class Ai(override val small: Boolean, vararg val answers: String) : AiClient {
+            val asked = ArrayList<Pair<String, Int>>()
+            override fun chat(system: String, tools: List<AiTool>) = error("no chat")
+            override fun json(system: String, user: String, schema: kotlinx.serialization.json.JsonObject, photos: List<ByteArray>): String? { asked += system to photos.size; return answers.getOrNull(asked.size - 1) }
+            override fun models() = emptyList<String>()
+            override fun close() = Unit
+        }
+        fun sheet(store: String, total: Int, vararg lines: String) = """{"is_receipt":true,"store":"$store","currency":"UAH","total":$total,"items":[${lines.joinToString(",")}]}"""
+        val photos = listOf(byteArrayOf(1), byteArrayOf(2))
+
+        val big = Ai(false, sheet("АТБ", 100, line(1, "Сир", 40), line(1, "Хліб", 20), line(2, "Хліб", 20, true), line(2, "Хліб", 20), line(2, "Сік", 20)))
+        val r = big.readReceipt(photos, emptyMap())
+        assertEquals(listOf("Сир", "Хліб", "Хліб", "Сік"), r.items.map { it.name }); assertEquals(false, r.uneven)
+        assertEquals(2, big.asked.single().second); assertTrue("ONE long receipt" in big.asked.single().first)
+
+        val phone = Ai(true, sheet("АТБ", 0, line(1, "Сир", 40), line(1, "Хліб", 20)), sheet("", 80, line(1, "Хліб", 20), line(1, "Сік", 20)))
+        val p = phone.readReceipt(photos, emptyMap())
+        assertEquals(listOf("Сир", "Хліб", "Сік"), p.items.map { it.name }); assertEquals("АТБ" to 80_00L, p.store to p.total)
+        assertEquals(listOf(1, 1), phone.asked.map { it.second }); assertTrue("part 2 of 2" in phone.asked[1].first)
+        assertTrue(error { Ai(true, sheet("АТБ", 0, line(1, "Сир", 40))).readReceipt(photos, emptyMap()) }.contains("фото 2"))
+    }
+
     @Test fun modelList() {
         reply("""{"data":[{"id":"models/old","created":1},{"id":"text-embedding-3","created":9},{"id":"new","created":5}]}""")
         assertEquals(listOf("new", "old"), client("gemini").models())

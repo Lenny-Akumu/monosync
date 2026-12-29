@@ -18,7 +18,7 @@ class LoanShotTest {
 
     private fun read(answer: String?) = object : AiClient {
         override fun chat(system: String, tools: List<AiTool>): AiChat = error("")
-        override fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray?) = answer
+        override fun json(system: String, user: String, schema: JsonObject, photos: List<ByteArray>) = answer
         override fun models() = emptyList<String>()
         override fun close() {}
     }.readLoan(ByteArray(0), today)

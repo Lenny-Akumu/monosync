@@ -76,11 +76,11 @@ class Claude(key: String, private val model: String, url: String) : AiClient {
         BetaBase64ImageSource.builder().mediaType(BetaBase64ImageSource.MediaType.IMAGE_JPEG).data(Base64.getEncoder().encodeToString(jpeg)).build(),
     )
 
-    override fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray?): String? {
+    override fun json(system: String, user: String, schema: JsonObject, photos: List<ByteArray>): String? {
         val format = BetaJsonOutputFormat.builder()
             .schema(BetaJsonOutputFormat.Schema.builder().apply { schema.forEach { (k, v) -> putAdditionalProperty(k, JsonValue.from(v.plain())) } }.build())
             .build()
-        val blocks = listOfNotNull(jpeg?.let(::photo), BetaContentBlockParam.ofText(user))
+        val blocks = photos.map(::photo) + BetaContentBlockParam.ofText(user)
         val res = send(params(BetaOutputConfig.Effort.LOW, format).system(system).addUserMessageOfContentBlockParams(blocks).build())
         if (res.stopReason().orElse(null) != BetaStopReason.END_TURN) return null
         return res.content().mapNotNull { it.text().orElse(null)?.text() }.lastOrNull()

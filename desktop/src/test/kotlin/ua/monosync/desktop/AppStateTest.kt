@@ -533,6 +533,9 @@ class AppStateTest {
         s.setPhoto("a", id)
         assertEquals(id, tx("a").photo)
         assertTrue(java.io.File(Pictures.box.path(id)!!).isFile)
+        val two = ua.monosync.core.sync.Photos.join(listOf(id, Pictures.box.keep(byteArrayOf(4, 5))!!))!!
+        s.setPhoto("a", two)
+        assertEquals(2, ua.monosync.core.sync.Photos.ids(tx("a").photo).size)
     }
 
     @Test fun iconsFollowTheName() {

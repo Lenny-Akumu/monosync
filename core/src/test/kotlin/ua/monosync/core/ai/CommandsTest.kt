@@ -33,7 +33,7 @@ class CommandsTest {
         override suspend fun budgets() = listOf(AiBudget("Продукти", 1000_00, 0, Currency.UAH))
     }
     private val c = Commands(data)
-    private fun args(vararg p: Pair<String, Any>) = buildJsonObject { p.forEach { (k, v) -> if (v is Number) put(k, v) else if (v is Boolean) put(k, v) else put(k, v.toString()) } }
+    private fun args(vararg p: Pair<String, Any>) = buildJsonObject { p.forEach { (k, v) -> if (v is List<*>) put(k, kotlinx.serialization.json.JsonArray(v.map { kotlinx.serialization.json.JsonPrimitive(it as Int) })) else if (v is Number) put(k, v) else if (v is Boolean) put(k, v) else put(k, v.toString()) } }
     private fun run(tool: String, vararg p: Pair<String, Any>) = runBlocking { runCatching { c.run(tool, args(*p)) } }
     private fun why(tool: String, vararg p: Pair<String, Any>) = run(tool, *p).exceptionOrNull()?.message ?: error("no error")
 
@@ -109,7 +109,7 @@ class CommandsTest {
             override suspend fun ask(question: String, photos: List<ByteArray>, run: ToolRunner): String { asked += question; call(run); if (answer.isEmpty()) throw AiException(EMPTY); return answer }
             override fun reset(turns: List<Pair<String, String>>) { this@Fake.turns = turns }
         }
-        override fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray?): String? =
+        override fun json(system: String, user: String, schema: JsonObject, photos: List<ByteArray>): String? =
             """{"is_receipt":true,"store":"Сільпо","date":"","time":"","paid":"cash","card_last4":"","currency":"UAH","total":20,"items":[{"name":"Сир","amount":20,"category":"Продукти"}]}"""
         override fun models() = emptyList<String>()
         override fun close() = Unit
@@ -125,7 +125,7 @@ class CommandsTest {
         f.call = {}
         assertNull(chat.talk("ще").plan)
         assertTrue("App: saved" in f.asked[1] && "Accounts:" !in f.asked[1])
-        f.call = { it("add_receipt", args("photo" to 1, "account" to "")) }; f.answer = ""
+        f.call = { it("add_receipt", args("photos" to listOf(1), "account" to "")) }; f.answer = ""
         val p = chat.talk("", listOf(AiFile("чек.jpg", listOf(byteArrayOf(1)))))
         assertEquals("c", p.plan!!.steps.single().account); assertNotNull(p.plan!!.steps.single().receipt); assertEquals("Продукти", p.plan!!.steps.single().category)
         val names = "delete_account|remove_account|token|key".toRegex()

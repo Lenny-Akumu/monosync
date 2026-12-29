@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -129,6 +130,7 @@ import ua.monosync.core.Money
 import ua.monosync.core.Payer
 import ua.monosync.core.Receipt
 import ua.monosync.core.ai.SortBook
+import ua.monosync.core.sync.Photos
 import ua.monosync.data.Sorter
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.CategoryEntity
@@ -160,8 +162,8 @@ private enum class Panel { SUM, CATEGORIES, ACCOUNT, OTHER, DATE, KIND, COMMENT,
 
 /** What the user can do with the photo of a receipt. */
 class ReceiptTools(
-    val read: (Uri, (Result<Receipt>, String?) -> Unit) -> Unit = { _, _ -> },
-    val add: (Uri, (String?) -> Unit) -> Unit = { _, _ -> },
+    val read: (List<Uri>, (Result<Receipt>, String?) -> Unit) -> Unit = { _, _ -> },
+    val add: (List<Uri>, (String?) -> Unit) -> Unit = { _, _ -> },
     val file: (String) -> File? = { null },
     val drop: (String) -> Unit = {},
 )
@@ -272,14 +274,15 @@ fun TransactionSheet(
         receiptJson = r.toJson()
         panel = null
     }
-    val source = rememberPhotoSource(scan, pick) { uri, done ->
-        receipts.read(uri) { res, id ->
+    val source = rememberPhotoSource(scan, pick, several = true) { uris, done ->
+        receipts.read(uris) { res, id ->
             if (id != null) shot = id
             res.onSuccess { take(it); if (id != null) { photo = id; askPhoto = true }; done(null) }.onFailure { panel = Panel.RECEIPT; done(it.message ?: it.javaClass.simpleName) }
         }
     }
-    val album = rememberPhotoSource(false, false) { uri, done -> receipts.add(uri) { id -> if (id != null) { shot = id; photo = id }; done(if (id == null) "Не вдалося відкрити фото" else null) } }
-    val picture = (photo ?: shot)?.let { id -> remember(id) { receipts.file(id) } }
+    val album = rememberPhotoSource(false, false, several = true) { uris, done -> receipts.add(uris) { id -> if (id != null) { shot = id; photo = id }; done(if (id == null) "Не вдалося відкрити фото" else null) } }
+    val pictures = remember(photo ?: shot) { Photos.ids(photo ?: shot).mapNotNull(receipts.file) }
+    val picture = pictures.firstOrNull()
 
     var refused by rememberSaveable { mutableStateOf(false) }
     val proposal = remember(description, receiptJson, categoryId, tags, categories, sorting.book, refused, kind) {
@@ -506,9 +509,10 @@ fun TransactionSheet(
     }
 
     if (viewing && (receipt != null || picture != null)) ReceiptViewer(
-        receipt, picture, photo != null, from, amount ?: 0, currency, categories, categoryId,
+        receipt, pictures, photo != null, from, amount ?: 0, currency, categories, categoryId,
         onChange = { r -> receiptJson = r?.toJson(); if (r == null && photo == null) shot = null },
         onKeep = { on -> if (on) photo = shot else { photo = null; if (receipt == null) shot = null } },
+        onDrop = { n -> photo = Photos.join(Photos.ids(photo).filterNot { receipts.file(it) == pictures.getOrNull(n) }) },
         onAddPhoto = album.gallery,
         onClose = { viewing = false },
     ) else if (viewing) LaunchedEffect(Unit) { viewing = false }
@@ -518,7 +522,13 @@ fun TransactionSheet(
         title = { Text("Зберегти фото разом із чеком?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                picture?.let { AsyncImage(it, null, Modifier.heightIn(max = 200.dp).clip(RoundedCornerShape(16.dp))) }
+                if (pictures.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pictures.forEach { AsyncImage(it, null, Modifier.heightIn(max = 200.dp).clip(RoundedCornerShape(16.dp))) }
+                }
+                receipt?.takeIf { it.uneven }?.let { r ->
+                    val c = r.currency ?: currency
+                    Text("Рядки дають ${Money.format(r.items.sumOf { it.amount }, c)}, а в чеку ${Money.format(r.total, c)}. Перевір, чи весь чек потрапив на фото", color = scheme.error)
+                }
                 Text("Фото буде поруч із чеком, його можна відкрити й завантажити.")
             }
         },

@@ -43,6 +43,7 @@ import ua.monosync.core.sync.Merge
 import ua.monosync.core.sync.NEW
 import ua.monosync.core.sync.OWN_SKIN
 import ua.monosync.core.sync.Pairing
+import ua.monosync.core.sync.Photos
 import ua.monosync.core.sync.Patch
 import ua.monosync.core.sync.SAccount
 import ua.monosync.core.sync.SSub
@@ -223,7 +224,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
 
     /** Photos that were read but not kept, or belonged to deleted operations. */
     suspend fun tidyPhotos() {
-        val used = db.transactions().everything().filter { !it.deleted }.mapNotNullTo(HashSet()) { t -> t.photo?.let(skins::name) }
+        val used = db.transactions().everything().filter { !it.deleted }.flatMapTo(HashSet()) { t -> Photos.ids(t.photo).map(skins::name) }
         val cards = db.accounts().all().mapNotNullTo(HashSet()) { it.skin }
         File(context.filesDir, "skins").listFiles()?.filter { Regex("s[0-9a-f]{32}").matches(it.nameWithoutExtension) && it.nameWithoutExtension !in used && it.path !in cards && System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.delete() }
     }

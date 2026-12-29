@@ -16,9 +16,9 @@ object ReceiptPhoto {
 
     private fun dir(context: Context) = File(context.cacheDir, "receipts")
 
-    /** Place for the camera app to write to. */
-    fun newFile(context: Context): Uri {
-        clear(context)
+    /** Place for the camera app to write to; [more] keeps the photos taken before. */
+    fun newFile(context: Context, more: Boolean = false): Uri {
+        if (!more) clear(context)
         val f = File(dir(context).apply { mkdirs() }, "${System.currentTimeMillis()}.jpg")
         return FileProvider.getUriForFile(context, context.packageName + ".files", f)
     }

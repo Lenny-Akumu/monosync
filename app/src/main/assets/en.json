@@ -1920,5 +1920,17 @@
 "Купюра": "Banknote",
 "Світла купюра": "Light banknote",
 "Темна купюра": "Dark banknote",
-"Чеська крона": "Czech koruna"
+"Чеська крона": "Czech koruna",
+"Сфотографуй його, і ШІ сам впише суму, магазин, дату, рахунок і категорії. Довгий чек можна зняти кількома фото. Перед збереженням усе можна змінити.": "Take a photo and AI fills in the amount, shop, date, account and categories. A long receipt can take several photos. You can change everything before saving.",
+"Чек вліз повністю?": "Does the whole receipt fit?",
+"Якщо чек довгий, зніми наступну частину так, щоб кілька рядків повторилися. Двічі вони не порахуються.": "If the receipt is long, photograph the next part so that a few lines repeat. They will not be counted twice.",
+"Це найбільше фото для одного чека.": "That is the most photos for one receipt.",
+"Прочитати чек": "Read the receipt",
+"Ще одне фото": "One more photo",
+"Видалити всі фото": "Delete all photos",
+"Завантажити всі фото": "Download all photos",
+"Фото чека, можна кілька": "Receipt photo, several are fine",
+"Рядки дають {}. Перевір, чи весь чек потрапив на фото": "The lines add up to {}. Check that the photos show the whole receipt",
+"Рядки дають {}, а в чеку {}. Перевір, чи весь чек потрапив на фото": "The lines add up to {}, the receipt says {}. Check that the photos show the whole receipt",
+"Не вдалося прочитати фото {}. Сфотографуй цю частину чека рівніше й ближче": "Could not read photo {}. Photograph this part of the receipt straighter and closer"
 }

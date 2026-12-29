@@ -147,7 +147,7 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
 private fun ReceiptPart(state: AppState, r: Receipt?, cur: Currency, main: String?, onDrop: () -> Unit, id: String) {
     val p = LocalPal.current
     Label("Чек")
-    if (r == null) Btn("Заповнити з фото чека", { pickFile("Чек", "jpg", "jpeg", "png", "webp")?.let { state.scan(it) } }, icon = Icons.Rounded.AddPhotoAlternate)
+    if (r == null) Btn("Заповнити з фото чека", { pickReceipt()?.let { state.scan(it) } }, icon = Icons.Rounded.AddPhotoAlternate)
     else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.panel2).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         r.items.forEach { i ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -158,6 +158,7 @@ private fun ReceiptPart(state: AppState, r: Receipt?, cur: Currency, main: Strin
                 T(Money.format(i.amount, r.currency ?: cur), size = 13.sp, weight = FontWeight.SemiBold)
             }
         }
+        if (r.uneven) T("Рядки дають ${Money.format(r.items.sumOf { it.amount }, r.currency ?: cur)}, а в чеку ${Money.format(r.total, r.currency ?: cur)}. Перевір, чи весь чек потрапив на фото", color = p.bad, size = 12.sp, maxLines = 3)
         if (state.shot?.first == id) Switcher("Зберегти фото разом із чеком", state.keepPhoto) { state.keepPhoto = !state.keepPhoto }
         Btn("Прибрати чек", onDrop, icon = Icons.Rounded.Close)
     }

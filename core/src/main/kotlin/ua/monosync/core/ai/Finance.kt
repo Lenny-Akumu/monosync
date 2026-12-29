@@ -26,6 +26,8 @@ import ua.monosync.core.LoanShotPay
 import ua.monosync.core.ShotDate
 import ua.monosync.core.Receipt
 import ua.monosync.core.ReceiptItem
+import ua.monosync.core.ReceiptParts
+import ua.monosync.core.SeenLine
 
 class AiAccount(val name: String, val type: String, val balance: Long?, val creditLimit: Long, val currency: Currency, val id: String = name, val main: Boolean = false, val last4: String? = null)
 
@@ -78,6 +80,16 @@ interface FinanceData {
     suspend fun budgetCurrency(): Currency = Currency.UAH
 }
 
+private const val PARTS_RULE = "This time the photos are parts of ONE long receipt that did not fit into one picture, usually from top to bottom. " +
+    "List the lines from the top of the paper to its end, photo by photo; photo is the number of the photo, from 1, on which you see the line. " +
+    "Neighbouring photos overlap: the last lines of one are often the first lines of the next. List such a line for both photos and set again to true for the second time, because it is the same print and not another purchase. " +
+    "The same product bought twice is printed as two lines: when one photo shows both, or the lines around them differ, each is a separate purchase and again is false. " +
+    "Skip a line cut by the edge of a photo when another photo shows it whole. Store and date are usually on the first photo, total on the last one; ignore photos of other receipts. " +
+    "The lines with again false must add up to the total: check it, and look at the seams between the photos again when they do not."
+
+private const val PART_RULE = "This photo is part %d of %d of one long receipt. List every line you see on it, even at the very edge, and skip lines that are cut in half. " +
+    "is_receipt is true for any part of a receipt. Use 0 for the total when this part does not show it."
+
 /** [cut] says that the answer broke off and the card may lack something. */
 class Reply(val text: String, val plan: Plan?, val cut: String? = null)
 
@@ -93,7 +105,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
     private var cats = emptyMap<String, String>()
 
     init {
-        commands?.receipt = { n -> photos.getOrNull(n - 1)?.let { client.readReceipt(it, cats) } }
+        commands?.receipt = { l -> l.mapNotNull { photos.getOrNull(it - 1) }.ifEmpty { null }?.let { client.readReceipt(it, cats) } }
     }
 
     fun reset(turns: List<Pair<String, String>> = emptyList()) { chat.reset(turns); known = ""; notes = ""; photos = emptyList(); commands?.steps?.clear() }
@@ -392,24 +404,43 @@ private val PUSH_SCHEMA = schema(
 )
 
 /** Reads a photo of a shop receipt; [categories] maps the names the model may pick to their ids. */
-fun AiClient.readReceipt(jpeg: ByteArray, categories: Map<String, String>): Receipt {
+fun AiClient.readReceipt(jpeg: ByteArray, categories: Map<String, String>): Receipt = readReceipt(listOf(jpeg), categories)
+
+/** Several [photos] are parts of one long receipt, top to bottom. */
+fun AiClient.readReceipt(photos: List<ByteArray>, categories: Map<String, String>): Receipt {
+    val several = photos.size > 1
+    // A model with little room looks at one photo at a time.
+    val sheets = if (several && small) photos.mapIndexed { i, p -> sheet(listOf(p), categories, "$RECEIPT_SYSTEM ${PART_RULE.format(i + 1, photos.size)}") ?: throw AiException("Не вдалося прочитати фото ${i + 1}. Сфотографуй цю частину чека рівніше й ближче") }
+    else listOf(sheet(photos, categories, if (several) "$RECEIPT_SYSTEM $PARTS_RULE" else RECEIPT_SYSTEM))
+    val total = sheets.mapNotNull { it?.total }.lastOrNull()
+    val lines = sheets.flatMapIndexed { i, s -> s?.lines.orEmpty().map { if (sheets.size > 1) SeenLine(it.item, i + 1) else it } }
+    val items = if (several) ReceiptParts.join(lines, total, sheets.size == 1) else lines.map { it.item }
+    val sum = items.sumOf { it.amount }
+    if (sheets.none { it != null } || sum <= 0) throw AiException(NO_RECEIPT)
+    fun <T : Any> first(pick: (Sheet) -> T?) = sheets.firstNotNullOfOrNull { it?.let(pick) }
+    return Receipt(items, total ?: sum, first { it.currency }, first { it.store }, first { it.date }, first { it.time }, first { it.cash }, first { it.last4 })
+}
+
+private class Sheet(val lines: List<SeenLine>, val total: Long?, val currency: Currency?, val store: String?, val date: String?, val time: String?, val cash: Boolean?, val last4: String?)
+
+private fun AiClient.sheet(photos: List<ByteArray>, categories: Map<String, String>, rules: String): Sheet? {
     val names = JsonArray((categories.keys + "").map { JsonPrimitive(it) })
-    val item = schema("name" to STRING, "amount" to NUMBER, "category" to """{"type":"string","enum":$names}""")
+    val line = arrayOf("name" to STRING, "amount" to NUMBER, "category" to """{"type":"string","enum":$names}""")
+    val item = if (photos.size > 1) schema("photo" to NUMBER, "again" to """{"type":"boolean"}""", *line) else schema(*line)
     val form = schema(
         "is_receipt" to """{"type":"boolean"}""", "store" to STRING, "date" to STRING, "time" to STRING, "paid" to """{"type":"string","enum":["cash","card",""]}""", "card_last4" to STRING, "currency" to STRING, "total" to NUMBER,
         "items" to """{"type":"array","items":$item}""",
     )
-    val o = json(RECEIPT_SYSTEM, "Categories: ${categories.keys.joinToString("; ")}", form, jpeg)
-        ?.let { runCatching { Json.parseToJsonElement(it) as JsonObject }.getOrNull() } ?: throw AiException(NO_RECEIPT)
+    val o = json(rules, "Categories: ${categories.keys.joinToString("; ")}", form, photos)
+        ?.let { runCatching { Json.parseToJsonElement(it) as JsonObject }.getOrNull() }?.takeIf { it.str("is_receipt") == "true" } ?: return null
     fun JsonObject.money(k: String) = str(k)?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { (it * 100).roundToLong() }
-    val items = o.arr("items").orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { i ->
-        val name = i.str("name")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-        ReceiptItem(name, i.money("amount")?.takeIf { it != 0L } ?: return@mapNotNull null, categories[i.str("category")])
-    }
-    val sum = items.sumOf { it.amount }
-    if (o.str("is_receipt") != "true" || sum <= 0) throw AiException(NO_RECEIPT)
-    return Receipt(
-        items, o.money("total")?.takeIf { it > 0 } ?: sum, Currency.byCode(o.str("currency").orEmpty()), o.str("store")?.trim()?.takeIf { it.isNotEmpty() },
+    return Sheet(
+        o.arr("items").orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { i ->
+            val name = i.str("name")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val amount = i.money("amount")?.takeIf { it != 0L } ?: return@mapNotNull null
+            SeenLine(ReceiptItem(name, amount, categories[i.str("category")]), i.str("photo")?.toDoubleOrNull()?.toInt() ?: 1, i.str("again") == "true")
+        },
+        o.money("total")?.takeIf { it > 0 }, Currency.byCode(o.str("currency").orEmpty()), o.str("store")?.trim()?.takeIf { it.isNotEmpty() },
         o.str("date")?.takeIf { d -> runCatching { LocalDate.parse(d) }.isSuccess },
         o.str("time")?.takeIf { t -> runCatching { java.time.LocalTime.parse(t) }.isSuccess },
         when (o.str("paid")) { "cash" -> true; "card" -> false; else -> null },
@@ -425,7 +456,7 @@ fun AiClient.readLoan(jpeg: ByteArray, today: LocalDate): LoanShot {
         "payments_total" to NUMBER, "payments_made" to NUMBER, "left" to NUMBER, "first_date" to STRING, "next_date" to STRING,
         "payments" to """{"type":"array","items":$pay}""",
     )
-    val o = json(LOAN_SYSTEM, "Today is $today", form, jpeg)?.let { runCatching { Json.parseToJsonElement(it) as JsonObject }.getOrNull() } ?: throw AiException(NO_LOAN)
+    val o = json(LOAN_SYSTEM, "Today is $today", form, listOf(jpeg))?.let { runCatching { Json.parseToJsonElement(it) as JsonObject }.getOrNull() } ?: throw AiException(NO_LOAN)
     fun JsonObject.num(k: String) = str(k)?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
     fun JsonObject.money(k: String) = num(k)?.let { (it * 100).roundToLong() }
     fun JsonObject.day(k: String, past: Boolean) = str(k)?.let { ShotDate.parse(it, today, past) }

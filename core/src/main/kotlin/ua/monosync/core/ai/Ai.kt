@@ -22,8 +22,8 @@ interface AiClient {
 
     fun chat(system: String, tools: List<AiTool>): AiChat
 
-    /** One question, optionally about a JPEG, answered with a JSON object; null when the model did not finish. */
-    fun json(system: String, user: String, schema: JsonObject, jpeg: ByteArray? = null): String?
+    /** One question, optionally about JPEGs, answered with a JSON object; null when the model did not finish. */
+    fun json(system: String, user: String, schema: JsonObject, photos: List<ByteArray> = emptyList()): String?
 
     /** Words from a WAV recording. */
     fun hear(wav: ByteArray, lang: String): String = throw AiException(NO_VOICE)

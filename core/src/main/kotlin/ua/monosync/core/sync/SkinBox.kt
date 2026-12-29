@@ -71,8 +71,14 @@ class SkinBox(private val dir: () -> File) {
     }
 }
 
+/** A long receipt keeps several photos in one field, top to bottom. */
+object Photos {
+    fun ids(field: String?): List<String> = field?.split(' ')?.filter { it.isNotEmpty() }.orEmpty()
+    fun join(ids: List<String>): String? = ids.distinct().joinToString(" ").ifEmpty { null }
+}
+
 /** Card pictures and receipt photos the other side needs; [there] already has the photos it knows. */
 fun Patch.pictures(there: Snapshot?): Set<String> {
-    val known = there?.txs?.mapNotNullTo(HashSet()) { it.photo }.orEmpty()
-    return (accounts.mapNotNull { it.skin } + txs.mapNotNull { it.photo }.filter { it !in known }).filterTo(LinkedHashSet(), SkinBox::own)
+    val known = there?.txs?.flatMapTo(HashSet()) { Photos.ids(it.photo) }.orEmpty()
+    return (accounts.mapNotNull { it.skin } + txs.flatMap { Photos.ids(it.photo) }.filter { it !in known }).filterTo(LinkedHashSet(), SkinBox::own)
 }

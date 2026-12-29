@@ -44,6 +44,8 @@ import org.jetbrains.skia.Surface
 import ua.monosync.core.Money
 import ua.monosync.core.Plural
 import ua.monosync.core.Receipt
+import ua.monosync.core.ReceiptParts
+import ua.monosync.core.sync.Photos
 import ua.monosync.core.fileName
 import ua.monosync.core.ai.AiException
 import java.awt.FileDialog
@@ -52,12 +54,18 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-fun pickFile(title: String, vararg types: String): File? {
+fun pickFile(title: String, vararg types: String): File? = choose(title, false, types).firstOrNull()
+
+/** One photo or the parts of a long receipt, in the order of their names. */
+fun pickReceipt(): List<File>? = choose("Фото чека, можна кілька", true, arrayOf("jpg", "jpeg", "png", "webp")).sortedWith(compareBy({ it.name.length }, { it.name })).take(ReceiptParts.MAX).ifEmpty { null }
+
+private fun choose(title: String, several: Boolean, types: Array<out String>): List<File> {
     val d = FileDialog(null as Frame?, tr(title), FileDialog.LOAD)
+    d.isMultipleMode = several
     d.setFilenameFilter { _, n -> types.any { n.endsWith(".$it", true) } }
     if (System.getProperty("os.name").lowercase().contains("win")) d.file = types.joinToString(";") { "*.$it" }
     d.isVisible = true
-    return d.files.firstOrNull()
+    return d.files.toList()
 }
 
 /** Upright JPEG, small enough to send and still readable. */
@@ -126,18 +134,19 @@ fun ReceiptPaper(state: AppState, t: Tx, modifier: Modifier, onClose: () -> Unit
                 }
             }
             Dashes()
-            val photo = remember(t.photo, state.db) { t.photo?.let(Pictures.box::path)?.let(Pictures::still) }
+            val photo = remember(t.photo, state.db) { Photos.ids(t.photo).firstNotNullOfOrNull { Pictures.box.path(it) }?.let(Pictures::still) }
             if (photo != null) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Photo(photo, Modifier.size(44.dp, 56.dp).clip(RoundedCornerShape(10.dp)).tap("Відкрити фото") { state.photoOpen = t.photo }, crop = true)
-                T("Фото чека", weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                T(tr("Фото чека") + (Photos.ids(t.photo).size.takeIf { it > 1 }?.let { " · $it" } ?: ""), weight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 Box(Modifier.size(32.dp).clip(CircleShape).tap("Видалити фото") { state.setPhoto(t.id, null) }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, tr("Видалити фото"), tint = p.sub, modifier = Modifier.size(18.dp)) }
             } else if (t.photo == null) Row(Modifier.padding(bottom = 10.dp)) {
                 if (state.shot?.first == t.id) Btn("Зберегти фото", { state.keepShot(t.id)?.let { state.setPhoto(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)
-                else Btn("Додати фото", { pickFile("Чек", "jpg", "jpeg", "png", "webp")?.let { state.addPhoto(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)
+                else Btn("Додати фото", { pickReceipt()?.let { state.addPhoto(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 T("Разом", size = 18.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f)); T(Money.format(r.total, r.currency ?: cur), size = 18.sp, weight = FontWeight.Bold)
             }
+            if (r.uneven) T("Рядки дають ${Money.format(r.items.sumOf { it.amount }, r.currency ?: cur)}. Перевір, чи весь чек потрапив на фото", color = p.bad, size = 12.sp, maxLines = 2)
             if ((r.currency ?: cur) == cur && abs(r.total + t.amount) > -t.amount / 100)
                 T("Сума чека ${Money.format(r.total, cur)} не збігається з операцією", color = p.bad, size = 12.sp, maxLines = 2)
         }
@@ -153,18 +162,21 @@ private fun Photo(img: Image, modifier: Modifier, crop: Boolean) = Canvas(modifi
     drawIntoCanvas { it.nativeCanvas.drawImageRect(img, Rect.makeWH(img.width.toFloat(), img.height.toFloat()), Rect.makeXYWH((size.width - w) / 2, top, w, h), FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true) }
 }
 
+/** All the photos of one receipt: side by side, and under each other when enlarged. */
 @Composable
-fun PhotoView(id: String, onSave: () -> Unit, onClose: () -> Unit) {
-    val img = remember(id) { Pictures.box.path(id)?.let(Pictures::still) } ?: return
-    var full by remember(id) { mutableStateOf(false) }
+fun PhotoView(photo: String, onSave: () -> Unit, onClose: () -> Unit) {
+    val all = remember(photo) { Photos.ids(photo).mapNotNull { Pictures.box.path(it)?.let(Pictures::still) } }.ifEmpty { return }
+    var full by remember(photo) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.82f)).tap("Закрити", onClick = onClose), contentAlignment = Alignment.Center) {
-        if (full) Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-            Photo(img, Modifier.width(900.dp).aspectRatio(img.width.toFloat() / img.height).tap("Зменшити") { full = false }, crop = false)
+        if (full) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            all.forEach { Photo(it, Modifier.width(900.dp).aspectRatio(it.width.toFloat() / it.height).tap("Зменшити") { full = false }, crop = false) }
         } else BoxWithConstraints(Modifier.padding(32.dp)) {
-            val k = minOf(maxWidth / img.width, maxHeight / img.height)
-            Photo(img, Modifier.size(k * img.width, k * img.height).clip(RoundedCornerShape(14.dp)).tap("Збільшити") { full = true }, crop = false)
+            val high = minOf(maxHeight, (maxWidth - 16.dp * (all.size - 1)) / all.sumOf { it.width.toDouble() / it.height }.toFloat())
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                all.forEach { Photo(it, Modifier.size(high * (it.width.toFloat() / it.height), high).clip(RoundedCornerShape(14.dp)).tap("Збільшити") { full = true }, crop = false) }
+            }
         }
-        Btn("Завантажити фото", onSave, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp), icon = Icons.Rounded.Download, primary = true)
+        Btn(if (all.size > 1) "Завантажити всі фото" else "Завантажити фото", onSave, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp), icon = Icons.Rounded.Download, primary = true)
     }
 }
 
@@ -212,9 +224,12 @@ fun AppState.saveReceipt(t: Tx, r: Receipt) {
     file("Картинку збережено") { f.writeBytes(png) }
 }
 
-fun AppState.savePhoto(id: String) {
-    val from = Pictures.box.path(id)?.let(::File) ?: return
-    val t = db.txs.firstOrNull { it.photo == id }
+fun AppState.savePhoto(photo: String) {
+    val from = Photos.ids(photo).mapNotNull { Pictures.box.path(it) }.map(::File).ifEmpty { return }
+    val t = db.txs.firstOrNull { it.photo == photo }
     val f = saveFile("Завантажити фото", picName(t?.let(::bill), t?.let(::day) ?: java.time.LocalDate.now(), "jpg")) ?: return
-    file("Картинку збережено") { from.copyTo(f, overwrite = true) }
+    file("Картинку збережено") {
+        // The dialog has asked only about the first name.
+        from.forEachIndexed { i, x -> x.copyTo(if (i == 0) f else generateSequence(i + 1) { it + 1 }.map { File(f.absoluteFile.parentFile, "${f.nameWithoutExtension} ($it).${f.extension}") }.first { !it.exists() }, overwrite = i == 0) }
+    }
 }
