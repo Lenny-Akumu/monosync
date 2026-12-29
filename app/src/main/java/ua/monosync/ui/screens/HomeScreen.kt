@@ -4,6 +4,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.ui.text.AnnotatedString
+import ua.monosync.common.BigSum
 import ua.monosync.data.db.tagIds
 import ua.monosync.ui.components.barsAndCutout
 import ua.monosync.ui.components.isWide
@@ -320,10 +322,7 @@ fun HomeScreen(
         TopAppBar(
             title = {
                 Column {
-                    Text(
-                        "monosync",
-                        style = brandStyle.copy(fontSize = 26.sp),
-                    )
+                    BigSum(AnnotatedString("monosync"), brandStyle.copy(fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurface))
                     if (!look.bento && visible.isNotEmpty()) {
                         Text(
                             monthTitle(YearMonth.now(), false) + " · " + Plural.uk(visible.size, "картка", "картки", "карток"),
@@ -1269,12 +1268,13 @@ private fun GlassHome(
             Modifier.fillMaxWidth().then(sides).statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AnimatedVisibility(scrolled && !wide, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
-                Box(Modifier.glass(back).height(48.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-                    Text("monosync", style = brandStyle.copy(fontSize = 19.sp))
+            Row(Modifier.weight(1f).padding(end = 6.dp)) {
+                AnimatedVisibility(scrolled && !wide, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
+                    Box(Modifier.glass(back).height(48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        BigSum(AnnotatedString("monosync"), brandStyle.copy(fontSize = 19.sp, color = scheme.onSurface))
+                    }
                 }
             }
-            Spacer(Modifier.weight(1f))
             GlassGroup(back) {
                 IconButton(onClick = LocalSearch.current) { Icon(Icons.Rounded.Search, "Пошук") }
                 IconButton(onClick = onOpenInbox) {

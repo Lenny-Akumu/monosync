@@ -41,12 +41,12 @@ class SearchBook(private val items: List<SearchItem>, tr: (String) -> String = {
 
     companion object {
         private val token = Regex("[\\p{L}\\p{N}]+")
-        private val EMPTY = "де як в у на з із і й та або до для мій моя моє мої мене покажи показати знайди знайти відкрий відкрити зміни змінити поміняти налаштувати увімкнути вимкнути where how the a my to in on of show find open change set".split(' ').toSet()
+        private val EMPTY = "де як в у на з із і й та або до для мій моя моє мої мене покажи показати знайди знайти відкрий відкрити зміни змінити поміняти налаштувати увімкнути вимкнути where how the a my to in on of show find open change set".split(' ').flatMapTo(HashSet()) { split(it) }
         private const val UK = "йцукенгшщзхїфівапролджєячсмитьбю"
         private const val EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,."
 
         internal fun split(s: String): List<String> =
-            token.findAll(Words.fold(s).replace("'", "").replace('ґ', 'г').replace('ё', 'е')).map { it.value }.toList()
+            token.findAll(Words.fold(s).replace("'", "").replace('ґ', 'г').replace('ё', 'е').replace('и', 'і').replace('ы', 'і').replace('э', 'е').replace('є', 'е')).map { it.value }.toList()
 
         /** "rhtlbn" typed instead of "кредит", and the other way round. */
         internal fun otherKeys(s: String): String {

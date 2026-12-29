@@ -282,7 +282,7 @@ adb shell am start -W -n $ACT --es open subscriptions; sleep 4; shot subs-loans
 adb shell am start -W -n $ACT --es open search; sleep 4; shot find
 adb shell input text "2499"; sleep 3; shot find-sum
 at "^Операції · 2" || { echo "GLOBAL SEARCH: OPERATIONS MISSING"; exit 1; }
-adb shell input tap $(at "^Очистити$"); sleep 1; adb shell input text "pbvjdf%sbrjyrf"; sleep 3; shot find-setting
+adb shell input tap $(at "^Очистити$"); sleep 1; adb shell input text "pbvjdf%ssrjyrf"; sleep 3; shot find-setting
 adb shell input tap $(at "^Зимова іконка$"); sleep 3; shot find-open
 at "^Оформлення$" || { echo "GLOBAL SEARCH: SETTING NOT OPENED"; exit 1; }
 adb shell am start -W -n $ACT --es open transactions; sleep 4

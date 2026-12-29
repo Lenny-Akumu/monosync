@@ -38,6 +38,9 @@ class SearchTest {
         assertEquals("Netflix", top("netfilx"))
         assertEquals("Кредити", top("rhtlbnb"))
         assertEquals("Netflix", top("туеадшч"))
+        assertEquals("Зимова іконка", top("pbvjdf srjyrf"))
+        assertEquals("Зимова іконка", top("зимова иконка"))
+        assertEquals("Акцентний колір", top("де змінити колір"))
     }
 
     @Test fun `knows english names`() {
