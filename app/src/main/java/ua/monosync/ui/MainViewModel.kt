@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import ua.monosync.ai.ReceiptPhoto
 import ua.monosync.core.Receipt
 import ua.monosync.core.ai.readLoan
+import ua.monosync.core.ai.readSlip
 import ua.monosync.core.ai.readReceipt
 import ua.monosync.core.sync.Photos
 import ua.monosync.ai.aiConfig
@@ -454,7 +455,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun cashLater() { _cash.value?.let { cashLater += it.tx.id }; _cash.value = null }
     fun notCash(tx: TransactionEntity) = viewModelScope.launch { repo.notCash(tx); _cash.value = null; afterChange() }
-    fun fromCash(tx: TransactionEntity, box: AccountEntity, given: Long, fee: Long) = viewModelScope.launch { repo.fromCash(tx, box, given, fee); _cash.value = null; afterChange() }
+    fun fromCash(tx: TransactionEntity, box: AccountEntity, given: Long, fee: Long, photo: String? = null) = viewModelScope.launch { repo.fromCash(tx, box, given, fee, photo); _cash.value = null; afterChange() }
     suspend fun followPc() = app.pc.follow()
     fun pairPc(p: ua.monosync.core.sync.Pairing) = viewModelScope.launch { app.pc.pair(p) }
     fun syncPc() = viewModelScope.launch { app.pc.run(full = true) }
@@ -787,6 +788,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun addPhoto(photos: List<android.net.Uri>, onDone: (String?) -> Unit) { viewModelScope.launch {
         onDone(withContext(Dispatchers.IO) { runCatching { Photos.join(photos.mapNotNull { app.pc.skins.keep(ReceiptPhoto.load(app, it)) }) }.getOrNull().also { ReceiptPhoto.clear(app) } })
     } }
+
+    /** Reads the kept [photo] of a receipt for cash put on a card. */
+    fun readSlip(photo: String, onDone: (Result<ua.monosync.core.CashSlip>) -> Unit) { viewModelScope.launch {
+        val res = try {
+            Result.success(withContext(Dispatchers.IO) {
+                val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
+                if (!config.ready) throw AiException("Підключи ШІ в налаштуваннях, і він сам звірить чек з операцією")
+                val jpegs = Photos.ids(photo).mapNotNull { photoFile(it)?.readBytes() }
+                config.open().run { try { readSlip(jpegs, java.time.LocalDate.now()) } finally { close() } }
+            })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+        onDone(res)
+    } }
+
+    suspend fun feeOf(tx: TransactionEntity) = repo.feeOf(tx)
+    fun setFee(old: TransactionEntity, tx: TransactionEntity, fee: Long) = viewModelScope.launch { repo.setFee(old, tx, fee); afterChange() }
 
     fun photoFile(id: String): java.io.File? = app.pc.skins.path(id)?.let { java.io.File(it) }
 

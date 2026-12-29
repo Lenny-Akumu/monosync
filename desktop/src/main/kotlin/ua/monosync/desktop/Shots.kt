@@ -42,6 +42,7 @@ object Shots {
         state.loadDemo(); state.message = null
         state.updatePrefs { it.copy(snow = false) }
         if (System.getProperty("shots.only") == "logos") { logos(out); periods(state, out); return }
+        if (System.getProperty("shots.only") == "slip") { slip(state, out); return }
         if (System.getProperty("shots.only") == "rates") { rates(state, out); return }
         if (System.getProperty("shots.only") == "insights") { insights(state, out); return }
         if (System.getProperty("shots.only") == "notes") { notes(state, out); return }
@@ -329,6 +330,25 @@ object Shots {
     }
 
     /** The week, the year, export and the copy, with a credit and a double charge in the data. */
+    private fun slip(state: AppState, out: File) {
+        val now = System.currentTimeMillis(); val card = state.cards.first(); val uah = ua.monosync.core.Currency.UAH
+        val box = state.setCash(uah, 500_000)
+        state.saveTx(Tx("own:mg", card.id, now + 5_000, "Поповнення за реквізитами", amount = 200_000, currency = card.currency))
+        val t = state.db.txs.first { it.id == "own:mg" }
+        for ((st, dark) in listOf(Style.PREMIUM to false, Style.PREMIUM to true, Style.CLASSIC to false)) {
+            state.updatePrefs { it.copy(style = st.id, mode = (if (dark) Mode.DARK else Mode.LIGHT).id) }
+            state.cashAsked = t; shot(state, File(out, "slip-ask-$st-$dark.png")); state.cashAsked = null
+            val op = ua.monosync.core.SlipOp(200_000, uah, time = now, card = "4417", own = true, cards = mapOf("0921" to state.cards[1].id))
+            val s = ua.monosync.core.CashSlip(195_000, 3_500, 198_500, uah, java.time.LocalDate.now().minusDays(2), java.time.LocalTime.of(9, 5), "0921")
+            state.slipFound = SlipFound(t.id, s, op, s.check(op)); shot(state, File(out, "slip-fix-$st-$dark.png")); state.slipFound = null
+        }
+        val op = ua.monosync.core.SlipOp(200_000, uah, time = now, card = "4417")
+        val s = ua.monosync.core.CashSlip(350_000, null, null, uah, java.time.LocalDate.now().minusDays(20), null, "1111")
+        state.slipFound = SlipFound(t.id, s, op, s.check(op)); shot(state, File(out, "slip-notes.png")); state.slipFound = null
+        state.fromCash(t, state.account(box)!!, 200_000, 0)
+        state.setStyle(Style.PREMIUM); state.open(Screen.OPS); state.openTx(state.db.txs.first { it.id == "own:mg" }); shot(state, File(out, "slip-op.png"))
+    }
+
     private fun rates(state: AppState, out: File) {
         val now = System.currentTimeMillis(); val day = java.time.LocalDate.now().toEpochDay()
         fun pair(a: String, x: Double, y: Double = x) = ua.monosync.core.RatePair(a, "UAH", x, y)

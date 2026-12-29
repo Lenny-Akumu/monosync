@@ -73,6 +73,7 @@ fun App(state: AppState) {
                 if (state.addSub) AddSubDialog(state)
                 state.editingLoan?.let { l -> key(l.id) { LoanDialog(state, l) } }
                 if (state.ratesOpen) RatesDialog(state)
+                state.slipFound?.let { SlipDialog(state, it) }
                 if (state.salaryOpen) SalaryDialog(state)
                 if (state.pickDays) DaysDialog(state)
                 state.facing?.let { FaceDialog(state, it) }

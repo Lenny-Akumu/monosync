@@ -360,9 +360,13 @@ adb shell am start -W -n $ACT --es confirm_account cash:UAH; sleep 4; shot cash-
 echo "CASH OK"
 # A MoneyGram top-up asks whether it was own cash.
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez moneygram true; sleep 12; shot cash-in
+at "^Галерея$" || { echo "NO RECEIPT IN CASH QUESTION"; exit 1; }
 adb shell input tap $(at "^Списати з готівки$"); sleep 3
 adb shell input tap $(at "^Фінанси$"); sleep 3; shot cash-in-done
 at "Готівка → |→ Чорна" || { echo "TOP-UP NOT MOVED FROM CASH"; exit 1; }
+adb shell input tap $(at "Готівка → |→ Чорна"); sleep 4; shot cash-in-receipt
+adb shell input tap $(at "^Чек$|^Додати чек$"); sleep 2; shot cash-in-photo
+at "^Касовий чек або бланк А4" || { echo "NO RECEIPT FOR CASH TOP-UP"; exit 1; }
 echo "CASH IN OK"
 # Exchange with a PC: rows, edits, deletions, categories and budgets, both ways.
 adb shell am force-stop $PKG; adb logcat -c

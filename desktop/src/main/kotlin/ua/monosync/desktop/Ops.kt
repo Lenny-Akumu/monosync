@@ -251,7 +251,7 @@ private fun OpRow(state: AppState, t: Tx, on: Boolean, wide: Boolean, four: Bool
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     T(t.description, size = 15.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
-                    if (t.receipt != null) Icon(Icons.Rounded.ReceiptLong, tr("Чек"), tint = p.link, modifier = Modifier.size(16.dp))
+                    if (t.receipt != null || t.photo != null) Icon(Icons.Rounded.ReceiptLong, tr("Чек"), tint = p.link, modifier = Modifier.size(16.dp))
                 }
                 if (!wide) T("${state.label(t)} · ${a?.name ?: ""} · ${hm(t.time)}", color = p.sub, size = 12.sp)
                 else if (!t.note.isNullOrBlank()) T(t.note, color = p.sub, size = 12.sp)
@@ -342,9 +342,16 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
                     Btn(if (SubscriptionDetector.key(t.description) in state.db.subs) "Не підписка" else "Це підписка", { state.toggleSub(t) }, icon = Icons.Rounded.EventRepeat)
                     Btn("Це кредит або частини", { state.newLoan(t.description, -t.amount, t.currency, java.time.Instant.ofEpochMilli(t.time).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()) }, icon = Icons.Rounded.Payments)
                 }
+                if (state.isCashIn(t)) {
+                    if (state.slipBusy == t.id) Btn("Читаю чек…", {}, icon = Icons.Rounded.Sync, spin = true)
+                    else if (t.photo == null) Btn("Додати чек", { pickReceipt()?.let { state.addPhoto(t.id, it, check = true) } }, icon = Icons.Rounded.AddPhotoAlternate)
+                    else Btn("Звірити з чеком", { state.checkSlip(t.id) }, icon = Icons.Rounded.AutoAwesome)
+                    if (t.photo != null) Btn("Прибрати чек", { state.setPhoto(t.id, null) }, icon = Icons.Rounded.Close)
+                }
                 Btn(if (sure) "Точно видалити?" else "Видалити", { if (sure) state.removeTx(t.id) else sure = true }, icon = Icons.Rounded.Delete)
             }
         }
+        if (state.isCashIn(t) && t.photo == null) T("Касовий чек або бланк А4. Фото збережеться в операції, а вибраний сервіс ШІ звірить його з нею.", color = p.sub, size = 11.sp, maxLines = 2)
         if (t.isOut && t.receipt == null) T("Фото чека надсилається у вибраний сервіс ШІ. У застосунку воно лишається, лише якщо його зберегти", color = p.sub, size = 11.sp, maxLines = 2)
         state.receiptError?.takeIf { it.first == t.id }?.let { T(it.second, color = p.bad, size = 13.sp, maxLines = 4) }
     }

@@ -89,7 +89,7 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
             receipt = if (kind == "expense") receipt?.toJson() else null, edited = true,
             opAmount = if (swap != null) sign * got!! else if (cashTarget != null) null else t.opAmount, opCurrency = if (swap != null) swap.currency else if (cashTarget != null) null else t.opCurrency,
             tags = if (kind == "expense") tags - setOfNotNull(category) else emptyList(),
-            photo = if (kind != "expense") null else if (isNew && receipt != null && state.keepPhoto) state.keepShot(t.id) else t.photo,
+            photo = if (kind == "transfer" && state.isCashIn(t.copy(kind = kind, amount = sign.toLong(), accountId = accountId, transferId = otherId))) t.photo else if (kind != "expense") null else if (isNew && receipt != null && state.keepPhoto) state.keepShot(t.id) else t.photo,
         ))
         state.selectedTx = t.id
         onDone()

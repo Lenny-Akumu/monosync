@@ -12,8 +12,14 @@ object CashIn {
 
     fun matches(mcc: Int?, description: String, comment: String? = null) = mcc == 6010 || mcc == 6011 || names.containsMatchIn(description) || comment != null && names.containsMatchIn(comment)
 
+    /** Cash put on a card: such a transfer can have a receipt from the terminal or the cash desk. */
+    fun moved(from: String?, to: String?) = from != null && to != null && CashBox.isCash(from) && !CashBox.isCash(to)
+
     /** Who took the fee, for its name. */
     fun feeTitle(description: String) = "Комісія " + description.trim().take(40)
+
+    /** The fee written for the top-up [title] made at [at]. */
+    fun isFee(description: String, time: Long, title: String, at: Long) = description == feeTitle(title) && kotlin.math.abs(time - at) <= 60_000
 
     /** What left the cash box without the fee when the box has another currency; null when [given] does not cover it. */
     fun paid(given: Long, fee: Long): Long? = (given - fee).takeIf { it > 0 && fee >= 0 }

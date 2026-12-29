@@ -829,7 +829,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     UpdatePrompt()
 
     val book by vm.sortBook.collectAsStateWithLifecycle()
-    val photoTools = ReceiptTools(vm::readReceipt, vm::addPhoto, vm::photoFile, { vm.dropPhoto(it) })
+    val photoTools = ReceiptTools(vm::readReceipt, vm::addPhoto, vm::photoFile, { vm.dropPhoto(it) }, vm::readSlip, vm::feeOf) { old, t, fee -> vm.setFee(old, t, fee) }
     val sortTools = ua.monosync.ui.screens.SortTools(if (settings.aiSort) book else ua.monosync.core.ai.SortBook(emptyMap()), { t, c -> vm.acceptSort(t, c.id) }, { t, c -> vm.refuseSort(t, c) },
         openTx?.let { t -> insights?.takeIf { it.salary?.currency?.iso == t.currency }?.let { "${t.id}" in it.pays } }, vm::paySay, vm::setFace)
 
@@ -941,8 +941,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val question by vm.cashQuestion.collectAsStateWithLifecycle()
     question?.takeIf { openTxId == null && newTxAt == null }?.let { q -> key(q.tx.id) {
         ua.monosync.ui.screens.CashInDialog(
-            q.tx, q.boxes, accounts.firstOrNull { it.id == q.tx.accountId }?.name,
-            onTake = { box, given, fee -> vm.fromCash(q.tx, box, given, fee) }, onForeign = { vm.notCash(q.tx) }, onLater = { vm.cashLater() },
+            q.tx, q.boxes, accounts.firstOrNull { it.id == q.tx.accountId }?.name, accounts.firstOrNull { it.id == q.tx.accountId }?.maskedPan?.takeLast(4), photoTools,
+            onTake = { box, given, fee, photo -> vm.fromCash(q.tx, box, given, fee, photo) }, onForeign = { vm.notCash(q.tx) }, onLater = { vm.cashLater() },
         )
     } }
     insights?.missed?.takeIf { openTxId == null && newTxAt == null && question == null && !salaryOpen && !ratesOpen && openAccountId == null && cashFor == null }?.let { (m, alike) -> key(m.id) {

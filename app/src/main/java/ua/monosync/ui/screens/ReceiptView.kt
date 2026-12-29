@@ -133,9 +133,9 @@ import ua.monosync.ui.components.rememberPictureSaver
 
 class PhotoSource(val busy: Boolean, val error: String?, val camera: () -> Unit, val gallery: () -> Unit)
 
-/** The camera and the gallery; [read] answers with an error or null. With [several] one receipt can take a few photos. */
+/** The camera and the gallery; [read] answers with an error or null. With [several] one receipt can take a few photos, with [keep] nobody reads them. */
 @Composable
-fun rememberPhotoSource(scan: Boolean, pick: Boolean, several: Boolean = false, read: (List<Uri>, (String?) -> Unit) -> Unit): PhotoSource {
+fun rememberPhotoSource(scan: Boolean, pick: Boolean, several: Boolean = false, keep: Boolean = false, read: (List<Uri>, (String?) -> Unit) -> Unit): PhotoSource {
     val context = LocalContext.current
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
     var shots by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -173,6 +173,7 @@ fun rememberPhotoSource(scan: Boolean, pick: Boolean, several: Boolean = false, 
                 onMore = ::photograph,
                 onRead = { val all = shots.map(Uri::parse); shots = emptyList(); start(all) },
                 onClose = { shots = emptyList() },
+                keep = keep,
             )
         }
     }

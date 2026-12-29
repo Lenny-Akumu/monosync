@@ -108,7 +108,7 @@ fun ReceiptAsk(look: BoardLook, ready: Boolean, modifier: Modifier = Modifier, o
 
 /** The photos of one long receipt taken so far: add the next part or read them all. */
 @Composable
-fun ReceiptShots(look: BoardLook, count: Int, max: Int, modifier: Modifier = Modifier, photo: @Composable (Int, Modifier) -> Unit, onDrop: (Int) -> Unit, onMore: () -> Unit, onRead: () -> Unit, onClose: () -> Unit) {
+fun ReceiptShots(look: BoardLook, count: Int, max: Int, modifier: Modifier = Modifier, photo: @Composable (Int, Modifier) -> Unit, onDrop: (Int) -> Unit, onMore: () -> Unit, onRead: () -> Unit, onClose: () -> Unit, keep: Boolean = false) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(look.radius)).background(look.soft).horizontalScroll(rememberScrollState()).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
             repeat(count) { i ->
@@ -125,8 +125,8 @@ fun ReceiptShots(look: BoardLook, count: Int, max: Int, modifier: Modifier = Mod
             }
         }
         Line(look, "Чек вліз повністю?", 22, look.ink, FontWeight.Bold)
-        Line(look, if (count < max) "Якщо чек довгий, зніми наступну частину так, щоб кілька рядків повторилися. Двічі вони не порахуються." else "Це найбільше фото для одного чека.", 14, look.sub)
-        Button(look, "Прочитати чек", true, onRead)
+        Line(look, if (count < max && keep) "Якщо чек довгий, зніми наступну частину." else if (count < max) "Якщо чек довгий, зніми наступну частину так, щоб кілька рядків повторилися. Двічі вони не порахуються." else "Це найбільше фото для одного чека.", 14, look.sub)
+        Button(look, if (keep) "Зберегти" else "Прочитати чек", true, onRead)
         if (count < max) Button(look, "Ще одне фото", false, onMore)
         Box(Modifier.clip(CircleShape).clickable(onClick = onClose).padding(horizontal = 16.dp, vertical = 8.dp)) { Line(look, "Скасувати", 14, look.sub) }
     }

@@ -317,6 +317,26 @@ class AppStateTest {
         assertEquals(65_000, s.account(box)!!.balance)
     }
 
+    @Test fun slipFixesTopUp() {
+        val s = AppState().apply { resetData() }
+        s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000))))
+        val uah = s.setCash(ua.monosync.core.Currency.UAH, 500_000)
+        val now = System.currentTimeMillis() + 5_000
+        s.mergeItems(s.account("c1")!!, listOf(MonoItem("m1", now / 1000, "MoneyGram", 6010, 200_000)))
+        s.fromCash(s.cashQuestion()!!, s.account(uah)!!, 200_000, 0)
+        fun op() = s.db.txs.first { it.id == "m1" }
+        assertTrue(s.isCashIn(op()))
+        val slip = ua.monosync.core.CashSlip(200_000, 4_000, 204_000, ua.monosync.core.Currency.UAH, null, null, null)
+        val c = slip.check(s.slipOp(op()))
+        assertEquals(ua.monosync.core.SlipCheck(fee = 4_000), c)
+        s.applySlip("m1", c)
+        assertEquals(296_000, s.account(uah)!!.balance)
+        assertTrue(slip.check(s.slipOp(op())).fine)
+        s.applySlip("m1", ua.monosync.core.SlipCheck(fee = 5_000, time = now - 600_000))
+        assertEquals(-5_000, s.db.txs.single { it.accountId == uah && it.isOut }.amount)
+        assertEquals(5_000, s.slipOp(op()).fee)
+    }
+
     @Test fun cashTopUp() {
         val s = AppState().apply { resetData() }
         s.mergeClient(MonoClient(accounts = listOf(MonoAccount("c1", 100_000))))

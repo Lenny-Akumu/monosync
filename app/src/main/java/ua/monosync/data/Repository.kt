@@ -728,12 +728,12 @@ class Repository(
     }
 
     /** The top-up becomes a move from the cash box, the fee an expense of its own. */
-    suspend fun fromCash(tx: TransactionEntity, box: AccountEntity, given: Long, fee: Long) {
+    suspend fun fromCash(tx: TransactionEntity, box: AccountEntity, given: Long, fee: Long, photo: String? = null) {
         val same = box.currency == tx.currency
         val paid = if (same) null else CashIn.paid(given, fee) ?: return
         write(
             tx.copy(
-                kind = Kind.TRANSFER, transferAccountId = box.id, categoryId = null, userEdited = true, syncState = resync(tx),
+                kind = Kind.TRANSFER, transferAccountId = box.id, categoryId = null, userEdited = true, syncState = resync(tx), photo = photo ?: tx.photo,
                 operationAmount = paid, operationCurrency = if (same) null else box.currency,
             )
         )
@@ -743,6 +743,19 @@ class Repository(
                 categoryId = pickCategory(CashIn.feeTitle(tx.description), 6011), source = Source.MANUAL,
             )
         )
+    }
+
+    private suspend fun feeRow(tx: TransactionEntity): TransactionEntity? =
+        db.transactions().range(tx.time - 60_000, tx.time + 62_000).firstOrNull { it.kind == Kind.EXPENSE && !it.deleted && it.amount < 0 && CashBox.isCash(it.accountId) && CashIn.isFee(it.description, it.time, tx.description, tx.time + 1000) }
+
+    suspend fun feeOf(tx: TransactionEntity): Long = feeRow(tx)?.let { -it.amount } ?: 0
+
+    /** Writes the fee of a cash top-up; [old] is the operation as it was, the way its fee can be found. */
+    suspend fun setFee(old: TransactionEntity, tx: TransactionEntity, fee: Long) {
+        val box = db.accounts().byId(listOfNotNull(tx.transferAccountId, tx.accountId).firstOrNull { CashBox.isCash(it) } ?: return) ?: return
+        val title = CashIn.feeTitle(tx.description)
+        feeRow(old)?.let { saveTransaction(it.copy(amount = -fee, accountId = box.id, currency = box.currency, description = title, time = tx.time + 1000)) }
+            ?: addManual(TransactionEntity(accountId = box.id, time = tx.time + 1000, amount = -fee, currency = box.currency, kind = Kind.EXPENSE, description = title, categoryId = pickCategory(title, 6011), source = Source.MANUAL))
     }
 
     suspend fun notCash(tx: TransactionEntity) = write(tx.copy(userEdited = true))

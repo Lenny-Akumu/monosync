@@ -125,6 +125,11 @@ import java.time.format.DateTimeFormatter
 import coil.compose.AsyncImage
 import kotlin.math.abs
 import ua.monosync.common.groupTint
+import ua.monosync.core.CashBox
+import ua.monosync.core.CashIn
+import ua.monosync.core.CashSlip
+import ua.monosync.core.SlipCheck
+import ua.monosync.core.SlipOp
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
 import ua.monosync.core.Payer
@@ -166,6 +171,9 @@ class ReceiptTools(
     val add: (List<Uri>, (String?) -> Unit) -> Unit = { _, _ -> },
     val file: (String) -> File? = { null },
     val drop: (String) -> Unit = {},
+    val slip: (String, (Result<CashSlip>) -> Unit) -> Unit = { _, _ -> },
+    val feeOf: suspend (TransactionEntity) -> Long = { 0 },
+    val setFee: (TransactionEntity, TransactionEntity, Long) -> Unit = { _, _, _ -> },
 )
 
 /** The user's own categories and what the AI has learned about them. */
@@ -220,6 +228,12 @@ fun TransactionSheet(
     var photo by rememberSaveable { mutableStateOf(initial.photo) }
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
     var askPhoto by rememberSaveable { mutableStateOf(false) }
+    // What the AI has found in the receipt of a cash top-up.
+    var checking by remember { mutableStateOf(false) }
+    var slipSays by rememberSaveable { mutableStateOf<String?>(null) }
+    var slip by remember { mutableStateOf<Triple<CashSlip, SlipOp, SlipCheck>?>(null) }
+    var newFee by rememberSaveable { mutableStateOf<Long?>(null) }
+    var gave by rememberSaveable { mutableStateOf<Long?>(null) }
     var description by rememberSaveable { mutableStateOf(initial.description) }
     var amountText by rememberSaveable { mutableStateOf(if (initial.amount == 0L) "" else Money.toDecimal(abs(initial.amount)).toPlainString()) }
     var kind by rememberSaveable { mutableStateOf(initial.kind) }
@@ -240,6 +254,8 @@ fun TransactionSheet(
     val amount = Money.parseMinor(amountText)
     val receipt = remember(receiptJson) { Receipt.fromJson(receiptJson) }
     val expense = kind == Kind.EXPENSE
+    val cashIn = kind == Kind.TRANSFER && if (incoming) CashIn.moved(transferId, accountId) else CashIn.moved(accountId, transferId)
+    val bill = receipt.takeIf { expense }
     val byId = categories.associateBy { it.id }
     val chosen = listOfNotNull(byId[categoryId]) + tags.mapNotNull(byId::get)
     val vague = byId[categoryId]?.name?.trim().equals("Інше", true)
@@ -262,7 +278,8 @@ fun TransactionSheet(
             comment = comment.trim().ifBlank { null },
             time = time,
             receipt = if (expense) receiptJson else null,
-            photo = if (expense) photo else null,
+            photo = if (expense || cashIn) photo else null,
+            operationAmount = gave.takeIf { cashIn } ?: initial.operationAmount,
         )
     }
     fun close(saved: String?) { shot?.takeIf { it != saved && it != initial.photo }?.let(receipts.drop); onDismiss() }
@@ -285,7 +302,25 @@ fun TransactionSheet(
             res.onSuccess { take(it); if (id != null) { photo = id; askPhoto = true }; done(null) }.onFailure { panel = Panel.RECEIPT; done(it.message ?: it.javaClass.simpleName) }
         }
     }
-    val album = rememberPhotoSource(false, false, several = true) { uris, done -> receipts.add(uris) { id -> if (id != null) { shot = id; photo = id }; done(if (id == null) "Не вдалося відкрити фото" else null) } }
+    val scope = rememberCoroutineScope()
+    fun checkSlip(id: String) {
+        checking = true; slipSays = null
+        receipts.slip(id) { res ->
+            res.onFailure { checking = false; slipSays = it.message ?: it.javaClass.simpleName }
+            res.onSuccess { s -> scope.launch {
+                val card = if (incoming) account else other
+                val box = if (incoming) other else account
+                val op = SlipOp(
+                    amount ?: 0, currency, box?.cur ?: currency, gave ?: abs(initial.operationAmount ?: 0), newFee ?: if (isNew) 0 else receipts.feeOf(initial), time,
+                    card?.maskedPan?.takeLast(4), initial.source == Source.MANUAL, usable.filter { !it.isCash && !it.isJar && it.maskedPan != null }.associate { it.maskedPan!!.takeLast(4) to it.id },
+                )
+                val c = s.check(op)
+                checking = false
+                if (c.fine) slipSays = "Чек збігається з операцією" else slip = Triple(s, op, c)
+            } }
+        }
+    }
+    val album = rememberPhotoSource(false, false, several = true, keep = true) { uris, done -> receipts.add(uris) { id -> if (id != null) { shot = id; photo = id; if (cashIn) { panel = null; checkSlip(id) } }; done(if (id == null) "Не вдалося відкрити фото" else null) } }
     val pictures = remember(photo ?: shot) { Photos.ids(photo ?: shot).mapNotNull(receipts.file) }
     val picture = pictures.firstOrNull()
 
@@ -308,7 +343,6 @@ fun TransactionSheet(
     val dim by animateFloatAsState(if (panel == null || panel == Panel.SUM) 1f else 0.42f, label = "dim")
     val view = LocalView.current
     var from by remember { mutableStateOf(Offset(0.85f, 0.4f)) }
-    val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val wide = isWide()
 
@@ -327,17 +361,22 @@ fun TransactionSheet(
                     }
                     Sum(amount, currency, if (wide) 40 else 52)
                 }
-                if (expense) ReceiptThumb(
-                    receipt, picture, source.busy || album.busy, currency, categories, categoryId,
-                    onClick = { if (receipt != null || picture != null) viewing = true else panel = if (panel == Panel.RECEIPT) null else Panel.RECEIPT },
+                if (expense || cashIn) ReceiptThumb(
+                    bill, picture, source.busy || album.busy || checking, currency, categories, categoryId,
+                    onClick = { if (bill != null || picture != null) viewing = true else panel = if (panel == Panel.RECEIPT) null else Panel.RECEIPT },
                     modifier = Modifier.onGloballyPositioned { c -> c.boundsInWindow().center.let { from = Offset((it.x / view.rootView.width).coerceIn(0f, 1f), (it.y / view.rootView.height).coerceIn(0f, 1f)) } },
                 )
             }
-            if (source.busy) Text("ШІ читає чек…", style = type.titleSmall, color = scheme.primary)
+            if (source.busy || checking) Text("ШІ читає чек…", style = type.titleSmall, color = scheme.primary)
             else FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Fact(kindIcon(kind), kindName(kind), kindTint(kind)) { panel = Panel.KIND }
                 if (kind != Kind.TRANSFER) Fact(null, account?.name ?: "Не вибрано", GREEN) { panel = Panel.ACCOUNT }
                 Fact(null, timeOf(time), null) { panel = Panel.DATE }
+            }
+            if (cashIn && !checking) {
+                newFee?.let { Text("Комісія ${Money.format(it, (if (incoming) other else account)?.cur)} запишеться разом зі збереженням", style = type.bodyMedium, color = scheme.primary) }
+                slipSays?.let { Text(it, style = type.bodyMedium, color = scheme.onSurfaceVariant) }
+                photo?.takeIf { newFee == null }?.let { id -> TextButton({ checkSlip(id) }) { Text("Звірити з чеком") } }
             }
             if (kind == Kind.TRANSFER && account != null && other != null) {
                 val mine = amount?.let { if (incoming) it else -it }
@@ -398,7 +437,7 @@ fun TransactionSheet(
                 Wide(
                     if (isNew) "Додати" else "Зберегти", Icons.Rounded.Check, Modifier.weight(1f),
                     enabled = (amount ?: 0) > 0 && account != null && !source.busy && (kind != Kind.TRANSFER || transferId != null || (!isNew && account.isCash && initial.transferAccountId == null)),
-                ) { build()?.let { onSave(it, it.categoryId != initial.categoryId && it.receipt == initial.receipt); close(it.photo) } }
+                ) { build()?.let { onSave(it, it.categoryId != initial.categoryId && it.receipt == initial.receipt); newFee?.takeIf { cashIn }?.let { f -> receipts.setFee(initial, it, f) }; close(it.photo) } }
             }
         }
     }
@@ -457,14 +496,15 @@ fun TransactionSheet(
                 OutlinedTextField(comment, { comment = it }, shape = RoundedCornerShape(18.dp), minLines = 2, maxLines = 5, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth().focusRequester(focus))
             }
             Panel.RECEIPT -> PanelBox("Чек", done, button = false) {
-                Text("ШІ прочитає позиції й розкладе суму по категоріях.", style = type.bodyMedium, color = scheme.onSurfaceVariant)
+                val from = if (cashIn) album else source
+                Text(if (cashIn) "Касовий чек або бланк А4. Фото збережеться в операції, а вибраний сервіс ШІ звірить його з нею." else "ШІ прочитає позиції й розкладе суму по категоріях.", style = type.bodyMedium, color = scheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    InfoTile(Icons.Rounded.PhotoCamera, "Сфотографувати", "Камера", VIOLET, source.camera)
-                    InfoTile(Icons.Rounded.PhotoLibrary, "Вибрати фото", "Галерея", BLUE, source.gallery)
+                    InfoTile(Icons.Rounded.PhotoCamera, "Сфотографувати", "Камера", VIOLET, from.camera)
+                    InfoTile(Icons.Rounded.PhotoLibrary, "Вибрати фото", "Галерея", BLUE, from.gallery)
                 }
-                source.error?.let {
+                from.error?.let {
                     Text(it, style = type.bodySmall, color = scheme.error)
-                    if (shot != null) TextButton({ photo = shot; done() }) { Text("Зберегти лише фото") }
+                    if (shot != null && !cashIn) TextButton({ photo = shot; done() }) { Text("Зберегти лише фото") }
                 }
             }
             Panel.MORE -> PanelBox("Ще", done, button = false) {
@@ -520,8 +560,8 @@ fun TransactionSheet(
         }
     }
 
-    if (viewing && (receipt != null || picture != null)) ReceiptViewer(
-        receipt, pictures, photo != null, from, amount ?: 0, currency, categories, categoryId,
+    if (viewing && (bill != null || picture != null)) ReceiptViewer(
+        bill, pictures, photo != null, from, amount ?: 0, currency, categories, categoryId,
         onChange = { r -> receiptJson = r?.toJson(); if (r == null && photo == null) shot = null },
         onKeep = { on -> if (on) photo = shot else { photo = null; if (receipt == null) shot = null } },
         onDrop = { n -> photo = Photos.join(Photos.ids(photo).filterNot { receipts.file(it) == pictures.getOrNull(n) }) },
@@ -529,6 +569,17 @@ fun TransactionSheet(
         onClose = { viewing = false },
     ) else if (viewing) LaunchedEffect(Unit) { viewing = false }
 
+    slip?.let { (s, op, c) ->
+        SlipDialog(s, op, c, { id -> accounts.firstOrNull { it.id == id }?.name.orEmpty() }, { slip = null }) { x ->
+            x.sum?.let { amountText = Money.toDecimal(it).toPlainString() }
+            x.time?.let { time = it }
+            x.card?.let { if (incoming) accountId = it else transferId = it }
+            x.given?.let { gave = it }
+            // The fee found by its time has to move along.
+            (x.fee ?: op.fee.takeIf { x.time != null && it > 0 })?.let { newFee = it }
+            slip = null
+        }
+    }
     if (askPhoto) AlertDialog(
         onDismissRequest = { askPhoto = false },
         title = { Text("Зберегти фото разом із чеком?") },

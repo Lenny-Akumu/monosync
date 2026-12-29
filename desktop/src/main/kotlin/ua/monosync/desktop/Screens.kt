@@ -281,7 +281,7 @@ fun SubDialog(state: AppState, r: SubRow) {
 }
 
 @Composable
-private fun Window(width: androidx.compose.ui.unit.Dp, close: () -> Unit, content: @Composable () -> Unit) {
+fun Window(width: androidx.compose.ui.unit.Dp, close: () -> Unit, content: @Composable () -> Unit) {
     val p = LocalPal.current
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { close() }, contentAlignment = Alignment.Center) {
         Column(Modifier.padding(vertical = 16.dp).width(width).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(24.dp)) { content() }

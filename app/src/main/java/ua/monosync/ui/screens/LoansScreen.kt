@@ -102,6 +102,11 @@ fun SalaryDialog(now: Salary?, accounts: List<AccountEntity>, main: Currency, fi
 }
 
 @Composable
+fun SlipDialog(slip: ua.monosync.core.CashSlip, op: ua.monosync.core.SlipOp, check: ua.monosync.core.SlipCheck, name: (String) -> String, onClose: () -> Unit, onApply: (ua.monosync.core.SlipCheck) -> Unit) = Sheet(onClose) {
+    ua.monosync.common.SlipAsk(slip, op, check, boardLook(), name, title = { Text(it, style = MaterialTheme.typography.titleLarge) }, onApply = onApply, onClose = onClose)
+}
+
+@Composable
 fun RatesDialog(
     book: ua.monosync.core.RateBook, mono: Boolean, mine: List<Currency>, busy: Boolean,
     onRefresh: () -> Unit, onPick: (String, String, ua.monosync.core.RateFrom?) -> Unit, onDismiss: () -> Unit,

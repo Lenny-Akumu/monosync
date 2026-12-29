@@ -133,6 +133,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         val question = if (draft == null) cashQuestion() else null
         when {
             photoOpen != null -> photoOpen = null
+            slipFound != null -> slipFound = null
             wrapped != null -> wrapped = null
             week != null -> week = null
             exporting -> exporting = false
@@ -157,7 +158,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     /** No window is open. */
-    val quiet get() = !(wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || ratesOpen || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
+    val quiet get() = !(slipFound != null || wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || ratesOpen || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
 
     fun goForward() {
         track(spot)
@@ -731,7 +732,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun notCash(t: Tx) { cashAsked = null; saveTx(t.copy(kind = "income", edited = true)) }
 
     /** The top-up becomes a move from the cash box, the fee an expense of its own. */
-    fun fromCash(t: Tx, box: Account, given: Long, fee: Long) {
+    fun fromCash(t: Tx, box: Account, given: Long, fee: Long, photos: List<java.io.File> = emptyList()) {
         cashAsked = null
         val same = box.currency == t.currency
         val moved = t.copy(kind = "transfer", transferId = box.id, category = null, edited = true, opAmount = if (same) null else CashIn.paid(given, fee) ?: return, opCurrency = if (same) null else box.currency)
@@ -739,6 +740,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             val cost = Tx("own:" + java.util.UUID.randomUUID(), box.id, t.time + 1000, CashIn.feeTitle(t.description), amount = -fee, currency = box.currency, category = "Готівка", kind = "expense", edited = true)
             d.copy(txs = (d.txs.filter { it.id != t.id } + moved + listOfNotNull(cost.takeIf { fee > 0 })).sortedByDescending { it.time })
         }
+        if (photos.isNotEmpty()) addPhoto(t.id, photos)
     }
 
     // sync
@@ -1000,14 +1002,40 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     var keepPhoto by mutableStateOf(true)
     var photoOpen by mutableStateOf<String?>(null)
 
+    fun isCashIn(t: Tx) = t.isTransfer && if (t.amount > 0) CashIn.moved(t.transferId, t.accountId) else CashIn.moved(t.accountId, t.transferId)
+
     fun setPhoto(txId: String, id: String?) {
         updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(photo = id) else it }) }
         if (shot?.first == txId) shot = null
     }
     fun dropShot() { shot = null }
     fun keepShot(txId: String): String? = shot?.takeIf { it.first == txId }?.let { Photos.join(it.second.mapNotNull(Pictures.box::keep)) }
-    fun addPhoto(txId: String, files: List<java.io.File>) = scope.launch(Dispatchers.IO) {
-        try { Photos.join(files.mapNotNull { Pictures.box.keep(photoJpeg(it.readBytes())) })?.let { setPhoto(txId, it) } } catch (e: Exception) { receiptError = txId to (e.message ?: "Не вдалося відкрити фото") }
+    var slipFound by mutableStateOf<SlipFound?>(null)
+    var slipBusy by mutableStateOf<String?>(null)
+        private set
+
+    /** Compares the operation with the photos of its receipt. */
+    fun checkSlip(txId: String) {
+        val files = Photos.ids(db.txs.firstOrNull { it.id == txId }?.photo).mapNotNull(Pictures.box::path).map { java.io.File(it) }
+        if (slipBusy != null || files.isEmpty()) return
+        slipBusy = txId; receiptError = null
+        scope.launch {
+            try {
+                val s = slipOf(files)
+                val op = db.txs.firstOrNull { it.id == txId }?.takeIf(::isCashIn)?.let { slipOp(it) }
+                if (op != null) s.check(op).let { c -> if (c.fine) message = "Чек збігається з операцією" else slipFound = SlipFound(txId, s, op, c) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                receiptError = txId to (e.message ?: e.javaClass.simpleName)
+            } finally {
+                slipBusy = null
+            }
+        }
+    }
+
+    fun addPhoto(txId: String, files: List<java.io.File>, check: Boolean = false) = scope.launch(Dispatchers.IO) {
+        try { Photos.join(files.mapNotNull { Pictures.box.keep(photoJpeg(it.readBytes())) })?.let { setPhoto(txId, it) }; if (check) withContext(Dispatchers.Main) { checkSlip(txId) } } catch (e: CancellationException) { throw e } catch (e: Exception) { receiptError = txId to (e.message ?: "Не вдалося відкрити фото") }
     }
 
     var reading by mutableStateOf<String?>(null)
