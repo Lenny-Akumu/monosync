@@ -278,11 +278,13 @@ adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 8
 adb shell input tap $(at "^Аналітика$"); sleep 4; shot year-banner
 case $(date +%m%d) in 121[5-9]|12[23]?|010?|011[0-5]) at "^Дивитись$" || { echo "YEAR BANNER MISSING"; exit 1; };; esac
 adb shell am start -W -n $ACT --es open year; sleep 3; shot year-1
+! at "^Поділитись$" || { echo "YEAR SKIPPED TO THE END"; exit 1; }
 M=$(at "^Вимкнути музику$") && { adb logcat -c; adb shell input tap $M; sleep 2; adb shell input tap $M; sleep 3; shot year-music
   adb logcat -d -s monosync | grep TUNE; adb logcat -d -s monosync | grep -q "TUNE on true" || { echo "MUSIC DID NOT COME BACK"; exit 1; }; }
 for i in 2 3 4 5 6 7 8 9 10 11 12; do adb shell input tap 260 300; sleep 2; shot year-$i; done
 adb shell input tap $(at "^Поділитись$"); sleep 5; shot year-share
 timeout 20 adb shell pidof $PKG || { echo "INSIGHTS CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+adb shell input keyevent 4; sleep 2; adb shell input keyevent 4; sleep 1
 adb shell am force-stop $PKG
 # Sunday evening: the row about the week instead of the way to the chat.
 WAS=$(adb shell date +%m%d%H%M%Y.%S); SUN=$(date -d "last sunday" +%m%d2000%Y.00)

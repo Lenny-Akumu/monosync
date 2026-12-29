@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.drawText
@@ -74,8 +76,10 @@ private val wide = listOf(
 
 /** The poster that opens the year in money; [low] is one line high for a wide page. */
 @Composable
-fun WrappedBanner(year: Int, look: BoardLook, modifier: Modifier = Modifier, low: Boolean = false, onClick: () -> Unit) = Row(
-    modifier.fillMaxWidth().height(if (low) 104.dp else 174.dp).clip(RoundedCornerShape(look.radius)).background(coral).clickable(role = Role.Button, onClick = onClick),
+fun WrappedBanner(year: Int, look: BoardLook, modifier: Modifier = Modifier, low: Boolean = false, onClick: () -> Unit) = BoxWithConstraints(modifier.fillMaxWidth()) {
+    val room = maxWidth
+    Row(
+    Modifier.fillMaxWidth().height(if (low) 104.dp else 174.dp).clip(RoundedCornerShape(look.radius)).background(coral).clickable(role = Role.Button, onClick = onClick),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     val name = look.number.copy(color = soot, fontSize = if (low) 28.sp else 32.sp, lineHeight = if (low) 32.sp else 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.03).em)
@@ -85,13 +89,20 @@ fun WrappedBanner(year: Int, look: BoardLook, modifier: Modifier = Modifier, low
         Spacer(Modifier.weight(1f))
         Mosaic(year, look, wide, 6, 52)
     } else {
+        // A narrow phone or large letters leave less of the mosaic, not of the words.
+        val measurer = rememberTextMeasurer()
+        val need = with(LocalDensity.current) { maxOf(measurer.measure("Wrapped", name).size.width.toDp(), measurer.measure(look.tr("Дивитись"), watchText(look)).size.width.toDp() + 50.dp) } + 30.dp
+        val columns = ((room - need) / 58.dp).toInt().coerceIn(1, 3)
         Column(Modifier.weight(1f).padding(start = 22.dp), Arrangement.spacedBy(16.dp)) {
             BasicText("Finance\nWrapped", style = name, maxLines = 2)
             Watch(look)
         }
-        Mosaic(year, look, tall, 3, 58)
+        Mosaic(year, look, if (columns == 3) tall else tall.filterIndexed { i, _ -> i % 3 in 1..columns }, columns, 58)
+    }
     }
 }
+
+private fun watchText(look: BoardLook) = look.text.copy(color = cream, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
 
 /** Every tile in its turn makes a quarter of a circle. */
 @Composable
@@ -152,5 +163,5 @@ private fun DrawScope.shape(p: Piece, s: Float) {
 private fun Watch(look: BoardLook, modifier: Modifier = Modifier) =
     Row(modifier.clip(CircleShape).background(soot).padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         Mark(Icons.Rounded.PlayArrow, cream, 20.dp)
-        BasicText(look.tr("Дивитись"), style = look.text.copy(color = cream, fontSize = 15.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+        BasicText(look.tr("Дивитись"), style = watchText(look), maxLines = 1)
     }

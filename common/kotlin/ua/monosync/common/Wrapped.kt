@@ -76,6 +76,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -98,6 +99,8 @@ private val paints = listOf(
 )
 
 private val ease = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+
+private object RealTime : androidx.compose.ui.MotionDurationScale { override val scaleFactor = 1f }
 
 /** Type and colours of one page. */
 private class Page(val look: BoardLook, val paint: Paint, val hide: Boolean, val live: Boolean) {
@@ -435,7 +438,8 @@ fun WrappedShow(y: Yearly, look: BoardLook, shareText: String, start: Int = 0, l
     LaunchedEffect(at) { time.snapTo(0f) }
     LaunchedEffect(at, held) {
         if (!live || held || at >= last) return@LaunchedEffect
-        time.animateTo(1f, tween(((1f - time.value) * 8000).toInt(), easing = LinearEasing))
+        // A page stays for its time even when animations are off on the phone.
+        withContext(RealTime) { time.animateTo(1f, tween(((1f - time.value) * 8000).toInt(), easing = LinearEasing)) }
         at++
     }
     val drift = if (live) rememberInfiniteTransition(label = "drift").animateFloat(0f, 1f, infiniteRepeatable(tween(26_000, easing = LinearEasing)), label = "drift") else remember { mutableFloatStateOf(0.1f) }
