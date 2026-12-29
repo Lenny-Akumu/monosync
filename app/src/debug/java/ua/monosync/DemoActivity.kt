@@ -80,7 +80,7 @@ class DemoActivity : Activity() {
             }
             if (intent.getBooleanExtra("moneygram", false)) repo.db.transactions().insert(
                 TransactionEntity(
-                    monoId = "mg", accountId = "a", time = System.currentTimeMillis() + 2000, amount = 200_000, currency = 980, description = "MoneyGram", mcc = 4829,
+                    monoId = "mg", accountId = "a", time = System.currentTimeMillis() + 2000, amount = 200_000, currency = 980, description = "WESTERN UNION", mcc = 4829,
                     kind = Kind.INCOME, source = Source.API, syncState = SyncState.SKIPPED,
                 ),
             )

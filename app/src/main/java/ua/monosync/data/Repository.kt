@@ -723,7 +723,7 @@ class Repository(
         if (db.accounts().all().none { it.isCash && !it.hidden }) return emptyList()
         val from = System.currentTimeMillis() - CashIn.ASK_DAYS * 86_400_000
         return db.transactions().range(from, Long.MAX_VALUE).filter {
-            it.kind == Kind.INCOME && !it.deleted && !it.userEdited && !CashBox.isCash(it.accountId) && CashIn.matches(it.mcc, it.description)
+            it.kind == Kind.INCOME && !it.deleted && !it.userEdited && !CashBox.isCash(it.accountId) && CashIn.matches(it.mcc, it.description, it.comment)
         }.filter { cashBoxes(it).isNotEmpty() }
     }
 

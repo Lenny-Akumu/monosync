@@ -33,7 +33,7 @@ fun CashInDialog(state: AppState, t: Tx) {
             Modifier.width(480.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            T("Це поповнення готівкою?", size = 20.sp, weight = FontWeight.Bold)
+            T("Це поповнення з твоєї готівки?", size = 20.sp, weight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.panel).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     T(t.description, weight = FontWeight.SemiBold)
@@ -56,7 +56,7 @@ fun CashInDialog(state: AppState, t: Tx) {
             T("Поповнення стане переказом з готівки, а не доходом. Комісія запишеться окремою витратою.", color = p.sub, size = 13.sp, maxLines = 3)
             FlowRowCompat {
                 Btn("Списати з готівки", { if (ok) state.fromCash(t, box, g!!, f!!) }, primary = ok)
-                Btn("Не моя готівка", { state.notCash(t) })
+                Btn("Ні, це від когось", { state.notCash(t) })
                 Btn("Пізніше", { state.cashLater(t) })
             }
         }

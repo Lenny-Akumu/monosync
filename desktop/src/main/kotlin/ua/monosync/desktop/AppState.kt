@@ -703,7 +703,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         if (cards.none { it.isCash }) return null
         val from = System.currentTimeMillis() - CashIn.ASK_DAYS * 86_400_000
         return db.txs.asSequence().takeWhile { it.time >= from }.firstOrNull {
-            it.amount > 0 && it.kindNow == "income" && !it.edited && it.id !in cashLater && !CashBox.isCash(it.accountId) && CashIn.matches(it.mcc, it.description) && cashBoxes(it).isNotEmpty()
+            it.amount > 0 && it.kindNow == "income" && !it.edited && it.id !in cashLater && !CashBox.isCash(it.accountId) && CashIn.matches(it.mcc, it.description, it.comment) && cashBoxes(it).isNotEmpty()
         }
     }
 

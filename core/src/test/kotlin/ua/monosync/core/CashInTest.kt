@@ -10,6 +10,9 @@ class CashInTest {
             .forEach { assertEquals(it, true, CashIn.matches(null, it)) }
         listOf("Переказ від Марії", "Зарплата", "Кешбек", "Повернення: Сільпо", "Austria Card", "Поповнення картки", "Determinal").forEach { assertEquals(it, false, CashIn.matches(4829, it)) }
         assertEquals(true, CashIn.matches(6011, "ПриватБанк"))
+        listOf("WESTERNUNION KYIV", "WU 4412", "Вестерн Юніон", "Маніграм", "Western-Union").forEach { assertEquals(it, true, CashIn.matches(4829, it)) }
+        assertEquals(true, CashIn.matches(4829, "Поповнення картки", "Western Union MTCN"))
+        assertEquals(false, CashIn.matches(4829, "Поповнення картки", "за каву"))
     }
 
     @Test fun feeIsTakenFromWhatWasGiven() {

@@ -47,7 +47,7 @@ fun CashInDialog(tx: TransactionEntity, boxes: List<AccountEntity>, card: String
     fun clean(v: String) = v.filter { it.isDigit() || it == '.' || it == ',' }.take(12)
     AlertDialog(
         onDismissRequest = onLater,
-        title = { Text("Це поповнення готівкою?") },
+        title = { Text("Це поповнення з твоєї готівки?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column {
@@ -69,7 +69,7 @@ fun CashInDialog(tx: TransactionEntity, boxes: List<AccountEntity>, card: String
                     }
                 }
                 Text("Поповнення стане переказом з готівки, а не доходом. Комісія запишеться окремою витратою.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = onForeign) { Text("Не моя готівка") }
+                TextButton(onClick = onForeign) { Text("Ні, це від когось") }
             }
         },
         confirmButton = { TextButton(onClick = { onTake(box, g!!, f!!) }, enabled = ok) { Text("Списати з готівки") } },
