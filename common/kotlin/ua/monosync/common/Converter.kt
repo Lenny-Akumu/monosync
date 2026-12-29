@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -156,8 +157,12 @@ private fun Side(label: String, code: String, value: String, look: BoardLook, on
 ) {
     Column(Modifier.weight(1f)) {
         look.say(label, 13, look.sub)
-        val size = if (value.length > 12) 19 else if (value.length > 9) 23 else 28
-        Box {
+        val meter = rememberTextMeasurer()
+        BoxWithConstraints {
+            // The whole sum has to be seen on a narrow screen too.
+            val size = remember(value, constraints.maxWidth, look) {
+                (28 downTo 13).firstOrNull { meter.measure(value, look.number.copy(fontSize = it.sp, fontWeight = FontWeight.Bold), maxLines = 1, softWrap = false).size.width < constraints.maxWidth * 0.97f } ?: 12
+            }
             if (value.isEmpty()) look.num("0", size, look.sub.copy(alpha = 0.6f))
             BasicTextField(
                 value, { s -> onValue(s.filter { it.isDigit() || it == '.' || it == ',' }.take(14)) }, Modifier.fillMaxWidth().semantics { contentDescription = look.tr(label) }, singleLine = true,
@@ -239,7 +244,7 @@ private fun Board(t: RateTable, mine: List<Currency>, base: String, look: BoardL
 }
 
 @Composable
-private fun Cell(content: @Composable () -> Unit) = Box(Modifier.width(74.dp).padding(end = 12.dp), contentAlignment = Alignment.CenterEnd) { content() }
+private fun Cell(content: @Composable () -> Unit) = Box(Modifier.width(68.dp).padding(end = 12.dp), contentAlignment = Alignment.CenterEnd) { content() }
 
 @Composable
 private fun CurrencyList(
@@ -258,7 +263,7 @@ private fun CurrencyList(
         }
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(look.soft).background(look.ink.copy(alpha = 0.03f)).padding(horizontal = 16.dp, vertical = 13.dp)) {
             if (q.isEmpty()) look.say("Назва або код", 16, look.sub)
-            BasicTextField(q, { q = it.take(30) }, Modifier.fillMaxWidth(), singleLine = true, textStyle = look.text.copy(color = look.ink, fontSize = 16.sp), cursorBrush = SolidColor(look.accent))
+            BasicTextField(q, { q = it.take(30) }, Modifier.fillMaxWidth().semantics { contentDescription = look.tr("Назва або код") }, singleLine = true, textStyle = look.text.copy(color = look.ink, fontSize = 16.sp), cursorBrush = SolidColor(look.accent))
         }
         LazyColumn(Modifier.weight(1f, fill = false).height(460.dp).padding(top = 8.dp)) {
             if (list.isEmpty()) item { look.say("Нічого не знайдено", 14, look.sub, modifier = Modifier.padding(12.dp)) }

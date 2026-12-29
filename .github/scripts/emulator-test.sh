@@ -312,7 +312,7 @@ for name in "^monobank$" "^НБУ$" "^Світовий курс$"; do at "$name"
 [ "$(grep -o 'text="1 € = [0-9]*,[0-9]* ₴"' $OUT/ui.xml | wc -l)" -ge 3 ] || { echo "RATES NOT LOADED"; grep -o 'text="[^"]*"' $OUT/ui.xml | head -40; exit 1; }
 adb shell input tap $(at "^НБУ$"); sleep 2; shot rates-nbu
 adb shell input tap $(at "^EUR$"); sleep 2; shot rates-list
-at "^Назва або код$" || { echo "CURRENCY LIST MISSING"; exit 1; }
+at "^Українська гривня$" || { echo "CURRENCY LIST MISSING"; exit 1; }
 adb shell input keyevent 4; sleep 1
 echo "RATES OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 8
