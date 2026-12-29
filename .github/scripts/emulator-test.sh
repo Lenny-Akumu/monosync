@@ -347,7 +347,7 @@ adb shell input tap $(at "^Аналітика$"); sleep 3
 adb shell input tap $(seek "^Бюджет$"); sleep 3
 # The same page after turning the phone, then every design on its side.
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 5; shot wide-budget
-at "^лишилось$" || { echo "BUDGET LOST ON ROTATION"; exit 1; }
+at "^(лишилось|перевищено на)$" || { echo "BUDGET LOST ON ROTATION"; exit 1; }
 adb shell input tap $(at "^Календар$"); sleep 2; shot wide-calendar
 adb shell input tap $(at "^Фінанси$"); sleep 3; shot wide-operations
 adb shell input tap $(at "^Rozetka$|^Сільпо$"); sleep 3; shot wide-op; adb shell input keyevent 4; sleep 2

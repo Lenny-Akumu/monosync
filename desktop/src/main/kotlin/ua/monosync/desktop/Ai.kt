@@ -168,7 +168,7 @@ fun aiCheck(url: String): Nothing {
     }
     val receipt = runCatching {
         val png = org.jetbrains.skia.Surface.makeRasterN32Premul(900, 2600).makeImageSnapshot().encodeToData()!!.bytes
-        AiConfig("claude", "k", "m", url).open().readReceipt(photoJpeg(png), emptyMap()).items.size
+        AiConfig("claude", "k", "m", url).open().readReceipt(listOf(photoJpeg(png), photoJpeg(png)), emptyMap()).items.size
     }
     println("receipt: ${receipt.getOrElse { it.stackTraceToString() }}")
     val pdf = runCatching {
@@ -177,7 +177,7 @@ fun aiCheck(url: String): Nothing {
         aiFile("a.pdf", out.toByteArray()).photos.size
     }
     println("pdf: ${pdf.getOrElse { it.stackTraceToString() }}")
-    val all = ok && receipt.getOrNull() == 2 && pdf.getOrNull() == 1
+    val all = ok && receipt.getOrNull() == 3 && pdf.getOrNull() == 1
     println(if (all) "AI CHECK PASSED" else "AI CHECK FAILED")
     kotlin.system.exitProcess(if (all) 0 else 1)
 }
