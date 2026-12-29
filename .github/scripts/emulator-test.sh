@@ -213,6 +213,7 @@ for look in "premium card" "glass tiles" "classic tiles"; do
   set -- $look
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $1 --es cash $2 --ez token true --ez vape true; sleep 9
   adb shell input tap $(at "^Фінанси$"); sleep 3; shot sort-$1
+  at "^Кредити$" || { echo "FINANCE MENU DOES NOT FIT"; exit 1; }
   at "VapeCity: це «Вейпи»" || { echo "SORT QUESTION MISSING"; exit 1; }
   adb shell input tap $(at "^VapeCity$"); sleep 3; shot op-$1
   adb shell input tap $(at "^Категорії$"); sleep 2; shot op-categories-$1
