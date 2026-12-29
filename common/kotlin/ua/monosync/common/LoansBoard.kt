@@ -176,7 +176,7 @@ internal fun Slab(look: BoardLook, back: Color, modifier: Modifier = Modifier, o
 @Composable
 private fun LoanPanel(s: LoanState, tint: Color, wide: Boolean, look: BoardLook, date: (LocalDate) -> String, act: LoanActions) {
     val l = s.loan
-    Slab(look, look.panel, onClick = { act.edit(l) }) {
+    Slab(look, look.panel, Modifier.spot(l.name), onClick = { act.edit(l) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 look.say(l.name, if (wide) 20 else 17, weight = FontWeight.SemiBold)

@@ -220,4 +220,15 @@ class AiTest {
         AI_PROVIDERS.filter { !it.custom && !it.device }.forEach { checkUrl(it.url) }
         assertEquals(AI_PROVIDERS.size, AI_PROVIDERS.map { it.id }.toSet().size)
     }
+
+    @Test fun `understands a search in plain words`() {
+        val places = ua.monosync.core.SearchMap.phone
+        val n = places.indexOfFirst { it.title == "Аналітика" } + 1
+        reply("""{"choices":[{"message":{"role":"assistant","content":"```json\n{\"places\":[$n],\"operations\":true,\"texts\":[\"кава\",\"kava\"],\"kind\":\"expense\",\"category\":\"\",\"account\":\"\",\"from\":\"2026-06-01\",\"to\":\"2026-08-31\",\"min\":0,\"max\":0}\n```"}}]}""")
+        val r = client("gemini").seek("скільки пішло на каву влітку", java.time.LocalDate.of(2026, 12, 29), places, listOf("Кафе"), listOf("Чорна"))!!
+        assertEquals(listOf("Аналітика"), r.places.map { it.title })
+        assertEquals("кава | kava", r.ops!!.query)
+        assertTrue(r.ops!!.fits(-90_00, false, emptyList(), emptyList(), sequenceOf("Aroma Kava"), java.time.LocalDate.of(2026, 7, 5)))
+        assertTrue("влітку" in seen[0].body.toString())
+    }
 }

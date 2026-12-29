@@ -269,6 +269,7 @@ grep -q "Статистика за цей тиждень" $OUT/notes.txt || { ec
 for look in "ahead-bento bento tiles" "ahead-glass glass tiles" "ahead-tiles premium tiles" "ahead-card premium card"; do
   set -- $look
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true; sleep 9
+  at "^Пошук$" > /dev/null || { echo "SEARCH BUTTON MISSING: $1"; exit 1; }
   seek "Можна витратити" || { echo "FREE MONEY MISSING: $1"; exit 1; }
   shot $1
 done
@@ -278,6 +279,12 @@ adb shell input swipe 160 500 160 200 400; sleep 2; shot week-more
 adb shell am start -W -n $ACT --es open export; sleep 4; shot export
 adb shell am start -W -n $ACT --es open backup; sleep 4; shot backup
 adb shell am start -W -n $ACT --es open subscriptions; sleep 4; shot subs-loans
+adb shell am start -W -n $ACT --es open search; sleep 4; shot find
+adb shell input text "2499"; sleep 3; shot find-sum
+at "^Операції · 2" || { echo "GLOBAL SEARCH: OPERATIONS MISSING"; exit 1; }
+adb shell input tap $(at "^Очистити$"); sleep 1; adb shell input text "pbvjdf%sbrjyrf"; sleep 3; shot find-setting
+adb shell input tap $(at "^Зимова іконка$"); sleep 3; shot find-open
+at "^Оформлення$" || { echo "GLOBAL SEARCH: SETTING NOT OPENED"; exit 1; }
 adb shell am start -W -n $ACT --es open transactions; sleep 4
 adb shell input tap $(at "^Пошук за назвою"); sleep 2; adb shell input text "2499"; sleep 2; adb shell input keyevent 4; sleep 1; shot search
 at "^Знайдено: 2" || { echo "SEARCH FAILED"; exit 1; }

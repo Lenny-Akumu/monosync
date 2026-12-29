@@ -50,6 +50,7 @@ object Shots {
         if (System.getProperty("shots.only") == "menu") { menu(state, out); return }
         if (System.getProperty("shots.only") == "year") { yearChat(state, out); return }
         if (System.getProperty("shots.only") == "slip") { slip(state, out); return }
+        if (System.getProperty("shots.only") == "search") { search(state, out); return }
         if (System.getProperty("shots.only") == "rates") { rates(state, out); return }
         if (System.getProperty("shots.only") == "insights") { insights(state, out); return }
         if (System.getProperty("shots.only") == "notes") { notes(state, out); return }
@@ -373,6 +374,33 @@ object Shots {
         state.slipFound = SlipFound(t.id, s, op, s.check(op)); shot(state, File(out, "slip-notes.png")); state.slipFound = null
         state.fromCash(t, state.account(box)!!, 200_000, 0)
         state.setStyle(Style.PREMIUM); state.open(Screen.OPS); state.openTx(state.db.txs.first { it.id == "own:mg" }); shot(state, File(out, "slip-op.png"))
+    }
+
+    private fun search(state: AppState, out: File) {
+        val day = java.time.LocalDate.now().toEpochDay()
+        state.saveLoan(ua.monosync.core.Loan("l1", "iPhone 16", 980, 4200000, 350000, 12, day - 40))
+        state.setStyle(Style.PREMIUM); state.open(Screen.HOME); shot(state, File(out, "search-home.png"))
+        for ((n, q) in listOf("", "кред", "сільпо", "колір", "netfilx").withIndex()) {
+            state.search(q); slow(File(out, "search-$n.png"), 1440, 900) { App(state) }; state.searching = false
+        }
+        val food = state.categories.first { it == "Продукти" }
+        val ops = ua.monosync.core.ai.SeekOps("", "expense", food, null, java.time.LocalDate.now().minusDays(60), java.time.LocalDate.now())
+        for ((name, wait) in listOf("ai" to false, "ai-busy" to true)) slow(File(out, "search-$name.png"), 412, 860) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides palFor(Style.PREMIUM, wait)) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(LocalPal.current.bg)) {
+                    val door = ua.monosync.common.SearchDoor<Tx>(ua.monosync.core.SearchMap.phone, { f -> if (f.category == null) emptyList() else state.opsOf(f) }, { t -> state.cur(t) to -t.amount },
+                        { if (wait) kotlinx.coroutines.awaitCancellation(); ua.monosync.core.ai.Seek(ua.monosync.core.SearchMap.phone.filter { it.go == "analytics" }, ops) }, {}, {}, {}, {})
+                    ua.monosync.common.SearchBoard("скільки я проїв за осінь", {}, door, boardLook(), {}, side = androidx.compose.ui.unit.Dp(16f)) { t, open -> TxRow(state, t, onClick = open) }
+                }
+            }
+        }
+    }
+
+    /** For pages that count something in the background. */
+    private fun slow(f: File, w: Int, h: Int, body: @androidx.compose.runtime.Composable () -> Unit) = ImageComposeScene(w, h, Density(1f)) { body() }.use { scene ->
+        for (i in 0..24) { scene.render(i * 100_000_000L); Thread.sleep(25) }
+        for (i in 25..40) { scene.render(i * 100_000_000L); Thread.sleep(80) }
+        f.writeBytes(scene.render(4_200_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)
     }
 
     private fun rates(state: AppState, out: File) {

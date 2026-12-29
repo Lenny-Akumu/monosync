@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.common.spot
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -93,7 +94,7 @@ private fun Badge(icon: ImageVector, tint: Color) = Box(Modifier.size(38.dp).cli
 /** One setting: a coloured icon, what it is, and the control on the right. */
 @Composable
 internal fun SetRow(icon: ImageVector, tint: Color, title: String, about: String? = null, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(modifier.fillMaxWidth().spot(title), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Badge(icon, tint)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             T(title, weight = FontWeight.SemiBold, maxLines = 2)

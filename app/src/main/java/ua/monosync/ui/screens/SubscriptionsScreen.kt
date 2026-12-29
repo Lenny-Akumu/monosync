@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.common.spot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -146,7 +147,7 @@ fun SubscriptionsScreen(
             ) else Group {
                 list.forEachIndexed { i, sub ->
                     if (i > 0) GroupDivider()
-                    Row(Modifier.fillMaxWidth().clickable { editingId = sub.id }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(Modifier.fillMaxWidth().spot(sub.name).clickable { editingId = sub.id }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         SubMark(sub.name, 44.dp, sub.icon)
                         Column(Modifier.weight(1f)) {
                             Text(sub.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

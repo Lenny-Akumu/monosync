@@ -72,6 +72,7 @@ fun App(state: AppState) {
                 state.editingSub?.let { SubDialog(state, it) }
                 if (state.addSub) AddSubDialog(state)
                 state.editingLoan?.let { l -> key(l.id) { LoanDialog(state, l) } }
+                if (state.searching) SearchDialog(state)
                 if (state.ratesOpen) RatesDialog(state)
                 state.slipFound?.let { SlipDialog(state, it) }
                 if (state.salaryOpen) SalaryDialog(state)
@@ -127,7 +128,11 @@ fun main(args: Array<String>) {
             onCloseRequest = { state.flush(); exitApplication() }, title = "MonoSync",
             state = rememberWindowState(size = DpSize(1360.dp, 860.dp)),
             icon = androidx.compose.ui.res.painterResource(if (state.prefs.winterIcon) "icon-winter.png" else "icon.png"),
-            onPreviewKeyEvent = { it.key == Key.Escape && it.type == KeyEventType.KeyDown && state.closeTop() },
+            onPreviewKeyEvent = { e ->
+                if (e.type != KeyEventType.KeyDown) false
+                else if (e.key == Key.Escape) state.closeTop()
+                else if (e.key in setOf(Key.K, Key.F) && (e.isCtrlPressed || e.isMetaPressed)) { state.search(); true } else false
+            },
         ) {
             LaunchedEffect(Unit) {
                 state.quit = { state.flush(); exitApplication() }

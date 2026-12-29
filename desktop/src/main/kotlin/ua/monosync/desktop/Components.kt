@@ -160,6 +160,16 @@ fun Sidebar(state: AppState) {
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = align) {
+            if (slim) Box(Modifier.size(48.dp).clip(CircleShape).tap("Пошук") { state.search() }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Search, tr("Пошук"), tint = p.sideSub, modifier = Modifier.size(24.dp)) }
+            else Row(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(if (p.cash) 24.dp else 14.dp)).border(1.dp, p.sideSub.copy(alpha = 0.32f), RoundedCornerShape(if (p.cash) 24.dp else 14.dp))
+                    .tap { state.search() }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Rounded.Search, null, tint = p.sideSub, modifier = Modifier.size(21.dp))
+                T("Пошук", color = p.sideSub, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                T("Ctrl K", color = p.sideSub, size = 12.sp)
+            }
             screens.forEach { s ->
                 val on = state.screen == s
                 val fill by animateColorAsState(if (on) p.sideOn else p.sideOn.copy(alpha = 0f))

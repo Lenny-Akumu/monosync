@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -333,6 +334,12 @@ fun HomeScreen(
                 }
             },
             actions = {
+                FilledTonalIconButton(
+                    onClick = LocalSearch.current,
+                    shape = if (look.bento) CircleShape else RoundedCornerShape(14.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                    modifier = Modifier.padding(end = 8.dp),
+                ) { Icon(Icons.Rounded.Search, "Пошук") }
                 BadgedBox(
                     badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } },
                     modifier = Modifier.padding(end = 8.dp),
@@ -1269,6 +1276,7 @@ private fun GlassHome(
             }
             Spacer(Modifier.weight(1f))
             GlassGroup(back) {
+                IconButton(onClick = LocalSearch.current) { Icon(Icons.Rounded.Search, "Пошук") }
                 IconButton(onClick = onOpenInbox) {
                     BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } }) {
                         Icon(if (unread > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, "Сповіщення")

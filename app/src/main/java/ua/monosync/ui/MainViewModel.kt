@@ -11,6 +11,7 @@ import ua.monosync.ai.ReceiptPhoto
 import ua.monosync.core.Receipt
 import ua.monosync.core.ai.readLoan
 import ua.monosync.core.ai.readSlip
+import ua.monosync.core.ai.seek
 import ua.monosync.core.ai.readReceipt
 import ua.monosync.core.sync.Photos
 import ua.monosync.ai.aiConfig
@@ -744,6 +745,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val main = repo.settings.current().budgetCur
         if (currency == null || currency == main) sendLimits(mapOf(c.id to amount)) else setLimits(currency, mapOf(c.id to amount))
         _message.value = "Ліміт збережено"
+    }
+
+    /** Asks the AI what a search that found nothing meant. */
+    suspend fun seek(query: String, places: List<ua.monosync.core.SearchItem>): ua.monosync.core.ai.Seek? = withContext(Dispatchers.IO) {
+        val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
+        val names = places.groupBy({ it.kind }, { it.title })
+        fun of(vararg k: ua.monosync.core.SearchKind) = k.flatMap { names[it].orEmpty() }
+        config.open().run { try { seek(query, java.time.LocalDate.now(), places, of(ua.monosync.core.SearchKind.CATEGORY), of(ua.monosync.core.SearchKind.CARD, ua.monosync.core.SearchKind.JAR)) } finally { close() } }
     }
 
     suspend fun aiReady() = repo.settings.current().aiConfig(repo.secrets.aiKeys.value).ready

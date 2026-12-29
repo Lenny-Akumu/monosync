@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.common.spot
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +43,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
-private val SubRow.cur get() = Currency.byIso(shown.currencyIso) ?: Currency.UAH
+val SubRow.cur get() = Currency.byIso(shown.currencyIso) ?: Currency.UAH
 internal val SubRow.due: LocalDate get() = Instant.ofEpochMilli(shown.nextCharge).atZone(ZoneId.systemDefault()).toLocalDate()
 
 private fun totals(rows: List<SubRow>, main: Currency, v: (SubRow) -> Long) = rows.groupBy { it.cur }.map { (c, l) -> c to l.sumOf(v) }.sortedWith(compareBy({ it.first != main }, { it.first.ordinal }))
@@ -174,7 +175,7 @@ private fun SubItem(state: AppState, r: SubRow) {
             MenuItem(tr("Це не підписка"), Icons.Rounded.Block, bad = true) { state.hideSub(r) },
         )
     }) {
-        Row(Modifier.fillMaxWidth().alpha(if (r.hidden) 0.5f else 1f).clip(RoundedCornerShape(18.dp)).tap("Права кнопка миші — редагувати", onClick = ops).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().alpha(if (r.hidden) 0.5f else 1f).clip(RoundedCornerShape(18.dp)).spot(s.name).tap("Права кнопка миші — редагувати", onClick = ops).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SubMark(s.name, 44.dp, state.db.subIcons[r.found.key])
             Column(Modifier.weight(1f)) {
                 T(s.name, weight = FontWeight.SemiBold, size = 15.sp)

@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.input.key.*
@@ -46,12 +47,24 @@ private fun RecentPanel(state: AppState, modifier: Modifier, title: String = "О
 
 @Composable
 private fun SearchHeader(state: AppState, title: String, sub: String) {
-    var q by remember { mutableStateOf("") }
     Header(title, sub) {
-        SearchBox(q, { q = it }, Modifier.width(280.dp).onEnter { if (q.isNotBlank()) state.drill(OpsFilter(query = q)) }, hint = "Пошук операцій")
-        if (q.isNotBlank()) IconBtn(Icons.Rounded.ArrowForward, "Знайти", { state.drill(OpsFilter(query = q)) })
+        SearchPill(state, Modifier.width(240.dp))
         SyncBtn(state)
         Btn("Картки", { state.open(Screen.CARDS) }, icon = Icons.Rounded.Edit)
+    }
+}
+
+/** Opens the search of the whole app. */
+@Composable
+fun SearchPill(state: AppState, modifier: Modifier = Modifier) {
+    val p = LocalPal.current
+    Row(
+        modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(p.panel2).tap { state.search() }.padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = p.sub, modifier = Modifier.size(18.dp))
+        T("Пошук", color = p.sub, modifier = Modifier.weight(1f))
+        T("Ctrl K", color = p.sub, size = 12.sp)
     }
 }
 

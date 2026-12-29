@@ -7,7 +7,9 @@ import ua.monosync.core.ai.ChatLine
 import ua.monosync.core.ai.Plan
 import ua.monosync.core.ai.Step
 import java.nio.file.Files
+import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -571,6 +573,32 @@ class AppStateTest {
         assertEquals(cats.size, got.values.toSet().size)
         assertEquals(got, ua.monosync.common.CatTints.assign(cats.reversed()))
         assertEquals(60, ua.monosync.common.CatTints.assign((1..60).map { null to "К$it" }).size)
+    }
+
+    @Test fun searchOpensEverything() {
+        val s = AppState().apply { loadDemo() }
+        s.saveLoan(ua.monosync.core.Loan("l1", "iPhone 16", 980, 4200000, 350000, 12, LocalDate.now().toEpochDay()))
+        val items = searchItems(s)
+        assertEquals(items.size, items.map { it.id }.toSet().size)
+        val book = ua.monosync.core.SearchBook(items)
+        fun go(q: String) { s.search(q); assertTrue(s.searching); s.openFound(book.find(q).first()); assertFalse(s.searching) }
+        go("iphone"); assertEquals(Screen.LOANS, s.screen)
+        go("кредити"); assertEquals(Screen.LOANS, s.screen)
+        go("акцентний"); assertEquals(Screen.SETTINGS to Part.LOOK, s.screen to s.part)
+        go("google drive"); assertEquals(Part.LINKS, s.part)
+        go("оновлення"); assertEquals(Part.APP, s.part)
+        go("приватбанк"); assertEquals(Screen.BANKS, s.screen)
+        go("продукти"); assertEquals("Продукти", s.ops.category)
+        go(s.cards.first().maskedPan!!.takeLast(4)); assertEquals(s.cards.first().id, s.accountFilter)
+        go("курс"); assertTrue(s.ratesOpen); assertTrue(s.closeTop())
+        go("excel"); assertTrue(s.exporting); assertTrue(s.closeTop())
+        s.search(); assertTrue(s.closeTop()); assertFalse(s.searching)
+        s.accountFilter = null
+        assertEquals(s.txs(query = "сільпо").size, s.opsOf(ua.monosync.core.ai.SeekOps("сільпо")).size)
+        val out = s.opsOf(ua.monosync.core.ai.SeekOps("", "expense", "Продукти"))
+        s.drill(OpsFilter("out", "Продукти"))
+        assertEquals(s.shown().size, out.size)
+        assertTrue(out.isNotEmpty())
     }
 
     @Test fun tuneCanBeRead() = tune().use { assertTrue(it.format.sampleRate == 22050f && it.frameLength > 20 * 22050) }

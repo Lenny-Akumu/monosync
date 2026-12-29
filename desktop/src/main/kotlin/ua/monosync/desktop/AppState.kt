@@ -133,6 +133,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         val question = if (draft == null) cashQuestion() else null
         when {
             photoOpen != null -> photoOpen = null
+            searching -> searching = false
             slipFound != null -> slipFound = null
             wrapped != null -> wrapped = null
             week != null -> week = null
@@ -158,7 +159,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     /** No window is open. */
-    val quiet get() = !(slipFound != null || wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || ratesOpen || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
+    val quiet get() = !(searching || slipFound != null || wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || ratesOpen || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
 
     fun goForward() {
         track(spot)
@@ -497,6 +498,10 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
     fun refreshRates() = scope.launch { freshRates(true) }
 
+    var searching by mutableStateOf(false)
+    /** The text the search opens with. */
+    var searchFor = ""
+    fun search(text: String = "") { if (!searching && quiet) { searchFor = text; searching = true } }
     var salaryOpen by mutableStateOf(false)
     /** The period of the operations list is being picked. */
     var pickDays by mutableStateOf(false)
@@ -1258,6 +1263,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 "rates" -> ratesOpen = true
                 "backup" -> { open(Screen.SETTINGS); part = Part.APP }
                 "ai" -> aiSetup = true
+                "appearance" -> { open(Screen.SETTINGS); part = Part.LOOK }
+                "drive", "devices" -> { open(Screen.SETTINGS); part = Part.LINKS }
                 else -> open(Screen.SETTINGS)
             }
         }

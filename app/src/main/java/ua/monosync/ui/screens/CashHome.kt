@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import androidx.compose.material.icons.rounded.Search
 import ua.monosync.data.db.tagIds
 import ua.monosync.data.db.limitSum
 import ua.monosync.ui.components.isWide
@@ -152,6 +153,7 @@ internal fun CashHome(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BigSum(AnnotatedString("monosync"), brandStyle.copy(fontSize = 30.sp, color = scheme.onSurface), Modifier.weight(1f).padding(end = 8.dp))
+            if (!card) HeadButton(LocalSearch.current) { Icon(Icons.Rounded.Search, "Пошук") }
             HeadButton(onOpenInbox) {
                 BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } }) {
                     Icon(if (unread > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, "Сповіщення")
@@ -198,7 +200,7 @@ internal fun CashHome(
                 RoundAction(Modifier.weight(1f), Icons.Rounded.Add, "Додати", main = true, onClick = onAdd)
                 if (current != null) RoundAction(Modifier.weight(1f), Icons.Rounded.Edit, "Вигляд") { actions.edit(current) }
                 ua.monosync.common.LocalRates.current?.let { RoundAction(Modifier.weight(1f), Icons.Rounded.CurrencyExchange, "Валюти", onClick = it.open) }
-                RoundAction(Modifier.weight(1f), Icons.Rounded.PieChart, "Бюджети") { onBudgets(mainCurrency) }
+                RoundAction(Modifier.weight(1f), Icons.Rounded.Search, "Пошук", onClick = LocalSearch.current)
             }
         } else item(key = "tiles") {
             val budget = remember(categories, mainCurrency, settings.budgetCur) { categories.limitSum(mainCurrency, settings.budgetCur) }

@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.common.spot
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -61,7 +62,7 @@ private fun ImportBtn(state: AppState, key: String, name: String, primary: Boole
 @Composable
 private fun BankRow(name: String, sub: String, actions: @Composable RowScope.() -> Unit) {
     Panel(Modifier.fillMaxWidth(), padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.spot(name), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
                 T(name, weight = FontWeight.SemiBold, size = 15.sp)
                 T(sub, color = LocalPal.current.sub, size = 13.sp)

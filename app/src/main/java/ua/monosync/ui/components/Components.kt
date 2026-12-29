@@ -1,5 +1,6 @@
 package ua.monosync.ui.components
 
+import ua.monosync.common.spot
 import ua.monosync.ui.theme.LocalLook
 import ua.monosync.common.avatarTint
 import androidx.compose.foundation.Canvas
@@ -232,7 +233,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 8.dp, top = 16.dp, bottom = 8.dp),
+        modifier = modifier.spot(text).padding(start = 8.dp, top = 16.dp, bottom = 8.dp),
     )
 }
 
@@ -259,7 +260,7 @@ fun SettingRow(
     tint: Color? = null,
 ) {
     ListItem(
-        modifier = if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier,
+        modifier = Modifier.spot(title.substringAfter("  ")).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = icon?.let { ic -> @Composable {
             if (tint == null) Icon(ic, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

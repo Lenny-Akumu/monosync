@@ -260,7 +260,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     "salary" -> salaryOpen = true
                     "rates" -> ratesOpen = true
                     "chat" -> go(if (vm.aiReady()) "chat" else "ai")
-                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "subscriptions", "drive", "settings", "week", "year", "export", "backup", "transactions" -> go(deepLink.what)
+                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "subscriptions", "drive", "settings", "week", "year", "export", "backup", "transactions", "search" -> go(deepLink.what)
                 }
                 onDeepLinkHandled()
             }
@@ -295,6 +295,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val hasCards = remember(accounts) { homeCards(accounts, null).isNotEmpty() }
     /** The card shown on the home page is the one to add to, the form can still change it. */
     fun addTx() { newTxFor = homeCard.takeIf { route == "home" }; newTxAt = System.currentTimeMillis() }
+    var seekText by rememberSaveable { mutableStateOf("") }
     fun act(a: AppAction) {
         val acc = AppAction.find(accounts.filter { !it.hidden }, a.account) { it.name }
         when (a.verb) {
@@ -322,6 +323,28 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 "year" -> go(a.year?.let { "year?y=$it" } ?: "year")
                 else -> openTab("settings")
             }
+        }
+    }
+    fun openFound(i: ua.monosync.core.SearchItem) {
+        ua.monosync.common.Spot.set(i.spot)
+        val id = i.id.substringAfter(':')
+        when (i.kind) {
+            ua.monosync.core.SearchKind.CARD, ua.monosync.core.SearchKind.JAR -> return go("account/${android.net.Uri.encode(id)}")
+            ua.monosync.core.SearchKind.CATEGORY -> { findDays = null; findOps = AppAction(AppAction.Verb.OPERATIONS, "", category = i.title); return go("transactions") }
+            ua.monosync.core.SearchKind.CHAT -> { vm.desk.chats.firstOrNull { it.id == id }?.let(vm.desk::open); return go("chat") }
+            else -> Unit
+        }
+        when {
+            i.go in setOf("mono", "inbox", "log", "chat", "settings", "transactions") || i.go.startsWith("eb/") -> go(i.go)
+            i.go == "home" -> openTab("home")
+            i.go == "analytics" -> openTab("analytics")
+            i.go == "operations" -> go("transactions")
+            i.go.startsWith("add:") -> act(AppAction(AppAction.Verb.ADD, "", kind = i.go.substringAfter(':')))
+            i.go == "scan" -> act(AppAction(AppAction.Verb.SCAN, ""))
+            i.go == "cash" -> cashFor = ""
+            i.go == "loan" -> newLoan()
+            i.go == "sync" -> act(AppAction(AppAction.Verb.SYNC, ""))
+            else -> act(AppAction(AppAction.Verb.OPEN, "", page = i.go))
         }
     }
     val insights by vm.insights.collectAsStateWithLifecycle()
@@ -397,7 +420,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             composable("home") {
                 val refreshing by vm.refreshing.collectAsStateWithLifecycle()
                 ua.monosync.ui.components.PullBox(refreshing, vm::refresh) {
-                    androidx.compose.runtime.CompositionLocalProvider(ua.monosync.common.LocalRates provides ua.monosync.common.RateDoor(rateBook, rateCurs, withMono) { ratesOpen = true }) { HomeScreen(
+                    androidx.compose.runtime.CompositionLocalProvider(ua.monosync.ui.screens.LocalSearch provides { seekText = ""; go("search") }, ua.monosync.common.LocalRates provides ua.monosync.common.RateDoor(rateBook, rateCurs, withMono) { ratesOpen = true }) { HomeScreen(
                         settings = settings,
                         accounts = accounts,
                         categories = categories,
@@ -702,6 +725,20 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onParse = { vm.setAiParse(it) },
                     onSort = { vm.setAiSort(it) },
                     onChat = { if (!nav.popBackStack("chat", false)) go("chat") },
+                )
+            }
+            composable("search") {
+                LaunchedEffect(Unit) { vm.desk.load() }
+                val loans by vm.loans.collectAsStateWithLifecycle()
+                ua.monosync.ui.screens.SearchScreen(
+                    seekText, { seekText = it }, accounts, categories, vm.history.collectAsStateWithLifecycle().value.ifEmpty { recent }, subscriptions, loans.first, vm.desk.chats, settings.customBanks,
+                    if (settings.aiConfig(aiKeys).ready) vm::seek else null, ::openFound, { openTxId = it.id },
+                    { f ->
+                        findDays = if (f.from == null && f.to == null) null else (f.from ?: java.time.LocalDate.of(2000, 1, 1)).toEpochDay() to (f.to ?: java.time.LocalDate.now()).toEpochDay()
+                        findOps = AppAction(AppAction.Verb.OPERATIONS, "", name = f.query, category = f.category, account = f.account, kind = f.kind)
+                        go("transactions")
+                    },
+                    { q -> go("chat"); vm.desk.ask(q) }, onClose = { nav.popBackStack() },
                 )
             }
             composable("chat") {

@@ -91,7 +91,7 @@ fun TransactionsScreen(
     var pickCategory by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(ask) {
         if (ask == null) return@LaunchedEffect
-        query = ask.name.orEmpty(); kind = if (ask.kind == "expense") Kind.EXPENSE else null; days = askDays
+        query = ask.name.orEmpty(); kind = when (ask.kind) { "expense" -> Kind.EXPENSE; "income" -> Kind.INCOME; "transfer" -> Kind.TRANSFER; else -> null }; days = askDays
         accountId = ua.monosync.core.ai.AppAction.find(accounts, ask.account) { it.name }?.id
         categoryId = ua.monosync.core.ai.AppAction.find(categories, ask.category) { it.name }?.id
         onAsked()

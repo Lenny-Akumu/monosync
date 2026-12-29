@@ -3,11 +3,12 @@ package ua.monosync.core
 import java.time.LocalDate
 import kotlin.math.abs
 
-/** A search line: words, a sum ("250", "99,90"), a range ("200-300") or a limit (">500", "<100"), a day, a month or a period. */
+/** A search line: words, a sum ("250", "99,90"), a range ("200-300") or a limit (">500", "<100"), a day, a month or a period; "|" stands between alternatives. */
 class Finder(query: String, today: LocalDate = LocalDate.now()) {
+    private val any = query.split('|').filter { it.isNotBlank() }.takeIf { it.size > 1 }?.map { Finder(it, today) }
     private val dates = DateQuery(query, today)
     /** The days asked for. */
-    val period: Pair<LocalDate, LocalDate>? = dates.period
+    val period: Pair<LocalDate, LocalDate>? = if (any != null) any.firstNotNullOfOrNull { it.period } else dates.period
     private val typed = query.trim().lowercase()
     private val sums = ArrayList<(Long) -> Boolean>()
     private val words = ArrayList<String>()
@@ -28,11 +29,12 @@ class Finder(query: String, today: LocalDate = LocalDate.now()) {
             }
             " "
         }
-        rest.split(' ').filterTo(words) { it.isNotBlank() }
+        rest.split(' ', '|').filterTo(words) { it.isNotBlank() }
         isEmpty = sums.isEmpty() && words.isEmpty() && period == null
     }
 
     fun matches(amount: Long, texts: Sequence<String?>, day: () -> LocalDate? = { null }): Boolean {
+        if (any != null) return any.any { it.matches(amount, texts, day) }
         val sum = abs(amount)
         if (period != null && day()?.let { it in period.first..period.second } != true && !(dates.unsure && shortSum(sum))) return false
         if (sums.any { !it(sum) }) return false

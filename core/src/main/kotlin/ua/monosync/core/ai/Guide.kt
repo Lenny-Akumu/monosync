@@ -52,6 +52,7 @@ Pages in the side menu: Головна, Операції, Аналітика, П
 """.trimEnd()
 
 private val COMMON = """
+- Search ("Пошук"): on the phone the button on Головна, on the computer the row at the top of the side menu or Ctrl+K. It finds operations (name, sum, date), pages, functions and settings, cards, jars, loans, subscriptions, categories, banks and chats. When nothing is found, you (the connected AI service) work out what the user meant.
 - Cash: a separate card for each currency with its own balance. ATM withdrawals move to it by themselves; the balance can be corrected.
 - Transfers between own cards and jars are recognised and are not spending.
 - Jars (Банки) come from Monobank: progress, the date the goal will be reached, a colour for each. Money is put into a jar in the Monobank app, not here.
