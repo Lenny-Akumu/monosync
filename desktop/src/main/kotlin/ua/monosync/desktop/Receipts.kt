@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -28,7 +29,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.use
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.skia.EncodedImageFormat
@@ -40,6 +43,8 @@ import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import ua.monosync.core.Money
 import ua.monosync.core.Plural
+import ua.monosync.core.Receipt
+import ua.monosync.core.fileName
 import ua.monosync.core.ai.AiException
 import java.awt.FileDialog
 import java.awt.Frame
@@ -99,6 +104,7 @@ fun ReceiptPaper(state: AppState, t: Tx, modifier: Modifier, onClose: () -> Unit
                     T(r.store ?: t.description, size = 17.sp, weight = FontWeight.Bold)
                     T(tr(dayTitle(state.day(t))) + ", " + hm(t.time) + " · " + tr(Plural.uk(r.items.size, "позиція", "позиції", "позицій")), color = p.sub, size = 12.sp)
                 }
+                if (!sure) Box(Modifier.size(32.dp).clip(CircleShape).tap("Завантажити чек") { state.saveReceipt(t, r) }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Download, tr("Завантажити чек"), tint = p.sub, modifier = Modifier.size(18.dp)) }
                 if (sure) Btn("Прибрати чек?", { state.setReceipt(t.id, null) })
                 else Box(Modifier.size(32.dp).clip(CircleShape).tap("Прибрати чек") { sure = true }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Delete, tr("Прибрати чек"), tint = p.sub, modifier = Modifier.size(18.dp)) }
                 Box(Modifier.size(32.dp).clip(CircleShape).tap("Закрити", onClick = onClose), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, tr("Закрити"), tint = p.sub, modifier = Modifier.size(18.dp)) }
@@ -126,7 +132,7 @@ fun ReceiptPaper(state: AppState, t: Tx, modifier: Modifier, onClose: () -> Unit
                 T("Фото чека", weight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 Box(Modifier.size(32.dp).clip(CircleShape).tap("Видалити фото") { state.setPhoto(t.id, null) }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, tr("Видалити фото"), tint = p.sub, modifier = Modifier.size(18.dp)) }
             } else if (t.photo == null) Row(Modifier.padding(bottom = 10.dp)) {
-                if (state.shot?.first == t.id) Btn("Зберегти фото", { state.keepShot(t.id)?.let { state.setPhoto(t.id, it) }; state.updatePrefs { it.copy(keepPhoto = true) } }, icon = Icons.Rounded.AddPhotoAlternate)
+                if (state.shot?.first == t.id) Btn("Зберегти фото", { state.keepShot(t.id)?.let { state.setPhoto(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)
                 else Btn("Додати фото", { pickFile("Чек", "jpg", "jpeg", "png", "webp")?.let { state.addPhoto(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -148,7 +154,7 @@ private fun Photo(img: Image, modifier: Modifier, crop: Boolean) = Canvas(modifi
 }
 
 @Composable
-fun PhotoView(id: String, onClose: () -> Unit) {
+fun PhotoView(id: String, onSave: () -> Unit, onClose: () -> Unit) {
     val img = remember(id) { Pictures.box.path(id)?.let(Pictures::still) } ?: return
     var full by remember(id) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.82f)).tap("Закрити", onClick = onClose), contentAlignment = Alignment.Center) {
@@ -158,5 +164,57 @@ fun PhotoView(id: String, onClose: () -> Unit) {
             val k = minOf(maxWidth / img.width, maxHeight / img.height)
             Photo(img, Modifier.size(k * img.width, k * img.height).clip(RoundedCornerShape(14.dp)).tap("Збільшити") { full = true }, crop = false)
         }
+        Btn("Завантажити фото", onSave, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp), icon = Icons.Rounded.Download, primary = true)
     }
+}
+
+/** The receipt as a picture: all its lines, without the buttons. */
+@Composable
+internal fun ReceiptPrint(state: AppState, t: Tx, r: Receipt, modifier: Modifier = Modifier) {
+    val cur = r.currency ?: state.cur(t)
+    val p = LocalPal.current.copy(ink = Color(0xFF111111), sub = Color(0xFF6B6B6B))
+    CompositionLocalProvider(LocalPal provides p) {
+        Column(modifier.width(420.dp).clip(Torn).background(Color.White).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 34.dp)) {
+            T(r.store ?: t.description, size = 22.sp, weight = FontWeight.Bold, maxLines = 2)
+            T(tr(dayTitle(state.day(t))) + ", " + hm(t.time), color = p.sub, size = 13.sp)
+            Dashes()
+            r.items.forEach { i ->
+                val c = i.category ?: state.category(t)
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(categoryTint(c)))
+                    Column(Modifier.weight(1f)) { T(i.name, size = 15.sp, maxLines = 2); T(c, color = p.sub, size = 12.sp) }
+                    T(Money.format(i.amount, cur), size = 15.sp, weight = FontWeight.SemiBold)
+                }
+            }
+            Dashes()
+            Row(verticalAlignment = Alignment.CenterVertically) { T("Разом", size = 20.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f)); T(Money.format(r.total, cur), size = 20.sp, weight = FontWeight.Bold) }
+        }
+    }
+}
+
+private fun picName(r: Receipt?, day: java.time.LocalDate, ext: String) = r.fileName(tr("Чек"), day) + ".$ext"
+
+internal fun AppState.receiptPng(t: Tx, r: Receipt, pal: Pal): ByteArray {
+    // Rows of two lines each, and room for the head and the total; the rest is cut off.
+    val high = 260 + r.items.size * 84
+    var size = androidx.compose.ui.unit.IntSize.Zero
+    return androidx.compose.ui.ImageComposeScene(840, high * 2, androidx.compose.ui.unit.Density(2f)) {
+        CompositionLocalProvider(LocalPal provides pal) { ReceiptPrint(this@receiptPng, t, r, Modifier.onSizeChanged { size = it }) }
+    }.use { s ->
+        s.render(0)
+        s.render(16_000_000).let { img -> Surface.makeRasterN32Premul(size.width, size.height).apply { canvas.drawImage(img, 0f, 0f) }.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes }
+    }
+}
+
+fun AppState.saveReceipt(t: Tx, r: Receipt) {
+    val f = saveFile("Завантажити чек", picName(r, day(t), "png")) ?: return
+    val png = runCatching { receiptPng(t, r, palFor(style)) }.getOrElse { message = "Не вдалося зберегти файл"; return }
+    file("Картинку збережено") { f.writeBytes(png) }
+}
+
+fun AppState.savePhoto(id: String) {
+    val from = Pictures.box.path(id)?.let(::File) ?: return
+    val t = db.txs.firstOrNull { it.photo == id }
+    val f = saveFile("Завантажити фото", picName(t?.let(::bill), t?.let(::day) ?: java.time.LocalDate.now(), "jpg")) ?: return
+    file("Картинку збережено") { from.copyTo(f, overwrite = true) }
 }

@@ -694,7 +694,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     /** Runs the work with a file away from the window and says how it ended. */
-    private fun file(done: String, work: () -> Unit) {
+    internal fun file(done: String, work: () -> Unit) {
         if (fileBusy) return
         fileBusy = true
         scope.launch(Dispatchers.IO) {
@@ -914,6 +914,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     /** The picture last read by the AI, waiting for the user to keep it. */
     var shot by mutableStateOf<Pair<String, ByteArray>?>(null)
         private set
+    /** Asked again for every new picture. */
+    var keepPhoto by mutableStateOf(true)
     var photoOpen by mutableStateOf<String?>(null)
 
     fun setPhoto(txId: String, id: String?) {
@@ -947,7 +949,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             try {
                 if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ на його вкладці")
                 val (r, jpeg) = withContext(Dispatchers.IO) { bill(config, file) }
-                if (draft?.id == id) { shot = id to jpeg; scanned = r }
+                if (draft?.id == id) { shot = id to jpeg; keepPhoto = true; scanned = r }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -980,7 +982,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 if (!config.ready) throw AiException("Щоб читати чеки, підключи ШІ на його вкладці")
                 val (r, jpeg) = withContext(Dispatchers.IO) { bill(config, file) }
                 setReceipt(txId, r); shot = txId to jpeg
-                if (prefs.keepPhoto) withContext(Dispatchers.IO) { keepShot(txId) }?.let { setPhoto(txId, it) }
+                withContext(Dispatchers.IO) { keepShot(txId) }?.let { setPhoto(txId, it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

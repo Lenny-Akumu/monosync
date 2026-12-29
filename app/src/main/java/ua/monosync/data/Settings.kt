@@ -99,7 +99,6 @@ data class AppSettings(
     val aiUrl: String = "",
     val aiParse: Boolean = true,
     val aiSort: Boolean = true,
-    val keepPhoto: Boolean = false,
     val askReceipt: Boolean = true,
     val subRemindersOn: Boolean = true,
     val subRemindDays: Int = 3,
@@ -168,7 +167,6 @@ class Settings(private val context: Context) {
         val aiUrl = stringPreferencesKey("ai_url")
         val aiParse = booleanPreferencesKey("ai_parse")
         val aiSort = booleanPreferencesKey("ai_sort")
-        val keepPhoto = booleanPreferencesKey("keep_photo")
         val askReceipt = booleanPreferencesKey("ask_receipt")
         val subRemindersOn = booleanPreferencesKey("sub_reminders_on")
         val subRemindDays = longPreferencesKey("sub_remind_days")
@@ -215,7 +213,6 @@ class Settings(private val context: Context) {
         aiUrl = p[K.aiUrl].orEmpty(),
         aiParse = p[K.aiParse] ?: true,
         aiSort = p[K.aiSort] ?: true,
-        keepPhoto = p[K.keepPhoto] ?: false,
         askReceipt = p[K.askReceipt] ?: true,
         subRemindersOn = p[K.subRemindersOn] ?: true,
         subRemindDays = (p[K.subRemindDays] ?: 3L).toInt(),
@@ -300,7 +297,6 @@ class Settings(private val context: Context) {
     suspend fun setAiUrl(v: String) = context.dataStore.edit { it[K.aiUrl] = v.trim() }
     suspend fun setAskReceipt(v: Boolean) = context.dataStore.edit { it[K.askReceipt] = v }
     suspend fun setAiSort(v: Boolean) = context.dataStore.edit { it[K.aiSort] = v }
-    suspend fun setKeepPhoto(v: Boolean) = context.dataStore.edit { it[K.keepPhoto] = v }
     suspend fun setAiParse(v: Boolean) = context.dataStore.edit { it[K.aiParse] = v }
 
     suspend fun setHomeStyle(v: String) = context.dataStore.edit { it[K.homeStyle] = v }

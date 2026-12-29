@@ -78,3 +78,7 @@ data class Receipt(val items: List<ReceiptItem>, val total: Long, val currency: 
         }.getOrNull()
     }
 }
+
+/** "Чек АТБ 2026-12-29", safe as a file name. */
+fun Receipt?.fileName(word: String, day: java.time.LocalDate): String =
+    listOfNotNull(word, this?.store?.map { if (it.isLetterOrDigit() || it in " -'.") it else ' ' }?.joinToString("")?.replace(Regex(" +"), " ")?.trim(' ', '.')?.take(40)?.ifEmpty { null }, "$day").joinToString(" ")

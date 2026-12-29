@@ -755,7 +755,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (repo.db.transactions().everything().none { it.photo == id && !it.deleted }) photoFile(id)?.delete()
     }
 
-    fun setKeepPhoto(v: Boolean) = viewModelScope.launch { repo.settings.setKeepPhoto(v) }
     fun setAiSort(v: Boolean) = viewModelScope.launch { repo.settings.setAiSort(v) }
 
     val sortBook = repo.sorter.book

@@ -81,7 +81,7 @@ fun App(state: AppState) {
                 state.draft?.let { FormSheet(state, it) }
                 val question = remember(state.db, state.cashAsked, state.cashLaterCount) { state.cashQuestion() }
                 if (question != null && state.draft == null && state.askCash == null && state.pairing == null) CashInDialog(state, question)
-                state.photoOpen?.let { PhotoView(it) { state.photoOpen = null } }
+                state.photoOpen?.let { PhotoView(it, { state.savePhoto(it) }) { state.photoOpen = null } }
                 state.askCash?.let { CashDialog(state, state.account(it)) }
                 if (state.prefs.snow) Snowfall(p.dark)
                 val msg = state.message

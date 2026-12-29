@@ -89,7 +89,7 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
             receipt = if (kind == "expense") receipt?.toJson() else null, edited = true,
             opAmount = if (swap != null) sign * got!! else if (cashTarget != null) null else t.opAmount, opCurrency = if (swap != null) swap.currency else if (cashTarget != null) null else t.opCurrency,
             tags = if (kind == "expense") tags - setOfNotNull(category) else emptyList(),
-            photo = if (kind != "expense") null else if (isNew && receipt != null && state.prefs.keepPhoto) state.keepShot(t.id) else t.photo,
+            photo = if (kind != "expense") null else if (isNew && receipt != null && state.keepPhoto) state.keepShot(t.id) else t.photo,
         ))
         state.selectedTx = t.id
         onDone()
@@ -124,7 +124,7 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
         if (kind == "expense" && isNew) ReceiptPart(state, receipt, account?.let(state::cur) ?: Currency.UAH, category, { receipt = null; state.dropShot() }, t.id)
         if (twin != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.panel2).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             T("Ця покупка вже є в операціях: ${twin.description}, ${Money.format(-twin.amount, state.cur(twin))}. Додай чек до неї, щоб не було двох однакових.", size = 13.sp, maxLines = 3)
-            Btn("Додати чек до неї", { state.setReceipt(twin.id, receipt); if (state.prefs.keepPhoto) state.keepShot(t.id)?.let { state.setPhoto(twin.id, it) }; state.selectedTx = twin.id; onDone() }, icon = Icons.Rounded.ReceiptLong)
+            Btn("Додати чек до неї", { state.setReceipt(twin.id, receipt); if (state.keepPhoto) state.keepShot(t.id)?.let { state.setPhoto(twin.id, it) }; state.selectedTx = twin.id; onDone() }, icon = Icons.Rounded.ReceiptLong)
         }
         Label("Дата й час")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -158,7 +158,7 @@ private fun ReceiptPart(state: AppState, r: Receipt?, cur: Currency, main: Strin
                 T(Money.format(i.amount, r.currency ?: cur), size = 13.sp, weight = FontWeight.SemiBold)
             }
         }
-        if (state.shot?.first == id) Switcher("Зберегти фото чека", state.prefs.keepPhoto) { state.updatePrefs { it.copy(keepPhoto = !it.keepPhoto) } }
+        if (state.shot?.first == id) Switcher("Зберегти фото разом із чеком", state.keepPhoto) { state.keepPhoto = !state.keepPhoto }
         Btn("Прибрати чек", onDrop, icon = Icons.Rounded.Close)
     }
     state.receiptError?.takeIf { it.first == id }?.let { T(it.second, color = p.bad, size = 13.sp, maxLines = 4) }

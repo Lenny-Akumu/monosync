@@ -256,7 +256,8 @@ seek "^Найближчі списання$" || { echo "CHARGES MISSING"; exit 1
 at "Ноутбук|Ремонт" || { echo "LOANS NOT IN CHARGES"; exit 1; }
 adb shell dumpsys notification --noredact > $OUT/notes.txt
 grep -q "Схоже на подвійне списання" $OUT/notes.txt || { echo "ODD NEWS MISSING"; exit 1; }
-grep -q "Статистика за цей тиждень" $OUT/notes.txt || { echo "WEEK NEWS MISSING"; exit 1; }
+for i in $(seq 12); do grep -q "Статистика за цей тиждень" $OUT/notes.txt && break; sleep 10; adb shell dumpsys notification --noredact > $OUT/notes.txt; done
+grep -q "Статистика за цей тиждень" $OUT/notes.txt || { echo "WEEK NEWS MISSING"; adb shell dumpsys jobscheduler ua.monosync.app.debug | head -60; adb logcat -d | grep -i "WM-\|WeekWorker" | tail -20; exit 1; }
 for look in "ahead-bento bento tiles" "ahead-glass glass tiles" "ahead-tiles premium tiles" "ahead-card premium card"; do
   set -- $look
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true; sleep 9
@@ -418,6 +419,9 @@ grep -q SMOKE-OK $OUT/ai.xml || { echo "AI SMOKE FAILED"; exit 1; }
 grep -q SMOKE-SHOP $OUT/receipt.xml || { echo "RECEIPT SMOKE FAILED"; exit 1; }
 adb shell input tap $(at "^(Open receipt|Відкрити чек)$"); sleep 3; shot receipt-big
 at "^(Remove receipt|Прибрати чек)$" || { echo "RECEIPT DID NOT OPEN"; exit 1; }
+adb shell input tap $(at "^(Download receipt|Завантажити чек)$"); sleep 3; shot receipt-saved
+adb logcat -d -s monosync | grep -q "PICTURE SAVED" || { echo "RECEIPT PICTURE NOT SAVED"; adb logcat -d -s monosync | tail; exit 1; }
+adb pull "$(adb shell ls -t /sdcard/Pictures/monosync/*.png | head -1 | tr -d '\r')" $OUT/saved.png && { set +x; echo "PNGB64-BEGIN receipt-file"; gzip -c $OUT/saved.png | base64 -w0; echo; echo "PNGB64-END receipt-file"; set -x; }
 adb shell input swipe 280 300 40 300 200; sleep 2; shot receipt-photo
 at "^(Receipt photo|Фото чека)$" || { echo "RECEIPT PHOTO MISSING"; exit 1; }
 echo "AI SMOKE PASSED"

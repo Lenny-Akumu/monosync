@@ -811,7 +811,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     UpdatePrompt()
 
     val book by vm.sortBook.collectAsStateWithLifecycle()
-    val photoTools = ReceiptTools(vm::readReceipt, vm::addPhoto, vm::photoFile, { vm.dropPhoto(it) }, settings.keepPhoto, { vm.setKeepPhoto(it) })
+    val photoTools = ReceiptTools(vm::readReceipt, vm::addPhoto, vm::photoFile, { vm.dropPhoto(it) })
     val sortTools = ua.monosync.ui.screens.SortTools(if (settings.aiSort) book else ua.monosync.core.ai.SortBook(emptyMap()), { t, c -> vm.acceptSort(t, c.id) }, { t, c -> vm.refuseSort(t, c) })
 
     openTx?.let { tx -> key(tx.id) {

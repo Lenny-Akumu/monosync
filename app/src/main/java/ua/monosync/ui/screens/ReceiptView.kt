@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.view.WindowManager
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.BookmarkRemove
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,10 +61,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -102,17 +112,21 @@ import androidx.compose.ui.window.DialogWindowProvider
 import coil.compose.AsyncImage
 import java.io.File
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ua.monosync.ai.ReceiptPhoto
 import ua.monosync.common.ReceiptScan
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
 import ua.monosync.core.Receipt
+import ua.monosync.core.fileName
 import ua.monosync.data.db.CategoryEntity
 import ua.monosync.i18n.tr
 import ua.monosync.ui.components.SelectDialog
 import ua.monosync.ui.components.Text
 import ua.monosync.ui.components.Uk
+import ua.monosync.ui.components.rememberPictureSaver
 
 class PhotoSource(val busy: Boolean, val error: String?, val camera: () -> Unit, val gallery: () -> Unit)
 
@@ -218,6 +232,8 @@ fun ReceiptViewer(
         }
         val pages = listOfNotNull("receipt".takeIf { receipt != null }, "photo".takeIf { photo != null })
         val pager = rememberPagerState { pages.size }
+        val picture = rememberGraphicsLayer()
+        val saver = rememberPictureSaver()
         Box(Modifier.fillMaxSize().onScreen().clickable(remember { MutableInteractionSource() }, null, onClickLabel = tr("Закрити"), onClick = ::close).graphicsLayer {
             val g = grow.value
             val s = 0.16f + 0.84f * g
@@ -228,6 +244,10 @@ fun ReceiptViewer(
                 val shot = pages.getOrNull(n) == "photo"
                 Sheet(
                     buttons = {
+                        Pill(Icons.Rounded.Download, if (shot) "Завантажити фото" else "Завантажити чек") {
+                            if (shot) photo?.let { f -> saver("${fileName(receipt)} ${tr("фото")}.jpg") { withContext(Dispatchers.IO) { f.readBytes() } } }
+                            else saver("${fileName(receipt)}.png") { png(picture.toImageBitmap()) }
+                        }
                         if (photo == null) Pill(Icons.Rounded.AddPhotoAlternate, "Додати фото", onAddPhoto)
                         else if (kept) Pill(Icons.Rounded.BookmarkRemove, "Видалити фото") { onKeep(false); if (receipt == null) close() }
                         else Pill(Icons.Rounded.BookmarkAdd, "Зберегти фото") { onKeep(true) }
@@ -240,7 +260,7 @@ fun ReceiptViewer(
                     },
                 ) {
                     if (shot) photo?.let { PhotoPage(it) }
-                    else receipt?.let { PaperPage(it, spent, currency, categories, mainCategory) { i -> editing = i } }
+                    else receipt?.let { PaperPage(it, spent, currency, categories, mainCategory, picture) { i -> editing = i } }
                 }
             }
         }
@@ -307,9 +327,24 @@ private val torn = GenericShape { size, _ ->
 }
 
 @Composable
-private fun PaperPage(receipt: Receipt, spent: Long, currency: Currency, categories: List<CategoryEntity>, mainCategory: String?, onItem: (Int) -> Unit) = Box(
+private fun PaperPage(receipt: Receipt, spent: Long, currency: Currency, categories: List<CategoryEntity>, mainCategory: String?, picture: GraphicsLayer, onItem: (Int) -> Unit) = Box(
     Modifier.widthIn(max = 460.dp).fillMaxWidth().clip(torn).background(paper).clickable(remember { MutableInteractionSource() }, null) {}.verticalScroll(rememberScrollState()),
-) { PaperText(receipt, spent, currency, categories, mainCategory, onItem) }
+) {
+    // The whole receipt goes into the picture, not only what fits the screen.
+    Box(Modifier.drawWithContent {
+        picture.record {
+            clipPath(Path().apply { addOutline(torn.createOutline(size, layoutDirection, this@drawWithContent)) }) { drawRect(paper); this@drawWithContent.drawContent() }
+        }
+        drawContent()
+    }) { PaperText(receipt, spent, currency, categories, mainCategory, onItem) }
+}
+
+private fun fileName(r: Receipt?) = r.fileName(tr("Чек"), r?.bought(java.time.LocalDateTime.now())?.toLocalDate() ?: java.time.LocalDate.now())
+
+private suspend fun png(img: ImageBitmap) = withContext(Dispatchers.Default) {
+    val b = img.asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+    java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+}
 
 @Composable
 private fun PaperText(receipt: Receipt, spent: Long, currency: Currency, categories: List<CategoryEntity>, mainCategory: String?, onItem: ((Int) -> Unit)?) {

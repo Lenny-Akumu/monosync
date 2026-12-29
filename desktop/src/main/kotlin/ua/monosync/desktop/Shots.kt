@@ -38,6 +38,11 @@ object Shots {
         state.loadDemo(); state.message = null
         state.updatePrefs { it.copy(snow = false) }
         if (System.getProperty("shots.only") == "insights") { insights(state, out); return }
+        if (System.getProperty("shots.only") == "receipt") {
+            val t = state.db.txs.first { it.isOut }
+            state.setReceipt(t.id, ua.monosync.core.Receipt(listOf(ua.monosync.core.ReceiptItem("Хліб", 4500, "Продукти"), ua.monosync.core.ReceiptItem("Шампунь", 12900, "Краса")), -t.amount, null))
+            sortCheck(state, out, t); return
+        }
         homeCurrency(state, out)
         if (System.getProperty("shots.only") == "home") return
         settings(state, out)
@@ -336,6 +341,7 @@ object Shots {
         check("Вейпи" in state.db.txs.first { it.id == shop.id }.let { it.tags + it.category })
         val photo = org.jetbrains.skia.Surface.makeRasterN32Premul(600, 1400).apply { canvas.clear(-0x111112) }.makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG, 80)!!.bytes
         state.setPhoto(t.id, Pictures.box.keep(photo)); state.openTx(state.db.txs.first { it.id == t.id }); shot(state, File(out, "receipt-kept.png"))
+        state.db.txs.first { it.id == t.id }.let { x -> state.bill(x)?.let { File(out, "receipt-file.png").writeBytes(state.receiptPng(x, it, palFor(state.style))) } }
         state.photoOpen = state.db.txs.first { it.id == t.id }.photo; shot(state, File(out, "receipt-photo.png")); state.photoOpen = null
         state.setPhoto(t.id, null)
         state.updateDb { was }; state.updatePrefs { it.copy(categories = list) }

@@ -121,6 +121,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import coil.compose.AsyncImage
 import kotlin.math.abs
 import ua.monosync.common.groupTint
 import ua.monosync.core.Currency
@@ -163,8 +164,6 @@ class ReceiptTools(
     val add: (Uri, (String?) -> Unit) -> Unit = { _, _ -> },
     val file: (String) -> File? = { null },
     val drop: (String) -> Unit = {},
-    val keep: Boolean = false,
-    val onKeep: (Boolean) -> Unit = {},
 )
 
 /** The user's own categories and what the AI has learned about them. */
@@ -213,6 +212,7 @@ fun TransactionSheet(
     // The kept photo, and the one that has just been read.
     var photo by rememberSaveable { mutableStateOf(initial.photo) }
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
+    var askPhoto by rememberSaveable { mutableStateOf(false) }
     var description by rememberSaveable { mutableStateOf(initial.description) }
     var amountText by rememberSaveable { mutableStateOf(if (initial.amount == 0L) "" else Money.toDecimal(abs(initial.amount)).toPlainString()) }
     var kind by rememberSaveable { mutableStateOf(initial.kind) }
@@ -274,8 +274,8 @@ fun TransactionSheet(
     }
     val source = rememberPhotoSource(scan, pick) { uri, done ->
         receipts.read(uri) { res, id ->
-            if (id != null) { shot = id; if (receipts.keep) photo = id }
-            res.onSuccess { take(it); done(null) }.onFailure { panel = Panel.RECEIPT; done(it.message ?: it.javaClass.simpleName) }
+            if (id != null) shot = id
+            res.onSuccess { take(it); if (id != null) { photo = id; askPhoto = true }; done(null) }.onFailure { panel = Panel.RECEIPT; done(it.message ?: it.javaClass.simpleName) }
         }
     }
     val album = rememberPhotoSource(false, false) { uri, done -> receipts.add(uri) { id -> if (id != null) { shot = id; photo = id }; done(if (id == null) "Не вдалося відкрити фото" else null) } }
@@ -451,13 +451,6 @@ fun TransactionSheet(
                     Text(it, style = type.bodySmall, color = scheme.error)
                     if (shot != null) TextButton({ photo = shot; done() }) { Text("Зберегти лише фото") }
                 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { receipts.onKeep(!receipts.keep) }.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Зберігати фото чека", style = type.titleSmall)
-                        Text("Його видно в операції поруч із чеком", style = type.bodySmall, color = scheme.onSurfaceVariant)
-                    }
-                    Switch(receipts.keep, { receipts.onKeep(it) })
-                }
             }
             Panel.MORE -> PanelBox("Ще", done, button = false) {
                 Surface(shape = RoundedCornerShape(22.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
@@ -515,11 +508,23 @@ fun TransactionSheet(
     if (viewing && (receipt != null || picture != null)) ReceiptViewer(
         receipt, picture, photo != null, from, amount ?: 0, currency, categories, categoryId,
         onChange = { r -> receiptJson = r?.toJson(); if (r == null && photo == null) shot = null },
-        onKeep = { on -> if (on) photo = shot else { photo = null; if (receipt == null) shot = null }; receipts.onKeep(on) },
+        onKeep = { on -> if (on) photo = shot else { photo = null; if (receipt == null) shot = null } },
         onAddPhoto = album.gallery,
         onClose = { viewing = false },
     ) else if (viewing) LaunchedEffect(Unit) { viewing = false }
 
+    if (askPhoto) AlertDialog(
+        onDismissRequest = { askPhoto = false },
+        title = { Text("Зберегти фото разом із чеком?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                picture?.let { AsyncImage(it, null, Modifier.heightIn(max = 200.dp).clip(RoundedCornerShape(16.dp))) }
+                Text("Фото буде поруч із чеком, його можна відкрити й завантажити.")
+            }
+        },
+        confirmButton = { TextButton(onClick = { askPhoto = false }) { Text("Зберегти") } },
+        dismissButton = { TextButton(onClick = { askPhoto = false; photo = initial.photo }) { Text("Не зберігати") } },
+    )
     if (addCash) CashDialog(null, accounts, { sums -> onAddCash(sums) { accountId = it; panel = null } }, { addCash = false })
     if (newCategory) CategoryDialog(
         initial = null, currency = budgetCurrency, toNotion = notionCategories,
