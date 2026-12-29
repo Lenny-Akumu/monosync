@@ -1,0 +1,48 @@
+package ua.monosync.core
+
+import kotlin.math.abs
+
+/** A search line: words, a sum ("250", "99,90"), a range ("200-300") or a limit (">500", "<100"). */
+class Finder(query: String) {
+    private val sums = ArrayList<(Long) -> Boolean>()
+    private val words = ArrayList<String>()
+    val isEmpty: Boolean
+
+    init {
+        val q = query.trim().lowercase().replace('\u00a0', ' ').replace(Regex("(?<=\\d) (?=\\d{3}(\\D|$))"), "")
+        val rest = rule.replace(q) { m ->
+            val (sign, a, b) = m.destructured
+            val from = Money.parseMinor(a)
+            val to = b.takeIf { it.isNotEmpty() }?.let(Money::parseMinor)
+            when {
+                from == null -> return@replace m.value
+                sign == ">" -> sums += { it >= from }
+                sign == "<" -> sums += { it <= from }
+                to != null -> sums += { it in minOf(from, to)..maxOf(from, to) }
+                else -> return@replace m.value
+            }
+            " "
+        }
+        rest.split(' ').filterTo(words) { it.isNotBlank() }
+        isEmpty = sums.isEmpty() && words.isEmpty()
+    }
+
+    fun matches(amount: Long, texts: Sequence<String?>): Boolean {
+        val sum = abs(amount)
+        if (sums.any { !it(sum) }) return false
+        if (words.isEmpty()) return true
+        val all = texts.filterNotNull().map { it.lowercase() }.toList()
+        return words.all { w -> all.any { w in it } || number(w, sum) }
+    }
+
+    private fun number(w: String, sum: Long): Boolean {
+        if (w.none(Char::isDigit) || w.any { !it.isDigit() && it !in ".,-+" }) return false
+        val v = w.trimStart('-', '+').replace(',', '.')
+        val full = Money.toDecimal(sum).toPlainString()
+        return if ('.' in v) full.startsWith(v) else full.substringBefore('.').startsWith(v)
+    }
+
+    private companion object {
+        val rule = Regex("(?<![\\p{L}\\d.,])([<>]?) ?(\\d+(?:[.,]\\d{1,2})?)(?: ?[-–] ?(\\d+(?:[.,]\\d{1,2})?))?(?![\\p{L}\\d.,-])")
+    }
+}

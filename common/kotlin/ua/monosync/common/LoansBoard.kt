@@ -66,15 +66,15 @@ class CardDebt(val name: String, val debt: Long, val limit: Long, val currency: 
 class LoanActions(val add: () -> Unit, val edit: (Loan) -> Unit, val pay: (LoanState) -> Unit, val take: (LoanHint) -> Unit, val skip: (LoanHint) -> Unit)
 
 @Composable
-private fun BoardLook.say(s: String, size: Int = 14, color: Color = ink, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier, lines: Int = 1) =
+internal fun BoardLook.say(s: String, size: Int = 14, color: Color = ink, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier, lines: Int = 1) =
     BasicText(tr(s), modifier, text.copy(color = color, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = weight), maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 @Composable
-private fun BoardLook.num(s: String, size: Int, color: Color = ink) =
+internal fun BoardLook.num(s: String, size: Int, color: Color = ink) =
     BasicText(s, style = number.copy(color = color, fontSize = size.sp, lineHeight = (size * 1.2f).sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
-private fun BoardLook.button(s: String, main: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = Box(
+internal fun BoardLook.button(s: String, main: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = Box(
     modifier.clip(CircleShape).background(if (main) accent else soft).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp), contentAlignment = Alignment.Center,
 ) { say(s, 14, if (main) onAccent else ink, FontWeight.SemiBold) }
 
@@ -111,7 +111,7 @@ fun LoansBoard(list: List<LoanState>, debts: List<CardDebt>, hints: List<LoanHin
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
         hints.forEach { h ->
-            Panel(look, look.soft) {
+            Slab(look, look.soft) {
                 val c = Currency.byIso(h.currency) ?: Currency.UAH
                 look.say(if (h.parts) "Схоже на оплату частинами" else "Схоже на платіж за кредитом", 13, look.sub)
                 look.say(h.title, 17, weight = FontWeight.SemiBold, lines = 2)
@@ -134,7 +134,7 @@ fun LoansBoard(list: List<LoanState>, debts: List<CardDebt>, hints: List<LoanHin
             facts.chunked(if (wide) 4 else 2).forEach { row ->
                 Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEach { (title, values, color) ->
-                        Panel(look, look.panel, Modifier.weight(1f).fillMaxHeight()) {
+                        Slab(look, look.panel, Modifier.weight(1f).fillMaxHeight()) {
                             look.say(title, 13, look.sub, lines = 2)
                             values.forEach { look.num(it, if (values.size > 1) 17 else if (wide) 21 else 19, color ?: look.ink) }
                         }
@@ -146,7 +146,7 @@ fun LoansBoard(list: List<LoanState>, debts: List<CardDebt>, hints: List<LoanHin
         list.forEachIndexed { i, s -> LoanPanel(s, loanTint(s.loan, i), wide, look, ::date, act) }
 
         debts.forEach { d ->
-            Panel(look, look.panel) {
+            Slab(look, look.panel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         look.say(d.name, 17, weight = FontWeight.SemiBold)
@@ -161,7 +161,7 @@ fun LoansBoard(list: List<LoanState>, debts: List<CardDebt>, hints: List<LoanHin
             }
         }
 
-        if (list.isEmpty()) Panel(look, look.panel) {
+        if (list.isEmpty()) Slab(look, look.panel) {
             look.say(if (debts.isEmpty()) "Кредитів поки немає" else "Додай кредит або оплату частинами", 18, weight = FontWeight.SemiBold, lines = 2)
             look.say("Додай покупку частинами, розстрочку чи кредит: monosync покаже, скільки лишилось, нагадає про платіж і сам відмітить його в операціях.", 14, look.sub, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp), lines = 6)
             look.button("Додати", true, onClick = act.add)
@@ -170,13 +170,13 @@ fun LoansBoard(list: List<LoanState>, debts: List<CardDebt>, hints: List<LoanHin
 }
 
 @Composable
-private fun Panel(look: BoardLook, back: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, body: @Composable () -> Unit) =
+internal fun Slab(look: BoardLook, back: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, body: @Composable () -> Unit) =
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(look.radius)).background(back).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(18.dp)) { body() }
 
 @Composable
 private fun LoanPanel(s: LoanState, tint: Color, wide: Boolean, look: BoardLook, date: (LocalDate) -> String, act: LoanActions) {
     val l = s.loan
-    Panel(look, look.panel, onClick = { act.edit(l) }) {
+    Slab(look, look.panel, onClick = { act.edit(l) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 look.say(l.name, if (wide) 20 else 17, weight = FontWeight.SemiBold)

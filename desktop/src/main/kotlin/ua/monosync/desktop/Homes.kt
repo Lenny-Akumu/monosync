@@ -82,6 +82,8 @@ private fun ClassicHome(state: AppState) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SearchHeader(state, "Головна", "${monthTitle()} · ${ua.monosync.core.Plural.uk(state.homeCards.size, "картка", "картки", "карток")}")
         CardsStrip(state, 300.dp, 180.dp)
+        Spacer(Modifier.height(18.dp))
+        HomeInsights(state, cur.value)
         Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             RecentPanel(state, Modifier.weight(1.5f))
             Panel(Modifier.weight(1f)) {
@@ -117,6 +119,8 @@ private fun BentoHome(state: AppState) {
         }
         Spacer(Modifier.height(18.dp))
         CardsStrip(state, 320.dp, 190.dp)
+        Spacer(Modifier.height(18.dp))
+        HomeInsights(state, cur.value)
         Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Panel(Modifier.weight(1f).height(420.dp)) {
                 PanelHead(state, "Витрати за рік", cur)
@@ -134,6 +138,8 @@ private fun GlassHome(state: AppState) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SearchHeader(state, "Огляд", "${monthTitle()} · ${ua.monosync.core.Plural.uk(state.homeCards.size, "картка", "картки", "карток")}")
         CardsStrip(state, 290.dp, 180.dp)
+        Spacer(Modifier.height(18.dp))
+        HomeInsights(state, cur.value)
         Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             RecentPanel(state, Modifier.weight(1.4f), title = "Останні операції")
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {

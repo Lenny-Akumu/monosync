@@ -56,6 +56,7 @@ fun CashHome(state: AppState) {
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (state.prefs.cash == Cash.CARD) CardTop(state, sel, cards) else TilesTop(state, sel, cards)
+                HomeInsights(state, rememberHomeCur(state).value, 16.dp)
                 if (!wide) Panel(Modifier.fillMaxWidth()) { Ops(state, sel, 8) }
             }
             if (wide) Column(Modifier.padding(start = 22.dp).width(370.dp).fillMaxHeight().clip(RoundedCornerShape(28.dp)).background(LocalPal.current.panel).verticalScroll(rememberScrollState()).padding(18.dp)) {

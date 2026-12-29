@@ -100,6 +100,10 @@ data class Prefs(
     /** Age of the last key seen here: one that was disconnected does not come back from the phone. */
     val driveAt: Long = 0,
     val driveSeen: Long = 0,
+    /** Oddities that were already looked at. */
+    val calm: Set<String> = emptySet(),
+    /** What the AI said about a week, by its first day and language. */
+    val weeks: Map<String, String> = emptyMap(),
 )
 
 @Serializable

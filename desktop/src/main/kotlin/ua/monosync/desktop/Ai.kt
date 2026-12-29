@@ -77,18 +77,9 @@ import androidx.compose.ui.input.key.isMetaPressed
 import ua.monosync.core.ai.aiProvider
 
 class LocalFinance(private val state: AppState) : FinanceData {
-    override suspend fun accounts() = state.db.accounts.filter { !it.hidden }
-        .map { AiAccount(it.name, if (it.isJar) "jar" else if (it.isCash) "cash" else "card", it.balance, it.creditLimit, state.cur(it), it.id, it.id == state.homeCards.firstOrNull()?.id, it.maskedPan?.takeLast(4)) }
-
-    override suspend fun transactions(from: Long, to: Long): List<AiTx> {
-        val names = state.db.accounts.associate { it.id to it.name }
-        return state.db.txs.filter { it.time in from until to }
-            .map { AiTx(it.time, it.amount, state.cur(it), it.description, state.category(it), names[it.accountId], it.note ?: it.comment, transfer = it.isTransfer,
-                parts = state.parts(it).mapKeys { e -> e.key }, items = state.bill(it)?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty(), id = it.id, tags = it.tags) }
-    }
-
-    override suspend fun subscriptions() = subscriptions(state.db)
-        .map { AiSub(it.name, it.amountMinor, Currency.byIso(it.currencyIso) ?: Currency.UAH, it.period.name.lowercase(), it.nextCharge) }
+    override suspend fun accounts() = aiAccounts(state)
+    override suspend fun transactions(from: Long, to: Long) = aiTxs(state) { it.time in from until to }
+    override suspend fun subscriptions() = aiSubs(state)
 
     override suspend fun categories() = state.categories.associateWith { it }
     override suspend fun options() = state.options()
@@ -112,6 +103,22 @@ class LocalFinance(private val state: AppState) : FinanceData {
         val from = state.monthStart(java.time.YearMonth.now())
         val spent = state.db.txs.filter { it.isOut && it.time >= from }.groupBy { state.cur(it) }.mapValues { (_, l) -> l.flatMap { state.parts(it).entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() } }
         return Budgets.currencies(state.prefs.budgets, state.prefs.moreBudgets).flatMap { c -> state.budgets(c).map { (n, v) -> AiBudget(n, v, spent[c]?.get(n) ?: 0, c) } }
+    }
+}
+
+fun aiAccounts(state: AppState): List<AiAccount> = state.homeCards.firstOrNull()?.id.let { main ->
+    state.db.accounts.filter { !it.hidden }.map { AiAccount(it.name, if (it.isJar) "jar" else if (it.isCash) "cash" else "card", it.balance, it.creditLimit, state.cur(it), it.id, it.id == main, it.maskedPan?.takeLast(4)) }
+}
+
+fun aiSubs(state: AppState): List<AiSub> = subscriptions(state.db)
+    .map { AiSub(it.name, it.amountMinor, Currency.byIso(it.currencyIso) ?: Currency.UAH, it.period.name.lowercase(), it.nextCharge) }
+
+fun aiTxs(state: AppState, only: (Tx) -> Boolean = { true }): List<AiTx> {
+    val names = state.db.accounts.associate { it.id to it.name }
+    return state.db.txs.filter(only).map {
+        AiTx(it.time, it.amount, state.cur(it), it.description, state.category(it), names[it.accountId], it.note ?: it.comment, transfer = it.isTransfer,
+            parts = state.parts(it).mapKeys { e -> e.key }, items = state.bill(it)?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty(), id = it.id, tags = it.tags,
+            accountId = it.accountId, otherId = it.transferId)
     }
 }
 

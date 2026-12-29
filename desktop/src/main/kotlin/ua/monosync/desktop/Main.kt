@@ -73,6 +73,9 @@ fun App(state: AppState) {
                 state.editingLoan?.let { l -> key(l.id) { LoanDialog(state, l) } }
                 state.account(state.editingJar)?.let { JarColorDialog(state, it) }
                 if (state.askPeriod) PeriodDialog(state)
+                state.week?.let { WeekSheet(state, it) }
+                if (state.exporting) ExportSheet(state)
+                state.wrapped?.let { WrappedSheet(state, it) }
                 state.pairing?.let { PairDialog(state, it) }
                 state.draft?.let { FormSheet(state, it) }
                 val question = remember(state.db, state.cashAsked, state.cashLaterCount) { state.cashQuestion() }

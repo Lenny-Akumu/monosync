@@ -200,4 +200,27 @@ class CloudTest {
             assertEquals("4/abc", code)
         }
     }
+
+    @Test fun backupRestoresOnAnyDevice() {
+        val phone = Device(Disk(), false, Snapshot("a", listOf(SAccount("c1", "Чорна", 980, "k1", live = true)), listOf(STx("5", "b5", "c1", 1_700_000_000_000, -4500, 980, EXPENSE, "Кава", category = "Кафе"), STx("6", null, "c1", 1_700_000_100_000, -100, 980, EXPENSE, "Вода")), categories = setOf("Кафе"), budgets = mapOf("Кафе" to 100000L)))
+        val file = java.io.ByteArrayOutputStream().also { Backup.write(it, phone, phone.box, "{}") }.toByteArray()
+        assertEquals(2, phone.data.txs.size)
+        val opened = Backup.open(file.inputStream())
+        assertEquals("{}", opened.look)
+        assertEquals(2, opened.data.txs.size)
+        for (same in listOf(false, true)) {
+            val fresh = Device(Disk(), same, Snapshot("z"))
+            assertTrue(opened.restore(fresh, fresh.box) > 0)
+            assertEquals(setOf("Кава", "Вода"), fresh.data.txs.map { it.title }.toSet())
+            assertEquals(100000L, fresh.data.budgets.getValue("Кафе"))
+            val n = fresh.data.txs.size
+            Backup.open(file.inputStream()).restore(fresh, fresh.box)
+            assertEquals(n, fresh.data.txs.size)
+        }
+        val back = java.io.ByteArrayOutputStream().also { val pc = Device(Disk(), true, Snapshot("p")); opened.restore(pc, pc.box); Backup.write(it, pc, pc.box) }.toByteArray()
+        val other = Device(Disk(), false, Snapshot("y"))
+        Backup.open(back.inputStream()).restore(other, other.box)
+        assertEquals(2, other.data.txs.size)
+        assertTrue(runCatching { Backup.open("hello".byteInputStream()) }.exceptionOrNull() is NotBackup)
+    }
 }

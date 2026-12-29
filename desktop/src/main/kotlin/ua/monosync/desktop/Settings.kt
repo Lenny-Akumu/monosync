@@ -198,6 +198,11 @@ private fun AppPart(state: AppState) {
         OnRow(Icons.Rounded.PhotoCamera, Tint.Mind, "Пропонувати фото чека", "Коли додаєш операцію вручну", state.prefs.askReceipt) { state.updatePrefs { it.copy(askReceipt = !it.askReceipt) } }
     }
     UpdatePanel(state)
+    SetPanel(Icons.Rounded.Save, Tint.Sync, "Резервна копія", "Операції, картки, категорії, бюджети, кредити й картинки одним файлом. Паролів і ключів у ньому немає. Відновлення додає лише те, чого бракує", end = {
+        Btn("Зберегти", { state.saveCopy() }, primary = true, spin = state.fileBusy)
+        Btn("Відновити", { state.openCopy() })
+    })
+    Rows { GoRow(Icons.Rounded.FileDownload, Tint.Cash, "Експорт операцій", "Excel або PDF за будь-який період") { state.exporting = true } }
     SetPanel(Icons.Rounded.Folder, Tint.App, "Файли застосунку", Store.dir.absolutePath, end = {
         Btn("Відкрити папку", { runCatching { java.awt.Desktop.getDesktop().open(Store.dir) } })
     })

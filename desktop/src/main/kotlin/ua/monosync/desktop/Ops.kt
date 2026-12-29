@@ -113,11 +113,25 @@ fun OpsScreen(state: AppState) {
                 MonthPanel(state, sums, low)
                 Filters(state)
                 remember(state.db, state.prefs.categories, state.prefs.aiSort) { state.questions() }.firstOrNull { it.first.id != state.selectedTx }?.let { (t, c) -> SortAsk(state, t, c, named = true) }
+                if (state.ops.query.isNotBlank() && list.isNotEmpty()) Found(state, list)
                 if (state.db.txs.isEmpty()) Empty(state)
                 else if (list.isEmpty()) T("Нічого не знайдено", color = p.sub, modifier = Modifier.padding(10.dp))
                 else OpsList(state, list, main >= 740.dp, main >= 700.dp) { closed = null }
             }
             Side(state, sums, open?.takeIf { it.receipt != null && it.receipt != closed && state.bill(it) != null }, Modifier.width(side).fillMaxHeight()) { closed = open?.receipt }
+        }
+    }
+}
+
+/** How much the search has found in all. */
+@Composable
+private fun Found(state: AppState, list: List<Tx>) {
+    val sums = remember(list) { list.filter { !it.isTransfer }.groupBy(state::cur).entries.sortedByDescending { it.value.size }.take(3).map { (c, l) -> Triple(c, l.filter { it.isOut }.sumOf { -it.amount }, l.filter { it.isIn }.sumOf { it.amount }) } }
+    Row(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        T(tr("Знайдено: ") + tr(ua.monosync.core.Plural.ops(list.size)), weight = FontWeight.SemiBold)
+        sums.forEach { (c, out, got) ->
+            if (out > 0) T("−" + Money.format(out, c), weight = FontWeight.SemiBold)
+            if (got > 0) T("+" + Money.format(got, c), color = LocalPal.current.good, weight = FontWeight.SemiBold)
         }
     }
 }
@@ -197,12 +211,18 @@ private fun ColumnScope.OpsList(state: AppState, list: List<Tx>, wide: Boolean, 
     val days = remember(list) { list.groupBy { state.day(it) } }
     val rows = remember(days) { days.flatMap { (d, l) -> listOf<Any>(d) + l } }
     val scroll = rememberLazyListState()
+    // This design has no main page of its own.
+    val home = state.style == Style.PANES && state.back == null && state.ops == OpsFilter() && state.accountFilter == null
     LaunchedEffect(state.selectedTx) {
         val i = rows.indexOfFirst { it is Tx && it.id == state.selectedTx }
-        if (i >= 0 && scroll.layoutInfo.visibleItemsInfo.none { it.index == i }) scroll.scrollToItem((i - 1).coerceAtLeast(0))
+        if (i >= 0 && scroll.layoutInfo.visibleItemsInfo.none { it.key == state.selectedTx }) scroll.scrollToItem((i - 1).coerceAtLeast(0) + if (home) 1 else 0)
     }
     Panel(Modifier.weight(1f).fillMaxWidth(), padding = 0.dp) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), scroll, contentPadding = PaddingValues(bottom = 8.dp)) {
+            if (home) item("home") {
+                val cur = state.homeCards.firstOrNull()?.let(state::cur) ?: ua.monosync.core.Currency.UAH
+                CompositionLocalProvider(LocalPal provides p.copy(panel = p.panel2, panel2 = p.panel)) { Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 14.dp)) { HomeInsights(state, cur, 12.dp) } }
+            }
             items(rows, key = { if (it is Tx) it.id else "d$it" }) { r ->
                 if (r is Tx) OpRow(state, r, r.id == state.selectedTx, wide, four, Modifier.animateItem()) { onOpen(); state.selectedTx = if (state.selectedTx == r.id) null else r.id }
                 else if (r is LocalDate) Row(Modifier.animateItem().fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp)) {

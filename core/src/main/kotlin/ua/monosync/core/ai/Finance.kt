@@ -42,7 +42,15 @@ class AiTx(
     val items: List<String> = emptyList(),
     val id: String = "",
     val tags: List<String> = emptyList(),
-)
+    val accountId: String = "",
+    /** The other account of a transfer. */
+    val otherId: String? = null,
+) {
+    val isOut get() = amount < 0 && !transfer
+    val isIn get() = amount > 0 && !transfer
+    val key by lazy { ua.monosync.core.SubscriptionDetector.key(description) }
+    fun day(zone: java.time.ZoneId): LocalDate = java.time.Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
+}
 
 class AiSub(val name: String, val amount: Long, val currency: Currency, val period: String, val next: Long)
 

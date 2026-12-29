@@ -54,6 +54,7 @@ class RoomFinance(private val repo: Repository, private val about: suspend () ->
                 it.time, it.amount, currency(it.currency), it.description, cats[it.categoryId], accounts[it.accountId], it.comment, it.kind == Kind.TRANSFER,
                 parts = it.parts.entries.groupBy({ p -> cats[p.key] }, { p -> p.value }).mapValues { p -> p.value.sum() },
                 items = it.bill?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty(), id = it.id.toString(), tags = it.tagIds.mapNotNull(cats::get),
+                accountId = it.accountId, otherId = it.transferAccountId,
             )
         }
     }

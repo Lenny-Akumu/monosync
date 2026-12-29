@@ -1,6 +1,7 @@
 package ua.monosync.desktop
 
 import ua.monosync.core.Budgets
+import ua.monosync.core.Finder
 import ua.monosync.core.History
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +27,9 @@ import ua.monosync.core.ai.readReceipt
 import kotlinx.coroutines.swing.Swing
 import ua.monosync.core.CashBox
 import ua.monosync.core.CashIn
+import ua.monosync.core.sync.Backup
 import ua.monosync.core.sync.CloudSide
+import java.io.File
 import ua.monosync.core.sync.DriveStore
 import ua.monosync.core.sync.Patch
 import ua.monosync.core.sync.LinkServer
@@ -118,6 +121,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         val question = if (draft == null) cashQuestion() else null
         when {
             photoOpen != null -> photoOpen = null
+            wrapped != null -> wrapped = null
+            week != null -> week = null
+            exporting -> exporting = false
             askCash != null -> askCash = null
             question != null && pairing == null -> cashLater(question)
             draft != null -> draft = null
@@ -136,7 +142,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun goForward() {
         track(spot)
-        if (askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null || cashQuestion() != null) return
+        if (wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null || cashQuestion() != null) return
         next.removeLastOrNull()?.let { past.addLast(spot); show(it) }
     }
 
@@ -602,7 +608,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         }
     }
 
-    val drive = DriveLink(this, scope, object : CloudSide {
+    private val side = object : CloudSide {
         override val same = true
         override fun snapshot(db: String) = synchronized(lock) { share().first }
         override fun take(p: Patch, was: Snapshot): Map<String, String>? = synchronized(lock) {
@@ -612,7 +618,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             tidySkins()
             emptyMap()
         }
-    }, { synchronized(lock) { share().second } }, { cloudDisk(it) })
+    }
+
+    val drive = DriveLink(this, scope, side, { synchronized(lock) { share().second } }, { cloudDisk(it) })
     internal var cloudDisk: (ua.monosync.core.sync.DriveKey) -> ua.monosync.core.sync.CloudDisk = ::DriveStore
 
     // Cash that was put on a card through MoneyGram or a terminal.
@@ -649,6 +657,80 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun saveToken(t: String) = updatePrefs { val new = t.trim().ifBlank { null }; it.copy(token = new, lastSync = if (new == it.token) it.lastSync else 0) }
 
     var askPeriod by mutableStateOf(false)
+
+    // the week, the year and files
+    var week by mutableStateOf<LocalDate?>(null)
+    var wrapped by mutableStateOf<Int?>(null)
+    /** A page of the year to stand on, for pictures of the app. */
+    internal var wrappedAt = 0
+    var exporting by mutableStateOf(false)
+    var fileBusy by mutableStateOf(false)
+        private set
+    var weekBusy by mutableStateOf(false)
+        private set
+
+    fun weekText(from: LocalDate) = prefs.weeks["$from ${I18n.lang}"]
+
+    fun askWeek(from: LocalDate) {
+        if (weekBusy) return
+        weekBusy = true
+        scope.launch(Dispatchers.IO) {
+            try {
+                val client = aiConfig.open()
+                val text = try { ua.monosync.core.ai.FinanceChat(client, LocalFinance(this@AppState), rich = false).ask(ua.monosync.core.Week.question(from, I18n.lang == "en")) } finally { client.close() }
+                if (text.isNotBlank()) updatePrefs { p -> p.copy(weeks = (p.weeks + ("$from ${I18n.lang}" to text.trim())).entries.toList().takeLast(12).associate { it.key to it.value }) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: Exception) { message = e.message ?: "ШІ не відповів" } finally { weekBusy = false }
+        }
+    }
+
+    /** Runs the work with a file away from the window and says how it ended. */
+    private fun file(done: String, work: () -> Unit) {
+        if (fileBusy) return
+        fileBusy = true
+        scope.launch(Dispatchers.IO) {
+            try { work(); message = done } catch (e: ua.monosync.core.sync.NotBackup) { message = "Це не резервна копія monosync"
+            } catch (e: ua.monosync.core.sync.CloudNeedsUpdate) { message = "Копію зроблено новішою версією. Онови застосунок"
+            } catch (e: Exception) { message = tr("Не вдалося записати файл") + (e.message?.let { ": $it" } ?: "") } finally { fileBusy = false }
+        }
+    }
+
+    fun export(from: LocalDate, to: LocalDate, pdf: Boolean) {
+        val r = report(from, to)
+        val f = saveFile("Зберегти файл", r.name(if (pdf) "pdf" else "xlsx")) ?: return
+        exporting = false
+        file("Файл збережено") { f.writeBytes(r.bytes(pdf)) }
+    }
+
+    fun savePicture(img: androidx.compose.ui.graphics.ImageBitmap, name: String) {
+        val f = saveFile("Зберегти картинку", name) ?: return
+        file("Картинку збережено") { f.writeBytes(pngOf(img)) }
+    }
+
+    fun saveCopy() { val f = saveFile("Зберегти копію", Backup.name()) ?: return; file("Копію збережено") { writeCopy(f) } }
+
+    /** Written beside first, so a broken write never spoils an older copy. */
+    internal fun writeCopy(f: File) {
+        val tmp = File(f.path + ".tmp")
+        try {
+            tmp.outputStream().use { Backup.write(it, side, Pictures.box, Backup.look(prefs.run { mapOf("style" to style, "mode" to mode, "cash" to cash, "accent" to accent, "lang" to lang, "snow" to "$snow") })) }
+            java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally { tmp.delete() }
+    }
+
+    fun openCopy() { val f = pickFile("Резервна копія", Backup.EXT) ?: return; file("Дані з копії на місці") { readCopy(f) } }
+
+    /** On a new computer the look comes back too. */
+    internal fun readCopy(f: File) {
+        val copy = f.inputStream().buffered().use(Backup::open)
+        if (prefs.demo) leaveDemo()
+        val fresh = db.accounts.isEmpty() && db.txs.isEmpty()
+        copy.restore(side, Pictures.box)
+        if (fresh) copy.looks.let { l ->
+            updatePrefs { p -> p.copy(style = l["style"]?.takeIf { s -> Style.entries.any { it.id == s } } ?: p.style, mode = l["mode"] ?: p.mode, cash = l["cash"] ?: p.cash, accent = l["accent"] ?: p.accent, snow = l["snow"]?.toBooleanStrictOrNull() ?: p.snow) }
+            l["lang"]?.let(::setLang)
+        }
+    }
 
     /** [days] back, or only what is new since the last time. */
     fun sync(days: Int = 0) {
@@ -1048,6 +1130,10 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 "subscriptions" -> open(Screen.SUBS)
                 "budgets" -> { open(Screen.ANALYTICS); budgetSetup = a.currency ?: Currency.UAH }
                 "banks" -> open(Screen.BANKS)
+                "week" -> week = ua.monosync.core.Week.start(LocalDate.now())
+                "year" -> wrapped = LocalDate.now().let { if (it.monthValue == 1) it.year - 1 else it.year }
+                "export" -> exporting = true
+                "backup" -> { open(Screen.SETTINGS); part = Part.APP }
                 "ai" -> aiSetup = true
                 else -> open(Screen.SETTINGS)
             }
@@ -1059,12 +1145,11 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun cur(t: Tx) = Currency.byIso(t.currency) ?: Currency.UAH
 
     fun txs(filter: String = "all", query: String = "", account: String? = accountFilter): List<Tx> {
-        val q = query.trim().lowercase()
+        val find = Finder(query)
         return db.txs.filter { t ->
             (account == null || t.accountId == account || t.transferId == account) &&
                 when (filter) { "out" -> t.isOut; "in" -> t.isIn; "transfer" -> t.isTransfer; else -> true } &&
-                (q.isEmpty() || t.description.lowercase().contains(q) || category(t).lowercase().contains(q) || t.tags.any { it.lowercase().contains(q) } || bill(t)?.items?.any { it.name.lowercase().contains(q) } == true || (t.note?.lowercase()?.contains(q) == true) || (t.comment?.lowercase()?.contains(q) == true) ||
-                    ua.monosync.core.Money.format(kotlin.math.abs(t.amount), cur(t)).contains(q))
+                (find.isEmpty || find.matches(t.amount, sequence { yield(t.description); yield(category(t)); yieldAll(t.tags); yield(t.note); yield(t.comment); yieldAll(this@AppState.parts(t).keys); bill(t)?.items?.forEach { yield(it.name) } }))
         }
     }
 

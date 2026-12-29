@@ -37,6 +37,7 @@ object Shots {
         state.setLang("uk")
         state.loadDemo(); state.message = null
         state.updatePrefs { it.copy(snow = false) }
+        if (System.getProperty("shots.only") == "insights") { insights(state, out); return }
         homeCurrency(state, out)
         if (System.getProperty("shots.only") == "home") return
         settings(state, out)
@@ -102,6 +103,7 @@ object Shots {
         loansCheck(state, out)
         receiptCheck(state, out)
         looksCheck(state, out)
+        insights(state, out)
         state.draft = t; shot(state, File(out, "form.png"))
         state.drill(OpsFilter.month(java.time.YearMonth.now(), "out", "Продукти")); state.toggleSection("accounts"); shot(state, File(out, "drill.png"))
         state.toggleSide(false); state.updatePrefs { it.copy(snow = true) }; state.setMode(Mode.DARK)
@@ -226,6 +228,34 @@ object Shots {
         state.accountFilter = null
         state.editingIcon = "Продукти"; shot(state, File(out, "icons.png")); state.editingIcon = null
         state.setStyle(Style.CLASSIC)
+    }
+
+    /** The week, the year, export and the copy, with a credit and a double charge in the data. */
+    private fun insights(state: AppState, out: File) {
+        val was = state.db
+        val today = java.time.LocalDate.now()
+        val t = was.txs.first { it.isOut && it.description == "Rozetka" }
+        fun at(d: java.time.LocalDate, h: Int) = d.atTime(h, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val loan = ua.monosync.core.Loan("l1", "iPhone частинами", 980, 3600000, 300000, 12, today.minusMonths(4).plusDays(3).toEpochDay(), before = 4)
+        val year = (0..300 step 3).map { i -> t.copy(id = "y$i", time = at(today.minusDays(65L + i), 8 + i % 13), description = listOf("Сільпо", "Aroma Kava", "WOG", "Нова пошта")[i / 3 % 4], amount = -(9000L + i * 97 % 60000), mcc = listOf(5411, 5814, 5541, 4215)[i / 3 % 4]) }
+        state.updateDb { it.copy(loans = mapOf(loan.id to loan), txs = (it.txs + year + listOf(t.copy(id = "d1", time = at(today.minusDays(1), 12)), t.copy(id = "d2", time = at(today.minusDays(1), 12) + 90_000))).sortedByDescending { x -> x.time }) }
+        for (style in Style.entries) { state.setStyle(style); state.open(Screen.HOME); shot(state, File(out, "ins-home-${style.id}.png"), 1440, 1400) }
+        state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }; shot(state, File(out, "ins-home-card.png"), 1440, 1400)
+        state.week = ua.monosync.core.Week.start(today); shot(state, File(out, "week-card.png")); state.setStyle(Style.CLASSIC)
+        state.setAiKey("test"); shot(state, File(out, "week.png"), 1440, 1200); state.week = null
+        state.exporting = true; shot(state, File(out, "export.png")); state.exporting = false
+        state.open(Screen.SETTINGS); state.part = Part.APP; shot(state, File(out, "backup.png"), 1440, 1100)
+        state.open(Screen.OPS); state.ops = OpsFilter(query = "сільпо >300"); shot(state, File(out, "found.png")); state.ops = OpsFilter()
+        state.open(Screen.HOME)
+        for (i in 1..12) { state.wrappedAt = i - 1; state.wrapped = today.year; if (i == 1) state.wrappedAt = -1; shot(state, File(out, "wrap-$i.png"), 620, 900) }
+        state.wrappedAt = 99; shot(state, File(out, "wrap-wide.png")); state.wrapped = null; state.wrappedAt = 0
+        File(out, "r.xlsx").writeBytes(state.report(today.minusMonths(2), today).bytes(false))
+        val copy = File(out, "c.monosync"); state.writeCopy(copy)
+        val n = state.db.txs.size
+        state.updateDb { Db() }; state.updatePrefs { it.copy(demo = false) }; state.readCopy(copy)
+        println("COPY ${copy.length()} bytes: $n -> ${state.db.txs.size}, loans ${state.db.loans.size}")
+        state.setAiKey(""); state.updateDb { was }; state.updatePrefs { it.copy(demo = true) }
+        state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.TILES) }; state.setStyle(Style.CLASSIC)
     }
 
     private fun plans(state: AppState, out: File) {
