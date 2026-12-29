@@ -103,6 +103,7 @@ data class CategoryEntity(
     val icon: String? = null,
 )
 
+val AccountEntity.canHaveLimit: Boolean get() = !isJar && !isCash && ua.monosync.core.Limits.fits(currency, type)
 val TransactionEntity.isLimit: Boolean get() = ua.monosync.core.Limits.isLimit(monoId)
 
 fun CategoryEntity.limits(main: Currency): Map<Currency, Long> = buildMap {

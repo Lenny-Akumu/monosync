@@ -983,6 +983,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onSkin = { vm.setCardSkin(fresh, it) },
             onPreset = { vm.setCardPreset(fresh, it) },
             onCash = { cashFor = fresh.id },
+            onLimit = { a, b -> vm.noteLimit(fresh, a, b) },
         )
     } }
     val question by vm.cashQuestion.collectAsStateWithLifecycle()

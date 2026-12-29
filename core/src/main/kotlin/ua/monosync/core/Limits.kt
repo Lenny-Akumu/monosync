@@ -6,8 +6,11 @@ object Limits {
     private const val STEP = 100_00L
     private const val MONTHS = 45 * 24 * 3600_000L
 
-    /** An operation of the statement: [balance] is the bank's own number, with the limit inside. */
-    class Point(val time: Long, val amount: Long, val balance: Long?)
+    /**
+     * An operation of the statement: [balance] is the bank's own number, with the limit inside.
+     * [own] is the balance without the limit, as it was saved when the operation first came.
+     */
+    class Point(val time: Long, val amount: Long, val balance: Long?, val own: Long? = null)
 
     /** [after] is the time of the last operation before the change. */
     class Move(val after: Long, val from: Long, val to: Long)
@@ -53,12 +56,25 @@ object Limits {
             levels[i] = level
             val g = gaps[i]
             if (!sure || g == 0L || g % STEP != 0L) continue
-            // Two rows in the wrong order give a pair of opposite gaps.
-            if ((maxOf(1, i - 2)..minOf(all.lastIndex, i + 2)).any { it != i && gaps[it] != 0L && (gaps[it] > 0) != (g > 0) }) continue
+            // Rows in the wrong order give gaps that add up to nothing.
+            if ((2..3).any { n -> (i - n + 1..i).any { s -> s >= 1 && s + n <= gaps.size && (s until s + n).sumOf { gaps[it] } == 0L } }) continue
+            // The limit could not have been below zero, so this one is a cancelled hold.
+            if (g > level) continue
             if (g > 0) { sure = false; continue }
             moves += Move(all[i - 1].time, level - g, level)
             level -= g
         }
+        if (moves.isEmpty()) saved(points, limit)?.let { (i, was) ->
+            for (j in 0..i) levels[j] = was
+            moves += Move(points[i].time, was, limit)
+        }
         return Track(levels.take(points.size), moves.reversed())
+    }
+
+    /** The last operation saved while the limit was higher, and that limit. */
+    private fun saved(points: List<Point>, limit: Long): Pair<Int, Long>? {
+        val was = points.map { p -> if (p.balance == null || p.own == null) null else p.balance - p.own }
+        val i = was.indexOfLast { it != null && it > limit && it % STEP == 0L }
+        return if (i < 0) null else i to was[i]!!
     }
 }

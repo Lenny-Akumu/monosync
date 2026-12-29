@@ -71,7 +71,7 @@ data class Prefs(
     val lang: String = "system",
     val lastSync: Long = 0,
     /** Older cuts of the credit limit were looked for once. */
-    val limitsChecked: Boolean = false,
+    val limitsSeen: Boolean = false,
     val demo: Boolean = false,
     val aiProvider: String = "claude",
     val aiKeys: Map<String, String> = emptyMap(),

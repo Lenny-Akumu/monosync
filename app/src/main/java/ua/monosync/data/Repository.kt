@@ -27,6 +27,7 @@ import java.time.format.DateTimeFormatter
 import ua.monosync.core.Money
 import ua.monosync.core.Plural
 import ua.monosync.sync.Notifier
+import ua.monosync.data.db.canHaveLimit
 import ua.monosync.data.db.InboxKind
 import ua.monosync.data.db.InboxEntity
 import ua.monosync.core.ParsedNotification
@@ -933,11 +934,17 @@ class Repository(
         )
     }
 
+    /** Notifications name a balance of their own kind, so only statement rows count. */
+    private suspend fun savedOwn(id: String) = db.transactions().byMonoId(id)?.takeIf { it.source == Source.API }?.balanceAfter
+
+    /** A change the user remembers and the statement does not show. */
+    suspend fun noteLimit(account: AccountEntity, from: Long, to: Long) = lock.withLock { addLimit(account, from, to, System.currentTimeMillis()) }
+
     /** Finds the limit at each operation and writes down its changes the app has not seen itself. */
     internal suspend fun limitsOf(account: AccountEntity, items: List<MonoStatementItem>): List<Long> {
-        if (account.isJar || !Limits.fits(account.currency, account.type)) return items.map { account.creditLimit }
+        if (!account.canHaveLimit) return items.map { account.creditLimit }
         val said = bankSays[account.id]?.takeIf { b -> items.isNotEmpty() && items.last().time * 1000 < b.time - 120_000 }
-        val track = Limits.track(items.map { Limits.Point(it.time * 1000, it.amount, it.balance) }, account.creditLimit, said)
+        val track = Limits.track(items.map { Limits.Point(it.time * 1000, it.amount, it.balance, savedOwn(it.id)) }, account.creditLimit, said)
         track.moves.forEach { m ->
             val known = db.transactions().limitRows(account.id).associate { it.monoId!! to it.time.takeUnless { _ -> it.deleted } }
             if (!Limits.written(account.id, m, known)) addLimit(account, m.from, m.to, m.after + 1000)
@@ -973,27 +980,22 @@ class Repository(
         }
     }
 
-    /** Older cuts of the credit limit, from the last month of the statement; operations stay as they are. */
-    suspend fun checkLimits(account: AccountEntity) {
-        if (account.isJar || !Limits.fits(account.currency, account.type)) return
-        val now = System.currentTimeMillis()
-        val items = statement(account, now - 30 * 24 * 3600_000L, now) { _, _ -> }
-        lock.withLock { db.accounts().byId(account.id)?.let { limitsOf(it, items.distinctBy { i -> i.id }.asReversed().sortedBy { i -> i.time }) } }
-    }
-
-    /** Pulls one account's statement and lines it up with what notifications already recorded. */
-    suspend fun syncStatement(account: AccountEntity, sinceMillis: Long, onWindow: suspend (done: Int, total: Int) -> Unit = { _, _ -> }): Int {
+    /**
+     * Pulls one account's statement and lines it up with what notifications already recorded.
+     * With [limits] the whole last month is searched for cuts of the credit limit, though only operations since [sinceMillis] are taken.
+     */
+    suspend fun syncStatement(account: AccountEntity, sinceMillis: Long, limits: Boolean = false, onWindow: suspend (done: Int, total: Int) -> Unit = { _, _ -> }): Int {
         val now = System.currentTimeMillis()
         val from = maxOf(sinceMillis, now - MAX_HISTORY_DAYS * 24 * 3600_000L)
-        val items = statement(account, from, now, onWindow)
+        val items = statement(account, if (limits) minOf(from, now - 30 * 24 * 3600_000L) else from, now, onWindow)
         return lock.withLock {
             val fresh = db.accounts().byId(account.id) ?: return@withLock 0
             val s = settings.current()
             var created = 0
             // The bank answers newest first, also within one second.
             val rows = items.distinctBy { it.id }.asReversed().sortedBy { it.time }
-            val limits = limitsOf(fresh, rows)
-            rows.forEachIndexed { i, item -> if (applyStatementItem(fresh, item, limits[i], s)) created++ }
+            val levels = limitsOf(fresh, rows)
+            rows.forEachIndexed { i, item -> if (item.time * 1000 >= from && applyStatementItem(fresh, item, levels[i], s)) created++ }
             db.accounts().setLastStatementAt(account.id, now)
             runCatching { reconcileNotifications(from, now) }
             created

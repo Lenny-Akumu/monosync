@@ -162,7 +162,7 @@ class Settings(private val context: Context) {
         val notifyOnRecord = booleanPreferencesKey("notify_on_record")
         val rates = stringPreferencesKey("rates")
         val historyDays = longPreferencesKey("history_days")
-        val limitsChecked = booleanPreferencesKey("limits_checked")
+        val limitsChecked = booleanPreferencesKey("limits_checked_2")
         val aiModel = stringPreferencesKey("ai_model")
         val aiProvider = stringPreferencesKey("ai_provider")
         val aiModels = stringPreferencesKey("ai_models")

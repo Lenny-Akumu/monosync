@@ -2084,5 +2084,11 @@
 "Кредитний ліміт зменшено": "Credit limit lowered",
 "Кредитний ліміт збільшено": "Credit limit raised",
 "Кредитний ліміт": "Credit limit",
-"Було {}, стало {}. Це гроші банку, а не витрата": "Was {}, now {}. This is the bank's money, not spending"
+"Було {}, стало {}. Це гроші банку, а не витрата": "Was {}, now {}. This is the bank's money, not spending",
+"Кредитний ліміт змінився": "Credit limit changed",
+"Записати, якщо додаток сам цього не помітив": "Write it down if the app missed it",
+"Скільки було": "It was",
+"Скільки стало": "It is now",
+"З'явиться в операціях, але не порахується як витрата. Дату можна змінити в самій операції.": "It appears in the operations but does not count as spending. The date can be changed in the operation itself.",
+"Записано в операції": "Added to the operations"
 }

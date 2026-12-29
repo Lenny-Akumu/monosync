@@ -31,6 +31,21 @@ class LimitsTest {
         assertEquals(0, Limits.track(listOf(Point(1, 0, null), Point(2, -50_00, 100_00)), 0).moves.size)
     }
 
+    @Test fun `a cancelled hold nearby does not hide the cut`() {
+        val t = Limits.track(listOf(Point(1, 0, 1500_00), Point(2, -100_00, 1500_00), Point(3, -50_00, 450_00)), 0)
+        assertEquals(listOf(Triple(2L, 1000_00L, 0L)), moves(t))
+    }
+
+    @Test fun `saved balances tell the old limit`() {
+        // The gap is uneven: a cancelled hold of 37 UAH came together with the cut.
+        val ops = listOf(Point(1, 0, 1500_00, 500_00), Point(2, -100_00, 1400_00, 400_00), Point(3, -50_00, 387_00, 387_00))
+        val t = Limits.track(ops, 0)
+        assertEquals(listOf(Triple(2L, 1000_00L, 0L)), moves(t))
+        assertEquals(listOf(1000_00L, 1000_00L, 0L), t.levels)
+        assertEquals(0, Limits.track(ops.take(2), 1000_00).moves.size)
+        assertEquals(0, Limits.track(listOf(Point(1, 0, 500_00, 500_00)), 1000_00).moves.size)
+    }
+
     @Test fun `one change is written once`() {
         val m = Limits.Move(1000, 1000_00, 0)
         val id = Limits.newId("a", m.from, m.to, emptyList())

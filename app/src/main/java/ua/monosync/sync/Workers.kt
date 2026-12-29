@@ -15,6 +15,7 @@ import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import ua.monosync.data.db.canHaveLimit
 import ua.monosync.app
 import ua.monosync.data.db.isJar
 import ua.monosync.data.remote.ApiException
@@ -126,10 +127,11 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
             val asked = inputData.getInt("days", 0)
             val full = inputData.getBoolean("full", false) || asked > 0
+            val look = !s.limitsChecked && only == null
             val accounts = repo.db.accounts().all()
                 .filter { it.fromApi && !it.hidden && !it.id.startsWith("eb:") && (only == null || it.id == only) }
-                .sortedBy { it.lastStatementAt }
-                .filter { inputData.getBoolean("manual", false) || it.balance != before[it.id] || System.currentTimeMillis() - it.lastStatementAt > 20 * 3600_000L }
+                .sortedWith(compareBy({ !(look && it.canHaveLimit) }, { it.lastStatementAt }))
+                .filter { inputData.getBoolean("manual", false) || (look && it.canHaveLimit) || it.balance != before[it.id] || System.currentTimeMillis() - it.lastStatementAt > 20 * 3600_000L }
                 .take(7)
             val now = System.currentTimeMillis()
             // Only a manual full load goes deeper than one window; background runs must finish in minutes.
@@ -141,21 +143,14 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 val fresh = acc.lastStatementAt - 2 * 3600_000L
                 val since = if (acc.lastStatementAt == 0L) historyStart else if (full) minOf(historyStart, fresh) else fresh
                 try {
-                    repo.syncStatement(acc, since) { done, total ->
+                    repo.syncStatement(acc, since, look && acc.canHaveLimit) { done, total ->
                         if (deep) runCatching { setForeground(Notifier.historyProgress(applicationContext, i, accounts.size, acc.name, done, total)) }
                     }
                 } catch (e: ApiException) {
                     if (!acc.isJar || e.code == 429 || e.code == 401) throw e
                 }
             }
-            if (!s.limitsChecked && only == null) {
-                // Not finished today means tried again with the next sync.
-                try {
-                    repo.db.accounts().all().filter { it.fromApi && !it.hidden && !it.id.startsWith("eb:") }.take(7).forEach { repo.checkLimits(it) }
-                    repo.settings.setLimitsChecked()
-                } catch (_: ApiException) {
-                }
-            }
+            if (look && accounts.any { it.canHaveLimit }) repo.settings.setLimitsChecked()
             repo.settings.setMonoStatus(null)
             afterNewCharges(applicationContext)
             BalanceWidget.refresh(applicationContext)

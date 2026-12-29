@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CallMerge
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Payments
@@ -43,6 +44,7 @@ import ua.monosync.ui.theme.pickerInk
 import androidx.compose.foundation.layout.padding
 import ua.monosync.data.NotionAccount
 import ua.monosync.data.db.AccountEntity
+import ua.monosync.data.db.canHaveLimit
 import ua.monosync.data.db.cur
 import ua.monosync.data.db.isCash
 import ua.monosync.data.db.isJar
@@ -65,7 +67,10 @@ fun AccountDialog(
     onSkin: (android.net.Uri?) -> Unit = {},
     onPreset: (String?) -> Unit = {},
     onCash: () -> Unit = {},
+    onLimit: (from: Long, to: Long) -> Unit = { _, _ -> },
 ) {
+    var limitOpen by rememberSaveable { mutableStateOf(false) }
+    if (limitOpen) LimitDialog(account, { a, b -> onLimit(a, b); limitOpen = false; onDismiss() }) { limitOpen = false }
     val pickSkin = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) onSkin(uri) }
     var skinMenu by rememberSaveable { mutableStateOf(false) }
     if (skinMenu) ua.monosync.ui.components.SkinPicker(
@@ -144,6 +149,11 @@ fun AccountDialog(
                         },
                         onClick = { skinMenu = true },
                     )
+                    if (account.canHaveLimit) SettingRow(
+                        Icons.Rounded.CreditCard, "Кредитний ліміт змінився", "Записати, якщо додаток сам цього не помітив",
+                        trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                        onClick = { limitOpen = true },
+                    )
                     if (!isPrimary) SettingRow(Icons.Rounded.Star, "Зробити основною", "Перша на головному екрані й у віджеті", onClick = { onSetPrimary(); onDismiss() })
                 }
                 val mergeTargets = if (account.isCash) emptyList() else allAccounts.filter { it.id != account.id && !it.isCash && it.currency == account.currency }
@@ -193,3 +203,34 @@ fun AccountDialog(
         )
     }
 }
+
+@Composable
+private fun LimitDialog(account: AccountEntity, onSave: (Long, Long) -> Unit, onDismiss: () -> Unit) {
+    var was by rememberSaveable { mutableStateOf("") }
+    var now by rememberSaveable { mutableStateOf(Money.toDecimal(account.creditLimit).toPlainString()) }
+    val a = Money.parseMinor(was); val b = Money.parseMinor(now)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Кредитний ліміт змінився") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LimitField("Скільки було", was) { was = it }
+                LimitField("Скільки стало", now) { now = it }
+                Text(
+                    "З'явиться в операціях, але не порахується як витрата. Дату можна змінити в самій операції.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(a!!, b!!) }, enabled = a != null && b != null && a != b) { Text("Записати") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Скасувати") } },
+    )
+}
+
+@Composable
+private fun LimitField(label: String, value: String, onValue: (String) -> Unit) = OutlinedTextField(
+    value = value, onValueChange = { v -> onValue(v.filter { it.isDigit() || it == '.' || it == ',' }.take(12)) },
+    label = { Text(label) }, placeholder = { Text("0,00") }, suffix = { Text(Currency.UAH.symbol) },
+    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+    singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
+)

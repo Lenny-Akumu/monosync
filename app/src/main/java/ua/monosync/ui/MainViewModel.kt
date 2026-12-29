@@ -467,6 +467,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         BalanceWidget.refresh(app)
     }
 
+    fun noteLimit(a: AccountEntity, from: Long, to: Long) = viewModelScope.launch {
+        repo.noteLimit(a, from, to)
+        _message.value = "Записано в операції"
+    }
+
     fun deleteTransaction(tx: TransactionEntity) = viewModelScope.launch {
         repo.deleteTransaction(tx)
         afterChange()
