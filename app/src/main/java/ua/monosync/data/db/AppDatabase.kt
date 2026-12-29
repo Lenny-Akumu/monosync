@@ -86,6 +86,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     fun observe(id: Long): Flow<TransactionEntity?>
 
+    @Query("SELECT * FROM transactions WHERE accountId = :accountId AND monoId LIKE 'limit:%'")
+    suspend fun limitRows(accountId: String): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE monoId = :monoId")
     suspend fun byMonoId(monoId: String): TransactionEntity?
 
@@ -98,7 +101,7 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE monoId IS NULL AND deleted = 0 AND source = 'NOTIFICATION' AND time BETWEEN :from AND :to")
     suspend fun fromNotificationsBetween(from: Long, to: Long): List<TransactionEntity>
 
-    @Query("SELECT * FROM transactions WHERE deleted = 0 AND source = 'API' AND time BETWEEN :from AND :to")
+    @Query("SELECT * FROM transactions WHERE deleted = 0 AND source = 'API' AND COALESCE(monoId, '') NOT LIKE 'limit:%' AND time BETWEEN :from AND :to")
     suspend fun apiRowsBetween(from: Long, to: Long): List<TransactionEntity>
 
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND rawText IS NOT NULL AND source = 'NOTIFICATION' AND time >= :from")
@@ -107,7 +110,7 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND kind = 'EXPENSE' AND time >= :from")
     suspend fun expensesSince(from: Long): List<TransactionEntity>
 
-    @Query("SELECT * FROM transactions WHERE accountId = :accountId AND monoId IS NOT NULL AND source != 'NOTIFICATION' AND time BETWEEN :from AND :to")
+    @Query("SELECT * FROM transactions WHERE accountId = :accountId AND monoId IS NOT NULL AND monoId NOT LIKE 'limit:%' AND source != 'NOTIFICATION' AND time BETWEEN :from AND :to")
     suspend fun bankRowsAround(accountId: String, from: Long, to: Long): List<TransactionEntity>
 
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND time BETWEEN :from AND :to AND kind != 'TRANSFER'")

@@ -575,6 +575,32 @@ class AppStateTest {
         assertEquals(60, ua.monosync.common.CatTints.assign((1..60).map { null to "К$it" }).size)
     }
 
+    @Test fun creditLimitChangesAreWritten() {
+        fun client(balance: Long, limit: Long) = MonoClient(accounts = listOf(MonoAccount("a", balance, limit)))
+        fun limits(s: AppState) = s.db.txs.filter { it.id.startsWith("limit:") }
+        val now = System.currentTimeMillis()
+        val seen = AppState()
+        seen.mergeClient(client(1000_00, 1000_00)); seen.mergeClient(client(150_00, 0))
+        val row = limits(seen).single()
+        assertEquals(-1000_00L, row.amount)
+        assertTrue(row.isTransfer && !row.isOut)
+        assertEquals("Кредитний ліміт", seen.category(row))
+        // The same change found later in the statement adds nothing.
+        val t = now / 1000 - 3600
+        val items = listOf(MonoItem("2", t, "З єврової картки", amount = 200_00, balance = 1150_00), MonoItem("1", t - 60, "Сільпо", amount = -50_00, balance = 950_00))
+        val said = ua.monosync.core.Limits.Point(now, 0, 150_00)
+        seen.mergeLimits("a", items, said)
+        assertEquals(1, limits(seen).size)
+
+        val late = AppState()
+        late.mergeClient(MonoClient(accounts = listOf(MonoAccount("b", 150_00, 0)))); late.mergeItems(late.account("b")!!, items)
+        assertEquals(0, limits(late).count { it.accountId == "b" })
+        repeat(2) { late.mergeLimits("b", items, said) }
+        assertEquals(row.id.replace(":a:", ":b:"), limits(late).single { it.accountId == "b" }.id)
+        assertEquals(t * 1000 + 1000, limits(late).single { it.accountId == "b" }.time)
+        assertEquals("Кредитний ліміт зменшено", limits(late).first { it.accountId == "b" }.description)
+    }
+
     @Test fun searchOpensEverything() {
         val s = AppState().apply { loadDemo() }
         s.saveLoan(ua.monosync.core.Loan("l1", "iPhone 16", 980, 4200000, 350000, 12, LocalDate.now().toEpochDay()))

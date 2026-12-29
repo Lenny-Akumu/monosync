@@ -91,7 +91,7 @@ class DemoActivity : Activity() {
                 repo.sorter.update { it.salary(ua.monosync.core.Salary(980, ua.monosync.core.PayPart(9_000_000, 9_500_000, setOf(day)))) }
                 ua.monosync.sync.askSalary(this@DemoActivity)
             }
-            if (intent.getBooleanExtra("files", false)) files()
+            if (intent.getBooleanExtra("files", false)) { files(); limits(repo, now) }
             if (intent.getBooleanExtra("news", false)) {
                 ua.monosync.sync.tellOdd(repo)
                 androidx.work.WorkManager.getInstance(this@DemoActivity).enqueue(
@@ -127,6 +127,16 @@ class DemoActivity : Activity() {
         add("Comfy", -249_900, 5732, now - 7_500_000L)
         add("Comfy", -249_900, 5732, now - 7_440_000L)
     }
+
+    private suspend fun limits(repo: ua.monosync.data.Repository, now: Long) = runCatching {
+        val a = repo.db.accounts().byId("a")!!
+        fun item(id: String, ago: Long, sum: Long, balance: Long) = ua.monosync.data.remote.MonoStatementItem(id, now / 1000 - ago, amount = sum, balance = balance)
+        val items = listOf(item("q1", 7200, -10_000, 1_460_000), item("q2", 3600, -5_000, 1_255_000))
+        repeat(2) { check(repo.limitsOf(a, items) == listOf(1_200_000L, 1_000_000L)) }
+        val rows = repo.db.transactions().limitRows("a")
+        check(rows.size == 1 && rows[0].amount == -200_000L) { "rows ${rows.size}" }
+        android.util.Log.i("monosync", "LIMITS OK")
+    }.onFailure { android.util.Log.e("monosync", "LIMITS FAILED", it) }
 
     private suspend fun files() = runCatching {
         val app = application as MonoSyncApp

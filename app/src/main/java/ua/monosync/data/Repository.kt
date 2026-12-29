@@ -17,6 +17,7 @@ import ua.monosync.core.Currency
 import ua.monosync.core.StatementRow
 import ua.monosync.core.Direction
 import ua.monosync.core.Charge
+import ua.monosync.core.Limits
 import ua.monosync.core.Mcc
 import ua.monosync.core.Period
 import ua.monosync.core.SubscriptionDetector
@@ -822,12 +823,17 @@ class Repository(
 
     // Monobank API
 
+    /** Balances as the bank last named them, with the credit limit inside. */
+    private val bankSays = java.util.concurrent.ConcurrentHashMap<String, Limits.Point>()
+
     /** Monobank answers this one once a minute. */
     @Volatile var lastClientInfo = 0L
         private set
 
     suspend fun syncClientInfo(): List<AccountEntity> {
+        val asked = System.currentTimeMillis()
         val info = mono.clientInfo()
+        info.accounts.forEach { bankSays[it.id] = Limits.Point(asked, 0, it.balance) }
         lastClientInfo = System.currentTimeMillis()
         settings.setMonoStatus(null, info.name)
         return lock.withLock {
@@ -877,7 +883,8 @@ class Repository(
         val currency = Currency.byIso(a.currencyCode)
         val key = CardKeys.keyForApi(a.type, currency)
         val own = a.balance - a.creditLimit
-        if (known.any { it.id == a.id }) {
+        known.firstOrNull { it.id == a.id }?.let { old ->
+            if (old.fromApi && old.balance != null && old.creditLimit != a.creditLimit && Limits.fits(a.currencyCode, a.type)) addLimit(old, old.creditLimit, a.creditLimit, System.currentTimeMillis())
             db.accounts().updateFromMono(a.id, own, a.creditLimit, a.maskedPan.firstOrNull(), a.iban, System.currentTimeMillis())
             return null
         }
@@ -916,6 +923,28 @@ class Repository(
         return entity
     }
 
+    private suspend fun addLimit(account: AccountEntity, from: Long, to: Long, time: Long) {
+        db.transactions().insert(
+            TransactionEntity(
+                monoId = Limits.newId(account.id, from, to, db.transactions().limitRows(account.id).mapNotNull { it.monoId }),
+                accountId = account.id, time = time, amount = to - from, currency = account.currency, kind = Kind.TRANSFER,
+                description = Limits.title(from, to), comment = Limits.note(from, to), source = Source.API, syncState = SyncState.SKIPPED,
+            )
+        )
+    }
+
+    /** Finds the limit at each operation and writes down its changes the app has not seen itself. */
+    internal suspend fun limitsOf(account: AccountEntity, items: List<MonoStatementItem>): List<Long> {
+        if (account.isJar || !Limits.fits(account.currency, account.type)) return items.map { account.creditLimit }
+        val said = bankSays[account.id]?.takeIf { b -> items.isNotEmpty() && items.last().time * 1000 < b.time - 120_000 }
+        val track = Limits.track(items.map { Limits.Point(it.time * 1000, it.amount, it.balance) }, account.creditLimit, said)
+        track.moves.forEach { m ->
+            val known = db.transactions().limitRows(account.id).associate { it.monoId!! to it.time.takeUnless { _ -> it.deleted } }
+            if (!Limits.written(account.id, m, known)) addLimit(account, m.from, m.to, m.after + 1000)
+        }
+        return track.levels
+    }
+
     /** Pulls one account's statement and lines it up with what notifications already recorded. */
     suspend fun syncStatement(account: AccountEntity, sinceMillis: Long, onWindow: suspend (done: Int, total: Int) -> Unit = { _, _ -> }): Int {
         val now = System.currentTimeMillis()
@@ -949,18 +978,19 @@ class Repository(
             val fresh = db.accounts().byId(account.id) ?: return@withLock 0
             val s = settings.current()
             var created = 0
-            for (item in items.distinctBy { it.id }.sortedBy { it.time }) {
-                if (applyStatementItem(fresh, item, s)) created++
-            }
+            // The bank answers newest first, also within one second.
+            val rows = items.distinctBy { it.id }.asReversed().sortedBy { it.time }
+            val limits = limitsOf(fresh, rows)
+            rows.forEachIndexed { i, item -> if (applyStatementItem(fresh, item, limits[i], s)) created++ }
             db.accounts().setLastStatementAt(account.id, now)
             runCatching { reconcileNotifications(from, now) }
             created
         }
     }
 
-    private suspend fun applyStatementItem(account: AccountEntity, item: MonoStatementItem, s: AppSettings): Boolean {
+    private suspend fun applyStatementItem(account: AccountEntity, item: MonoStatementItem, limit: Long, s: AppSettings): Boolean {
         val time = item.time * 1000
-        val balanceOwn = item.balance?.let { it - account.creditLimit }
+        val balanceOwn = item.balance?.let { it - limit }
         val opCurrency = item.currencyCode?.takeIf { it != account.currency }
         val existing = db.transactions().byMonoId(item.id)
         if (existing != null) {

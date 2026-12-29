@@ -61,7 +61,7 @@ private fun TxAvatar(state: AppState, t: Tx, size: Dp) {
     val c = state.category(t)
     val face = if (t.isTransfer) null else ua.monosync.common.faceOf(t.description, t.isOut, t.mcc)
     if (face != null) ua.monosync.common.SubCircle(t.description, face, size, font = if (p.cash) Onest else null)
-    else if (t.isTransfer) Avatar(Icons.Rounded.SwapHoriz, p.panel2, size, p.ink)
+    else if (t.isTransfer) Avatar(if (ua.monosync.core.Limits.isLimit(t.id)) Icons.Rounded.CreditCard else Icons.Rounded.SwapHoriz, p.panel2, size, p.ink)
     else if (t.isIn) Avatar(Icons.Rounded.CallReceived, Color(0xFF0B7A37), size)
     else Avatar(state.categoryIcon(c), categoryTint(c), size)
 }
@@ -89,7 +89,7 @@ fun monthSums(state: AppState): MonthSums {
             if (f.category == null || f.category == c) days[state.day(t).dayOfMonth - 1] += v
         }
     }
-    return MonthSums(ym, Currency.byIso(iso) ?: Currency.UAH, days.toList(), list.filter { it.isIn }.sumOf { it.amount }, list.filter { it.isTransfer && it.amount < 0 }.sumOf { -it.amount }, cats.toList().sortedByDescending { it.second })
+    return MonthSums(ym, Currency.byIso(iso) ?: Currency.UAH, days.toList(), list.filter { it.isIn }.sumOf { it.amount }, list.filter { it.isTransfer && it.amount < 0 && !ua.monosync.core.Limits.isLimit(it.id) }.sumOf { -it.amount }, cats.toList().sortedByDescending { it.second })
 }
 
 @Composable

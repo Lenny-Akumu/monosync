@@ -103,6 +103,8 @@ data class CategoryEntity(
     val icon: String? = null,
 )
 
+val TransactionEntity.isLimit: Boolean get() = ua.monosync.core.Limits.isLimit(monoId)
+
 fun CategoryEntity.limits(main: Currency): Map<Currency, Long> = buildMap {
     moreBudgets?.split(',')?.forEach { p -> Currency.byIso(p.substringBefore(':').toIntOrNull())?.let { c -> p.substringAfter(':').toLongOrNull()?.takeIf { it > 0 }?.let { put(c, it) } } }
     remove(main)

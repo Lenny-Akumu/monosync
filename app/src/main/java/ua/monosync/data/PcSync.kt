@@ -334,7 +334,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                         description = t.title, mcc = t.mcc, categoryId = cat ?: if (t.kind == EXPENSE) repo.pickCategory(t.title, t.mcc) else null, kind = t.kind.uppercase(),
                         transferAccountId = t.other, balanceAfter = t.balance, comment = t.comment, receipt = bill, tags = tags, photo = t.photo, userEdited = t.edited, deleted = t.deleted,
                         source = when { t.bank == null -> Source.MANUAL; t.bank!!.startsWith("imp:") -> Source.IMPORT; else -> Source.API },
-                        syncState = if (t.deleted || acc == null) SyncState.SKIPPED else repo.initialSyncState(acc, t.time, s),
+                        syncState = if (t.deleted || acc == null || ua.monosync.core.Limits.isLimit(t.bank)) SyncState.SKIPPED else repo.initialSyncState(acc, t.time, s),
                     )
                 )
                 if (id > 0) rows[t.id.removePrefix(NEW)] = id.toString()

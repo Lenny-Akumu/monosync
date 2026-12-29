@@ -52,6 +52,7 @@ Pages in the side menu: Головна, Операції, Аналітика, П
 """.trimEnd()
 
 private val COMMON = """
+- Credit limit: when the limit of a Monobank card changes, the operations get a row "Кредитний ліміт зменшено" or "Кредитний ліміт збільшено" with the difference. It is the bank's money, so it is neither spending nor income. A cut made before is found by loading the statement again: hold (on the computer right-click) the sync button and choose a period.
 - Search ("Пошук"): on the phone the button on Головна, on the computer the row at the top of the side menu or Ctrl+K. It finds operations (name, sum, date), pages, functions and settings, cards, jars, loans, subscriptions, categories, banks and chats. When nothing is found, you (the connected AI service) work out what the user meant.
 - Cash: a separate card for each currency with its own balance. ATM withdrawals move to it by themselves; the balance can be corrected.
 - Transfers between own cards and jars are recognised and are not spending.

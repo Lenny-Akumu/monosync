@@ -1,5 +1,6 @@
 package ua.monosync.core.sync
 
+import ua.monosync.core.Limits
 import ua.monosync.core.Loan
 import ua.monosync.core.Mcc
 import java.util.UUID
@@ -242,6 +243,7 @@ class Merge(
     }
 
     private fun twins(p: STx, c: STx): Boolean {
+        if (p.bank != c.bank && (Limits.isLimit(p.bank) || Limits.isLimit(c.bank))) return false
         val gap = abs(p.time - c.time)
         if (p.kind == TRANSFER && c.kind == TRANSFER && p.other != c.other) return false
         if (p.bank == null && c.bank == null) return gap == 0L

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
@@ -88,6 +89,7 @@ import ua.monosync.data.db.Kind
 import ua.monosync.data.db.SyncState
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.isLimit
 import ua.monosync.data.db.isJar
 import ua.monosync.ui.theme.LocalMoneyColors
 import java.time.Instant
@@ -103,7 +105,7 @@ fun CategoryEntity.image(): ImageVector = art()?.image ?: Icons.Rounded.Category
 
 fun iconFor(tx: TransactionEntity, category: CategoryEntity?): ImageVector = when (tx.kind) {
     Kind.INCOME -> Icons.Rounded.Payments
-    Kind.TRANSFER -> Icons.Rounded.SwapHoriz
+    Kind.TRANSFER -> if (tx.isLimit) Icons.Rounded.CreditCard else Icons.Rounded.SwapHoriz
     else -> if (category != null) category.image() else Icons.Rounded.AttachMoney
 }
 
@@ -202,7 +204,7 @@ private fun CashAvatar(tx: TransactionEntity, jar: Boolean) = Box(
     Modifier.size(46.dp).clip(CircleShape).background(avatarTint(tx.description)),
     contentAlignment = Alignment.Center,
 ) {
-    if (tx.kind == Kind.TRANSFER) Icon(if (jar) Icons.Rounded.Savings else Icons.Rounded.SwapHoriz, null, tint = Color.White, modifier = Modifier.size(22.dp))
+    if (tx.kind == Kind.TRANSFER) Icon(if (jar) Icons.Rounded.Savings else iconFor(tx, null), null, tint = Color.White, modifier = Modifier.size(22.dp))
     else Text(tx.description.trim().take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleMedium)
 }
 

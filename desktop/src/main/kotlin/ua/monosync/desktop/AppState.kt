@@ -1,6 +1,7 @@
 package ua.monosync.desktop
 
 import ua.monosync.core.Budgets
+import ua.monosync.core.Limits
 import ua.monosync.core.Finder
 import ua.monosync.core.History
 import androidx.compose.runtime.getValue
@@ -432,6 +433,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
 
     fun category(t: Tx): String = when {
+        Limits.isLimit(t.id) -> "Кредитний ліміт"
         t.isTransfer -> "Переказ"
         t.category != null -> t.category
         t.id in pays -> "Зарплата"
@@ -839,6 +841,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 if (prefs.demo) leaveDemo()
                 val api = MonoApi(token)
                 syncStatus = "Отримую рахунки"
+                val asked = System.currentTimeMillis()
                 val client = withContext(Dispatchers.IO) { api.client() }
                 mergeClient(client)
                 val now = System.currentTimeMillis() / 1000
@@ -849,6 +852,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 var calls = 0
                 fun part(more: Float) { syncPart = (calls - 1 + more).coerceAtLeast(0f) / maxOf(targets.size * windows.size, calls) }
                 targets.forEachIndexed { i, acc ->
+                    val got = ArrayList<MonoItem>()
                     windows.forEachIndexed { w, range ->
                         var to = range.last
                         // One answer holds 500 operations at most.
@@ -857,11 +861,13 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                             syncStatus = "Виписка ${acc.name} (${i * windows.size + w + 1}/${targets.size * windows.size})"
                             val items = withContext(Dispatchers.IO) { api.statement(acc.id, range.first, to) }
                             mergeItems(acc, items)
+                            got += items
                             part(1f)
                             if (items.size < 500) break
                             to = items.minOf { it.time } - 1
                         }
                     }
+                    mergeLimits(acc.id, got, client.accounts.firstOrNull { it.id == acc.id }?.let { Limits.Point(asked, 0, it.balance) })
                 }
                 updatePrefs { it.copy(lastSync = now * 1000) }
                 message = "Синхронізовано"
@@ -892,10 +898,29 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         }
         val moved = adopt(d.accounts, fresh)
         val ids = fresh.mapTo(HashSet()) { it.id }
+        val limits = c.accounts.mapNotNull { m ->
+            old[m.id]?.takeIf { !it.ext && it.balanceAt > 0 && it.creditLimit != m.creditLimit && Limits.fits(m.currencyCode, m.type) }?.let { limitRow(d, m.id, it.creditLimit, m.creditLimit, now) }
+        }
         d.copy(
             accounts = fresh + d.accounts.filter { (it.isBank || it.isCash || it.ext) && it.id !in ids && it.id !in moved },
-            txs = d.txs.map { t -> asJar(fresh, if (moved.isEmpty()) t else t.copy(accountId = moved[t.accountId] ?: t.accountId, transferId = moved[t.transferId] ?: t.transferId)) },
+            txs = limits + d.txs.map { t -> asJar(fresh, if (moved.isEmpty()) t else t.copy(accountId = moved[t.accountId] ?: t.accountId, transferId = moved[t.transferId] ?: t.transferId)) },
         )
+    }
+
+    private fun limitRow(d: Db, account: String, from: Long, to: Long, time: Long) = Tx(
+        Limits.newId(account, from, to, d.txs.map { it.id } + d.removed), account, time, Limits.title(from, to),
+        amount = to - from, comment = Limits.note(from, to), kind = "transfer",
+    )
+
+    /** Limit changes that happened while the app was not looking. */
+    internal fun mergeLimits(id: String, items: List<MonoItem>, now: Limits.Point?) = updateDb { d ->
+        val acc = d.accounts.firstOrNull { it.id == id && Limits.fits(it.currency, it.type) } ?: return@updateDb d
+        val rows = items.distinctBy { it.id }.asReversed().sortedBy { it.time }
+        val said = now?.takeIf { rows.isNotEmpty() && rows.last().time * 1000 < it.time - 120_000 }
+        Limits.track(rows.map { Limits.Point(it.time * 1000, it.amount, it.balance) }, acc.creditLimit, said).moves.fold(d) { b, m ->
+            val known = b.removed.associateWith<String, Long?> { null } + b.txs.associate { it.id to it.time }
+            if (Limits.written(id, m, known)) b else b.copy(txs = (b.txs + limitRow(b, id, m.from, m.to, m.after + 1000)).sortedByDescending { it.time })
+        }
     }
 
     internal fun mergeItems(acc: Account, items: List<MonoItem>) = updateDb { d ->

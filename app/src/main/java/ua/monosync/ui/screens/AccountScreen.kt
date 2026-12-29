@@ -64,6 +64,7 @@ import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.cur
+import ua.monosync.data.db.isLimit
 import ua.monosync.data.db.isCash
 import ua.monosync.data.db.parts
 import ua.monosync.ui.components.FitLine
@@ -186,8 +187,8 @@ fun AccountScreen(
                 (!noTransfers || tx.kind != Kind.TRANSFER)
         }
     }
-    val spent = remember(scoped) { scoped.filter { it.amount < 0 && it.currency == account.currency }.sumOf { -it.amount } }
-    val earned = remember(scoped) { scoped.filter { it.amount > 0 && it.currency == account.currency }.sumOf { it.amount } }
+    val spent = remember(scoped) { scoped.filter { it.amount < 0 && !it.isLimit && it.currency == account.currency }.sumOf { -it.amount } }
+    val earned = remember(scoped) { scoped.filter { it.amount > 0 && !it.isLimit && it.currency == account.currency }.sumOf { it.amount } }
     val shown = remember(scoped, tab) {
         when (tab) {
             Tabs.OUT -> scoped.filter { it.amount < 0 }

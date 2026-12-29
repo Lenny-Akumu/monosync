@@ -2080,5 +2080,9 @@
 "вчора": "yesterday",
 "де змінити колір": "where to change the color",
 "з": "from",
-"курс долара": "dollar rate"
+"курс долара": "dollar rate",
+"Кредитний ліміт зменшено": "Credit limit lowered",
+"Кредитний ліміт збільшено": "Credit limit raised",
+"Кредитний ліміт": "Credit limit",
+"Було {}, стало {}. Це гроші банку, а не витрата": "Was {}, now {}. This is the bank's money, not spending"
 }

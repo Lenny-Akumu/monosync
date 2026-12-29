@@ -258,6 +258,7 @@ adb logcat -c
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez insights true --ez files true --ez news true; sleep 14; shot ahead-classic
 adb logcat -d -s monosync | grep "FILES"
 adb logcat -d -s monosync | grep -q "FILES copy" || { echo "FILES FAILED"; adb logcat -d | grep -A25 "FILES FAILED" | head -60; exit 1; }
+adb logcat -d -s monosync | grep -q "LIMITS OK" || { echo "LIMITS FAILED"; adb logcat -d | grep -A25 "LIMITS FAILED" | head -40; exit 1; }
 seek "Можна витратити" || { echo "FREE MONEY MISSING"; exit 1; }
 shot ahead-classic-more
 seek "^Найближчі списання$" || { echo "CHARGES MISSING"; exit 1; }
@@ -285,7 +286,7 @@ at "^Операції · 2" || { echo "GLOBAL SEARCH: OPERATIONS MISSING"; exit 
 adb shell input tap $(at "^Очистити$"); sleep 1; adb shell input text "pbvjdf%ssrjyrf"; sleep 3; shot find-setting
 adb shell input tap $(at "^Зимова іконка$"); sleep 3; shot find-open
 at "^Оформлення$" || { echo "GLOBAL SEARCH: SETTING NOT OPENED"; exit 1; }
-adb shell am start -W -n $ACT --es open transactions; sleep 4
+adb shell am start -W -n $ACT --es open transactions; sleep 4; shot limit-row
 adb shell input tap $(at "^Пошук за назвою"); sleep 2; adb shell input text "2499"; sleep 2; adb shell input keyevent 4; sleep 1; shot search
 at "^Знайдено: 2" || { echo "SEARCH FAILED"; exit 1; }
 adb shell input tap $(at "^Очистити$"); sleep 1; adb shell input tap $(at "^Пошук за назвою"); sleep 1
