@@ -102,13 +102,13 @@ class DemoActivity : Activity() {
     /** Four months of a usual life with one purchase charged twice. */
     private suspend fun insights(repo: ua.monosync.data.Repository, now: Long) {
         if (repo.db.transactions().byMonoId("y0") != null) return
-        val cats = repo.db.categories().all().map { it.id }
+        val groups = repo.db.categories().all().associate { it.groupKey to it.id }
         val shops = listOf(Triple("АТБ", 38_000L, 5411), Triple("Aroma Kava", 8_500L, 5814), Triple("WOG", 120_000L, 5541), Triple("Puzata Hata", 24_000L, 5812), Triple("Нова пошта", 9_000L, 4215))
         var n = 0
         suspend fun add(name: String, sum: Long, mcc: Int, time: Long, to: String? = null) = repo.db.transactions().insert(
             TransactionEntity(
                 monoId = "y${n++}", accountId = "a", time = time, amount = sum, currency = 980, description = name, mcc = mcc, transferAccountId = to,
-                categoryId = if (sum > 0 || to != null || cats.isEmpty()) null else cats[mcc % cats.size],
+                categoryId = if (sum > 0 || to != null) null else groups[ua.monosync.core.Mcc.group(mcc)?.key],
                 kind = if (to != null) Kind.TRANSFER else if (sum > 0) Kind.INCOME else Kind.EXPENSE, source = Source.API, syncState = SyncState.SKIPPED,
             ),
         )
