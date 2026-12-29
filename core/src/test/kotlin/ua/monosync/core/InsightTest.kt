@@ -134,6 +134,17 @@ class InsightTest {
         assertEquals(2026, Yearly.season(d("2027-01-15")))
         assertNull(Yearly.season(d("2026-12-14")))
         assertNull(Yearly.season(d("2027-01-16")))
+        // The chat shows it on any day.
+        val years = setOf(2025, 2026, 2027)
+        assertEquals(2026, Yearly.pick(years, null, d("2027-01-20")))
+        assertEquals(2026, Yearly.pick(years, null, d("2027-08-01")))
+        assertEquals(2027, Yearly.pick(years, null, d("2027-12-20")))
+        assertEquals(2025, Yearly.pick(years, 2025, d("2027-08-01")))
+        assertNull(Yearly.pick(years, 2019, d("2027-08-01")))
+        assertEquals(2027, Yearly.pick(setOf(2027), null, d("2027-02-01")))
+        listOf("покажи мені мій врепт за 2026 рік", "Finance Wrapped", "мій врапед", "врапт", "рік у грошах").forEach { assertTrue(it, Yearly.named(it)) }
+        listOf("скільки я витратив за рік", "вперше купив каву").forEach { assertFalse(it, Yearly.named(it)) }
+        assertEquals(2026, Yearly.yearIn("врепт за 2026 рік")); assertNull(Yearly.yearIn("купив за 120260"))
         val loan = LoanState(Loan("l", "Телефон", 980, 60000, 10000, 6, d("2026-05-15").toEpochDay(), before = 6), emptyList(), d("2026-12-29"))
         val y = Yearly.of(2026, year(), listOf(card(100), card(6000, type = "jar", id = "jar")), listOf(AiSub("Netflix", 19900, uah, "monthly", 0)), listOf(loan), d("2026-12-29"), zone)!!
         assertEquals(uah, y.currency)

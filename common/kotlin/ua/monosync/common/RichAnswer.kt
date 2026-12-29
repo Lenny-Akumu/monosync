@@ -71,8 +71,8 @@ private fun rich(text: String): AnnotatedString = buildAnnotatedString {
     }
 }
 
-/** What the app gives to an answer: [card] draws an account by name or returns null, [run] does what a button says. */
-class Hands(val card: (String) -> (@Composable (Modifier) -> Unit)?, val label: (AppAction) -> String, val run: (AppAction) -> Unit)
+/** What the app gives to an answer: [card] draws an account by name or returns null, [run] does what a button says, [year] draws the banner of the year in money. */
+class Hands(val card: (String) -> (@Composable (Modifier) -> Unit)?, val label: (AppAction) -> String, val run: (AppAction) -> Unit, val year: @Composable (AppAction) -> Unit = {})
 
 @Composable
 fun RichAnswer(text: String, look: AnswerLook, modifier: Modifier = Modifier, hands: Hands? = null) {
@@ -97,8 +97,11 @@ fun RichAnswer(text: String, look: AnswerLook, modifier: Modifier = Modifier, ha
 @Composable
 private fun ActionRow(p: Part.Buttons, look: AnswerLook, hands: Hands) = DisableSelection {
     val asks = p.items.filter { it.verb == AppAction.Verb.ASK }
+    val years = p.items.filter { it.isYear }.distinctBy { it.year }
+    val rest = p.items.filter { !it.isYear && it.verb != AppAction.Verb.ASK }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (asks.size < p.items.size) Buttons(p.account?.let(hands.card), p.items - asks.toSet(), look, hands)
+        years.forEach { hands.year(it) }
+        if (rest.isNotEmpty() || p.items.isEmpty()) Buttons(p.account?.let(hands.card), rest, look, hands)
         if (asks.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { asks.forEach { a -> AskChip(a.label, look) { hands.run(a) } } }
     }
 }

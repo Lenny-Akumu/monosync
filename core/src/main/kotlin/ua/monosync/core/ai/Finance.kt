@@ -155,7 +155,14 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
         known = brief; notes = ""
         // A broken answer is not in the history the model keeps.
         if (said.isEmpty() && plan != null) { known = ""; note("The user asked: $question. Prepared and shown: ${plan.brief(zone)}") }
-        return Reply(if (client.small && plan != null) Small.ready(question) else said, plan, cut)
+        return Reply(if (client.small && plan != null) Small.ready(question) else banner(question, said), plan, cut)
+    }
+
+    /** Who asks for the year in money gets its banner even if the model has forgotten about it. */
+    private fun banner(question: String, said: String): String {
+        if (!ua.monosync.core.Yearly.named(question) || Answer.parse(said).any { p -> p is Part.Buttons && p.items.any { it.isYear } }) return said
+        val year = ua.monosync.core.Yearly.yearIn(question)?.let { ",\"year\":$it" }.orEmpty()
+        return "$said\n\n```app\n{\"buttons\":[{\"do\":\"open\",\"page\":\"year\"$year}]}\n```"
     }
 
     private suspend fun tool(name: String, input: JsonObject) = run(name, input).let { if (client.small) Small.trim(it) else it }

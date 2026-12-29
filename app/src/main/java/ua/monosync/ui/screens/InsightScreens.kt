@@ -151,7 +151,7 @@ fun WeekScreen(data: Insights?, notes: Map<String, String>, busy: Boolean, aiRea
 }
 
 @Composable
-fun YearScreen(data: Insights?, kinds: Map<String, String>, judge: suspend (List<ua.monosync.core.ai.AiTx>) -> Unit, music: Boolean, onMusic: (Boolean) -> Unit, onBack: () -> Unit) {
+fun YearScreen(data: Insights?, asked: Int?, kinds: Map<String, String>, judge: suspend (List<ua.monosync.core.ai.AiTx>) -> Unit, music: Boolean, onMusic: (Boolean) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val today = LocalDate.now()
@@ -159,7 +159,7 @@ fun YearScreen(data: Insights?, kinds: Map<String, String>, judge: suspend (List
     val counted by produceState<Pair<Boolean, List<Yearly>>>(false to emptyList(), data, kinds) {
         val d = data ?: return@produceState
         value = withContext(Dispatchers.Default) {
-            val year = Yearly.season(today)?.takeIf { it in d.years } ?: today.year.takeIf { it in d.years } ?: d.years.maxOrNull()
+            val year = asked ?: Yearly.season(today)?.takeIf { it in d.years } ?: today.year.takeIf { it in d.years } ?: d.years.maxOrNull()
             true to year?.let { Yearly.all(it, d.txs, d.accounts, d.subs, d.loans, today, zone, kinds, d.accounts.firstOrNull { a -> a.main }?.currency) }.orEmpty()
         }
     }

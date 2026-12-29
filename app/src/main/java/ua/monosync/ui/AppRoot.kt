@@ -309,7 +309,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 "rates" -> ratesOpen = true
                 "salary" -> salaryOpen = true
                 "budgets" -> go(a.currency?.let { "budgets?cur=${it.iso}&fill=false" } ?: "budgets")
-                "jars", "loans", "subscriptions", "categories", "banks", "appearance", "drive", "notion", "ai", "errors", "week", "year", "export", "backup" -> go(p)
+                "jars", "loans", "subscriptions", "categories", "banks", "appearance", "drive", "notion", "ai", "errors", "week", "export", "backup" -> go(p)
+                "year" -> go(a.year?.let { "year?y=$it" } ?: "year")
                 else -> openTab("settings")
             }
         }
@@ -434,7 +435,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     },
                 ) { nav.popBackStack() }
             }
-            composable("year") { ua.monosync.ui.screens.YearScreen(insights, vm.sortBook.collectAsStateWithLifecycle().value.kinds, vm::judge, settings.yearMusic, { vm.setYearMusic(it) }) { nav.popBackStack() } }
+            composable("year?y={y}", listOf(navArgument("y") { type = NavType.IntType; defaultValue = 0 })) { e -> ua.monosync.ui.screens.YearScreen(insights, e.arguments?.getInt("y")?.takeIf { it > 0 }, vm.sortBook.collectAsStateWithLifecycle().value.kinds, vm::judge, settings.yearMusic, { vm.setYearMusic(it) }) { nav.popBackStack() } }
             composable("export") {
                 val busy by vm.fileBusy.collectAsStateWithLifecycle()
                 ua.monosync.ui.screens.ExportScreen(insights, busy, { uri, a, b, pdf -> vm.export(uri, a, b, pdf) }) { nav.popBackStack() }

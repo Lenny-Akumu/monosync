@@ -132,6 +132,17 @@ class CommandsTest {
         assertFalse(Commands.TOOLS.any { names.containsMatchIn(it.name) })
     }
 
+    @Test fun wrappedInChat() = runBlocking {
+        val f = Fake().apply { call = {} }; val chat = FinanceChat(f, data, device = Device.PHONE)
+        fun years(t: String) = Answer.parse(t).filterIsInstance<Part.Buttons>().flatMap { it.items }.filter { it.isYear }.map { it.year }
+        f.answer = "Він доступний на Аналітиці"
+        assertEquals(listOf<Int?>(2025), years(chat.talk("покажи мій врепт за 2025 рік").text))
+        assertEquals(listOf<Int?>(null), years(chat.talk("покажи wrapped").text))
+        f.answer = "Ось:\n```app\n{\"buttons\":[{\"do\":\"open\",\"page\":\"year\",\"year\":2026}]}\n```"
+        assertEquals(listOf<Int?>(2026), years(chat.talk("покажи wrapped").text))
+        assertEquals("Перевір", f.apply { answer = "Перевір" }.let { chat.talk("скільки я витратив за рік").text })
+    }
+
     @Test fun history() {
         val lines = listOf(ChatLine(true, "раз"), ChatLine(false, "", error = true), ChatLine(true, "", files = listOf("чек.jpg")), ChatLine(false, "Перевір", plan = Plan(emptyList(), Plan.State.NO)))
         val t = Chats.turns(lines)

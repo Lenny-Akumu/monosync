@@ -1,5 +1,7 @@
 package ua.monosync.common
 
+import java.time.LocalDate
+import ua.monosync.core.Yearly
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,6 +106,14 @@ fun WrappedBanner(year: Int, look: BoardLook, modifier: Modifier = Modifier, low
         Mosaic(year, look, if (columns == 3) tall else tall.filterIndexed { i, _ -> i % 3 in 1..columns }, columns, 58)
     }
     }
+}
+
+/** The poster in an answer of the AI: the [asked] year or the last one there is, on any day. */
+@Composable
+fun YearAnswer(years: Set<Int>, asked: Int?, look: BoardLook, onOpen: (Int) -> Unit) {
+    val year = Yearly.pick(years, asked, LocalDate.now())
+    if (year == null) look.say(look.tr("Операцій за {} рік немає").replace("{}", "${asked ?: LocalDate.now().year}"), 14, look.sub)
+    else WrappedBanner(year, look, Modifier.widthIn(max = 480.dp)) { onOpen(year) }
 }
 
 private val petal = RoundedCornerShape(topStart = 27.dp, topEnd = 12.dp, bottomEnd = 27.dp, bottomStart = 12.dp)

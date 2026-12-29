@@ -15,7 +15,11 @@ data class AppAction(
     val name: String? = null,
     val category: String? = null,
     val currency: Currency? = null,
+    val year: Int? = null,
 ) {
+    /** The year in money is shown as its banner, not as a button. */
+    val isYear get() = verb == Verb.OPEN && page == "year"
+
     enum class Verb { ADD, SCAN, OPERATIONS, CARD, BUDGET, SYNC, OPEN, ASK }
 
     companion object {
@@ -63,6 +67,7 @@ data class AppAction(
             return AppAction(
                 verb, label, page, account, text("kind")?.lowercase()?.takeIf { it == "expense" || it == "income" || it == "transfer" }, amount, text("name", 120), category,
                 text("currency")?.uppercase()?.let { c -> Currency.entries.firstOrNull { it.code == c } },
+                text("year")?.toDoubleOrNull()?.toInt()?.takeIf { it in 2000..2100 },
             )
         }
 

@@ -94,6 +94,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import ua.monosync.common.AnswerLook
 import ua.monosync.common.RichAnswer
+import ua.monosync.common.YearAnswer
+import ua.monosync.ui.LocalInsights
 import ua.monosync.core.ai.AI_PROVIDERS
 import ua.monosync.ui.theme.LocalMoneyColors
 import ua.monosync.core.ai.CLAUDE_MODELS
@@ -252,6 +254,7 @@ fun ChatScreen(provider: String, desk: ChatDesk, accounts: List<AccountEntity>, 
             card = { name -> AppAction.find(accounts.filter { !it.hidden }, name) { it.name }?.let { a -> { m -> MiniCard(a, accounts, m) { act(AppAction(AppAction.Verb.OPERATIONS, "", account = a.name)) } } } },
             label = { a -> if (a.verb == AppAction.Verb.BUDGET) "${ua.monosync.i18n.tr("Ліміт")} · ${ua.monosync.i18n.tr(a.category!!)}: ${Money.formatShort(a.amount!!, a.currency ?: Currency.UAH)}" else ua.monosync.i18n.tr(a.label) },
             run = { act(it) },
+            year = { a -> LocalInsights.current?.data?.let { d -> YearAnswer(d.years, a.year, boardLook()) { act(a.copy(year = it)) } } },
         )
     }
     val known = remember(desk.id) { desk.lines.size }

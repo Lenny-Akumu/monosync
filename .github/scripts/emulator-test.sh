@@ -453,6 +453,12 @@ adb shell input tap $(at "^(Список чатів|Chat list)$"); sleep 2; shot
 adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 2
 adb shell input tap $(at "^(Фінанси|Finances)$"); sleep 3; shot ai-operation
 at "^SMOKE-CAFE$" || { echo "CHAT OPERATION NOT SAVED"; exit 1; }
+adb shell am start -W -n $ACT --es monosync.ai "покажи\\ врепт"
+sleep 9; shot ai-wrapped
+at "Дивитись|Watch" || { echo "CHAT WRAPPED MISSING"; exit 1; }
+adb shell input tap $(at "Дивитись|Watch"); sleep 9; shot ai-wrapped-open
+timeout 20 adb shell pidof $PKG || { echo "CHAT WRAPPED CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+adb shell input keyevent BACK; sleep 2
 adb shell am start -W -n $ACT --es monosync.ai receipt
 sleep 12
 adb exec-out screencap -p > $OUT/receipt.png

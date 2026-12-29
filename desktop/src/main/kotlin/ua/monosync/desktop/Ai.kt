@@ -232,6 +232,10 @@ private fun Chat(state: AppState, modifier: Modifier) {
         Hands(
             card = { name -> AppAction.find(state.cards + state.jars, name) { it.name }?.let { a -> { m -> MiniCard(state, a, m) } } },
             label = { a -> if (a.verb == AppAction.Verb.BUDGET) "${tr("Ліміт")} · ${tr(a.category!!)}: ${Money.formatShort(a.amount!!, a.currency ?: Currency.UAH)}" else tr(a.label) }, run = state::act,
+            year = { a ->
+                val years = remember(state.db.txs) { state.db.txs.filter { it.isOut }.mapTo(HashSet()) { java.time.Instant.ofEpochMilli(it.time).atZone(java.time.ZoneId.systemDefault()).year } }
+                ua.monosync.common.YearAnswer(years, a.year, boardLook()) { state.wrapped = it }
+            },
         )
     }
     val known = remember(desk.id) { desk.lines.size }

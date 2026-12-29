@@ -42,6 +42,7 @@ object Shots {
         state.loadDemo(); state.message = null
         state.updatePrefs { it.copy(snow = false) }
         if (System.getProperty("shots.only") == "logos") { logos(out); periods(state, out); return }
+        if (System.getProperty("shots.only") == "year") { yearChat(state, out); return }
         if (System.getProperty("shots.only") == "slip") { slip(state, out); return }
         if (System.getProperty("shots.only") == "rates") { rates(state, out); return }
         if (System.getProperty("shots.only") == "insights") { insights(state, out); return }
@@ -330,6 +331,17 @@ object Shots {
     }
 
     /** The week, the year, export and the copy, with a credit and a double charge in the data. */
+    private fun yearChat(state: AppState, out: File) {
+        val y = java.time.LocalDate.now().year
+        fun say(year: Int) = "Ось твій рік у грошах:\n\n```app\n{\"buttons\":[{\"do\":\"open\",\"page\":\"year\",\"year\":$year},{\"do\":\"ask\",\"label\":\"Які були мої витрати за рік?\"}]}\n```"
+        state.setAiKey("test")
+        state.desk.lines = listOf(ChatLine(true, "покажи мені мій врепт за $y рік"), ChatLine(false, say(y)), ChatLine(true, "а за 2019?"), ChatLine(false, say(2019)))
+        for ((st, dark) in listOf(Style.PREMIUM to true, Style.CLASSIC to false)) {
+            state.updatePrefs { it.copy(style = st.id, mode = (if (dark) Mode.DARK else Mode.LIGHT).id) }
+            state.open(Screen.AI); shot(state, File(out, "year-$st.png")); shot(state, File(out, "year-$st-small.png"), 980, 900)
+        }
+    }
+
     private fun slip(state: AppState, out: File) {
         val now = System.currentTimeMillis(); val card = state.cards.first(); val uah = ua.monosync.core.Currency.UAH
         val box = state.setCash(uah, 500_000)

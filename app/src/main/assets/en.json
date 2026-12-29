@@ -2047,5 +2047,7 @@
 "Підключи ШІ в налаштуваннях, і він сам звірить чек з операцією": "Connect an AI in settings and it will compare the receipt with the operation",
 "Підключи ШІ на його вкладці, і він сам звірить чек з операцією": "Connect an AI on its tab and it will compare the receipt with the operation",
 "Чек не схожий на це поповнення: інша сума, дата або картка. Перевір, чи це той чек.": "The receipt does not look like this top-up: another sum, date or card. Check that it is the right one.",
-"ШІ заповнив суми з чека": "The AI filled in the sums from the receipt"
+"ШІ заповнив суми з чека": "The AI filled in the sums from the receipt",
+"Операцій за {} рік немає": "No operations in {}",
+"Дивитись": "Watch"
 }

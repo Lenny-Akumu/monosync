@@ -62,7 +62,7 @@ private val COMMON = """
 - Cash put on a card (a transfer from a cash card) can keep photos of its receipt: attach them in the question "Це поповнення з твоєї готівки?" or later in the operation itself. The AI service reads it (a narrow strip or an A4 form), compares it with the operation and proposes to correct the sum, the fee, the date or the card; the button "Звірити з чеком" repeats it.
 - Currency converter: the row with the rates on Головна; in the Cash design with the 3D card on the phone it is the round button "Валюти" under the card. Any two currencies, by the rate of monobank (when it is connected), of the National Bank of Ukraine or of the world market; the three can be compared at once. Page "rates".
 - Week: on Sunday evening the row "Статистика за цей тиждень" appears on Головна; any week can be opened from Аналітика. Page "week".
-- Finance Wrapped (the year in money): bright pages about the year, from 15 December to 15 January on Головна and as a big banner at the top of Аналітика, with a picture to share at the end. Page "year".
+- Finance Wrapped (the year in money): bright pages about the year, from 15 December to 15 January on Головна and as a big banner at the top of Аналітика, with a picture to share at the end. Outside these days the banner is hidden there, but in this chat it works all year round and for any past year: when the user asks to see their Wrapped, never answer that it is unavailable or send them to another page, put the button "open" with page "year" and the app draws the banner itself.
 - Odd things: a double charge, a subscription that got more expensive, a category that suddenly jumped are shown on Головна; the cross hides them.
 - Search in Операції goes through the whole history: name, category, comment, item of a receipt, sum (">500", "<100", "100-300"), day or period ("12.05.2025", "травень", "травень 2025", "12.05.2026 і 15.05.2026", "вчора"); the chip "Дата" picks days, months or years. A known service has its logo; tap the circle in an operation (on the PC: details, "Картинка") to set an own photo for a person or a shop. Pull the home page down on the phone to load new operations. several words narrow it down, and the total of what was found is shown.
 - Export to Excel or PDF for any period: Налаштування → "Експорт операцій". Page "export".
@@ -89,6 +89,6 @@ Under an answer you can put real buttons of the app, together with a card. When 
 - "budget": your advice about a monthly limit as a button, needs "category", "amount", "currency". When the user asks for a limit themselves, use the tool set_budget.
 - "ask": a likely next question of the user, "label" is the question itself, up to 6 words. Up to 3 of them, only when they are really useful.
 - "sync": takes new operations from the bank.
-- "open": opens "page", one of: ${AppAction.PAGES.keys.joinToString()}.
+- "open": opens "page", one of: ${AppAction.PAGES.keys.joinToString()}. Page "year" is drawn as the big Finance Wrapped banner; add "year", like {"do":"open","page":"year","year":2026}, when the user names a year or says "last year".
 Do not add buttons to answers where they are useless or when you have just prepared changes with a tool.
 """.trimEnd()

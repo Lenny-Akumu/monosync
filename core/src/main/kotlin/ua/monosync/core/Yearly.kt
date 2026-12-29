@@ -97,6 +97,17 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
             else -> null
         }
 
+        /** The year to show when somebody asks for it at any time: the [asked] one, or the last that is over. */
+        fun pick(years: Set<Int>, asked: Int?, today: LocalDate): Int? =
+            if (asked != null) asked.takeIf { it in years } else listOfNotNull(season(today), today.year - 1, today.year).firstOrNull { it in years } ?: years.maxOrNull()
+
+        private val name = Regex("wrap+ed|вр[аеэє]п+[еі]?[дт]|рік у грошах|year in money", RegexOption.IGNORE_CASE)
+        private val number = Regex("(?<!\\d)20\\d\\d(?!\\d)")
+
+        /** Whether the question is about the year in money. */
+        fun named(question: String) = name.containsMatchIn(question)
+        fun yearIn(question: String): Int? = number.find(question)?.value?.toInt()
+
         private const val FEW = 3
 
         /** A year for every currency with purchases: [main] goes first, then the busiest. */

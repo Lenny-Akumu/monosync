@@ -1252,7 +1252,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 "budgets" -> { open(Screen.ANALYTICS); budgetSetup = a.currency ?: mainCur }
                 "banks" -> open(Screen.BANKS)
                 "week" -> week = ua.monosync.core.Week.start(LocalDate.now())
-                "year" -> wrapped = LocalDate.now().let { if (it.monthValue == 1) it.year - 1 else it.year }
+                "year" -> wrapped = a.year ?: LocalDate.now().let { if (it.monthValue == 1) it.year - 1 else it.year }
                 "export" -> exporting = true
                 "salary" -> salaryOpen = true
                 "rates" -> ratesOpen = true
