@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
+import ua.monosync.core.ai.AiTx
 import ua.monosync.core.ai.SortBook
 import ua.monosync.core.ai.SortTx
 import ua.monosync.ai.aiConfig
@@ -72,6 +73,13 @@ class Sorter(context: Context, private val repo: Repository) {
         } catch (_: Exception) {
             after = System.currentTimeMillis() + 3600_000
         }
+    }
+
+    /** Lets the AI look at the names for the yearly recap; silent when it cannot. */
+    suspend fun judge(payees: List<AiTx>) {
+        val config = repo.settings.current().aiConfig(repo.secrets.aiKeys.value)
+        if (!config.ready || payees.isEmpty()) return
+        try { val got = _book.value.judge({ config.open() }, payees); update { it.with(got) } } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
 
     /** What the user agreed to before for this shop. */

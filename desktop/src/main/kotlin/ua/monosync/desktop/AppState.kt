@@ -479,6 +479,15 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         } catch (e: CancellationException) { throw e } catch (_: Exception) { sortAfter = System.currentTimeMillis() + 3600_000 }
     }
 
+    /** Lets the AI look at the names for the yearly recap; silent when it cannot. */
+    internal fun judge(payees: List<ua.monosync.core.ai.AiTx>) {
+        val config = aiConfig
+        if (prefs.demo || !config.ready || payees.isEmpty()) return
+        try { val got = SortBook(db.sorting).judge({ config.open() }, payees); updateDb { it.copy(sorting = it.sorting + got) } } catch (_: Exception) {}
+    }
+    private var judged: kotlinx.coroutines.Job? = null
+    suspend fun awaitJudge(payees: List<ua.monosync.core.ai.AiTx>) = (judged?.takeIf { it.isActive } ?: scope.launch(Dispatchers.IO) { judge(payees) }.also { judged = it }).join()
+
     val categories: List<String> get() = (Mcc.groups.map { it.title } + "Інше" + prefs.categories).distinct()
 
     /** The phone and the cloud are let go first, or they would bring everything back. */

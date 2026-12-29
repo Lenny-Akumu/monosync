@@ -29,7 +29,9 @@ import ua.monosync.common.Pair2
 import ua.monosync.common.SeasonRow
 import ua.monosync.common.WeekAi
 import ua.monosync.common.WeekBoard
+import ua.monosync.common.WRAPPED_WAIT
 import ua.monosync.common.WrappedShow
+import ua.monosync.common.WrappedWait
 import ua.monosync.common.weekTitle
 import ua.monosync.core.Currency
 import ua.monosync.core.Forecast
@@ -148,9 +150,12 @@ fun WeekSheet(state: AppState, from: LocalDate) {
 
 @Composable
 fun WrappedSheet(state: AppState, year: Int) {
-    val data = remember(state.db, state.prefs.categories, year) { Yearly.of(year, aiTxs(state), aiAccounts(state), aiSubs(state), loanStates(state.db), LocalDate.now()) }
+    val data = remember(state.db, state.prefs.categories, year) { Yearly.of(year, aiTxs(state), aiAccounts(state), aiSubs(state), loanStates(state.db), LocalDate.now(), kinds = ua.monosync.core.ai.SortBook(state.db.sorting).kinds) }
     if (data == null) { SideEffect { state.wrapped = null }; return }
+    var checked by remember { mutableStateOf(state.wrappedAt > 0) }
+    LaunchedEffect(Unit) { if (!checked) { kotlinx.coroutines.withTimeoutOrNull(WRAPPED_WAIT) { state.awaitJudge(data.doubts) }; checked = true } }
     Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) {}) {
+        if (!checked) { WrappedWait(boardLook()) { checked = true }; return@Box }
         val sound = state.prefs.yearMusic
         WrappedMusic(sound && state.wrappedAt == 0)
         WrappedShow(data, boardLook(), "Зберегти картинку", state.wrappedAt, state.wrappedAt == 0, sound, { state.updatePrefs { it.copy(yearMusic = !sound) } }, { img -> state.savePicture(img, "monosync $year.png") }) { state.wrapped = null }

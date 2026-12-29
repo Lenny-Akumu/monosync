@@ -193,4 +193,19 @@ class InsightTest {
         assertEquals(base + 1000_00, spent(move("Поповнення «На дрон»", -1000_00, 1)))
         assertEquals("Поповнення мобільного", Yearly.of(2026, year() + move("Поповнення мобільного", -600000_00, 1), emptyList(), emptyList(), emptyList(), d("2026-12-29"), zone)!!.let { r -> r.sent?.description ?: r.toJar?.description ?: "Поповнення мобільного" })
     }
+
+    @Test fun ridesAreNotPlaces() {
+        fun buy(name: String, sum: Long, n: Int, mcc: Int? = null) = (1..n).map { AiTx(at(d("2026-04-01").plusDays(it.toLong()), 12, 1), -sum, uah, name, null, "Чорна", null, mcc = mcc) }
+        val all = year() + buy("OnTaxi", 150_00, 90) + buy("ONTAXI KYIV", 150_00, 70) + buy("LiqPay*Poizdka", 150_00, 170) + buy("Zhytlo Plus", 9_000_000_00, 1) + buy("Kvitka", 100_00, 160)
+        fun of(kinds: Map<String, String>) = Yearly.of(2026, all, emptyList(), emptyList(), emptyList(), d("2026-12-29"), zone, kinds)!!
+        val plain = of(emptyMap())
+        assertTrue(plain.places.none { "taxi" in it.name.lowercase() })
+        assertTrue(plain.doubts.map { it.description }.containsAll(listOf("LiqPay*Poizdka", "Zhytlo Plus", "Kvitka")))
+        val k = plain.doubts.associate { it.key to when (it.description) { "LiqPay*Poizdka" -> "ride"; "Zhytlo Plus" -> "bill"; else -> "place" } }
+        val y = of(k)
+        assertTrue(y.places.any { it.name == "Kvitka" } && y.places.none { it.name == "LiqPay*Poizdka" })
+        assertTrue(y.biggest?.description != "Zhytlo Plus")
+        assertEquals(plain.main.spent, y.main.spent)
+        assertTrue(y.doubts.none { it.key in k })
+    }
 }

@@ -759,6 +759,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAiSort(v: Boolean) = viewModelScope.launch { repo.settings.setAiSort(v) }
 
     val sortBook = repo.sorter.book
+    private val judged = java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.Job?>()
+    /** Goes on after the screen is left, so the answer is ready next time. */
+    suspend fun judge(payees: List<ua.monosync.core.ai.AiTx>) {
+        val job = judged.get()?.takeIf { it.isActive } ?: viewModelScope.launch(Dispatchers.IO) { repo.sorter.judge(payees) }.also(judged::set)
+        job.join()
+    }
     val questions: StateFlow<List<ua.monosync.data.Sorter.Question>> = combine(recent, repo.db.categories().observeAll(), sortBook, repo.settings.flow) { all, cats, book, s -> if (s.aiSort) ua.monosync.data.Sorter.questions(all, cats, book) else emptyList() }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

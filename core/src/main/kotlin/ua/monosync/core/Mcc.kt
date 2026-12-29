@@ -48,7 +48,7 @@ object Mcc {
         "новус" to "groceries", "novus" to "groceries", "фора" to "groceries", "fora" to "groceries",
         "ашан" to "groceries", "auchan" to "groceries", "varus" to "groceries", "варус" to "groceries",
         "lidl" to "groceries", "biedronka" to "groceries",
-        "uklon" to "taxi", "уклон" to "taxi", "uber" to "taxi", "bolt" to "taxi",
+        "ontaxi*" to "taxi", "on taxi" to "taxi", "онтаксі" to "taxi", "optitaxi" to "taxi", "taxi*" to "taxi", "таксі" to "taxi", "taksi" to "taxi", "uklon" to "taxi", "уклон" to "taxi", "uber" to "taxi", "bolt" to "taxi",
         "netflix*" to "digital", "spotify*" to "digital", "youtube*" to "digital", "apple.com*" to "digital",
         "google" to "digital", "claude" to "digital", "anthropic" to "digital", "openai" to "digital",
         "discord*" to "digital", "steam" to "fun", "steampowered*" to "fun", "render" to "digital",

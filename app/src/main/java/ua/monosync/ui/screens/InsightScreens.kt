@@ -58,7 +58,9 @@ import ua.monosync.common.Pair2
 import ua.monosync.common.SeasonRow
 import ua.monosync.common.WeekAi
 import ua.monosync.common.WeekBoard
+import ua.monosync.common.WRAPPED_WAIT
 import ua.monosync.common.WrappedShow
+import ua.monosync.common.WrappedWait
 import ua.monosync.common.weekTitle
 import ua.monosync.core.Currency
 import ua.monosync.core.Plural
@@ -147,22 +149,25 @@ fun WeekScreen(data: Insights?, notes: Map<String, String>, busy: Boolean, aiRea
 }
 
 @Composable
-fun YearScreen(data: Insights?, music: Boolean, onMusic: (Boolean) -> Unit, onBack: () -> Unit) {
+fun YearScreen(data: Insights?, kinds: Map<String, String>, judge: suspend (List<ua.monosync.core.ai.AiTx>) -> Unit, music: Boolean, onMusic: (Boolean) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val today = LocalDate.now()
     val zone = ZoneId.systemDefault()
-    val counted by produceState<Pair<Boolean, Yearly?>>(false to null, data) {
+    val counted by produceState<Pair<Boolean, Yearly?>>(false to null, data, kinds) {
         val d = data ?: return@produceState
         value = withContext(Dispatchers.Default) {
             val year = Yearly.season(today)?.takeIf { it in d.years } ?: today.year.takeIf { it in d.years } ?: d.years.maxOrNull()
-            true to year?.let { Yearly.of(it, d.txs, d.accounts, d.subs, d.loans, today, zone) }
+            true to year?.let { Yearly.of(it, d.txs, d.accounts, d.subs, d.loans, today, zone, kinds) }
         }
     }
     val y = counted.second
+    var checked by remember { mutableStateOf(false) }
+    LaunchedEffect(y != null) { if (y != null) { kotlinx.coroutines.withTimeoutOrNull(WRAPPED_WAIT) { judge(y.doubts) }; checked = true } }
     if (y == null) SubScreen("Рік у грошах", onBack) {
         if (counted.first) Text("Операцій за рік ще немає", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth())
-    } else {
+    } else if (!checked) WrappedWait(boardLook()) { checked = true }
+    else {
         // Someone else's music is not interrupted until the user asks for ours.
         var quiet by remember { mutableStateOf(context.getSystemService(android.media.AudioManager::class.java).isMusicActive) }
         val sound = music && !quiet

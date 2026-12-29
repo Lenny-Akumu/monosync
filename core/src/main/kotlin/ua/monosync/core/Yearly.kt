@@ -3,6 +3,7 @@ package ua.monosync.core
 import ua.monosync.core.ai.AiAccount
 import ua.monosync.core.ai.AiSub
 import ua.monosync.core.ai.AiTx
+import ua.monosync.core.ai.ShopKind
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -49,6 +50,9 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
     var loansClosed: List<String> = emptyList(); internal set
     var loansLeft = 0L; internal set
 
+    /** Names worth asking the AI about: they are, or could become, a place or the biggest purchase. */
+    var doubts: List<AiTx> = emptyList(); internal set
+
     val main get() = sums.first()
 
     companion object {
@@ -80,6 +84,12 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
         /** Money that went to a person, a jar or into cash: neither a purchase nor a place. */
         private fun moved(t: AiTx) = t.mcc in moves || t.category == "Перекази" || move.containsMatchIn(t.description) || cash.containsMatchIn(t.description) || toJar(t)
 
+        // Rides, deliveries and online services are bought, but nobody visits them.
+        private val nowhere = setOf("taxi", "transport", "mobile", "digital", "transfers", "cash")
+        private val courier = Words.matcher(listOf("glovo", "bolt food", "uber eats", "loko", "zakaz.ua"))
+        private fun visited(t: AiTx, kind: String?) = (kind == null || kind == ShopKind.PLACE) && !courier(t.description) &&
+            Mcc.groupForMerchant(t.description)?.key !in nowhere && Mcc.group(t.mcc)?.key !in nowhere && Mcc.groups.none { it.key in nowhere && it.title == t.category }
+
         /** From the middle of December to the middle of January. */
         fun season(today: LocalDate): Int? = when {
             today.month == Month.DECEMBER && today.dayOfMonth >= 15 -> today.year
@@ -87,7 +97,7 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
             else -> null
         }
 
-        fun of(year: Int, all: List<AiTx>, accounts: List<AiAccount>, subs: List<AiSub>, loans: List<LoanState>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Yearly? {
+        fun of(year: Int, all: List<AiTx>, accounts: List<AiAccount>, subs: List<AiSub>, loans: List<LoanState>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), kinds: Map<String, String> = emptyMap()): Yearly? {
             val txs = all.filter { it.day(zone).year == year }
             val box = Boxes(all, accounts)
             val real = txs.filter { !it.transfer && !box.own(it) }
@@ -128,9 +138,15 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
             // A shop can sell a subscription and other things too: only sums like its price count.
             fun billed(t: AiTx) = subKeys[SubscriptionDetector.root(t.key)]?.any { kotlin.math.abs(-t.amount - it) <= it / 2 } == true
             val loanKeys = loans.flatMapTo(HashSet()) { it.loan.match }
-            val shops = out.filter { !moved(it) && !box.any(it) && it.key.length >= 3 && !billed(it) && it.key !in loanKeys && Mcc.groupForMerchant(it.description)?.key !in setOf("mobile", "digital") }
-            y.places = shops.groupBy { it.key }.values.map { l -> YearPlace(l.groupingBy { it.description }.eachCount().maxBy { it.value }.key, l.size, l.sumOf { -it.amount }) }
+            val bought = out.filter { !moved(it) && !box.any(it) && it.key.length >= 3 && !billed(it) && it.key !in loanKeys && Mcc.groupForMerchant(it.description)?.key !in setOf("mobile", "digital") }
+            val shops = bought.filter { kinds[it.key] !in ShopKind.notBought }
+            y.places = shops.filter { visited(it, kinds[it.key]) }.groupBy { it.key }.values.map { l -> YearPlace(l.groupingBy { it.description }.eachCount().maxBy { it.value }.key, l.size, l.sumOf { -it.amount }) }
                 .filter { it.visits > 1 && it.sum >= it.visits * 100L }.sortedWith(compareBy({ -it.visits }, { -it.sum })).take(5)
+
+            val byKey = bought.filter { it.key !in kinds }.groupBy { it.key }
+            y.doubts = (byKey.values.filter { it.size > 1 && visited(it.first(), null) }.sortedByDescending { it.size }.take(30).map { it.first() } +
+                byKey.values.map { l -> l.minBy { it.amount } }.sortedBy { it.amount }.take(15) +
+                byKey.values.map { l -> l.maxBy { it.amount } }.sortedByDescending { it.amount }.take(5)).distinctBy { it.key }
 
             shops.forEach { t ->
                 val rows = t.items.map { it.substringBeforeLast(": ") to (Money.parseMinor(it.substringAfterLast(": ").filter { c -> c.isDigit() || c in ",." }) ?: 0) }

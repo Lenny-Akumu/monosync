@@ -55,6 +55,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -481,11 +483,33 @@ fun WrappedShow(y: Yearly, look: BoardLook, shareText: String, start: Int = 0, l
                 Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                     for (i in 0..last) Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(ink.copy(alpha = 0.28f)).drawBehind { drawRect(ink, size = Size(size.width * (if (i < at) 1f else if (i == at) (if (at == last) 1f else time.value) else 0f), size.height)) })
                 }
-                Box(Modifier.padding(start = 6.dp).size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = look.tr(if (sound) "Вимкнути музику" else "Увімкнути музику"), onClick = onSound), Alignment.Center) {
-                    Mark(if (sound) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff, ink, 21.dp)
+                val soundText = look.tr(if (sound) "Вимкнути музику" else "Увімкнути музику")
+                Box(Modifier.padding(start = 6.dp).size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = soundText, onClick = onSound), Alignment.Center) {
+                    Mark(if (sound) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff, ink, 21.dp, Modifier.semantics { contentDescription = soundText })
                 }
                 Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = look.tr("Закрити"), onClick = onClose), Alignment.Center) { Mark(Icons.Rounded.Close, ink, 22.dp) }
             }
+        }
+    }
+}
+
+const val WRAPPED_WAIT = 15_000L
+
+/** While the AI looks through the names; a tap skips it. */
+@Composable
+fun WrappedWait(look: BoardLook, onSkip: () -> Unit) {
+    val beat = rememberInfiniteTransition(label = "wait").animateFloat(0f, 3f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "beat")
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(350); slow = true }
+    Box(Modifier.fillMaxSize().background(Color(0xFF08090C)).clickable(interactionSource = null, indication = null, onClick = onSkip), Alignment.Center) {
+        if (slow) Column(Modifier.padding(32.dp), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(Color(0xFFFF6B4A), Color(0xFFFFD84D), Color(0xFF5CF2A6)).forEachIndexed { i, c ->
+                    Box(Modifier.size(16.dp).drawBehind { drawCircle(c, size.minDimension / 2 * (if (beat.value.toInt() == i) 1f else 0.6f)) })
+                }
+            }
+            BasicText(look.tr("ШІ перевіряє твій рік"), style = look.number.copy(color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center))
+            BasicText(look.tr("Торкнись, щоб не чекати"), style = look.text.copy(color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, textAlign = TextAlign.Center))
         }
     }
 }

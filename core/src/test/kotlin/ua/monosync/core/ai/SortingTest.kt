@@ -75,4 +75,14 @@ class SortingTest {
     @Test fun standardCategoriesAreNotOwn() {
         assertEquals(listOf("Вейпи"), SortBook.own(listOf("Продукти", "Готівка", "Інше", "Вейпи")) { it })
     }
+
+    @Test fun judgesPayeesOnce() {
+        val asked = ArrayList<String>()
+        val pays = listOf("OnTaxi", "Aroma", "Брата").map { AiTx(1, -100, ua.monosync.core.Currency.UAH, it, null, null, null) }
+        val got = SortBook().judge({ Fake(asked, """{"rows":[{"n":0,"kind":"ride"},{"n":1,"kind":"castle"}]}""") }, pays)
+        val book = SortBook(got)
+        assertEquals(listOf("ride", "other", "other"), pays.map { book.kinds[it.key] })
+        assertTrue("0. OnTaxi" in asked[0])
+        assertTrue(book.judge({ error("nothing to ask") }, pays).isEmpty())
+    }
 }
