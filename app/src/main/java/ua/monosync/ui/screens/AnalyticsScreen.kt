@@ -233,6 +233,7 @@ fun AnalyticsScreen(
             ) {
                 when (p) {
                     0 -> {
+                        YearBanner()
                         Board(stats, months, wide, onMonth, { pane = it }) { onBudgets(currency, false) }
                         MoreInsights()
                     }

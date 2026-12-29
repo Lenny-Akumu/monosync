@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventRepeat
@@ -370,7 +371,7 @@ private val starts = listOf(
     Triple(Icons.Rounded.ShoppingBag, "Запиши", "Додай платіж на 100 грн, кава у Starbucks"),
     Triple(Icons.Rounded.Savings, "Порахуй", "Скільки я витратив цього місяця й на що?"),
     Triple(Icons.Rounded.Tune, "Зміни", "Постав ліміт 3000 грн на кафе"),
-    Triple(Icons.Rounded.Description, "Поясни", "Як підключити Google Drive?"),
+    Triple(Icons.Rounded.BarChart, "Підсумуй", "Зроби підсумок за попередній тиждень"),
 )
 
 /** The first screen of a new chat. */

@@ -24,6 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
@@ -32,6 +36,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+/** A pod with vapour over its mouthpiece. */
+private val Vape: ImageVector by lazy {
+    val ink = SolidColor(Color.Black)
+    fun path(d: String) = PathParser().parsePathString(d).toNodes()
+    ImageVector.Builder("Vape", 24.dp, 24.dp, 24f, 24f)
+        .addPath(path("M7.4,10.6 h4.2 a1.4,1.4 0 0,1 1.4,1.4 v8.6 a1.4,1.4 0 0,1 -1.4,1.4 h-4.2 a1.4,1.4 0 0,1 -1.4,-1.4 v-8.6 a1.4,1.4 0 0,1 1.4,-1.4 z M8.6,13.2 v3.2 h1.8 v-3.2 z"), PathFillType.EvenOdd, fill = ink)
+        .addPath(path("M8.2,6.6 h2.6 l0.9,3 h-4.4 z"), fill = ink)
+        .addPath(path("M10.6,5 C10.8,3 13.4,4 13.6,1.8 M13.6,7.4 C13.8,4.8 17.2,6 17.4,3.2"), stroke = ink, strokeLineWidth = 1.6f, strokeLineCap = StrokeCap.Round)
+        .build()
+}
 
 /** [words] are the beginnings of words that call for this icon; with a dot, the whole word. */
 class CatIcon(val id: String, val title: String, val image: ImageVector, words: String = "") {
@@ -59,7 +74,7 @@ object CatIcons {
             ),
             "Цигарки й алкоголь" to listOf(
                 CatIcon("smoking", "Сигарети", SmokingRooms, "сигарет цигар тютюн куріння стік стіки iqos glo. cigar tobacco smok"),
-                CatIcon("vape", "Вейпи", VapingRooms, "вейп vape електронк рідин под. поди pod."),
+                CatIcon("vape", "Вейпи", Vape, "вейп vape електронк рідин под. поди pod."),
                 CatIcon("nosmoking", "Кидаю курити", SmokeFree),
                 CatIcon("beer", "Пиво", SportsBar, "пив beer паб."),
                 CatIcon("wine", "Вино", WineBar, "вино вина wine"),

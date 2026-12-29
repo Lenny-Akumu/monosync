@@ -147,6 +147,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val settings by vm.settings.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    remember(categories) { ua.monosync.common.CatTints.learn(categories.map { it.groupKey to it.name }) }
     val recent by vm.recent.collectAsStateWithLifecycle()
     val pending by vm.pendingCount.collectAsStateWithLifecycle()
     val pairing by vm.pairing.collectAsStateWithLifecycle()

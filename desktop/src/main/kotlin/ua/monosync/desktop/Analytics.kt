@@ -36,7 +36,9 @@ import ua.monosync.core.Currency
 import ua.monosync.core.Money
 import ua.monosync.core.Plural
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
@@ -83,7 +85,6 @@ private fun palette(): List<Color> {
     else listOf(Color(0xFF2F80C2), Color(0xFFC46A2B), Color(0xFF8A5FBF), Color(0xFFB08900), Color(0xFF2A8C7B), Color(0xFF858B94))
 }
 
-private fun List<Color>.at(i: Int) = this[i.coerceAtMost(lastIndex)]
 internal fun monthName(ym: YearMonth, pattern: String = "LLLL") = DateTimeFormatter.ofPattern(pattern, I18n.locale).format(ym).replaceFirstChar { it.uppercase() }
 
 @Composable
@@ -107,6 +108,8 @@ fun AnalyticsScreen(state: AppState) {
             MonthPill(ym) { ym = it }
             IconBtn(Icons.Rounded.ChevronRight, "Наступний місяць", { if (ym < YearMonth.now()) ym = ym.plusMonths(1) }, tint = if (ym < YearMonth.now()) p.ink else p.sub)
         }
+        val year = if (tab == 0) ua.monosync.core.Yearly.season(java.time.LocalDate.now())?.takeIf { y -> remember(state.db.txs, y) { state.db.txs.any { Instant.ofEpochMilli(it.time).atZone(ZoneId.systemDefault()).year == y } } } else null
+        if (year != null) ua.monosync.common.WrappedBanner(year, boardLook(), Modifier.padding(bottom = 16.dp), low = true) { state.wrapped = year }
         AnimatedContent(tab, Modifier.weight(1f), transitionSpec = { (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { if (targetState > initialState) it / 12 else -it / 12 }) togetherWith fadeOut(tween(90)) }) { t ->
             if (t == 0) Board(state, s) else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when (t) {
@@ -378,9 +381,9 @@ private fun Compare(state: AppState, s: Stats) {
     }, {
         if (s.cats.isEmpty()) NoSpending() else Panel(Modifier.fillMaxWidth()) {
             Title("Категорії", "зміна")
-            s.cats.forEachIndexed { i, c ->
+            s.cats.forEach { c ->
                 Row(Modifier.clip(RoundedCornerShape(12.dp)).tap { state.drill(OpsFilter.month(s.month, "out", c.name, s.currency.iso)) }.padding(7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Dot(colors.at(i))
+                    Dot(categoryTint(c.name))
                     Column(Modifier.weight(1f)) { T(c.name); T("було ${Money.formatShort(c.before, s.currency)}", color = p.sub, size = 12.sp) }
                     T(Money.formatShort(c.spent, s.currency), weight = FontWeight.SemiBold)
                     val d = if (c.before > 0) ((c.spent - c.before) * 100.0 / c.before).roundToInt() else null

@@ -61,7 +61,7 @@ data class AnswerLook(val ink: Color, val sub: Color, val accent: Color, val box
         TextStyle(color = color, fontSize = size.sp, lineHeight = (size * 1.45f).sp, fontWeight = weight, fontFamily = font)
 }
 
-private val series = listOf(0xFF2F6BFF, 0xFFC2570C, 0xFF9C3FC4, 0xFF0E9F8F, 0xFFD0365F, 0xFF9A7200, 0xFF6B7F8F).map { Color(it) }
+private val series = listOf(0xFF2F6BFF, 0xFFC2570C, 0xFF9C3FC4, 0xFF0E9F8F, 0xFFD0365F, 0xFF9A7200, 0xFF5AA500, 0xFF870078, 0xFF1E4B69, 0xFFB48796, 0xFF963C00, 0xFF8778FF, 0xFF879669, 0xFF6B7F8F).map { Color(it) }
 
 private fun colour(look: AnswerLook, i: Int) = if (i == 0) look.accent else series[(i - 1) % series.size]
 

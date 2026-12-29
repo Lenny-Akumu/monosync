@@ -98,7 +98,7 @@ fun HomeRows(modifier: Modifier = Modifier, onAskAi: (() -> Unit)?) {
     val week = door?.data?.txs?.isNotEmpty() == true && Week.evening(now)
     if (year == null && !week && onAskAi == null) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (year != null) SeasonRow("Твій $year рік у грошах", Icons.Rounded.Celebration, look) { door?.open?.invoke("year") }
+        if (year != null) SeasonRow("Finance Wrapped $year", Icons.Rounded.Celebration, look) { door?.open?.invoke("year") }
         if (week) SeasonRow("Статистика за цей тиждень", Icons.Rounded.BarChart, look) { door?.open?.invoke("week") }
         else onAskAi?.let { AskAi(onClick = it) }
     }
@@ -237,6 +237,14 @@ fun BackupScreen(busy: Boolean, copy: Backup.Opened?, onSave: (android.net.Uri) 
     }
 }
 
+/** The year at the top of analytics while its season lasts. */
+@Composable
+fun YearBanner() {
+    val door = LocalInsights.current ?: return
+    val year = Yearly.season(LocalDate.now())?.takeIf { door.data?.years?.contains(it) == true } ?: return
+    ua.monosync.common.WrappedBanner(year, homeLook()) { door.open("year") }
+}
+
 /** Ways from analytics to the pages about a week, a year and to a file. */
 @Composable
 fun MoreInsights() {
@@ -244,7 +252,7 @@ fun MoreInsights() {
     Group {
         SettingRow(Icons.Rounded.BarChart, "Статистика за тиждень", onClick = { door.open("week") })
         GroupDivider()
-        SettingRow(Icons.Rounded.Celebration, "Рік у грошах", onClick = { door.open("year") })
+        SettingRow(Icons.Rounded.Celebration, "Finance Wrapped", "Твій рік у грошах", onClick = { door.open("year") })
         GroupDivider()
         SettingRow(Icons.Rounded.FileDownload, "Експорт операцій", "Excel або PDF за будь-який період", onClick = { door.open("export") })
     }

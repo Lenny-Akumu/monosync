@@ -541,4 +541,12 @@ class AppStateTest {
         listOf("Сигарети" to "smoking", "Вейпи" to "vape", "Пиво з друзями" to "beer", "Кава" to "cafe", "Кіт" to "pets", "Подарунки мамі" to "gifts", "Донати ЗСУ" to "donate", "Барбер" to "haircut", "Бар" to "cocktail", "Діти" to "kids", "Піца" to "pizza", "Будинок" to "home").forEach { (n, id) -> assertEquals(id, ua.monosync.common.CatIcons.guess(n)?.id, n) }
         assertNull(ua.monosync.common.CatIcons.guess("Щось своє"))
     }
+
+    @Test fun colorsNeverRepeat() {
+        val cats = ua.monosync.core.Mcc.groups.map { it.key to it.title } + listOf("Вейпи", "Кава", "Донати", "Дитина", "Спорт", "Їжа вдома", "Авто").map { null to it } + ("groceries" to "Базар")
+        val got = ua.monosync.common.CatTints.assign(cats)
+        assertEquals(cats.size, got.values.toSet().size)
+        assertEquals(got, ua.monosync.common.CatTints.assign(cats.reversed()))
+        assertEquals(60, ua.monosync.common.CatTints.assign((1..60).map { null to "К$it" }).size)
+    }
 }

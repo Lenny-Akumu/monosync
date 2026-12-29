@@ -246,7 +246,12 @@ object Shots {
         state.exporting = true; shot(state, File(out, "export.png")); state.exporting = false
         state.open(Screen.SETTINGS); state.part = Part.APP; shot(state, File(out, "backup.png"), 1440, 1100)
         state.open(Screen.OPS); state.ops = OpsFilter(query = "сільпо >300"); shot(state, File(out, "found.png")); state.ops = OpsFilter()
-        state.open(Screen.HOME)
+        state.open(Screen.ANALYTICS); shot(state, File(out, "ins-analytics.png"))
+        state.analyticsTab = 3; shot(state, File(out, "ins-compare.png")); state.analyticsTab = 0
+        state.open(Screen.HOME); state.editingIcon = "Продукти"; shot(state, File(out, "ins-icons.png")); state.editingIcon = null
+        androidx.compose.ui.ImageComposeScene(780, 380, androidx.compose.ui.unit.Density(2f)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides palFor(Style.CLASSIC, true, null)) { ua.monosync.common.WrappedBanner(today.year, boardLook()) {} }
+        }.use { s -> File(out, "banner.png").writeBytes(s.render(2_000_000_000).encodeToData()!!.bytes) }
         for (i in 1..12) { state.wrappedAt = i - 1; state.wrapped = today.year; if (i == 1) state.wrappedAt = -1; shot(state, File(out, "wrap-$i.png"), 620, 900) }
         state.wrappedAt = 99; shot(state, File(out, "wrap-wide.png")); state.wrapped = null; state.wrappedAt = 0
         File(out, "r.xlsx").writeBytes(state.report(today.minusMonths(2), today).bytes(false))

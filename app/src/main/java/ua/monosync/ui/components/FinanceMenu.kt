@@ -25,6 +25,11 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -81,14 +86,18 @@ fun FinanceMenu(selected: String?, onSelect: (String) -> Unit, modifier: Modifie
         Row(Modifier.fillMaxHeight(), Arrangement.spacedBy(gap)) {
             financePages.forEachIndexed { i, p ->
                 val near = (1f - abs(at - i)).coerceIn(0f, 1f)
+                val ink = lerp(rest, onPill, near)
                 val shown = if (all >= 540.dp) 1f else if (named) near else 0f
                 val name = tr(p.label)
+                // A ripple keeps the size of the narrow icon it started on, so the whole button is lit instead.
+                val touch = remember { MutableInteractionSource() }
+                val pressed by touch.collectIsPressedAsState()
+                val light by animateFloatAsState(if (pressed) 0.14f else 0f, tween(if (pressed) 60 else 260), label = "press")
                 Row(
-                    Modifier.width(small + (open - small) * near).fillMaxHeight().clip(CircleShape)
-                        .selectable(i == index, role = Role.Tab) { if (i != index) onSelect(p.route) },
+                    Modifier.width(small + (open - small) * near).fillMaxHeight().clip(CircleShape).drawBehind { if (light > 0f) drawRect(ink, alpha = light) }
+                        .selectable(i == index, touch, null, role = Role.Tab) { if (i != index) onSelect(p.route) },
                     Arrangement.Center, Alignment.CenterVertically,
                 ) {
-                    val ink = lerp(rest, onPill, near)
                     Icon(p.icon, if (shown < 0.5f) name else null, Modifier.size(20.dp), tint = ink)
                     if (shown > 0.4f) Text(name, Modifier.padding(start = 7.dp).alpha((shown - 0.4f) / 0.6f), color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                 }

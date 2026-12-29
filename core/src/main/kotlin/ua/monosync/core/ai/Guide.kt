@@ -59,7 +59,7 @@ private val COMMON = """
 - Subscriptions are found automatically: calendar, sum per month and year, reminders. Loans and purchases in parts have their own page with what is left and the next payment. In the form of a new or an existing loan a screenshot from the bank's app fills in the data and the payment history.
 - Free money ("Можна витратити до зарплати") on Головна: the balance minus the coming subscriptions, loan payments and usual everyday spending, also per day. Next to it "Найближчі списання" shows subscriptions and loan payments of the coming days.
 - Week: on Sunday evening the row "Статистика за цей тиждень" appears on Головна; any week can be opened from Аналітика. Page "week".
-- Year in money ("Рік у грошах"): bright pages about the year, from 15 December to 15 January on Головна, with a picture to share at the end. Page "year".
+- Finance Wrapped (the year in money): bright pages about the year, from 15 December to 15 January on Головна and as a big banner at the top of Аналітика, with a picture to share at the end. Page "year".
 - Odd things: a double charge, a subscription that got more expensive, a category that suddenly jumped are shown on Головна; the cross hides them.
 - Search in Операції goes through the whole history: name, category, comment, item of a receipt, sum (">500", "<100", "100-300"); several words narrow it down, and the total of what was found is shown.
 - Export to Excel or PDF for any period: Налаштування → "Експорт операцій". Page "export".

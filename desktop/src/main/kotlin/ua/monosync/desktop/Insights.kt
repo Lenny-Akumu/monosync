@@ -69,7 +69,7 @@ fun SeasonRows(state: AppState) {
     val today = now.toLocalDate()
     val year = Yearly.season(today)
     if (year != null && remember(state.db, year) { state.db.txs.any { state.day(it).year == year } })
-        SeasonRow("Твій $year рік у грошах", Icons.Rounded.Celebration, look) { state.wrapped = year }
+        SeasonRow("Finance Wrapped $year", Icons.Rounded.Celebration, look) { state.wrapped = year }
     if (Week.evening(now) && state.db.txs.isNotEmpty()) SeasonRow("Статистика за цей тиждень", Icons.Rounded.BarChart, look) { state.week = Week.start(today) }
 }
 

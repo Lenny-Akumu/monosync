@@ -40,6 +40,7 @@ import ua.monosync.common.LocalAccent
 fun App(state: AppState) {
     val p = palFor(state.style, state.mode.dark(state.style, isSystemInDarkTheme(), state.prefs.cash), state.accent)
     I18n.lang
+    remember(state.categories) { ua.monosync.common.CatTints.learn(state.categories.map { c -> ua.monosync.core.Mcc.groups.firstOrNull { it.title == c }?.key to c }) }
     MaterialTheme(colorScheme = if (p.dark) darkColorScheme(primary = p.accent, background = p.bg) else lightColorScheme(primary = p.accent, background = p.bg)) {
         CompositionLocalProvider(LocalPal provides p, LocalAccent provides state.accent, LocalContextMenuRepresentation provides AppMenu) {
             Box(Modifier.fillMaxSize().background(p.backdrop)) {

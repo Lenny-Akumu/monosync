@@ -122,7 +122,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
-import ua.monosync.common.avatarTint
+import ua.monosync.common.groupTint
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
 import ua.monosync.core.Payer
@@ -706,7 +706,7 @@ private fun CategoryPanel(
                         Box {
                             Box(
                                 Modifier.then(if (state > 0) Modifier.border(2.5.dp, scheme.primary, RoundedCornerShape(23.dp)) else Modifier).padding(4.dp).size(54.dp).clip(RoundedCornerShape(19.dp))
-                                    .background(if (c == null) scheme.surfaceContainerHighest else avatarTint(c.name)),
+                                    .background(if (c == null) scheme.surfaceContainerHighest else groupTint(c.groupKey, c.name)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 when {
