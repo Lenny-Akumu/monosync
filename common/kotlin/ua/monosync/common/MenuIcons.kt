@@ -19,9 +19,9 @@ import androidx.compose.ui.unit.dp
 class MenuIcon(name: String, line: String, fill: String) {
     val line by lazy { vector("$name.line", line) }
     val fill by lazy { vector("$name.fill", fill) }
-
-    private fun vector(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(addPathNodes(path), fill = SolidColor(Color.Black)).build()
 }
+
+private fun vector(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(addPathNodes(path), fill = SolidColor(Color.Black)).build()
 
 /** [on] goes from 0, the outline, to 1, the filled icon. */
 @Composable
@@ -34,6 +34,7 @@ fun MenuMark(icon: MenuIcon, on: Float, tint: Color, size: Dp = 24.dp, modifier:
 
 /** MingCute Icon, Apache License 2.0, github.com/Richard9394/MingCute. */
 object MenuIcons {
+    val Download by lazy { vector("Download", "M5.006 19.994h13.988l.006-.051V16l.034-.259a1.01 1.01 0 0 1 1.466-.607c.322.186.476.506.5.866v4c-.027.721-.385 1.384-1.024 1.742A2.1 2.1 0 0 1 19 22H5a2.3 2.3 0 0 1-.566-.085C3.575 21.662 3.032 20.878 3 20v-4c.03-.451.288-.844.741-.966c.656-.176 1.217.327 1.259.966v3.943ZM11 13.243V3c.036-.543.428-1 1-1s.964.457 1 1v10.243l2.535-2.536l.208-.159a1.01 1.01 0 0 1 1.466.607c.096.36-.021.695-.259.966l-4.243 4.243c-.204.179-.429.293-.707.293s-.503-.114-.707-.293L7.05 12.121c-.238-.271-.355-.606-.259-.966a1.01 1.01 0 0 1 1.466-.607l.207.159Z") }
     val Home = MenuIcon(
         "Home",
         "M4 11c-.63 0-1.46.162-1.851-.48a1 1 0 0 1-.139-.398a1 1 0 0 1 .379-.913l8.383-6.521c.398-.285.864-.445 1.358-.412a2.1 2.1 0 0 1 1.098.412l8.383 6.521c.161.144.251.243.327.45c.089.243.077.519-.03.754c-.345.754-1.237.587-1.908.587v8c-.016.419-.13.819-.376 1.162c-.38.531-.979.814-1.624.838H6c-1.135-.042-1.958-.865-2-2Zm1.622-1.772c.24.219.356.442.378.772v8.943l.006.051L9 19v-5a3.16 3.16 0 0 1 .536-1.708a3 3 0 0 1 1.442-1.111c1.736-.653 3.604.477 3.967 2.256L15 14v5l2.994-.006l.006-.051V10c.022-.33.138-.553.378-.772L12 4.278ZM11 19h2v-4.96c-.023-.557-.411-1.037-1-1.037s-.978.48-1 1.037Z",

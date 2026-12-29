@@ -42,6 +42,11 @@ object Shots {
         state.loadDemo(); state.message = null
         state.updatePrefs { it.copy(snow = false) }
         if (System.getProperty("shots.only") == "logos") { logos(out); periods(state, out); return }
+        if (System.getProperty("shots.only") == "wrapped") {
+            state.open(Screen.AI); state.wrappedAt = 99; state.wrapped = java.time.LocalDate.now().year
+            for (w in listOf(320, 400)) shot(state, File(out, "wrapped-$w.png"), w, 800)
+            state.wrapped = null; return
+        }
         if (System.getProperty("shots.only") == "menu") { menu(state, out); return }
         if (System.getProperty("shots.only") == "year") { yearChat(state, out); return }
         if (System.getProperty("shots.only") == "slip") { slip(state, out); return }

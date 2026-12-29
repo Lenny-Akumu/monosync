@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
@@ -491,11 +490,11 @@ fun WrappedShow(years: List<Yearly>, look: BoardLook, start: Int = 0, live: Bool
                             }
                             p.choice()
                             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                                p.pill(if (hide) "Показати суми" else "Сховати суми", false, Modifier.weight(1f)) { hide = !hide }
+                                p.pill(if (hide) "Показати суми" else "Сховати суми", false, Modifier.weight(1.25f)) { hide = !hide }
                                 fun give(to: (ImageBitmap, String) -> Unit) { scope.launch { to(layer.toImageBitmap(), "monosync ${y.year}" + if (years.size > 1) " ${y.currency.code}" else "") } }
                                 val load = look.tr("Завантажити картинку")
                                 Box(Modifier.size(50.dp).clip(CircleShape).background(paint.ink.copy(alpha = 0.16f)).clickable(role = Role.Button, onClickLabel = load) { give(onSave) }, Alignment.Center) {
-                                    Mark(Icons.Rounded.ArrowDownward, paint.ink, 24.dp, Modifier.semantics { contentDescription = load })
+                                    Mark(MenuIcons.Download, paint.ink, 23.dp, Modifier.semantics { contentDescription = load })
                                 }
                                 p.pill("Поділитись", true, Modifier.weight(1f)) { give(onShare) }
                             }
@@ -542,5 +541,6 @@ fun WrappedWait(look: BoardLook, onSkip: () -> Unit) {
 @Composable
 private fun Page.pill(s: String, main: Boolean, modifier: Modifier, onClick: () -> Unit) =
     Box(modifier.height(50.dp).clip(CircleShape).background(if (main) paint.pop else paint.ink.copy(alpha = 0.16f)).clickable(role = Role.Button, onClick = onClick), Alignment.Center) {
-        text(s, 16, if (main) paint.back else paint.ink, FontWeight.Bold, lines = 1)
+        val style = look.number.copy(color = if (main) paint.back else paint.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        BigSum(androidx.compose.ui.text.AnnotatedString(look.tr(s)), style, Modifier.padding(horizontal = 12.dp), Alignment.Center)
     }
