@@ -305,9 +305,9 @@ at "Чи прийшла зарплата" && { echo "SALARY QUESTION STAYS"; exi
 echo "SALARY QUESTION OK"
 # The converter with the real rates of all three sources.
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 12
-seek "^1 € = " || { echo "RATES MISSING ON HOME"; exit 1; }
+at "^Валюти$" || { echo "RATES MISSING ON HOME"; exit 1; }
 shot rates-home
-adb shell input tap $(at "^1 € = "); sleep 4; shot rates
+adb shell input tap $(at "^Валюти$"); sleep 5; shot rates
 for name in "^monobank$" "^НБУ$" "^Світовий курс$"; do at "$name" || { echo "RATE SOURCE MISSING: $name"; exit 1; }; done
 [ "$(grep -o 'text="1 € = [0-9]*,[0-9]* ₴"' $OUT/ui.xml | wc -l)" -ge 3 ] || { echo "RATES NOT LOADED"; grep -o 'text="[^"]*"' $OUT/ui.xml | head -40; exit 1; }
 adb shell input tap $(at "^НБУ$"); sleep 2; shot rates-nbu

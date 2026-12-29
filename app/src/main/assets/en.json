@@ -2024,5 +2024,6 @@
 "Назва або код": "Name or code",
 "Вибрати валюту": "Choose a currency",
 "Курс оновлено": "Rates updated",
-"Не вдалося оновити курс, показую останній": "Could not refresh the rates, showing the last ones"
+"Не вдалося оновити курс, показую останній": "Could not refresh the rates, showing the last ones",
+"Валюти": "Currencies"
 }

@@ -93,17 +93,18 @@ private fun homeLook(): BoardLook = boardLook().run {
 
 /** The line under the cards: the year at its end, the week on a Sunday evening, otherwise the way to the AI chat. */
 @Composable
-fun HomeRows(modifier: Modifier = Modifier, onAskAi: (() -> Unit)?) {
+fun HomeRows(modifier: Modifier = Modifier, onAskAi: (() -> Unit)?, rates: Boolean = true) {
     val door = LocalInsights.current
     val look = homeLook()
     val now by produceState(LocalDateTime.now()) { while (true) { delay(60_000); value = LocalDateTime.now() } }
     val year = Yearly.season(now.toLocalDate())?.takeIf { door?.data?.years?.contains(it) == true }
     val week = door?.data?.txs?.isNotEmpty() == true && Week.evening(now)
+    if (year == null && !week && onAskAi == null && !rates) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (year != null) YearRow(year, look) { door?.open?.invoke("year") }
         if (week) SeasonRow("Статистика за цей тиждень", Icons.Rounded.BarChart, look) { door?.open?.invoke("week") }
         else onAskAi?.let { AskAi(onClick = it) }
-        ua.monosync.common.RateRow(look)
+        if (rates) ua.monosync.common.RateRow(look)
     }
 }
 

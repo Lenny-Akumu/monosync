@@ -257,7 +257,6 @@ fun HomeScreen(
     onRestore: (() -> Unit)?,
     onSeeAll: () -> Unit,
     subscriptions: List<SubscriptionEntity> = emptyList(),
-    onReceipt: () -> Unit = {},
     onBudgets: (Currency) -> Unit = {},
     onSalary: () -> Unit = {},
     unread: Int = 0,
@@ -310,7 +309,7 @@ fun HomeScreen(
         CashHome(
             settings, visible, jars, unconfirmed, categories, spent, earned, cur, recent, recentByDay, accById, catById,
             pendingCount, unread, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
-            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onRestore, onSeeAll, onReceipt, onBudgets, onSalary, onOpenInbox, onAdd, onAnalytics, onAskAi,
+            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onRestore, onSeeAll, onBudgets, onSalary, onOpenInbox, onAdd, onAnalytics, onAskAi,
         )
         if (reorder) ReorderDialog(visible, jars, onSave = onReorder, onDismiss = { reorder = false })
         return

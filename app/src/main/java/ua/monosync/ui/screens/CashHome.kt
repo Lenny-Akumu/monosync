@@ -37,7 +37,7 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -126,7 +126,6 @@ internal fun CashHome(
     onOpenMono: () -> Unit,
     onRestore: (() -> Unit)?,
     onSeeAll: () -> Unit,
-    onReceipt: () -> Unit,
     onBudgets: (Currency) -> Unit,
     onSalary: () -> Unit,
     onOpenInbox: () -> Unit,
@@ -198,7 +197,7 @@ internal fun CashHome(
             Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = if (wide) 14.dp else 22.dp, bottom = 22.dp)) {
                 RoundAction(Modifier.weight(1f), Icons.Rounded.Add, "Додати", main = true, onClick = onAdd)
                 if (current != null) RoundAction(Modifier.weight(1f), Icons.Rounded.Edit, "Вигляд") { actions.edit(current) }
-                RoundAction(Modifier.weight(1f), Icons.Rounded.PhotoCamera, "Чек", onClick = onReceipt)
+                ua.monosync.common.LocalRates.current?.let { RoundAction(Modifier.weight(1f), Icons.Rounded.CurrencyExchange, "Валюти", onClick = it.open) }
                 RoundAction(Modifier.weight(1f), Icons.Rounded.PieChart, "Бюджети") { onBudgets(mainCurrency) }
             }
         } else item(key = "tiles") {
@@ -220,7 +219,7 @@ internal fun CashHome(
         }
 
         item(key = "ai") {
-            HomeRows(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp), onAskAi)
+            HomeRows(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp), onAskAi, rates = !card)
         }
         if (card && cur.list.size > 1) item(key = "cur") { CurrencyRow(cur, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) }
         item(key = "soon") { HomeAhead(mainCurrency, Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp)) }

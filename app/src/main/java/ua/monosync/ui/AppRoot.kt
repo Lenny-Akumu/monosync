@@ -286,7 +286,6 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val hasCards = remember(accounts) { homeCards(accounts, null).isNotEmpty() }
     /** The card shown on the home page is the one to add to, the form can still change it. */
     fun addTx() { newTxFor = homeCard.takeIf { route == "home" }; newTxAt = System.currentTimeMillis() }
-    fun addReceipt() { askPhoto = true; addTx() }
     fun act(a: AppAction) {
         val acc = AppAction.find(accounts.filter { !it.hidden }, a.account) { it.name }
         when (a.verb) {
@@ -413,7 +412,6 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                         onRestore = if (cloud == null) ({ go("drive") }) else null,
                         onSeeAll = { go("transactions") },
                         subscriptions = subscriptions,
-                        onReceipt = ::addReceipt,
                         onBudgets = { go("budgets?cur=${it.iso}&fill=false") },
                         onSalary = { salaryOpen = true },
                         unread = unreadInbox,
