@@ -142,23 +142,28 @@ internal object WidgetDraw {
         p.xfermode = null
         val preset = Skins.preset(skin)
         val flow = Skins.flow(skin)
+        val note = Skins.note(skin)?.let { n -> runCatching { n.bytes().let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull() }
         if (preset != null) {
             p.shader = LinearGradient(0f, 0f, w, h, preset.colors.map { it.toArgb() }.toIntArray(), null, Shader.TileMode.CLAMP)
             c.drawRect(all, p)
         } else if (flow != null) {
             CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(c), Size(w, h)) { flowArt(flow, STILL) }
+        } else if (note != null) {
+            c.cover(note, w, h, p)
         } else {
             val photo = photo(skin)
-            if (photo == null) c.drawColor(0xFF2B2B2B.toInt()) else {
-                val k = maxOf(w / photo.width, h / photo.height)
-                val pw = photo.width * k
-                val ph = photo.height * k
-                c.drawBitmap(photo, null, RectF((w - pw) / 2, (h - ph) / 2, (w + pw) / 2, (h + ph) / 2), p)
-            }
+            if (photo == null) c.drawColor(0xFF2B2B2B.toInt()) else c.cover(photo, w, h, p)
             p.shader = LinearGradient(0f, 0f, 0f, h, 0x2E000000, 0x94000000.toInt(), Shader.TileMode.CLAMP)
             c.drawRect(all, p)
         }
         c.restore()
+    }
+
+    private fun Canvas.cover(b: Bitmap, w: Float, h: Float, p: Paint) {
+        val k = maxOf(w / b.width, h / b.height)
+        val pw = b.width * k
+        val ph = b.height * k
+        drawBitmap(b, null, RectF((w - pw) / 2, (h - ph) / 2, (w + pw) / 2, (h + ph) / 2), p)
     }
 
     private fun photo(path: String): Bitmap? = runCatching {

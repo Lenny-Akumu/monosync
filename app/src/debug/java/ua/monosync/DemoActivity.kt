@@ -33,7 +33,7 @@ class DemoActivity : Activity() {
             repo.db.accounts().run {
                 upsert(AccountEntity("a", "Чорна", "a", "black", maskedPan = "444111******4417", balance = 248_055, creditLimit = 1_000_000, confirmed = true))
                 upsert(AccountEntity("b", "Біла", "b", "white", maskedPan = "444111******2048", balance = 312_400, confirmed = true, sortOrder = 1))
-                upsert(AccountEntity("c", "Долар", "c", "black", currency = 840, balance = 84_210, confirmed = true, sortOrder = 2))
+                upsert(AccountEntity("c", "Долар", "c", "black", currency = 840, balance = 84_210, confirmed = true, sortOrder = 2, skin = "note:usd"))
                 upsert(AccountEntity("j", "Відпустка", "j", "jar", balance = 1_842_300, goal = 4_000_000, confirmed = true))
                 upsert(AccountEntity("j2", "Банка «Подарунки»", "j2", "jar", currency = 978, balance = 42_000, goal = 60_000, confirmed = true, sortOrder = 1))
             }
@@ -90,7 +90,7 @@ class DemoActivity : Activity() {
             if (intent.getBooleanExtra("news", false)) {
                 ua.monosync.sync.tellOdd(repo)
                 androidx.work.WorkManager.getInstance(this@DemoActivity).enqueue(
-                    androidx.work.OneTimeWorkRequestBuilder<ua.monosync.sync.WeekWorker>().setInputData(androidx.work.workDataOf("from" to "${ua.monosync.core.Week.start(java.time.LocalDate.now())}")).build(),
+                    androidx.work.OneTimeWorkRequestBuilder<ua.monosync.sync.WeekWorker>().setInputData(androidx.work.workDataOf("from" to "${java.time.LocalDate.now().with(java.time.DayOfWeek.MONDAY)}")).build(),
                 )
             }
             if (intent.getBooleanExtra("pc", false)) runCatching { FakePc.check(application as MonoSyncApp) }.onFailure { android.util.Log.e("monosync", "PC-SYNC FAILED", it) }

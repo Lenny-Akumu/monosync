@@ -152,7 +152,7 @@ fun CardEditor(state: AppState, a: Account) {
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).padding(14.dp)) {
                 BasicTextField(name, { name = it.take(32) }, singleLine = true, textStyle = TextStyle(color = p.ink, fontSize = 15.sp), cursorBrush = SolidColor(p.accent), modifier = Modifier.fillMaxWidth())
             }
-            SkinPicker(state, skin, look, { skin = it }, { look = it; skin = null })
+            SkinPicker(state, state.cur(a)?.code, skin, look, { skin = it }, { look = it; skin = null })
             val others = state.cards.filter { it.id != a.id }
             if (others.isNotEmpty()) {
                 T("Поміняти місцями з", color = p.sub, size = 13.sp)

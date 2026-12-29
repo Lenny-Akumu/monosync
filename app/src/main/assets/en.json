@@ -1916,5 +1916,9 @@
 "Зберегти фото разом із чеком?": "Keep the photo with the receipt?",
 "Зберегти фото разом із чеком": "Keep the photo with the receipt",
 "Фото буде поруч із чеком, його можна відкрити й завантажити.": "The photo will stay next to the receipt; you can open and download it.",
-"Не зберігати": "Don't keep"
+"Не зберігати": "Don't keep",
+"Купюра": "Banknote",
+"Світла купюра": "Light banknote",
+"Темна купюра": "Dark banknote",
+"Чеська крона": "Czech koruna"
 }

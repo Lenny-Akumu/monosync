@@ -47,12 +47,16 @@ fun CardSkin(skin: String?) {
 
 /** Grid of ready skins plus an own picture; picks a skin string, null to remove, or asks for a photo. */
 @Composable
-fun SkinPicker(current: String?, onPick: (String?) -> Unit, onPhoto: () -> Unit, onDismiss: () -> Unit) {
+fun SkinPicker(current: String?, currency: String?, onPick: (String?) -> Unit, onPhoto: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Скін картки") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Skins.notes(currency).takeIf { it.isNotEmpty() }?.let { notes ->
+                    SectionTitle("Купюра")
+                    Grid(notes.map { it.skin to it.title }, current, onPick)
+                }
                 SectionTitle("Анімовані")
                 Grid(Skins.flows.map { "anim:" + it.id to it.title }, current, onPick)
                 SectionTitle("Кольори")

@@ -70,6 +70,7 @@ fun AccountDialog(
     var skinMenu by rememberSaveable { mutableStateOf(false) }
     if (skinMenu) ua.monosync.ui.components.SkinPicker(
         current = account.skin,
+        currency = account.cur.code,
         onPick = { onPreset(it) },
         onPhoto = { skinMenu = false; pickSkin.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onDismiss = { skinMenu = false },
@@ -136,6 +137,7 @@ fun AccountDialog(
                         Icons.Rounded.Image, "Скін картки",
                         ua.monosync.common.Skins.preset(account.skin)?.title
                             ?: ua.monosync.common.Skins.flow(account.skin)?.title
+                            ?: ua.monosync.common.Skins.note(account.skin)?.title
                             ?: if (account.skin != null) "Своє зображення на картці" else "Кольори, анімація або своє фото",
                         trailing = {
                             if (account.skin != null) TextButton(onClick = { onPreset(null) }) { Text("Прибрати") }

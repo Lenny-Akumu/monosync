@@ -582,6 +582,7 @@ class NotionSync(private val repo: Repository) {
             Currency.SEK -> "krona"
             Currency.DKK -> "danish_krone"
             Currency.CHF -> "franc"
+            Currency.CZK -> "koruna"
         }
         fun icon(name: String) = NotionApi.externalIcon("https://www.notion.so/icons/${name}_gray.svg")
         fun money() = buildJsonObject { putJsonObject("number") { put("format", fmt) } }

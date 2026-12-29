@@ -18,6 +18,7 @@ object CashBox {
         Currency.NOK -> "iron"
         Currency.SEK -> "platinum"
         Currency.DKK -> "black"
+        Currency.CZK -> "white"
     }
 
     fun id(currency: Currency) = PREFIX + currency.code

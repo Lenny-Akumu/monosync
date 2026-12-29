@@ -15,7 +15,8 @@ enum class Currency(val iso: Int, val code: String, val symbol: String, val titl
     NOK(578, "NOK", "kr", "Норвезька крона"),
     SEK(752, "SEK", "kr", "Шведська крона"),
     DKK(208, "DKK", "kr", "Данська крона"),
-    CHF(756, "CHF", "CHF", "Франк");
+    CHF(756, "CHF", "CHF", "Франк"),
+    CZK(203, "CZK", "Kč", "Чеська крона");
 
     companion object {
         fun byIso(iso: Int?): Currency? = entries.firstOrNull { it.iso == iso }
@@ -33,6 +34,7 @@ enum class Currency(val iso: Int, val code: String, val symbol: String, val titl
                 "sek" -> SEK
                 "dkk" -> DKK
                 "chf" -> CHF
+                "kč", "czk" -> CZK
                 else -> null
             }
         }
@@ -41,7 +43,7 @@ enum class Currency(val iso: Int, val code: String, val symbol: String, val titl
 
 object Money {
     private val spaces = Regex("[\\s\\u00A0\\u202F\\u2009\\u2007'’]")
-    private val currency = Regex("₴|грн\\.?|uah|€|eur|\\$|usd|£|gbp|zł|pln|chf|nok|sek|dkk|kr", RegexOption.IGNORE_CASE)
+    private val currency = Regex("₴|грн\\.?|uah|€|eur|\\$|usd|£|gbp|zł|pln|chf|nok|sek|dkk|kč|czk|kr", RegexOption.IGNORE_CASE)
     private val grouped = Regex("[1-9]\\d{0,2}([.,])\\d{3}(\\1\\d{3})*")
 
     /** Parses "1 004,46", "1,004.46", "1.004,46", "1 500 ₴" or "−12" into minor units; null if it is not an amount. */

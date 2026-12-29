@@ -249,7 +249,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                 SAccount(
                     a.id, shortName(a), a.currency, a.cardKey, a.type.takeUnless { a.isJar }, a.isJar, a.fromApi,
                     balance = a.balance.takeUnless { a.isCash }, at = if (a.isCash) 0 else a.updatedAt, credit = a.creditLimit, pan = a.maskedPan, goal = a.goal, hidden = a.hidden,
-                    skin = a.skin?.let { if (it.startsWith("preset:") || it.startsWith("anim:") || it.startsWith("tint:")) it else skins.id(it) ?: OWN_SKIN },
+                    skin = a.skin?.let { if (!ua.monosync.common.Skins.isFile(it)) it else skins.id(it) ?: OWN_SKIN },
                 )
             },
             txs = rows.map { t ->

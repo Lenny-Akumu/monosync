@@ -6,6 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CashBoxTest {
+    @Test
+    fun knowsCzechMoney() {
+        assertEquals(Currency.CZK, Currency.byIso(203))
+        assertEquals(Currency.CZK, Currency.bySymbol("Kč"))
+        assertEquals("preset:white", CashBox.skin(Currency.CZK))
+    }
+
     @Test fun atm() {
         assertTrue(CashBox.isAtm(6011, "PRIVATBANK"))
         assertTrue(CashBox.isAtm(null, "Банкомат ПриватБанк"))

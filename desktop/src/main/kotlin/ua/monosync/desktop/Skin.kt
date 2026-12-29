@@ -163,8 +163,12 @@ fun ownPicture(state: AppState, onSkin: (String) -> Unit) {
 }
 
 @Composable
-fun SkinPicker(state: AppState, skin: String?, look: Int, onSkin: (String?) -> Unit, onLook: (Int) -> Unit) {
+fun SkinPicker(state: AppState, currency: String?, skin: String?, look: Int, onSkin: (String?) -> Unit, onLook: (Int) -> Unit) {
     val p = LocalPal.current
+    Skins.notes(currency).takeIf { it.isNotEmpty() }?.let { notes ->
+        Head("Купюра")
+        FlowRowCompat { notes.forEach { n -> Swatch(n.title, skin == n.skin, { onSkin(n.skin) }) { CardSkin(n.skin) } } }
+    }
     Head("Анімовані")
     FlowRowCompat { Skins.flows.forEach { f -> "anim:${f.id}".let { id -> Swatch(f.title, skin == id, { onSkin(id) }) { CardSkin(id) } } } }
     Head("Своє")

@@ -50,7 +50,7 @@ fun snapshotOf(db: Db, prefs: Prefs): Snapshot {
             SAccount(
                 a.id, a.name, a.currency, a.syncKey(), a.type.takeUnless { a.isJar }, a.isJar, live = !a.isBank && !a.isCash && !a.ext,
                 balance = a.balance.takeUnless { a.isCash }, at = if (a.isCash) 0 else a.balanceAt, credit = a.creditLimit, pan = a.maskedPan, goal = a.goal, hidden = a.hidden,
-                skin = a.skin?.let { if (it.startsWith("preset:") || it.startsWith("anim:") || it.startsWith("tint:")) it else Pictures.box.id(it) ?: OWN_SKIN },
+                skin = a.skin?.let { if (!ua.monosync.common.Skins.isFile(it)) it else Pictures.box.id(it) ?: OWN_SKIN },
             )
         },
         txs = db.txs.map { t ->

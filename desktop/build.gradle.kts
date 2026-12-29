@@ -20,6 +20,7 @@ kotlin {
 
 sourceSets.main {
     kotlin.srcDirs("../core/src/main/kotlin", "../common/kotlin")
+    resources.srcDir("../common/resources")
 }
 
 dependencies {

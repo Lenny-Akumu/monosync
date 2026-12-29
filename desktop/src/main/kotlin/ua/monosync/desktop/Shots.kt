@@ -38,6 +38,7 @@ object Shots {
         state.loadDemo(); state.message = null
         state.updatePrefs { it.copy(snow = false) }
         if (System.getProperty("shots.only") == "insights") { insights(state, out); return }
+        if (System.getProperty("shots.only") == "notes") { notes(state, out); return }
         if (System.getProperty("shots.only") == "receipt") {
             val t = state.db.txs.first { it.isOut }
             state.setReceipt(t.id, ua.monosync.core.Receipt(listOf(ua.monosync.core.ReceiptItem("Хліб", 4500, "Продукти"), ua.monosync.core.ReceiptItem("Шампунь", 12900, "Краса")), -t.amount, null))
@@ -67,6 +68,7 @@ object Shots {
         state.setStyle(Style.PANES); state.screen = Screen.CARDS; state.editing = state.cards.first()
         shot(state, File(out, "editor.png"))
         state.editing = null
+        notes(state, out)
         skins(state, out)
         dragCheck(state, File(out, "drag.png"))
         for (style in Style.entries) for (mode in listOf(Mode.LIGHT, Mode.DARK)) {
@@ -177,6 +179,24 @@ object Shots {
     }
 
     /** Phone skins on every kind of card, and a GIF that has to move. */
+    /** Every banknote on a card, and the cards of the app with them. */
+    private fun notes(state: AppState, out: File) {
+        val was = state.cards
+        val db = state.db
+        val all = listOf("UAH", "USD", "EUR", "CZK").flatMap { Skins.notes(it) }
+        check(all.size == 8 && all.all { it.picture != null }) { "a banknote has no picture" }
+        val codes = listOf("UAH", "USD", "EUR", "CZK")
+        val ids = was.take(4).map { it.id }
+        for (part in listOf("", "-dark")) {
+            state.updateDb { d -> d.copy(accounts = d.accounts.map { a -> ids.indexOf(a.id).let { i -> if (i < 0) a else a.copy(currency = ua.monosync.core.Currency.byCode(codes[i])!!.iso, skin = "note:" + codes[i].lowercase() + part) } }) }
+            for (style in Style.entries) { state.setStyle(style); state.open(Screen.HOME); shot(state, File(out, "notes-${style.id}$part.png")) }
+            state.setStyle(Style.CLASSIC); state.open(Screen.CARDS); state.cardOn = ids[1]; shot(state, File(out, "notes-cards$part.png"))
+            state.editing = state.cards.first { it.id == ids[2] }; shot(state, File(out, "notes-editor$part.png")); state.editing = null
+        }
+        state.updateDb { db }
+        println("NOTES OK")
+    }
+
     private fun skins(state: AppState, out: File) {
         val gif = File(out, "skin.gif").apply { writeBytes(java.util.Base64.getDecoder().decode(GIF)) }
         val own = Pictures.add(gif); gif.delete()

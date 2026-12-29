@@ -113,7 +113,7 @@ private fun Totals(sums: List<Pair<Currency, Long>>, credit: Boolean) {
     }
 }
 
-private enum class Tab(val title: String) { LIVE("Живі"), COLORS("Кольори"), OWN("Своє фото або GIF") }
+private enum class Tab(val title: String) { LIVE("Живі"), NOTE("Купюра"), COLORS("Кольори"), OWN("Своє фото або GIF") }
 
 @Composable
 private fun ColumnScope.Editor(state: AppState, a: Account, index: Int) {
@@ -121,7 +121,8 @@ private fun ColumnScope.Editor(state: AppState, a: Account, index: Int) {
     var name by remember { mutableStateOf(a.name) }
     var look by remember(a.color) { mutableStateOf(a.color) }
     var skin by remember(a.skin) { mutableStateOf(a.skin) }
-    var tab by remember { mutableStateOf(if (Skins.isFile(a.skin)) Tab.OWN else if (a.skin == null || a.skin.startsWith("preset:")) Tab.COLORS else Tab.LIVE) }
+    var tab by remember { mutableStateOf(if (Skins.isFile(a.skin)) Tab.OWN else if (Skins.note(a.skin) != null) Tab.NOTE else if (a.skin == null || a.skin.startsWith("preset:")) Tab.COLORS else Tab.LIVE) }
+    val notes = remember(a.id, a.currency) { Skins.notes(state.cur(a)?.code) }
     val changed = (name.isNotBlank() && name.trim() != a.name) || look != a.color || skin != a.skin
     val main = state.homeCards.firstOrNull()?.id == a.id
     val ink = Skins.ink(skin) ?: Color.White
@@ -152,10 +153,11 @@ private fun ColumnScope.Editor(state: AppState, a: Account, index: Int) {
             }
         }
     }
-    Row(Modifier.padding(top = 22.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Tab.entries.forEach { t -> Chip(t.title, tab == t) { tab = t } } }
+    Row(Modifier.padding(top = 22.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Tab.entries.filter { it != Tab.NOTE || notes.isNotEmpty() || tab == it }.forEach { t -> Chip(t.title, tab == t) { tab = t } } }
     LazyVerticalGrid(GridCells.Adaptive(128.dp), Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when (tab) {
             Tab.LIVE -> items(Skins.flows, key = { it.id }) { f -> "anim:${f.id}".let { id -> Look(f.title, skin == id, { skin = id }) { CardSkin(id) } } }
+            Tab.NOTE -> items(notes, key = { it.id }) { n -> Look(n.title, skin == n.skin, { skin = n.skin }) { CardSkin(n.skin) } }
             Tab.COLORS -> {
                 item { Look("Без скіна", skin == null && look !in cardLooks.indices, { skin = null; look = -1 }) { Icon(Icons.Rounded.Block, null, Modifier.align(Alignment.Center), tint = p.ink) } }
                 items(Skins.presets, key = { it.id }) { s -> "preset:${s.id}".let { id -> Look(s.title, skin == id, { skin = id }) { CardSkin(id) } } }

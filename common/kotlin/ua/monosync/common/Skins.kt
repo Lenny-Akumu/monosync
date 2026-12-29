@@ -1,6 +1,7 @@
 package ua.monosync.common
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,13 +19,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 
 /** The moment a still picture of a live skin is taken at. */
 const val STILL = 0.6f
 
-/** Ready skins: "preset:<id>" for a still gradient, "anim:<id>" for a live one, anything else is a file. */
+/** Ready skins: "preset:<id>" for a still gradient, "anim:<id>" for a live one, "note:<id>" for a banknote, anything else is a file. */
 object Skins {
     class Preset(val id: String, val title: String, val colors: List<Color>, val ink: Color)
     class Flow(val id: String, val title: String, val base: Color, val blobs: List<Color>, val ink: Color = Color.White, val motion: Motion = Motion.BLOBS)
@@ -69,12 +72,26 @@ object Skins {
 
     fun preset(skin: String?) = skin?.takeIf { it.startsWith("preset:") }?.let { s -> presets.firstOrNull { "preset:" + it.id == s } }
     fun flow(skin: String?) = skin?.takeIf { it.startsWith("anim:") }?.let { s -> flows.firstOrNull { "anim:" + it.id == s } }
-    fun isFile(skin: String?) = skin != null && !skin.startsWith("preset:") && !skin.startsWith("anim:") && !skin.startsWith("tint:")
+    fun isFile(skin: String?) = skin != null && listOf("preset:", "anim:", "tint:", "note:").none(skin::startsWith)
+
+    class Note(val id: String, val code: String, val title: String, val ink: Color) {
+        val skin = "note:$id"
+        fun bytes(): ByteArray = checkNotNull(Skins::class.java.getResourceAsStream("/notes/$id.webp")) { id }.use { it.readBytes() }
+        val picture by lazy { runCatching { decodePicture(bytes()) }.getOrNull() }
+    }
+
+    private val notes = listOf("UAH", "USD", "EUR", "CZK").flatMap { c ->
+        listOf(Note(c.lowercase(), c, "Світла купюра", dark), Note(c.lowercase() + "-dark", c, "Темна купюра", Color.White))
+    }
+
+    /** Banknotes for a card in this currency; empty when there is no picture. */
+    fun notes(code: String?) = notes.filter { it.code == code }
+    fun note(skin: String?) = notes.firstOrNull { it.skin == skin }
 
     /** Text colour on top of a skin, or null when there is no skin. */
     fun ink(skin: String?): Color? = when {
         skin == null || skin.startsWith("tint:") -> null
-        else -> preset(skin)?.ink ?: flow(skin)?.ink ?: Color.White
+        else -> preset(skin)?.ink ?: flow(skin)?.ink ?: note(skin)?.ink ?: Color.White
     }
 }
 
@@ -86,6 +103,11 @@ fun ReadySkin(skin: String, live: Boolean = true): Boolean {
         return true
     }
     Skins.flow(skin)?.let { if (live) FlowSkin(it) else FlowFrame(it) { STILL }; return true }
+    if (skin.startsWith("note:")) {
+        Skins.note(skin)?.picture?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium) }
+            ?: Box(Modifier.fillMaxSize().background(Color(0xFF2B2B2B)))
+        return true
+    }
     return false
 }
 

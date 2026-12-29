@@ -61,6 +61,7 @@ android {
     }
 
     sourceSets.getByName("main").kotlin.srcDir("../common/kotlin")
+    sourceSets.getByName("main").resources.srcDir("../common/resources")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
