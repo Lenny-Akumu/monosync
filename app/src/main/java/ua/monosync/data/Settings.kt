@@ -94,6 +94,7 @@ data class AppSettings(
     val primaryAccountId: String? = null,
     val notifyOnRecord: Boolean = false,
     val historyDays: Int = 7,
+    val limitsChecked: Boolean = false,
     val aiProvider: String = "claude",
     val aiModels: Map<String, String> = emptyMap(),
     val aiUrl: String = "",
@@ -161,6 +162,7 @@ class Settings(private val context: Context) {
         val notifyOnRecord = booleanPreferencesKey("notify_on_record")
         val rates = stringPreferencesKey("rates")
         val historyDays = longPreferencesKey("history_days")
+        val limitsChecked = booleanPreferencesKey("limits_checked")
         val aiModel = stringPreferencesKey("ai_model")
         val aiProvider = stringPreferencesKey("ai_provider")
         val aiModels = stringPreferencesKey("ai_models")
@@ -208,6 +210,7 @@ class Settings(private val context: Context) {
         primaryAccountId = p[K.primaryAccount],
         notifyOnRecord = p[K.notifyOnRecord] ?: false,
         historyDays = (p[K.historyDays] ?: 7L).toInt(),
+        limitsChecked = p[K.limitsChecked] ?: false,
         aiProvider = p[K.aiProvider] ?: "claude",
         aiModels = aiModels(p),
         aiUrl = p[K.aiUrl].orEmpty(),
@@ -287,6 +290,7 @@ class Settings(private val context: Context) {
         if (id == null) it.remove(K.primaryAccount) else { it[K.primaryAccount] = id }
     }
     suspend fun setNotifyOnRecord(v: Boolean) = context.dataStore.edit { it[K.notifyOnRecord] = v }
+    suspend fun setLimitsChecked() = context.dataStore.edit { it[K.limitsChecked] = true }
     suspend fun setHistoryDays(v: Int) = context.dataStore.edit { it[K.historyDays] = v.toLong() }
     // "ai_model" is from the time when Claude was the only choice.
     private fun aiModels(p: Preferences): Map<String, String> =

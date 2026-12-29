@@ -70,6 +70,8 @@ data class Prefs(
     val style: String = Style.PANES.id,
     val lang: String = "system",
     val lastSync: Long = 0,
+    /** Older cuts of the credit limit were looked for once. */
+    val limitsChecked: Boolean = false,
     val demo: Boolean = false,
     val aiProvider: String = "claude",
     val aiKeys: Map<String, String> = emptyMap(),

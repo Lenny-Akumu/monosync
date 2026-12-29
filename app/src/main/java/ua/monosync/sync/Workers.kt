@@ -148,6 +148,14 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     if (!acc.isJar || e.code == 429 || e.code == 401) throw e
                 }
             }
+            if (!s.limitsChecked && only == null) {
+                // Not finished today means tried again with the next sync.
+                try {
+                    repo.db.accounts().all().filter { it.fromApi && !it.hidden && !it.id.startsWith("eb:") }.take(7).forEach { repo.checkLimits(it) }
+                    repo.settings.setLimitsChecked()
+                } catch (_: ApiException) {
+                }
+            }
             repo.settings.setMonoStatus(null)
             afterNewCharges(applicationContext)
             BalanceWidget.refresh(applicationContext)

@@ -945,14 +945,11 @@ class Repository(
         return track.levels
     }
 
-    /** Pulls one account's statement and lines it up with what notifications already recorded. */
-    suspend fun syncStatement(account: AccountEntity, sinceMillis: Long, onWindow: suspend (done: Int, total: Int) -> Unit = { _, _ -> }): Int {
-        val now = System.currentTimeMillis()
+    /** Network and rate-limit waits stay outside the main lock so pushes are not held up. */
+    private suspend fun statement(account: AccountEntity, from: Long, now: Long, onWindow: suspend (done: Int, total: Int) -> Unit): List<MonoStatementItem> {
         val window = 31L * 24 * 3600 * 1000 - 3600_000
-        val from = maxOf(sinceMillis, now - MAX_HISTORY_DAYS * 24 * 3600_000L)
         val total = ((now - from + window - 1) / window).toInt().coerceAtLeast(1)
-        // Network and rate-limit waits stay outside the main lock so pushes are not held up.
-        val items = fetchLock.withLock {
+        return fetchLock.withLock {
             val list = mutableListOf<MonoStatementItem>()
             var end = now
             var done = 0
@@ -974,6 +971,21 @@ class Repository(
             }
             list
         }
+    }
+
+    /** Older cuts of the credit limit, from the last month of the statement; operations stay as they are. */
+    suspend fun checkLimits(account: AccountEntity) {
+        if (account.isJar || !Limits.fits(account.currency, account.type)) return
+        val now = System.currentTimeMillis()
+        val items = statement(account, now - 30 * 24 * 3600_000L, now) { _, _ -> }
+        lock.withLock { db.accounts().byId(account.id)?.let { limitsOf(it, items.distinctBy { i -> i.id }.asReversed().sortedBy { i -> i.time }) } }
+    }
+
+    /** Pulls one account's statement and lines it up with what notifications already recorded. */
+    suspend fun syncStatement(account: AccountEntity, sinceMillis: Long, onWindow: suspend (done: Int, total: Int) -> Unit = { _, _ -> }): Int {
+        val now = System.currentTimeMillis()
+        val from = maxOf(sinceMillis, now - MAX_HISTORY_DAYS * 24 * 3600_000L)
+        val items = statement(account, from, now, onWindow)
         return lock.withLock {
             val fresh = db.accounts().byId(account.id) ?: return@withLock 0
             val s = settings.current()
