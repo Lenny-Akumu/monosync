@@ -95,7 +95,18 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     var month by mutableStateOf(java.time.YearMonth.now())
-    var statsCurrency by mutableStateOf(Currency.UAH)
+    /** The currency of the main card: every page starts with it until another one is picked. */
+    val mainCur: Currency get() = homeCards.firstOrNull()?.let(::cur) ?: Currency.UAH
+    private var statsPick by mutableStateOf<Pair<Currency, Currency>?>(null)
+    var statsCurrency: Currency
+        get() = statsPick?.takeIf { it.first == mainCur }?.second ?: mainCur
+        set(v) { statsPick = mainCur to v }
+    private var homePick by mutableStateOf<Pair<String?, Currency>?>(null)
+    private val homeBase get() = account(accountFilter)?.takeIf { !it.isJar } ?: homeCards.firstOrNull()
+    /** The same for the main page, but a card chosen there goes first. */
+    var homeCur: Currency
+        get() = homeBase.let { b -> homePick?.takeIf { p -> p.first == b?.id && homeCards.any { cur(it) == p.second } }?.second ?: b?.let(::cur) ?: Currency.UAH }
+        set(v) { homePick = homeBase?.id to v }
 
     val spot get() = Spot(screen, analyticsTab, ops, accountFilter, selectedTx, back, budgetSetup)
     private val past = ArrayDeque<Spot>()
@@ -283,7 +294,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         updateDb { it.copy(loans = it.loans + (l.id to l)) }
         loanSub?.takeIf { it.first == l.id }?.let { saveSub(it.second, hidden = true); loanSub = null }
     }
-    fun newLoan(title: String = "", payment: Long = 0, currency: Int = 980, first: Long = java.time.LocalDate.now().plusMonths(1).toEpochDay(), parts: Boolean = true) {
+    fun newLoan(title: String = "", payment: Long = 0, currency: Int = mainCur.iso, first: Long = java.time.LocalDate.now().plusMonths(1).toEpochDay(), parts: Boolean = true) {
         val key = ua.monosync.core.SubscriptionDetector.key(title)
         editingLoan = ua.monosync.core.Loan("loan:" + java.util.UUID.randomUUID(), title.take(40), currency, 0, payment, 0, first, parts, match = setOf(key).filterTo(HashSet()) { it.isNotEmpty() })
     }
@@ -740,6 +751,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         file("Картинку збережено") { f.writeBytes(pngOf(img)) }
     }
 
+    /** A computer has no share menu, so the picture goes to the clipboard. */
+    fun copyPicture(img: androidx.compose.ui.graphics.ImageBitmap) = file("Картинку скопійовано, встав її в чат або допис") { copyImage(pngOf(img)) }
+
     fun saveCopy() { val f = saveFile("Зберегти копію", Backup.name()) ?: return; file("Копію збережено") { writeCopy(f) } }
 
     /** Written beside first, so a broken write never spoils an older copy. */
@@ -1163,7 +1177,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 "jars" -> open(Screen.JARS)
                 "loans" -> open(Screen.LOANS)
                 "subscriptions" -> open(Screen.SUBS)
-                "budgets" -> { open(Screen.ANALYTICS); budgetSetup = a.currency ?: Currency.UAH }
+                "budgets" -> { open(Screen.ANALYTICS); budgetSetup = a.currency ?: mainCur }
                 "banks" -> open(Screen.BANKS)
                 "week" -> week = ua.monosync.core.Week.start(LocalDate.now())
                 "year" -> wrapped = LocalDate.now().let { if (it.monthValue == 1) it.year - 1 else it.year }
@@ -1185,7 +1199,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         return db.txs.filter { t ->
             (account == null || t.accountId == account || t.transferId == account) &&
                 when (filter) { "out" -> t.isOut; "in" -> t.isIn; "transfer" -> t.isTransfer; else -> true } &&
-                (find.isEmpty || find.matches(t.amount, sequence { yield(t.description); yield(category(t)); yieldAll(t.tags); yield(t.note); yield(t.comment); yieldAll(this@AppState.parts(t).keys); bill(t)?.items?.forEach { yield(it.name) } }))
+                (find.isEmpty || find.matches(t.amount, sequence { yield(t.description); yield(category(t)); yieldAll(t.tags); yield(t.note); yield(t.comment); yieldAll(this@AppState.parts(t).keys); bill(t)?.items?.forEach { yield(it.name) } }) { day(t) })
         }
     }
 

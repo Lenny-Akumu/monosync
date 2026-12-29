@@ -49,6 +49,7 @@ internal class WidgetPlans(
     private val cards: List<AccountEntity>,
     private val jars: List<AccountEntity>,
     private val picked: AccountEntity?,
+    private val base: Currency,
     private val categories: List<CategoryEntity>,
     private val month: List<TransactionEntity>,
     private val scopeName: String,
@@ -57,7 +58,7 @@ internal class WidgetPlans(
     private val uk = Locale.forLanguageTag("uk-UA")
     private val dayFmt = DateTimeFormatter.ofPattern("d MMM", L10n.locale)
     /** The chosen card's currency when it has limits, then the main one, then any other. */
-    private val budgetCur = (listOfNotNull(picked?.cur, s.budgetCur) + Currency.entries).firstOrNull { categories.limitSum(it, s.budgetCur) > 0 } ?: s.budgetCur
+    private val budgetCur = (listOf(base, s.budgetCur) + Currency.entries).firstOrNull { categories.limitSum(it, s.budgetCur) > 0 } ?: s.budgetCur
     private val limits = categories.associate { it.id to it.limit(budgetCur, s.budgetCur) }.filterValues { it > 0 }
 
     private val names = categories.associate { it.id to it.name }
@@ -66,10 +67,10 @@ internal class WidgetPlans(
     private fun start(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
     private fun onCards(t: TransactionEntity) = cards.any { it.id == t.accountId }
 
-    /** Spending in the currency that most operations have. */
+    /** Spending in the main currency, or in the one that most operations have. */
     private fun mine(tx: List<TransactionEntity>): Pair<List<TransactionEntity>, Currency> {
         val ex = tx.filter { it.kind == Kind.EXPENSE && scope(it) }
-        val cur = ex.groupingBy { it.cur }.eachCount().maxByOrNull { it.value }?.key ?: picked?.cur ?: Currency.UAH
+        val cur = base.takeIf { b -> ex.any { it.cur == b } } ?: ex.groupingBy { it.cur }.eachCount().maxByOrNull { it.value }?.key ?: base
         return ex.filter { it.cur == cur } to cur
     }
 
@@ -111,7 +112,7 @@ internal class WidgetPlans(
 
     private suspend fun free(): WidgetData {
         val f = ua.monosync.ai.RoomFinance(repo)
-        val cur = picked?.cur ?: Currency.UAH
+        val cur = base
         val v = ua.monosync.core.Forecast.free(f.accounts(), f.transactions(start(today.minusDays(400)), Long.MAX_VALUE), f.subscriptions(), f.loans(), cur, today, salary = f.salary(), pays = f.salaries(emptyList()))
             ?: return WidgetData("Можна витратити", "—", empty = "Ще замало даних")
         fun sum(x: Long) = Money.formatShort(x, cur)
@@ -127,20 +128,20 @@ internal class WidgetPlans(
     private suspend fun payday(own: Long?): WidgetData {
         val label = "До зарплати"
         val incomes = repo.db.transactions().range(start(today.minusDays(100)), Long.MAX_VALUE)
-            .filter { it.kind == Kind.INCOME && it.cur == Currency.UAH && onCards(it) }
+            .filter { it.kind == Kind.INCOME && it.cur == base && onCards(it) }
         val f = ua.monosync.ai.RoomFinance(repo)
-        val plan = f.salary()?.takeIf { own == null && it.currency == Currency.UAH }?.let { s -> f.salaries(emptyList()).let { ids -> s.next(incomes.filter { "${it.id}" in ids }.map(::day), today) } }
+        val plan = f.salary()?.takeIf { own == null && it.currency == base }?.let { s -> f.salaries(emptyList()).let { ids -> s.next(f.transactions(start(today.minusDays(100)), Long.MAX_VALUE).filter { it.id in ids }, today) } }
         val at = if (plan != null) null else own?.toInt()?.takeIf { it in 1..31 } ?: Planner.payday(incomes.map { day(it) to it.amount })
             ?: return WidgetData(label, "—", empty = "Вкажи день зарплати в налаштуваннях віджета")
         val next = plan?.day ?: Planner.nextPayday(at!!, today)
         val days = ChronoUnit.DAYS.between(today, next)
-        val money = cards.filter { it.cur == Currency.UAH && (picked == null || it.id == picked.id) }.sumOf { it.balance ?: 0 }.coerceAtLeast(0)
+        val money = cards.filter { it.cur == base && (picked == null || it.id == picked.id) }.sumOf { it.balance ?: 0 }.coerceAtLeast(0)
         return WidgetData(
             label = label,
             headline = Plural.uk(days, "день", "дні", "днів"),
-            caption = "по ${Money.formatShort(money / days)} на день",
+            caption = "по ${Money.formatShort(money / days, base)} на день",
             progress = if (at != null) Planner.paydayProgress(at, today) else 1f - (days / 30f).coerceIn(0f, 1f),
-            rows = listOf(WidgetRow("Зарплата", dayFmt.format(next)), WidgetRow("Власні кошти", Money.formatShort(money))),
+            rows = listOf(WidgetRow("Зарплата", dayFmt.format(next)), WidgetRow("Власні кошти", Money.formatShort(money, base))),
         )
     }
 

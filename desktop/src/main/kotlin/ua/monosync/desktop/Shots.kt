@@ -266,6 +266,15 @@ object Shots {
         state.setStyle(Style.PREMIUM)
         for (look in listOf(ua.monosync.common.Cash.CARD, ua.monosync.common.Cash.TILES)) { state.updatePrefs { it.copy(cash = look) }; state.accountFilter = card.id; shot(state, File(out, "home-cur-$look.png")) }
         state.accountFilter = null
+        val order = state.cards.map { it.id }
+        state.reorder(listOf(card.id) + (order - card.id))
+        check(state.mainCur.iso == card.currency && state.homeCur == state.mainCur && state.statsCurrency == state.mainCur) { "main currency" }
+        for (style in listOf(Style.CLASSIC, Style.PANES, Style.PREMIUM)) { state.setStyle(style); state.open(Screen.HOME); shot(state, File(out, "main-cur-${style.id}.png")) }
+        for (s in listOf(Screen.OPS, Screen.ANALYTICS, Screen.SUBS)) { state.open(s); shot(state, File(out, "main-cur-${s.name.lowercase()}.png")) }
+        for ((i, q) in listOf("листопад", "15.12.2026 і 20.12.2026").withIndex()) { state.drill(OpsFilter(query = q)); check(state.shown().isNotEmpty()) { q }; shot(state, File(out, "find-day$i.png")) }
+        state.statsCurrency = Currency.UAH; state.homeCur = Currency.UAH
+        check(state.statsCurrency == Currency.UAH && state.homeCur == Currency.UAH) { "switch" }
+        state.reorder(order)
         state.editingIcon = "Продукти"; shot(state, File(out, "icons.png")); state.editingIcon = null
         state.setStyle(Style.CLASSIC)
     }
@@ -300,6 +309,10 @@ object Shots {
             state.salaryOpen = false; shot(state, File(out, "salary-look.png")); state.salaryOpen = true; shot(state, File(out, "salary-look.png")); state.salaryOpen = false
             state.open(Screen.OPS); state.openTx(state.db.txs.first { it.id in state.pays }); shot(state, File(out, "salary-op.png")); state.open(Screen.HOME); shot(state, File(out, "salary-home.png"))
         }
+        val pay = ua.monosync.core.PayPart(2_500_000, 3_000_000, setOf(28, 29, 30))
+        state.setSalary(ua.monosync.core.Salary(980, pay, ua.monosync.core.PayPart(1_000_000, 1_200_000, setOf(4, 5)))); state.salaryOpen = true; shot(state, File(out, "salary-advance.png")); state.salaryOpen = false; shot(state, File(out, "salary-advance-home.png"))
+        state.setSalary(ua.monosync.core.Salary(980, pay.copy(days = emptySet()), rate = ua.monosync.core.Rate(15_000, true, 6.0, 10.0, paid = ua.monosync.core.PaidBy.SHIFT))); state.salaryOpen = true; shot(state, File(out, "salary-rate.png")); state.salaryOpen = false; shot(state, File(out, "salary-rate-home.png"))
+        state.setSalary(null)
         for (dark in listOf(true, false)) androidx.compose.ui.ImageComposeScene(780, 300, androidx.compose.ui.unit.Density(2f)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalPal provides palFor(Style.CLASSIC, dark, null)) {
                 androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.background(LocalPal.current.bg).fillMaxSize().padding(16.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
@@ -309,6 +322,10 @@ object Shots {
             }
         }.use { s -> s.render(0); File(out, "year-row-$dark.png").writeBytes(s.render(2_000_000_000).encodeToData()!!.bytes) }
         for (i in 1..12) { state.wrappedAt = i - 1; state.wrapped = today.year; if (i == 1) state.wrappedAt = -1; shot(state, File(out, "wrap-$i.png"), 620, 900) }
+        val cards = state.cards.map { it.id }
+        state.reorder(cards.sortedBy { state.account(it)?.currency != 978 })
+        for (i in listOf(-1, 1, 2, 99)) { state.wrapped = null; shot(state, File(out, "wrap-eur$i.png"), 620, 900); state.wrappedAt = i; state.wrapped = today.year; shot(state, File(out, "wrap-eur$i.png"), 620, 900) }
+        state.wrapped = null; state.reorder(cards); state.wrapped = today.year
         state.wrappedAt = 99; shot(state, File(out, "wrap-wide.png")); state.wrapped = null; state.wrappedAt = 0
         File(out, "r.xlsx").writeBytes(state.report(today.minusMonths(2), today).bytes(false))
         val copy = File(out, "c.monosync"); state.writeCopy(copy)

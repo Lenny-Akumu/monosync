@@ -17,7 +17,7 @@ class YearSum(val currency: Currency, val spent: Long, val got: Long, val count:
 class YearPlace(val name: String, val visits: Int, val sum: Long)
 class YearJar(val name: String, val saved: Long, val currency: Currency)
 
-/** The user's year in the currency they spend in most often; other currencies are only in [sums]. */
+/** The user's year in one [currency]; the others are only in [sums]. */
 class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
     var months: List<Long> = emptyList(); internal set
     var dearest: Month? = null; internal set
@@ -97,14 +97,33 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
             else -> null
         }
 
-        fun of(year: Int, all: List<AiTx>, accounts: List<AiAccount>, subs: List<AiSub>, loans: List<LoanState>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), kinds: Map<String, String> = emptyMap()): Yearly? {
+        private const val FEW = 3
+
+        /** A year for every currency with purchases: [main] goes first, then the busiest. */
+        fun all(year: Int, all: List<AiTx>, accounts: List<AiAccount>, subs: List<AiSub>, loans: List<LoanState>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), kinds: Map<String, String> = emptyMap(), main: Currency? = null): List<Yearly> {
+            val first = of(year, all, accounts, subs, loans, today, zone, kinds) ?: return emptyList()
+            val spent = all.filter { it.isOut && !it.transfer && it.day(zone).year == year }.groupingBy { it.currency }.eachCount()
+            val list = first.sums.map { it.currency }.filter { it != first.currency && (spent[it] ?: 0) >= FEW }.mapNotNull { of(year, all, accounts, subs, loans, today, zone, kinds, it) }
+            val years = (listOf(first) + list).sortedBy { it.currency != main }
+            if (years.size > 1) {
+                val used = years.map { it.currency }
+                years.forEachIndexed { i, y ->
+                    y.jars = y.jars.filter { it.currency == y.currency || i == 0 && it.currency !in used }
+                    y.saved = y.saved.filter { (c, _) -> c == y.currency || i == 0 && c !in used }
+                }
+            }
+            return years
+        }
+
+        fun of(year: Int, all: List<AiTx>, accounts: List<AiAccount>, subs: List<AiSub>, loans: List<LoanState>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(), kinds: Map<String, String> = emptyMap(), currency: Currency? = null): Yearly? {
             val txs = all.filter { it.day(zone).year == year }
             val box = Boxes(all, accounts)
             val real = txs.filter { !it.transfer && !box.own(it) }
             if (real.count { it.isOut } < 10) return null
             val sums = real.groupBy { it.currency }.map { (c, l) -> YearSum(c, l.filter { it.isOut }.sumOf { -it.amount }, l.filter { it.isIn }.sumOf { it.amount }, l.size) }
                 .sortedWith(compareBy({ -it.count }, { it.currency.ordinal }))
-            val cur = real.filter { it.isOut }.groupBy { it.currency }.maxBy { it.value.size }.key
+            if (currency != null && real.none { it.isOut && it.currency == currency }) return null
+            val cur = currency ?: real.filter { it.isOut }.groupBy { it.currency }.maxBy { it.value.size }.key
             val out = real.filter { it.isOut && it.currency == cur }
             val y = Yearly(year, cur, sums.sortedBy { it.currency != cur })
             val end = minOf(today, LocalDate.of(year, 12, 31))

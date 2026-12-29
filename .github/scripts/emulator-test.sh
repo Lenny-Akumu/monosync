@@ -180,6 +180,10 @@ adb shell am start -W -n $ACT --es open accounts; sleep 4; shot cards
 at "^Долар США$|^Долар$" || { echo "CARDS PAGE MISSING"; exit 1; }
 adb shell am start -W -n $ACT --es open salary; sleep 4; shot salary
 at "^Орієнтовні числа місяця$" || { echo "SALARY PAGE MISSING"; exit 1; }
+adb shell input tap $(at "^Є аванс$"); sleep 2; shot salary-advance
+at "^Сума авансу" || { echo "ADVANCE MISSING"; exit 1; }
+adb shell input tap $(at "^За ставкою$"); sleep 2; shot salary-rate
+at "^Робочі дні$" || { echo "RATE MISSING"; exit 1; }
 adb shell input keyevent BACK; sleep 1
 adb shell am start -W -n $ACT --es open jars; sleep 4; shot jars
 at "^Відкладено$" || { echo "JARS PAGE MISSING"; exit 1; }
@@ -277,6 +281,9 @@ adb shell am start -W -n $ACT --es open subscriptions; sleep 4; shot subs-loans
 adb shell am start -W -n $ACT --es open transactions; sleep 4
 adb shell input tap $(at "^Пошук за назвою"); sleep 2; adb shell input text "2499"; sleep 2; adb shell input keyevent 4; sleep 1; shot search
 at "^Знайдено: 2" || { echo "SEARCH FAILED"; exit 1; }
+adb shell input tap $(at "^Очистити$"); sleep 1; adb shell input tap $(at "^Пошук за назвою"); sleep 1
+adb shell input text "$(adb shell date +%d.%m.%Y)"; sleep 2; adb shell input keyevent 4; sleep 1; shot search-day
+at "^Знайдено: " || { echo "DATE SEARCH FAILED"; exit 1; }
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 8
 adb shell input tap $(at "^Аналітика$"); sleep 4; shot year-banner
 case $(date +%m%d) in 121[5-9]|12[23]?|010?|011[0-5]) at "^Дивитись$" || { echo "YEAR BANNER MISSING"; exit 1; };; esac

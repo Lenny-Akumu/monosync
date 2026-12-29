@@ -51,7 +51,7 @@ class WeekWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             // A phone that was off for days gets no old news.
             if (!s.weekNews || LocalDate.now() > from.plusDays(7)) return@withContext Result.success()
             val since = from.minusWeeks(5).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val w = Week.of(from, RoomFinance(repo).transactions(since, Long.MAX_VALUE)).firstOrNull() ?: return@withContext Result.success()
+            val w = Week.of(from, RoomFinance(repo).transactions(since, Long.MAX_VALUE), main = RoomFinance(repo).accounts().firstOrNull { it.main }?.currency).firstOrNull() ?: return@withContext Result.success()
             val config = s.aiConfig(repo.secrets.aiKeys.value)
             val ai = if (config.ready && s.aiProvider != DeviceAi.ID) try {
                 s.weekNotes["$from ${L10n.lang}"] ?: withTimeoutOrNull(90_000) { askWeek(repo, from) }

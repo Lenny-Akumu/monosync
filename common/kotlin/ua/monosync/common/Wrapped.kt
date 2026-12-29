@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
@@ -172,7 +173,7 @@ private val cover: Body = { y ->
     Spacer(Modifier.height(90.dp))
     rise(150) { text("Твій рік у грошах", 40, weight = FontWeight.Bold) }
     rise(400) { huge("${y.year}", 150) }
-    rise(800) { text("${Plural.ops(y.sums.sumOf { it.count })}, і в кожної своя історія", 18, paint.ink.copy(alpha = 0.8f)) }
+    rise(800) { text("${Plural.ops(y.main.count)}, і в кожної своя історія", 18, paint.ink.copy(alpha = 0.8f)) }
 }
 
 private val totals: Body = { y ->
@@ -181,10 +182,10 @@ private val totals: Body = { y ->
     rise(80) { text("Витрачено") }
     counted(y.main.spent) { sum(it, y.currency) }
     Spacer(Modifier.height(18.dp))
-    rise(500) { row("Надійшло", "+" + sum(y.main.got, y.currency)) }
-    rise(600) { (y.main.got - y.main.spent).let { d -> row(if (d >= 0) "Лишилось" else "Витрачено понад дохід", sum(kotlin.math.abs(d), y.currency), first = true) } }
+    if (y.main.got > 0) rise(500) { row("Надійшло", "+" + sum(y.main.got, y.currency)) }
+    if (y.main.got > 0) rise(600) { (y.main.got - y.main.spent).let { d -> row(if (d >= 0) "Лишилось" else "Витрачено понад дохід", sum(kotlin.math.abs(d), y.currency), first = true) } }
     rise(700) { row("Операцій", "${y.main.count}") }
-    rise(760) { row("В середньому за день", sum(y.main.spent / 365, y.currency)) }
+    if (y.main.spent >= 365_00) rise(760) { row("В середньому за день", sum(y.main.spent / 365, y.currency)) }
     y.sums.drop(1).take(3).forEachIndexed { i, s -> rise(850 + i * 90) { row(s.currency.title, "−" + sum(s.spent, s.currency), if (s.got > 0) "+" + sum(s.got, s.currency) else null) } }
 }
 
@@ -425,7 +426,9 @@ private fun Canvas1080(layer: GraphicsLayer, w: Dp, body: @Composable () -> Unit
 
 /** The year as a story: a tap moves on, a tap on the left goes back, a held finger stops the time. */
 @Composable
-fun WrappedShow(y: Yearly, look: BoardLook, shareText: String, start: Int = 0, live: Boolean = true, sound: Boolean = false, onSound: () -> Unit = {}, onShare: (ImageBitmap) -> Unit, onClose: () -> Unit) {
+fun WrappedShow(years: List<Yearly>, look: BoardLook, start: Int = 0, live: Boolean = true, sound: Boolean = false, onSound: () -> Unit = {}, onSave: (ImageBitmap, String) -> Unit, onShare: (ImageBitmap, String) -> Unit, onClose: () -> Unit) {
+    var pick by remember { mutableIntStateOf(0) }
+    val y = years.getOrElse(pick) { years[0] }
     val pages = remember(y) { story(y) }
     val last = pages.size
     var at by remember { mutableIntStateOf(start.coerceIn(0, last)) }
@@ -435,8 +438,8 @@ fun WrappedShow(y: Yearly, look: BoardLook, shareText: String, start: Int = 0, l
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    LaunchedEffect(at) { time.snapTo(0f) }
-    LaunchedEffect(at, held) {
+    LaunchedEffect(at, pick) { time.snapTo(0f) }
+    LaunchedEffect(at, pick, held) {
         if (!live || held || at >= last) return@LaunchedEffect
         // A page stays for its time even when animations are off on the phone.
         withContext(RealTime) { time.animateTo(1f, tween(((1f - time.value) * 8000).toInt(), easing = LinearEasing)) }
@@ -459,7 +462,18 @@ fun WrappedShow(y: Yearly, look: BoardLook, shareText: String, start: Int = 0, l
         // Everything is laid out for a 390 by 760 screen and scaled to the real one.
         val k = minOf(w / 390.dp, maxHeight / 760.dp).coerceIn(0.5f, 1.7f)
         Box(Modifier.width(w).fillMaxHeight().then(if (tall) Modifier else Modifier.padding(vertical = 18.dp).clip(RoundedCornerShape(34.dp)))) {
-            AnimatedContent(at, transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(420, easing = ease), 1.06f)) togetherWith fadeOut(tween(200)) }, label = "page") { n ->
+            AnimatedContent(at to pick, transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(420, easing = ease), 1.06f)) togetherWith fadeOut(tween(200)) }, label = "page") { (n, i) ->
+                val y = years.getOrElse(i) { years[0] }
+                val pages = remember(y) { story(y) }
+                val last = pages.size
+                @Composable fun Page.choice() {
+                    if (years.size > 1) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        text(if (n < last) "Обери валюту" else "Глянути іншу валюту", 15, paint.ink.copy(alpha = 0.8f))
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                            years.forEachIndexed { k, o -> if (n < last || k != i) pill(if (years.size < 4) "${o.currency.symbol} ${look.tr(o.currency.title)}" else o.currency.symbol, k == i, Modifier.weight(1f)) { pick = k; at = 1 } }
+                        }
+                    }
+                }
                 val paint = paints[pages.getOrNull(n)?.first ?: 7]
                 Box(
                     Modifier.fillMaxSize().background(paint.back).drawBehind { shapes(pages.getOrNull(n)?.first ?: 4, drift.value, paint.art) }
@@ -467,16 +481,23 @@ fun WrappedShow(y: Yearly, look: BoardLook, shareText: String, start: Int = 0, l
                 ) {
                     CompositionLocalProvider(LocalDensity provides Density(outer.density * k, 1f)) {
                         if (n < last) Box(Modifier.fillMaxSize().safeContentPadding().padding(start = 26.dp, end = 26.dp, top = 52.dp, bottom = 18.dp), androidx.compose.ui.BiasAlignment(-1f, -0.4f)) { Column(Modifier.fillMaxWidth()) { pages[n].second(Page(look, paint, hide, live), y) } }
-                        else Column(Modifier.fillMaxSize().safeContentPadding().padding(start = 22.dp, end = 22.dp, top = 48.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+                        if (n == 0) Box(Modifier.fillMaxSize().safeContentPadding().padding(horizontal = 26.dp, vertical = 30.dp), Alignment.BottomStart) { Page(look, paint, hide, live).choice() }
+                        if (n >= last) Column(Modifier.fillMaxSize().safeContentPadding().padding(start = 22.dp, end = 22.dp, top = 48.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
                             val layer = rememberGraphicsLayer()
                             val p = Page(look, paint, hide, live)
                             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                                 val pw = minOf(maxWidth, maxHeight * 0.5625f)
                                 Box(Modifier.clip(RoundedCornerShape(24.dp)).background(paint.art)) { Canvas1080(layer, pw) { Poster(y, look, hide) } }
                             }
+                            p.choice()
                             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                                 p.pill(if (hide) "Показати суми" else "Сховати суми", false, Modifier.weight(1f)) { hide = !hide }
-                                p.pill(shareText, true, Modifier.weight(1f)) { scope.launch { onShare(layer.toImageBitmap()) } }
+                                fun give(to: (ImageBitmap, String) -> Unit) { scope.launch { to(layer.toImageBitmap(), "monosync ${y.year}" + if (years.size > 1) " ${y.currency.code}" else "") } }
+                                val load = look.tr("Завантажити картинку")
+                                Box(Modifier.size(50.dp).clip(CircleShape).background(paint.ink.copy(alpha = 0.16f)).clickable(role = Role.Button, onClickLabel = load) { give(onSave) }, Alignment.Center) {
+                                    Mark(Icons.Rounded.ArrowDownward, paint.ink, 24.dp, Modifier.semantics { contentDescription = load })
+                                }
+                                p.pill("Поділитись", true, Modifier.weight(1f)) { give(onShare) }
                             }
                         }
                     }

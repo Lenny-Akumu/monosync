@@ -107,7 +107,7 @@ fun TransactionsScreen(
                     yield(tx.description); yield(tx.comment); yield(accById[tx.accountId]?.name)
                     yieldAll((tx.parts.keys + tx.tagIds).map { id -> catById[id]?.name })
                     tx.bill?.items?.forEach { yield(it.name) }
-                }))
+                }) { dayOf(tx.time) })
         }
     }
 
@@ -122,7 +122,7 @@ fun TransactionsScreen(
         TextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Пошук за назвою, сумою, коментарем", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            placeholder = { Text("Пошук за назвою, сумою, датою", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = {
                 if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Очистити") }

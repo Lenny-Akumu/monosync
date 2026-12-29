@@ -208,4 +208,20 @@ class InsightTest {
         assertEquals(plain.main.spent, y.main.spent)
         assertTrue(y.doubts.none { it.key in k })
     }
+
+    @Test fun wrapsEveryCurrency() {
+        val eur = Currency.EUR
+        val all = year() + (1..4).map { tx(LocalDate.of(2026, it, 9), -20L * it, "Lidl", "Продукти", c = eur) } + tx(d("2026-05-05"), -10, "Orlen", "Пальне", c = Currency.PLN)
+        val cards = listOf(card(100), card(6000, type = "jar", id = "jar"), card(70, eur, id = "eur"))
+        fun of(main: Currency?) = Yearly.all(2026, all, cards, emptyList(), emptyList(), d("2026-12-29"), zone, main = main)
+        assertEquals(listOf(uah, eur), of(uah).map { it.currency })
+        assertEquals(listOf(uah, eur), of(null).map { it.currency })
+        val e = of(eur).first()
+        assertEquals(eur, e.currency)
+        assertEquals(230_00L, e.main.spent)
+        assertEquals("Продукти" to 200_00L, e.cats.first())
+        assertTrue(e.jars.isEmpty() && of(eur)[1].jars.isNotEmpty())
+        assertEquals("Lidl", e.places.single().name)
+        assertEquals(1, Yearly.all(2026, year(), cards, emptyList(), emptyList(), d("2026-12-29"), zone, main = eur).size)
+    }
 }

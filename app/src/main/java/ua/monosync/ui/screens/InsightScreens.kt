@@ -140,7 +140,7 @@ fun WeekScreen(data: Insights?, notes: Map<String, String>, busy: Boolean, aiRea
         }
         if (data == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         else {
-            val weeks = remember(data, day) { Week.of(from, data.txs) }
+            val weeks = remember(data, day) { Week.of(from, data.txs, main = data.accounts.firstOrNull { it.main }?.currency) }
             WeekBoard(weeks, isWide(), look, WeekAi(
                 notes["$from ${L10n.lang}"], busy, if (aiReady && weeks.isNotEmpty()) ({ onAsk(from) }) else null,
                 { if (aiReady) onChat(tr("Розбери мій тиждень ${weekTitle(from, look)}: що виросло і де зекономити?")) else onSetup() },
@@ -155,16 +155,17 @@ fun YearScreen(data: Insights?, kinds: Map<String, String>, judge: suspend (List
     val scope = rememberCoroutineScope()
     val today = LocalDate.now()
     val zone = ZoneId.systemDefault()
-    val counted by produceState<Pair<Boolean, Yearly?>>(false to null, data, kinds) {
+    val counted by produceState<Pair<Boolean, List<Yearly>>>(false to emptyList(), data, kinds) {
         val d = data ?: return@produceState
         value = withContext(Dispatchers.Default) {
             val year = Yearly.season(today)?.takeIf { it in d.years } ?: today.year.takeIf { it in d.years } ?: d.years.maxOrNull()
-            true to year?.let { Yearly.of(it, d.txs, d.accounts, d.subs, d.loans, today, zone, kinds) }
+            true to year?.let { Yearly.all(it, d.txs, d.accounts, d.subs, d.loans, today, zone, kinds, d.accounts.firstOrNull { a -> a.main }?.currency) }.orEmpty()
         }
     }
-    val y = counted.second
+    val years = counted.second
+    val y = years.firstOrNull()
     var checked by remember { mutableStateOf(false) }
-    LaunchedEffect(y != null) { if (y != null) { kotlinx.coroutines.withTimeoutOrNull(WRAPPED_WAIT) { judge(y.doubts) }; checked = true } }
+    LaunchedEffect(y != null) { if (y != null) { kotlinx.coroutines.withTimeoutOrNull(WRAPPED_WAIT) { judge(years.flatMap { it.doubts }.distinctBy { it.key }) }; checked = true } }
     if (y == null) SubScreen("Рік у грошах", onBack) {
         if (counted.first) Text("Операцій за рік ще немає", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth())
     } else if (!checked) WrappedWait(boardLook()) { checked = true }
@@ -172,17 +173,22 @@ fun YearScreen(data: Insights?, kinds: Map<String, String>, judge: suspend (List
         // Someone else's music is not interrupted until the user asks for ours.
         var quiet by remember { mutableStateOf(context.getSystemService(android.media.AudioManager::class.java).isMusicActive) }
         val sound = music && !quiet
+        val save = ua.monosync.ui.components.rememberPictureSaver()
         ua.monosync.ui.components.WrappedMusic(sound) { quiet = true }
-        WrappedShow(y, boardLook(), "Поділитись", sound = sound, onSound = { quiet = false; onMusic(!sound) }, onShare = { img -> scope.launch { share(context, img, "monosync ${y.year}.png") } }, onClose = onBack)
+        WrappedShow(years, boardLook(), sound = sound, onSound = { quiet = false; onMusic(!sound) }, onSave = { img, name -> save("$name.png") { withContext(Dispatchers.Default) { png(img) } } }, onShare = { img, name -> scope.launch { share(context, img, "$name.png") } }, onClose = onBack)
     }
+}
+
+private fun png(img: ImageBitmap): ByteArray {
+    val soft = img.asAndroidBitmap().let { b -> if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b }
+    return java.io.ByteArrayOutputStream().also { soft.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 }
 
 private suspend fun share(context: Context, img: ImageBitmap, name: String) {
     val uri = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "share").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val f = File(dir, name)
-        val soft = img.asAndroidBitmap().let { b -> if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b }
-        f.outputStream().use { soft.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        f.writeBytes(png(img))
         FileProvider.getUriForFile(context, context.packageName + ".files", f)
     }
     val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

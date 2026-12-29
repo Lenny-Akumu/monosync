@@ -45,7 +45,7 @@ import java.time.temporal.ChronoUnit
 private val SubRow.cur get() = Currency.byIso(shown.currencyIso) ?: Currency.UAH
 internal val SubRow.due: LocalDate get() = Instant.ofEpochMilli(shown.nextCharge).atZone(ZoneId.systemDefault()).toLocalDate()
 
-private fun totals(rows: List<SubRow>, v: (SubRow) -> Long) = rows.groupBy { it.cur }.map { (c, l) -> c to l.sumOf(v) }.sortedBy { it.first.ordinal }
+private fun totals(rows: List<SubRow>, main: Currency, v: (SubRow) -> Long) = rows.groupBy { it.cur }.map { (c, l) -> c to l.sumOf(v) }.sortedWith(compareBy({ it.first != main }, { it.first.ordinal }))
 
 @Composable
 fun SubsScreen(state: AppState) {
@@ -71,7 +71,7 @@ fun SubsScreen(state: AppState) {
             if (maxWidth >= 900.dp && maxHeight >= 520.dp) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 calendar(Modifier.weight(1f).fillMaxHeight(), true)
                 Column(Modifier.width((this@BoxWithConstraints.maxWidth * 0.27f).coerceIn(290.dp, 420.dp)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Cost(active)
+                    Cost(state, active)
                     Panel(Modifier.weight(1f).fillMaxWidth(), padding = 16.dp) {
                         T(title, weight = FontWeight.SemiBold, size = 18.sp, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 8.dp))
                         if (list.isEmpty()) None()
@@ -79,7 +79,7 @@ fun SubsScreen(state: AppState) {
                     }
                 }
             } else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Cost(active)
+                Cost(state, active)
                 calendar(Modifier.fillMaxWidth(), false)
                 Panel(Modifier.fillMaxWidth(), padding = 16.dp) {
                     T(title, weight = FontWeight.SemiBold, size = 18.sp, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 8.dp))
@@ -95,13 +95,13 @@ fun SubsScreen(state: AppState) {
 private fun None() = T("Підписок поки не знайдено. Вони з'являться, коли накопичаться регулярні списання, або додай сам", color = LocalPal.current.sub, maxLines = 5, modifier = Modifier.padding(8.dp))
 
 @Composable
-private fun Cost(rows: List<SubRow>) {
+private fun Cost(state: AppState, rows: List<SubRow>) {
     val p = LocalPal.current
-    val month = totals(rows) { it.shown.period.monthly(it.shown.amountMinor) }
-    val year = totals(rows) { it.shown.period.yearly(it.shown.amountMinor) }
+    val month = totals(rows, state.mainCur) { it.shown.period.monthly(it.shown.amountMinor) }
+    val year = totals(rows, state.mainCur) { it.shown.period.yearly(it.shown.amountMinor) }
     Panel(Modifier.fillMaxWidth(), padding = 22.dp) {
         T("На місяць", color = p.sub)
-        if (month.isEmpty()) T(Money.formatShort(0, Currency.UAH), size = 40.sp, weight = FontWeight.Black)
+        if (month.isEmpty()) T(Money.formatShort(0, state.mainCur), size = 40.sp, weight = FontWeight.Black)
         month.forEachIndexed { i, (c, v) -> T(Money.formatShort(v, c), size = if (i == 0) 40.sp else 24.sp, weight = if (i == 0) FontWeight.Black else FontWeight.Bold) }
         if (year.isNotEmpty()) T("за рік вийде ${sums(year)}", color = p.sub, size = 13.sp, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
     }
@@ -152,7 +152,7 @@ private fun RowScope.Day(icons: Map<String, String>, d: LocalDate, subs: List<Su
                 val mark = 30.dp
                 val fit = ((room - mark) / 20.dp).toInt().coerceIn(0, 2) + 1
                 Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) { subs.take(if (subs.size == 1) 1 else fit).forEach { SubMark(it.shown.name, mark, icons[it.found.key]) } }
-                val sum = totals(subs) { it.shown.amountMinor }
+                val sum = totals(subs, subs.first().cur) { it.shown.amountMinor }
                 if (sum.size == 1 && room > mark + 20.dp * (subs.size - 1) + 62.dp) T(Money.formatShort(sum[0].second, sum[0].first), size = 14.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
                 else if (subs.size > fit) T("+${subs.size - fit}", color = p.sub, size = 12.sp, modifier = Modifier.padding(start = 4.dp))
             }

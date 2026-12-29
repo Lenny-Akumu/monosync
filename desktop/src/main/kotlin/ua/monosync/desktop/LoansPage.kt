@@ -71,7 +71,7 @@ fun SalaryDialog(state: AppState) {
         Column(
             Modifier.padding(vertical = 16.dp).width(500.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(24.dp),
         ) {
-            ua.monosync.common.SalaryForm(state.salary, used, boardLook(), find = { s ->
+            ua.monosync.common.SalaryForm(state.salary, used, boardLook(), main = state.mainCur, find = { s ->
                 val all = state.incomes(); val ids = ua.monosync.core.Salary.find(all, s, ua.monosync.core.ai.SortBook(state.db.sorting)); all.filter { it.id in ids }.sortedByDescending { it.time }
             }, title = { T("Зарплата", size = 20.sp, weight = FontWeight.Bold) }, onClose = close) { state.setSalary(it); close() }
         }

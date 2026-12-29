@@ -181,7 +181,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     var findDays by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var loanFor by remember { mutableStateOf<ua.monosync.core.Loan?>(null) }
     var loanSub by remember { mutableStateOf<ua.monosync.data.db.SubscriptionEntity?>(null) }
-    fun newLoan(title: String = "", payment: Long = 0, currency: Int = 980, first: Long = java.time.LocalDate.now().plusMonths(1).toEpochDay(), parts: Boolean = true) {
+    fun newLoan(title: String = "", payment: Long = 0, currency: Int = ua.monosync.ui.screens.mainCur(accounts, settings.primaryAccountId).iso, first: Long = java.time.LocalDate.now().plusMonths(1).toEpochDay(), parts: Boolean = true) {
         val key = ua.monosync.core.SubscriptionDetector.key(title)
         loanFor = ua.monosync.core.Loan("loan:" + java.util.UUID.randomUUID(), title.take(40), currency, 0, payment, 0, first, parts, match = if (key.isEmpty()) emptySet() else setOf(key))
     }
@@ -405,7 +405,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onSeeAll = { go("transactions") },
                     subscriptions = subscriptions,
                     onReceipt = ::addReceipt,
-                    onBudgets = { go("budgets") },
+                    onBudgets = { go("budgets?cur=${it.iso}&fill=false") },
                     onSalary = { salaryOpen = true },
                     unread = unreadInbox,
                     onOpenInbox = { go("inbox") },
@@ -505,6 +505,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     accounts = accounts,
                     categories = categories,
                     budgetCurrency = settings.budgetCur,
+                    main = ua.monosync.ui.screens.mainCur(accounts, settings.primaryAccountId),
                     halfYear = halfYear,
                     onBudgets = { cur, fill -> go("budgets?cur=${cur.iso}&fill=$fill") },
                     showSync = settings.notionEnabled,
@@ -647,7 +648,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 val halfYear by vm.halfYear.collectAsStateWithLifecycle()
                 BudgetsScreen(
                     categories = categories, accounts = accounts, transactions = halfYear, main = settings.budgetCur,
-                    start = Currency.byIso(entry.arguments?.getInt("cur")) ?: settings.budgetCur, fill = entry.arguments?.getBoolean("fill") == true,
+                    start = Currency.byIso(entry.arguments?.getInt("cur")) ?: ua.monosync.ui.screens.mainCur(accounts, settings.primaryAccountId), fill = entry.arguments?.getBoolean("fill") == true,
                     onBack = { nav.popBackStack() }, onLimits = { c, l -> vm.setLimits(c, l) }, onLeave = { vm.sendLimits(it) },
                     onNewCategory = { go("categories") },
                 )
@@ -763,6 +764,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             composable("subscriptions") { InFinance(padding) {
                 SubscriptionsScreen(
                     settings = settings,
+                    main = ua.monosync.ui.screens.mainCur(accounts, settings.primaryAccountId),
                     subscriptions = subscriptions,
                     busy = busy,
                     onBack = { nav.popBackStack() },
@@ -897,7 +899,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
         )
     } }
     if (salaryOpen) insights?.let { d ->
-        ua.monosync.ui.screens.SalaryDialog(d.salary, accounts, d::salariesFor, { salaryOpen = false }) { vm.setSalary(it); salaryOpen = false }
+        ua.monosync.ui.screens.SalaryDialog(d.salary, accounts, ua.monosync.ui.screens.mainCur(accounts, settings.primaryAccountId), d::salariesFor, { salaryOpen = false }) { vm.setSalary(it); salaryOpen = false }
     }
     loanFor?.let { l -> key(l.id) {
         val states by vm.loans.collectAsStateWithLifecycle()

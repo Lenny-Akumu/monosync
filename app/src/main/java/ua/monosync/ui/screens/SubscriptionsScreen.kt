@@ -89,6 +89,7 @@ fun monthlyCost(sub: SubscriptionEntity): Long = Period.byName(sub.period).month
 @Composable
 fun SubscriptionsScreen(
     settings: AppSettings,
+    main: Currency,
     subscriptions: List<SubscriptionEntity>,
     busy: Busy,
     onBack: () -> Unit,
@@ -124,8 +125,8 @@ fun SubscriptionsScreen(
 
     SubScreenWith({ BarWithAdd("Підписки", "Додати підписку", onBack, { adding = true }) }) {
         if (busy is Busy.Working) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
-        fun by(v: (SubscriptionEntity) -> Long) = subscriptions.groupBy { Currency.byIso(it.currency) ?: Currency.UAH }.map { (c, l) -> c to l.sumOf(v) }.sortedBy { it.first.ordinal }
-            .map { (c, v) -> Money.formatShort(v, c) }.ifEmpty { listOf(Money.formatShort(0, Currency.UAH)) }
+        fun by(v: (SubscriptionEntity) -> Long) = subscriptions.groupBy { Currency.byIso(it.currency) ?: Currency.UAH }.map { (c, l) -> c to l.sumOf(v) }.sortedWith(compareBy({ it.first != main }, { it.first.ordinal }))
+            .map { (c, v) -> Money.formatShort(v, c) }.ifEmpty { listOf(Money.formatShort(0, main)) }
         TwoPanes({
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

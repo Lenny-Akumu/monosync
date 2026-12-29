@@ -148,8 +148,8 @@ fun FreeCard(f: Free, look: BoardLook, modifier: Modifier = Modifier, pad: Dp = 
             parts.forEach { (v, c) -> Box(Modifier.weight(v.toFloat().coerceAtLeast(parts.sumOf { it.first } * 0.02f)).fillMaxHeight().background(c)) }
         }
         look.say(
-            if (bad) "Списання й звичні витрати до $day більші за залишок" else if (f.late) "Зарплата затримується, чекаємо з дня на день"
-            else if (f.salary != null) "Зарплата орієнтовно $day, ще ${Plural.days(f.days)}" else if (f.payday) "Зарплата зазвичай $day, ще ${Plural.days(f.days)}" else "Ще ${Plural.days(f.days)}",
+            if (bad) "Списання й звичні витрати до $day більші за залишок" else if (f.next?.late == true) "Зарплата затримується, чекаємо з дня на день"
+            else if (f.next?.advance == true) "Аванс орієнтовно $day, ще ${Plural.days(f.days)}" else if (f.next != null) "Зарплата орієнтовно $day, ще ${Plural.days(f.days)}" else if (f.payday) "Зарплата зазвичай $day, ще ${Plural.days(f.days)}" else "Ще ${Plural.days(f.days)}",
             13, look.sub, modifier = Modifier.padding(top = 10.dp), lines = 2,
         )
         AnimatedVisibility(open) {
@@ -160,12 +160,12 @@ fun FreeCard(f: Free, look: BoardLook, modifier: Modifier = Modifier, pad: Dp = 
                     look.num((if (minus && v > 0) "−" else "") + sum(v), 14)
                 }
                 line("Зараз на картках і в готівці", f.balance, null, false)
-                f.salary?.let { s ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        look.say("Очікувана зарплата", 14, modifier = Modifier.padding(start = 18.dp).weight(1f), lines = 2)
-                        look.num(s.sums, 14, look.good)
-                    }
+                @Composable fun plus(name: String, v: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+                    look.say(name, 14, modifier = Modifier.padding(start = 18.dp).weight(1f), lines = 2)
+                    look.num(v, 14, look.good)
                 }
+                f.next?.let { plus(if (it.advance) "Очікуваний аванс" else "Очікувана зарплата", it.sums) }
+                if (f.earned > 0) plus("Зароблено цього місяця", sum(f.earned))
                 if (f.subs > 0) line("Підписки", f.subs, look.sub.copy(alpha = 0.42f))
                 if (f.loans > 0) line("Кредити й частини", f.loans, look.sub.copy(alpha = 0.42f))
                 if (f.usual > 0) line("Щоденне, як зазвичай: продукти, транспорт, житло, здоров'я", f.usual, look.accent.copy(alpha = 0.42f))

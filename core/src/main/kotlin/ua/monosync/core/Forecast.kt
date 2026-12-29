@@ -12,7 +12,7 @@ import java.time.temporal.ChronoUnit
 data class Due(val name: String, val day: LocalDate, val sum: Long, val currency: Currency, val loan: Boolean = false, val id: String = "")
 
 /** Money that can be spent until [until] without touching the bills and everyday needs. */
-class Free(val currency: Currency, val balance: Long, val until: LocalDate, val payday: Boolean, val dues: List<Due>, val usual: Long, today: LocalDate, val salary: Salary? = null, val late: Boolean = false) {
+class Free(val currency: Currency, val balance: Long, val until: LocalDate, val payday: Boolean, val dues: List<Due>, val usual: Long, today: LocalDate, val salary: Salary? = null, val next: Payday? = null, val earned: Long = 0) {
     val days = ChronoUnit.DAYS.between(today, until).toInt().coerceAtLeast(1)
     val subs = dues.filter { !it.loan }.sumOf { it.sum }
     val loans = dues.filter { it.loan }.sumOf { it.sum }
@@ -53,7 +53,7 @@ object Forecast {
         val own = txs.filter { it.currency == currency }
         val incomes = own.filter { it.isIn && it.day(zone) > today.minusMonths(5) }.map { it.day(zone) to it.amount }
         val plan = salary?.takeIf { it.currency == currency }
-        val next = plan?.next(own.filter { it.id in pays }.map { it.day(zone) }, today)
+        val next = plan?.next(own.filter { it.id in pays }, today, zone)
         val payday = if (plan != null || incomes.map { it.first.withDayOfMonth(1) }.distinct().size < 2) null else Planner.payday(incomes)
         val until = next?.day ?: payday?.let { Planner.nextPayday(it, today) } ?: today.withDayOfMonth(1).plusMonths(1)
         // The payday itself is not counted: its bills are paid from the new money.
@@ -64,6 +64,6 @@ object Forecast {
         val span = past.minOfOrNull { it.day(zone) }?.let { ChronoUnit.DAYS.between(it, today) } ?: 0
         val perDay = if (span < 14) 0 else past.filter { it.key !in bills }.sumOf { t -> t.parts.entries.sumOf { (c, v) -> if (isNeed(c)) v else 0 } } / span
         val days = ChronoUnit.DAYS.between(today, until).coerceAtLeast(1)
-        return Free(currency, mine.sumOf { it.balance ?: 0 }, until, next != null || payday != null, dues, perDay * days, today, plan, next?.late == true)
+        return Free(currency, mine.sumOf { it.balance ?: 0 }, until, next != null || payday != null, dues, perDay * days, today, plan, next, own.filter { it.id in pays && it.day(zone) >= today.withDayOfMonth(1) }.sumOf { it.amount })
     }
 }

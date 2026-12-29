@@ -1,56 +1,103 @@
 package ua.monosync.core
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import ua.monosync.core.ai.AiTx
 import ua.monosync.core.ai.SortBook
+import ua.monosync.core.sync.syncJson
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-/** One payment is [from]..[to] and comes around [days] of the month. */
-data class Salary(val from: Long, val to: Long, val currency: Currency, val days: Set<Int>) {
-    fun encode() = listOf(currency.iso, from, to, days.sorted().joinToString(",")).joinToString(";")
-
+/** A payment of [from]..[to] that comes around [days] of the month. */
+@Serializable
+data class PayPart(val from: Long, val to: Long, val days: Set<Int> = emptySet()) {
     /** Neighbouring days are one payday: 5, 6 and 7 mean "about the 6th". */
-    private val windows: List<IntRange> = days.sorted().fold(emptyList()) { l, d ->
+    internal fun windows(): List<IntRange> = days.sorted().fold(emptyList()) { l, d ->
         if (l.isNotEmpty() && l.last().last == d - 1) l.dropLast(1) + listOf(l.last().first..d) else l + listOf(d..d)
     }
 
-    val sums: String get() = if (from == to) Money.formatShort(to, currency) else Money.formatShort(from, currency).substringBeforeLast(currency.symbol).trim() + "–" + Money.formatShort(to, currency)
-    val dates: String get() = windows.joinToString(", ") { if (it.first == it.last) "${it.first}" else "${it.first}–${it.last}" }
+    val dates: String get() = windows().joinToString(", ") { if (it.first == it.last) "${it.first}" else "${it.first}–${it.last}" }
+    fun sums(c: Currency) = if (from == to) Money.formatShort(to, c) else Money.formatShort(from, c).substringBeforeLast(c.symbol).trim() + "–" + Money.formatShort(to, c)
+}
 
-    private fun paydays(month: YearMonth) = windows.map { w ->
-        val last = month.lengthOfMonth()
-        month.atDay(minOf(w.first, last))..month.atDay(minOf(w.last, last))
+enum class PaidBy { SHIFT, WEEK, DATES }
+
+/** Pay for the work done: [sum] for an hour or for a day, [work] and [payday] are days of the week from 1. */
+@Serializable
+data class Rate(val sum: Long, val hourly: Boolean, val hoursFrom: Double = 8.0, val hoursTo: Double = 8.0, val work: Set<Int> = setOf(1, 2, 3, 4, 5), val paid: PaidBy = PaidBy.DATES, val payday: Int = 5) {
+    val shift: PayPart get() = if (hourly) PayPart((sum * hoursFrom).toLong(), (sum * hoursTo).toLong()) else PayPart(sum, sum)
+}
+
+/** The salary as the user described it: once a month, with an [advance] or without, or by the [rate] for the work done. */
+@Serializable
+data class Salary(val cur: Int, val main: PayPart, val advance: PayPart? = null, val rate: Rate? = null) {
+    val currency: Currency get() = Currency.byIso(cur) ?: Currency.UAH
+    /** One line for the settings. */
+    val brief: String get() = rate?.let { r -> Money.formatShort(r.sum, currency).let { if (r.hourly) "$it за годину" else "$it за день" } } ?: listOfNotNull(advance, main).joinToString(" + ") { "${it.sums(currency)} · ${it.dates}" }
+    fun encode() = syncJson.encodeToString(this)
+
+    /** What can come in one payment. Work differs from week to week, so the sums of a rate are loose. */
+    private val parts: List<PayPart> = if (rate == null) listOfNotNull(advance, main) else {
+        val s = rate.shift
+        val low = s.from * 8 / 10
+        val high = s.to * 12 / 10
+        val week = rate.work.size.coerceAtLeast(1)
+        listOf(when (rate.paid) {
+            PaidBy.SHIFT -> PayPart(low, high)
+            PaidBy.WEEK -> PayPart(low, high * week)
+            PaidBy.DATES -> main.windows().size.coerceAtLeast(1).let { n -> PayPart(low * week * 2 / n, high * week * 9 / 2 / n, main.days) }
+        })
     }
 
-    private fun away(day: LocalDate, p: ClosedRange<LocalDate>) = when {
-        day < p.start -> ChronoUnit.DAYS.between(day, p.start)
-        day > p.endInclusive -> ChronoUnit.DAYS.between(p.endInclusive, day)
-        else -> 0
+    private val valid get() = Currency.byIso(cur) != null && parts.all { it.from in 1..it.to } && when {
+        rate == null -> parts.all { it.days.isNotEmpty() }
+        rate.paid == PaidBy.DATES -> main.days.isNotEmpty()
+        else -> rate.payday in 1..7
     }
 
-    /** The payday this day belongs to and how far it is from it. */
-    internal fun slot(day: LocalDate): Pair<LocalDate, Long>? = YearMonth.from(day).let { m -> listOf(m.minusMonths(1), m, m.plusMonths(1)) }
-        .flatMap(::paydays).map { it.start to away(day, it) }.filter { it.second <= NEAR }.minByOrNull { it.second }
+    /** One payday; [part] says what is waited for. */
+    internal class Slot(val start: LocalDate, val end: LocalDate, val part: PayPart) {
+        val id = start to part
+        fun away(d: LocalDate) = if (d < start) ChronoUnit.DAYS.between(d, start) else if (d > end) ChronoUnit.DAYS.between(end, d) else 0
+    }
 
-    /** The next salary after those that have come on [paid] days. A late one is waited for from day to day, if any has ever been noticed. */
-    fun next(paid: Collection<LocalDate>, today: LocalDate): Payday {
-        val done = paid.mapNotNullTo(HashSet()) { slot(it)?.first }
-        val month = YearMonth.from(today)
-        val p = (-1L..2L).flatMap { paydays(month.plusMonths(it)) }.sortedBy { it.start }.first { it.start !in done && it.endInclusive.plusDays(if (paid.isEmpty()) 0 else NEAR) >= today }
-        return Payday(maxOf(p.endInclusive, today.plusDays(1)), p.endInclusive < today)
+    private val near get() = if (rate?.paid == PaidBy.WEEK) 2L else 4L
+
+    private fun slots(from: LocalDate, to: LocalDate): List<Slot> {
+        if (rate?.paid == PaidBy.WEEK) return generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.filter { it.dayOfWeek.value == rate.payday }.map { Slot(it, it, parts[0]) }.toList()
+        return generateSequence(YearMonth.from(from)) { it.plusMonths(1) }.takeWhile { it <= YearMonth.from(to) }.flatMap { m ->
+            val last = m.lengthOfMonth()
+            parts.flatMap { p -> p.windows().map { w -> Slot(m.atDay(minOf(w.first, last)), m.atDay(minOf(w.last, last)), p) } }
+        }.toList()
+    }
+
+    /** The payday this day belongs to; with [sum] only one that such a sum fits. */
+    internal fun slot(day: LocalDate, sum: Long? = null): Slot? {
+        if (rate?.paid == PaidBy.SHIFT) return Slot(day, day, parts[0]).takeIf { sum == null || sum in it.part.from..it.part.to }
+        return slots(day.minusDays(35), day.plusDays(35)).filter { it.away(day) <= near && (sum == null || sum in it.part.from..it.part.to) }.minByOrNull { it.away(day) }
+    }
+
+    /** The next payment after those that have come. A late one is waited for from day to day, if any has ever been noticed. Null when the money comes after every shift. */
+    fun next(paid: Collection<AiTx>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Payday? {
+        if (rate?.paid == PaidBy.SHIFT) return null
+        val done = paid.mapNotNullTo(HashSet()) { t -> (slot(t.day(zone), t.amount) ?: slot(t.day(zone)))?.id }
+        val s = slots(today.minusDays(35), today.plusDays(65)).sortedBy { it.start }.first { it.id !in done && it.end.plusDays(if (paid.isEmpty()) 0 else near) >= today }
+        return Payday(maxOf(s.end, today.plusDays(1)), s.end < today, s.part.sums(currency), advance != null && s.part === parts[0])
     }
 
     companion object {
-        /** Money comes earlier before a weekend and later when someone is slow. */
-        private const val NEAR = 4L
+        operator fun invoke(from: Long, to: Long, currency: Currency, days: Set<Int>) = Salary(currency.iso, PayPart(from, to, days))
+
         private val words = Regex("зарплат|заробітн|зарпл(?!\\p{L})|(?<!\\p{L})зп(?!\\p{L})|з/п|аванс|salary|payroll|(?<!\\p{L})wages?(?!\\p{L})|zarplat|zarobitn", RegexOption.IGNORE_CASE)
 
         fun parse(s: String?): Salary? = runCatching {
-            val (iso, from, to, days) = s!!.split(';')
-            Salary(from.toLong(), to.toLong(), Currency.byIso(iso.toInt())!!, days.split(',').map { it.toInt() }.filter { it in 1..31 }.toSet())
-        }.getOrNull()?.takeIf { it.from in 1..it.to && it.days.isNotEmpty() }
+            if (s!!.startsWith("{")) syncJson.decodeFromString<Salary>(s) else {
+                val (iso, from, to, days) = s.split(';')
+                Salary(iso.toInt(), PayPart(from.toLong(), to.toLong(), days.split(',').map { it.toInt() }.filter { it in 1..31 }.toSet()))
+            }
+        }.getOrNull()?.takeIf { it.valid }
 
         fun named(q: String) = words.containsMatchIn(q)
         private fun named(t: AiTx) = listOfNotNull(t.description, t.comment, t.category).any(words::containsMatchIn)
@@ -59,27 +106,30 @@ data class Salary(val from: Long, val to: Long, val currency: Currency, val days
         fun find(txs: List<AiTx>, s: Salary?, book: SortBook, zone: ZoneId = ZoneId.systemDefault()): Set<String> {
             if (s == null) return emptySet()
             val sure = HashSet<String>()
-            val taken = HashSet<LocalDate>()
-            val maybe = ArrayList<Triple<AiTx, LocalDate, Long>>()
+            val taken = HashSet<Any>()
+            val maybe = ArrayList<Pair<AiTx, Slot>>()
+            val least = s.parts.minOf { it.from } / 2
             txs.forEach { t ->
                 if (!t.isIn || t.currency != s.currency) return@forEach
                 val said = book.paySaid(t.key)
                 if (said == false) return@forEach
-                val slot = s.slot(t.day(zone))
-                if (said == true && t.amount >= s.from / 2 || named(t)) { sure += t.id; slot?.let { taken += it.first } }
-                else if (said == null && t.amount in s.from..s.to && slot != null && book.payGuess(t.key) != "no") maybe += Triple(t, slot.first, slot.second)
+                val slot = s.slot(t.day(zone), t.amount)
+                if (said == true && t.amount >= least || named(t)) { sure += t.id; (slot ?: s.slot(t.day(zone)))?.let { taken += it.id } }
+                else if (said == null && slot != null && book.payGuess(t.key) != "no") maybe += t to slot
             }
-            maybe.filter { it.second !in taken }.groupBy { it.second }.values.forEach { l ->
-                sure += l.sortedWith(compareBy({ book.payGuess(it.first.key) != "yes" }, { it.third }, { -it.first.amount })).first().first.id
+            // The sums of a rate are too loose to trust one payment from a stranger.
+            val often = if (s.rate == null) emptySet() else maybe.groupingBy { it.first.key }.eachCount().filterValues { it > 1 }.keys
+            maybe.filter { (t, slot) -> slot.id !in taken && (s.rate == null || t.key in often || book.payGuess(t.key) == "yes") }.groupBy { it.second.id }.values.forEach { l ->
+                sure += l.sortedWith(compareBy({ book.payGuess(it.first.key) != "yes" }, { it.second.away(it.first.day(zone)) }, { -it.first.amount })).first().first.id
             }
             return sure
         }
 
         /** Payers that fit by the sum and the day, but nobody has told what they are. */
         fun doubts(txs: List<AiTx>, s: Salary?, book: SortBook, zone: ZoneId = ZoneId.systemDefault()): List<AiTx> = if (s == null) emptyList() else
-            txs.filter { it.isIn && it.currency == s.currency && it.amount in s.from..s.to && it.key.isNotEmpty() && book.paySaid(it.key) == null && book.payGuess(it.key) == null && !named(it) && s.slot(it.day(zone)) != null }
+            txs.filter { it.isIn && it.currency == s.currency && it.key.isNotEmpty() && book.paySaid(it.key) == null && book.payGuess(it.key) == null && !named(it) && s.slot(it.day(zone), it.amount) != null }
                 .distinctBy { it.key }
     }
 }
 
-class Payday(val day: LocalDate, val late: Boolean)
+class Payday(val day: LocalDate, val late: Boolean, val sums: String, val advance: Boolean)

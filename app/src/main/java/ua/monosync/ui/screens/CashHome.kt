@@ -105,7 +105,7 @@ internal fun CashHome(
     categories: List<CategoryEntity>,
     spent: Long,
     earned: Long,
-    mainCurrency: Currency,
+    cur: CurPick,
     recent: List<TransactionEntity>,
     recentByDay: Map<LocalDate, List<TransactionEntity>>,
     accById: Map<String, AccountEntity>,
@@ -127,7 +127,7 @@ internal fun CashHome(
     onRestore: (() -> Unit)?,
     onSeeAll: () -> Unit,
     onReceipt: () -> Unit,
-    onBudgets: () -> Unit,
+    onBudgets: (Currency) -> Unit,
     onSalary: () -> Unit,
     onOpenInbox: () -> Unit,
     onAdd: () -> Unit,
@@ -135,6 +135,7 @@ internal fun CashHome(
     onAskAi: (() -> Unit)?,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val mainCurrency = cur.on
     val card = settings.cashLook == Cash.CARD
     val pager = rememberPagerState { visible.size.coerceAtLeast(1) }
     val current = visible.getOrNull(pager.currentPage.coerceIn(0, (visible.size - 1).coerceAtLeast(0)))
@@ -198,20 +199,22 @@ internal fun CashHome(
                 RoundAction(Modifier.weight(1f), Icons.Rounded.Add, "Додати", main = true, onClick = onAdd)
                 if (current != null) RoundAction(Modifier.weight(1f), Icons.Rounded.Edit, "Вигляд") { actions.edit(current) }
                 RoundAction(Modifier.weight(1f), Icons.Rounded.PhotoCamera, "Чек", onClick = onReceipt)
-                RoundAction(Modifier.weight(1f), Icons.Rounded.PieChart, "Бюджети", onClick = onBudgets)
+                RoundAction(Modifier.weight(1f), Icons.Rounded.PieChart, "Бюджети") { onBudgets(mainCurrency) }
             }
         } else item(key = "tiles") {
             val budget = remember(categories, mainCurrency, settings.budgetCur) { categories.limitSum(mainCurrency, settings.budgetCur) }
-            val payday = LocalInsights.current?.data?.payday
+            val pay = LocalInsights.current?.data
             Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CurrencyRow(cur)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Tile(Modifier.weight(1f), Art.BARS, "Витрати", Money.formatShort(spent, mainCurrency), onAnalytics)
                     Tile(Modifier.weight(1f), Art.JAR, "Надійшло", Money.formatShort(earned, mainCurrency), onAnalytics)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (budget > 0) Tile(Modifier.weight(1f), Art.COIN, if (budget >= spent) "Лишилось" else "Понад бюджет", Money.formatShort(abs(budget - spent), mainCurrency), onBudgets)
-                    else Tile(Modifier.weight(1f), Art.COIN, "Бюджети", tr("Додати"), onBudgets)
-                    Tile(Modifier.weight(1f), Art.CALENDAR, if (payday != null) "До зарплати" else "Зарплата", tr(payday?.let { Plural.uk(it, "день", "дні", "днів") } ?: "Додати"), onSalary)
+                    if (budget > 0) Tile(Modifier.weight(1f), Art.COIN, if (budget >= spent) "Лишилось" else "Понад бюджет", Money.formatShort(abs(budget - spent), mainCurrency)) { onBudgets(mainCurrency) }
+                    else Tile(Modifier.weight(1f), Art.COIN, "Бюджети", tr("Додати")) { onBudgets(mainCurrency) }
+                    Tile(Modifier.weight(1f), Art.CALENDAR, if (pay?.earned != null) "Зароблено" else if (pay?.payday?.advance == true) "До авансу" else if (pay?.payday != null) "До зарплати" else "Зарплата",
+                        pay?.earned?.let { Money.formatShort(it, pay.salary?.currency) } ?: tr(pay?.payIn?.let { Plural.uk(it, "день", "дні", "днів") } ?: "Додати"), onSalary)
                 }
             }
         }
@@ -219,6 +222,7 @@ internal fun CashHome(
         item(key = "ai") {
             HomeRows(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp), onAskAi)
         }
+        if (card && cur.list.size > 1) item(key = "cur") { CurrencyRow(cur, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) }
         item(key = "soon") { HomeAhead(mainCurrency, Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp)) }
 
     }

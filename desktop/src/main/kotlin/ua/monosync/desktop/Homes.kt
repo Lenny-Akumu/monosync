@@ -60,8 +60,13 @@ fun monthTitle() = java.time.format.DateTimeFormatter.ofPattern("LLLL", I18n.loc
 /** Whose spending the main page counts: the currency of the chosen card until another one is picked. */
 @Composable
 internal fun rememberHomeCur(state: AppState): MutableState<Currency> {
-    val card = state.account(state.accountFilter)?.takeIf { !it.isJar } ?: state.homeCards.firstOrNull()
-    return remember(card?.id) { mutableStateOf(card?.let(state::cur) ?: Currency.UAH) }
+    return remember(state) {
+        object : MutableState<Currency> {
+            override var value by state::homeCur
+            override fun component1() = value
+            override fun component2(): (Currency) -> Unit = { value = it }
+        }
+    }
 }
 
 @Composable

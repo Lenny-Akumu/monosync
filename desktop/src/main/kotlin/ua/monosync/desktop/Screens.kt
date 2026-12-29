@@ -63,7 +63,7 @@ fun Header(title: String, sub: String? = null, actions: @Composable RowScope.() 
 }
 
 @Composable
-fun SearchBox(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "Пошук за назвою, сумою, категорією") {
+fun SearchBox(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "Пошук за назвою, сумою, датою") {
     val p = LocalPal.current
     Row(
         modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(p.panel2).padding(horizontal = 14.dp),

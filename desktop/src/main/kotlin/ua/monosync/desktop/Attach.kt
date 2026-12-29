@@ -58,6 +58,19 @@ private fun pdf(name: String, bytes: ByteArray): AiFile = try {
 
 private fun BufferedImage.png() = ByteArrayOutputStream().also { ImageIO.write(this, "png", it) }.toByteArray()
 
+/** Puts a picture into the clipboard. */
+fun copyImage(png: ByteArray) {
+    val a = ImageIO.read(png.inputStream())
+    val b = BufferedImage(a.width, a.height, BufferedImage.TYPE_INT_RGB)
+    b.createGraphics().run { drawImage(a, 0, 0, null); dispose() }
+    val box = object : java.awt.datatransfer.Transferable {
+        override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor)
+        override fun isDataFlavorSupported(f: DataFlavor) = f == DataFlavor.imageFlavor
+        override fun getTransferData(f: DataFlavor): Any = if (isDataFlavorSupported(f)) b else throw java.awt.datatransfer.UnsupportedFlavorException(f)
+    }
+    Toolkit.getDefaultToolkit().systemClipboard.setContents(box, null)
+}
+
 /** Files or a picture from the clipboard; null when there is only text. */
 fun pasted(): (() -> List<AiFile>)? = runCatching {
     val c = Toolkit.getDefaultToolkit().systemClipboard

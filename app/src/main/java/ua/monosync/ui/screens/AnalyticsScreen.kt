@@ -171,6 +171,7 @@ fun AnalyticsScreen(
     accounts: List<AccountEntity>,
     categories: List<CategoryEntity>,
     budgetCurrency: Currency,
+    main: Currency,
     halfYear: List<TransactionEntity>,
     showSync: Boolean,
     contentPadding: PaddingValues,
@@ -185,7 +186,7 @@ fun AnalyticsScreen(
     val visible: (TransactionEntity) -> Boolean = { tx -> accById[tx.accountId]?.let { it.confirmed && !it.hidden } ?: false }
     val txs = remember(transactions, accById) { transactions.filter(visible) }
     val currencies = remember(txs, accounts, categories, budgetCurrency) { (txs.map { it.cur } + budgetCurrencies(accounts, categories, budgetCurrency)).distinct().sortedBy { it.ordinal } }
-    var picked by rememberSaveable { mutableIntStateOf(0) }
+    var picked by rememberSaveable(main) { mutableIntStateOf(main.iso) }
     val currency = currencies.firstOrNull { it.iso == picked } ?: currencies.firstOrNull { c -> txs.any { it.cur == c } } ?: currencies.firstOrNull() ?: Currency.UAH
 
     val stats = remember(txs, previous, accById, currency, categories, budgetCurrency) {
@@ -248,7 +249,7 @@ fun AnalyticsScreen(
 }
 
 @Composable
-private fun CurrencySwitch(list: List<Currency>, on: Currency, pick: (Currency) -> Unit) {
+internal fun CurrencySwitch(list: List<Currency>, on: Currency, pick: (Currency) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(Modifier.clip(CircleShape).background(scheme.surfaceContainerHigh).padding(4.dp)) {
         list.forEach { c ->

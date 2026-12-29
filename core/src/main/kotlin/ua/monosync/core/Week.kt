@@ -47,9 +47,9 @@ class Week(val from: LocalDate, val currency: Currency, txs: List<AiTx>, zone: Z
         /** The week that ends this Sunday or ended on the last one. */
         fun start(today: LocalDate): LocalDate = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)).minusDays(6)
 
-        fun of(from: LocalDate, txs: List<AiTx>, zone: ZoneId = ZoneId.systemDefault()): List<Week> {
+        fun of(from: LocalDate, txs: List<AiTx>, zone: ZoneId = ZoneId.systemDefault(), main: Currency? = null): List<Week> {
             val near = txs.filter { val d = it.day(zone); d >= from.minusWeeks(4) && d <= from.plusDays(6) }
-            return near.filter { it.day(zone) >= from && !it.transfer }.groupBy { it.currency }.entries.sortedWith(compareBy({ -it.value.size }, { it.key.ordinal }))
+            return near.filter { it.day(zone) >= from && !it.transfer }.groupBy { it.currency }.entries.sortedWith(compareBy({ it.key != main }, { -it.value.size }, { it.key.ordinal }))
                 .map { Week(from, it.key, near, zone) }.filter { !it.isEmpty }
         }
     }

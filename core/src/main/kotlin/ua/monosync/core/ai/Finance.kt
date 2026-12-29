@@ -59,6 +59,13 @@ class AiSub(val name: String, val amount: Long, val currency: Currency, val peri
 
 class AiBudget(val category: String, val limit: Long, val spent: Long, val currency: Currency)
 
+private fun ua.monosync.core.Salary.words(): String {
+    fun part(p: ua.monosync.core.PayPart) = "${p.sums(currency)} around day ${p.dates} of the month"
+    val r = rate ?: return listOfNotNull(advance?.let { "advance ${part(it)}" }, (if (advance == null) "monthly " else "the rest ") + part(main)).joinToString("; ")
+    return "${Money.format(r.sum, currency)} per ${if (r.hourly) "hour, ${r.hoursFrom}-${r.hoursTo} hours a day" else "day"}, works on weekdays ${r.work.sorted().joinToString()} (1 is Monday), paid " +
+        when (r.paid) { ua.monosync.core.PaidBy.SHIFT -> "after every shift"; ua.monosync.core.PaidBy.WEEK -> "weekly on weekday ${r.payday}"; else -> "around day ${main.dates} of the month" }
+}
+
 interface FinanceData {
     suspend fun accounts(): List<AiAccount>
 
@@ -290,7 +297,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
             ).toString()
             "app_status" -> data.options().let { options -> buildJsonObject {
                 data.status().forEach { (k, v) -> put(k, v) }
-                put("salary", data.salary()?.let { "${it.sums}, days of the month: ${it.dates}" } ?: "not set")
+                put("salary", data.salary()?.let { it.words() } ?: "not set")
                 putJsonObject("settings") { options.forEach { o -> put(o.key, "${o.now}; can be: ${o.values.keys.joinToString()}") } }
             } }.toString()
             else -> commands?.run(name, input) ?: throw IllegalArgumentException("unknown tool $name")

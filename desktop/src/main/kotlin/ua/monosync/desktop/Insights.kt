@@ -131,7 +131,7 @@ private fun Sheet(title: String, sub: String?, width: Dp, onClose: () -> Unit, e
 @Composable
 fun WeekSheet(state: AppState, from: LocalDate) {
     val look = boardLook()
-    val weeks = remember(state.db, state.prefs.categories, from) { Week.of(from, aiTxs(state)) }
+    val weeks = remember(state.db, state.prefs.categories, from) { Week.of(from, aiTxs(state), main = state.mainCur) }
     val last = Week.start(LocalDate.now()).let { if (LocalDate.now() > it.plusDays(6)) it.plusWeeks(1) else it }
     Sheet("Тиждень", weekTitle(from, look), 1080.dp, { state.week = null }, {
         IconBtn(Icons.Rounded.ChevronLeft, "Попередній тиждень", { state.week = from.minusWeeks(1) })
@@ -151,15 +151,15 @@ fun WeekSheet(state: AppState, from: LocalDate) {
 
 @Composable
 fun WrappedSheet(state: AppState, year: Int) {
-    val data = remember(state.db, state.prefs.categories, year) { Yearly.of(year, aiTxs(state), aiAccounts(state), aiSubs(state), loanStates(state.db), LocalDate.now(), kinds = ua.monosync.core.ai.SortBook(state.db.sorting).kinds) }
-    if (data == null) { SideEffect { state.wrapped = null }; return }
+    val data = remember(state.db, state.prefs.categories, year) { Yearly.all(year, aiTxs(state), aiAccounts(state), aiSubs(state), loanStates(state.db), LocalDate.now(), kinds = ua.monosync.core.ai.SortBook(state.db.sorting).kinds, main = state.mainCur) }
+    if (data.isEmpty()) { SideEffect { state.wrapped = null }; return }
     var checked by remember { mutableStateOf(state.wrappedAt > 0) }
-    LaunchedEffect(Unit) { if (!checked) { kotlinx.coroutines.withTimeoutOrNull(WRAPPED_WAIT) { state.awaitJudge(data.doubts) }; checked = true } }
+    LaunchedEffect(Unit) { if (!checked) { kotlinx.coroutines.withTimeoutOrNull(WRAPPED_WAIT) { state.awaitJudge(data.flatMap { it.doubts }.distinctBy { it.key }) }; checked = true } }
     Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) {}) {
         if (!checked) { WrappedWait(boardLook()) { checked = true }; return@Box }
         val sound = state.prefs.yearMusic
         WrappedMusic(sound && state.wrappedAt == 0)
-        WrappedShow(data, boardLook(), "Зберегти картинку", state.wrappedAt, state.wrappedAt == 0, sound, { state.updatePrefs { it.copy(yearMusic = !sound) } }, { img -> state.savePicture(img, "monosync $year.png") }) { state.wrapped = null }
+        WrappedShow(data, boardLook(), state.wrappedAt, state.wrappedAt == 0, sound, { state.updatePrefs { it.copy(yearMusic = !sound) } }, { img, name -> state.savePicture(img, "$name.png") }, { img, _ -> state.copyPicture(img) }) { state.wrapped = null }
     }
 }
 

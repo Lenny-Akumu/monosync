@@ -96,9 +96,9 @@ fun LoanDialog(loan: Loan, state: LoanState?, known: Boolean, accounts: List<Acc
 }
 
 @Composable
-fun SalaryDialog(now: Salary?, accounts: List<AccountEntity>, find: (Salary) -> List<AiTx>, onDismiss: () -> Unit, onSave: (Salary?) -> Unit) = Sheet(onDismiss) {
+fun SalaryDialog(now: Salary?, accounts: List<AccountEntity>, main: Currency, find: (Salary) -> List<AiTx>, onDismiss: () -> Unit, onSave: (Salary?) -> Unit) = Sheet(onDismiss) {
     val used = (listOf(Currency.UAH) + accounts.filter { !it.hidden }.map { it.cur } + listOfNotNull(now?.currency)).distinct().sortedBy { it.ordinal }
-    SalaryForm(now, used, boardLook(), find = find, title = { Text("Зарплата", style = MaterialTheme.typography.titleLarge) }, onClose = onDismiss, onSave = onSave)
+    SalaryForm(now, used, boardLook(), main = main, find = find, title = { Text("Зарплата", style = MaterialTheme.typography.titleLarge) }, onClose = onDismiss, onSave = onSave)
 }
 
 /** [onPhoto] gets true for the camera and false for the gallery. */

@@ -99,6 +99,7 @@ object WidgetLoader {
             null, "" -> primary
             else -> (if (mode == WidgetMode.JAR) all else cards).firstOrNull { it.id == accountId } ?: primary
         }
+        val base = (picked?.takeIf { !it.isJar } ?: primary)?.cur ?: Currency.UAH
         val scope: (TransactionEntity) -> Boolean = { t ->
             if (accountId == ALL_ACCOUNTS && mode.allowsAll) cards.any { it.id == t.accountId }
             else t.accountId == picked?.id
@@ -131,7 +132,7 @@ object WidgetLoader {
             }
 
             WidgetMode.TOTAL -> {
-                val sums = sums(cards.filter { it.balance != null }.map { it.cur to (it.balance ?: 0) + it.creditLimit })
+                val sums = sums(base, cards.filter { it.balance != null }.map { it.cur to (it.balance ?: 0) + it.creditLimit })
                 val main = sums.firstOrNull() ?: (Currency.UAH to 0L)
                 WidgetData(
                     label = "Усі рахунки",
@@ -146,7 +147,7 @@ object WidgetLoader {
 
             WidgetMode.MONTH -> {
                 val ex = month.filter { scope(it) && it.kind == Kind.EXPENSE }
-                val sums = sums(ex.map { it.cur to -it.amount })
+                val sums = sums(base, ex.map { it.cur to -it.amount })
                 val main = sums.firstOrNull() ?: ((picked?.cur ?: Currency.UAH) to 0L)
                 val budget = categories.limitSum(main.first, s.budgetCur).takeIf { it > 0 }
                 val inMain = ex.filter { it.cur == main.first }
@@ -170,7 +171,7 @@ object WidgetLoader {
             WidgetMode.TODAY -> {
                 val tx = month.filter { scope(it) && it.time >= dayStart }
                 val ex = tx.filter { it.kind == Kind.EXPENSE }
-                val sums = sums(ex.map { it.cur to -it.amount })
+                val sums = sums(base, ex.map { it.cur to -it.amount })
                 val main = sums.firstOrNull() ?: ((picked?.cur ?: Currency.UAH) to 0L)
                 WidgetData(
                     label = "Сьогодні · $scopeName",
@@ -220,7 +221,7 @@ object WidgetLoader {
 
             WidgetMode.JARS -> {
                 val jars = all.filter { it.isJar }.sortedByDescending { it.balance ?: 0 }
-                val sums = sums(jars.map { it.cur to (it.balance ?: 0) })
+                val sums = sums(base, jars.map { it.cur to (it.balance ?: 0) })
                 val main = sums.firstOrNull() ?: (Currency.UAH to 0L)
                 val first = jars.firstOrNull()
                 WidgetData(
@@ -254,13 +255,13 @@ object WidgetLoader {
                 )
             }
 
-            else -> WidgetPlans(repo, s, today, zone, cards, all.filter { it.isJar }, picked, categories, month, scopeName, scope).load(mode, own)
+            else -> WidgetPlans(repo, s, today, zone, cards, all.filter { it.isJar }, picked, base, categories, month, scopeName, scope).load(mode, own)
         }
     }
 
-    private fun sums(items: List<Pair<Currency, Long>>): List<Pair<Currency, Long>> =
+    private fun sums(base: Currency, items: List<Pair<Currency, Long>>): List<Pair<Currency, Long>> =
         items.groupBy({ it.first }, { it.second }).map { it.key to it.value.sum() }
-            .sortedWith(compareByDescending<Pair<Currency, Long>> { p -> items.count { it.first == p.first } }.thenBy { it.first.ordinal })
+            .sortedWith(compareBy<Pair<Currency, Long>> { it.first != base }.thenByDescending { p -> items.count { it.first == p.first } }.thenBy { it.first.ordinal })
 
     private fun txRow(t: TransactionEntity, cats: Map<String, String>, zone: ZoneId, today: LocalDate) = WidgetRow(
         title = t.description,

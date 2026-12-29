@@ -22,12 +22,13 @@ class SalaryTest {
 
     @Test fun keepsItself() {
         assertEquals(pay, Salary.parse(pay.encode()))
-        assertEquals("5–6, 20", pay.dates)
+        assertEquals("5–6, 20", pay.main.dates)
+        assertEquals(pay, Salary.parse("980;4000000;4500000;5,6,20"))
         assertNull(Salary.parse("off")); assertNull(Salary.parse(null)); assertNull(Salary.parse("980;5;1;3"))
         val book = SortBook().salary(pay)
         assertEquals(pay, book.salary)
         assertNull(book.salary(null).salary)
-        assertTrue(pay.sums, pay.sums.contains("–") && pay.sums.endsWith("₴"))
+        assertTrue(pay.main.sums(uah), pay.main.sums(uah).contains("–") && pay.main.sums(uah).endsWith("₴"))
     }
 
     @Test fun bySumAndDay() {
@@ -49,13 +50,13 @@ class SalaryTest {
     }
 
     @Test fun nextPayday() {
-        fun next(paid: List<String>, today: String) = pay.next(paid.map(::d), d(today))
+        fun next(paid: List<String>, today: String) = pay.next(paid.map { tx(it, it, 42000, "ТОВ") }, d(today), zone)!!
         assertEquals(d("2027-01-06"), next(listOf("2026-12-18"), "2026-12-18").day)
         assertEquals(d("2026-12-20"), next(listOf("2026-12-04"), "2026-12-05").day)
         next(listOf("2026-12-04"), "2026-12-22").let { assertEquals(d("2026-12-23"), it.day); assertTrue(it.late) }
         assertEquals(d("2027-01-06"), next(listOf("2026-12-04"), "2026-12-25").day)
         assertEquals(d("2027-01-06"), next(emptyList(), "2026-12-22").day)
-        assertEquals(d("2027-02-28"), Salary(1, 2, uah, setOf(31)).next(emptyList(), d("2027-02-10")).day)
+        assertEquals(d("2027-02-28"), Salary(1, 2, uah, setOf(31)).next(emptyList(), d("2027-02-10"), zone)!!.day)
     }
 
     @Test fun freeMoneyWaitsForIt() {
@@ -63,5 +64,35 @@ class SalaryTest {
         val f = Forecast.free(listOf(card), emptyList(), emptyList(), emptyList(), uah, d("2026-12-10"), zone, pay)!!
         assertTrue(f.payday); assertEquals(d("2026-12-20"), f.until); assertEquals(10, f.days)
         assertNull(Forecast.free(listOf(AiAccount("$", "card", 100, 0, Currency.USD)), emptyList(), emptyList(), emptyList(), Currency.USD, d("2026-12-10"), zone, pay)!!.salary)
+    }
+
+    @Test fun advanceAndTheRest() {
+        val s = Salary(980, PayPart(2_500_000, 3_000_000, setOf(28, 29, 30, 31)), PayPart(1_000_000, 1_200_000, setOf(3, 4, 5)))
+        assertEquals(s, Salary.parse(s.encode()))
+        val a = tx("a", "2026-12-04", 11000, "ТОВ"); val b = tx("b", "2026-11-30", 27000, "ТОВ"); val x = tx("x", "2026-12-15", 11000, "Хтось")
+        assertEquals(setOf("a", "b"), Salary.find(listOf(a, b, x), s, SortBook(), zone))
+        s.next(listOf(a), d("2026-12-10"), zone)!!.let { assertEquals(d("2026-12-31"), it.day); assertFalse(it.advance) }
+        s.next(listOf(a, tx("e", "2026-12-29", 26000, "ТОВ")), d("2026-12-29"), zone)!!.let { assertEquals(d("2027-01-05"), it.day); assertTrue(it.advance && it.sums.contains("10")) }
+    }
+
+    @Test fun byTheHourAfterShift() {
+        val s = Salary(980, PayPart(1, 1), rate = Rate(15_000, true, 6.0, 10.0, setOf(1, 2, 3), PaidBy.SHIFT))
+        assertEquals(s, Salary.parse(s.encode()))
+        assertEquals(PayPart(90_000, 150_000), s.rate!!.shift)
+        val l = listOf(tx("a", "2026-12-07", 1200, "Кафе"), tx("b", "2026-12-08", 900, "Кафе"), tx("c", "2026-12-09", 1000, "Друг"), tx("d", "2026-12-10", 5000, "Кафе"))
+        assertEquals(setOf("a", "b"), Salary.find(l, s, SortBook(), zone))
+        assertNull(s.next(l, d("2026-12-10"), zone))
+        val f = Forecast.free(listOf(AiAccount("Чорна", "card", 1_000_000, 0, uah)), l, emptyList(), emptyList(), uah, d("2026-12-10"), zone, s, setOf("a", "b"))!!
+        assertFalse(f.salary == null); assertEquals(210_000, f.earned)
+    }
+
+    @Test fun byTheDayWeeklyAndOnDates() {
+        val w = Salary(980, PayPart(1, 1), rate = Rate(100_000, false, work = setOf(1, 2, 3, 4, 5), paid = PaidBy.WEEK, payday = 5))
+        val l = listOf(tx("a", "2026-12-04", 5000, "Склад"), tx("b", "2026-12-11", 3000, "Склад"), tx("c", "2026-12-08", 3000, "Склад"))
+        assertEquals(setOf("a", "b"), Salary.find(l, w, SortBook(), zone))
+        assertEquals(d("2026-12-18"), w.next(l.take(2), d("2026-12-11"), zone)!!.day)
+        val m = Salary(980, PayPart(1, 1, setOf(10)), rate = Rate(100_000, false))
+        assertEquals(setOf("x", "y"), Salary.find(listOf(tx("x", "2026-12-10", 21000, "Склад"), tx("y", "2026-11-10", 17000, "Склад"), tx("z", "2026-12-20", 17000, "Склад")), m, SortBook(), zone))
+        assertNull(Salary.parse(Salary(980, PayPart(1, 1), rate = Rate(100_000, false)).encode()))
     }
 }

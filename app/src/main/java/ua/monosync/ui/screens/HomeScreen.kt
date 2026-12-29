@@ -190,6 +190,22 @@ import java.time.ZoneId
 fun homeCards(accounts: List<AccountEntity>, primaryId: String?) =
     accounts.filter { it.confirmed && !it.hidden && !it.isJar }.sortedWith(compareBy<AccountEntity>({ it.sortOrder }, { it.id != primaryId }))
 
+/** The currency of the main card: every page starts with it until another one is picked. */
+fun mainCur(accounts: List<AccountEntity>, primaryId: String?): Currency =
+    homeCards(accounts, primaryId).let { l -> l.firstOrNull { it.id == primaryId } ?: l.firstOrNull() }?.cur ?: Currency.UAH
+
+class CurPick(val list: List<Currency>, val on: Currency, val pick: (Currency) -> Unit)
+
+/** Whose numbers the home page shows; only with cards in several currencies. */
+@Composable
+internal fun CurrencyRow(cur: CurPick, modifier: Modifier = Modifier) {
+    if (cur.list.size < 2) return
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Показники у валюті", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        CurrencySwitch(cur.list, cur.on, cur.pick)
+    }
+}
+
 @Composable
 fun accentFor(acc: AccountEntity, cards: List<AccountEntity>): Pair<Color, Color> {
     val s = MaterialTheme.colorScheme
@@ -242,7 +258,7 @@ fun HomeScreen(
     onSeeAll: () -> Unit,
     subscriptions: List<SubscriptionEntity> = emptyList(),
     onReceipt: () -> Unit = {},
-    onBudgets: () -> Unit = {},
+    onBudgets: (Currency) -> Unit = {},
     onSalary: () -> Unit = {},
     unread: Int = 0,
     onOpenInbox: () -> Unit = {},
@@ -261,7 +277,11 @@ fun HomeScreen(
     val visible = remember(accounts, settings.primaryAccountId) { homeCards(accounts, settings.primaryAccountId) }
     val unconfirmed = remember(accounts) { accounts.filter { !it.confirmed && !it.hidden } }
 
-    val mainCurrency = visible.firstOrNull()?.cur ?: Currency.UAH
+    val base = mainCur(accounts, settings.primaryAccountId)
+    val used = remember(visible) { visible.map { it.cur }.distinct().sortedBy { it.ordinal } }
+    var picked by rememberSaveable(base) { mutableStateOf(base.iso) }
+    val mainCurrency = used.firstOrNull { it.iso == picked } ?: base
+    val cur = CurPick(used, mainCurrency) { picked = it.iso }
     val monthStart = remember { LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }
     val month = remember(transactions, monthStart) { transactions.filter { it.time >= monthStart } }
     val (spent, earned) = remember(month, accById, mainCurrency) {
@@ -278,7 +298,7 @@ fun HomeScreen(
 
     if (look.glass) {
         GlassHome(
-            settings, visible, jars, unconfirmed, categories, spent, earned, mainCurrency, recent, recentByDay, accById, catById,
+            settings, visible, jars, unconfirmed, categories, spent, earned, cur, recent, recentByDay, accById, catById,
             pendingCount, unread, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
             onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onRestore, onSeeAll, onOpenInbox, onAskAi,
         )
@@ -288,7 +308,7 @@ fun HomeScreen(
 
     if (look.premium) {
         CashHome(
-            settings, visible, jars, unconfirmed, categories, spent, earned, mainCurrency, recent, recentByDay, accById, catById,
+            settings, visible, jars, unconfirmed, categories, spent, earned, cur, recent, recentByDay, accById, catById,
             pendingCount, unread, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
             onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onRestore, onSeeAll, onReceipt, onBudgets, onSalary, onOpenInbox, onAdd, onAnalytics, onAskAi,
         )
@@ -383,6 +403,7 @@ fun HomeScreen(
                 }
                 item(key = "totals") {
                     Spacer(Modifier.height(10.dp))
+                    CurrencyRow(cur, Modifier.padding(bottom = 10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         BentoStat(Modifier.weight(1f), "Витрати, " + monthLower(YearMonth.now()), Money.formatShort(spent, mainCurrency), MaterialTheme.colorScheme.onSurface)
                         BentoStat(Modifier.weight(1f), "Надійшло", Money.formatShort(earned, mainCurrency), incomeColor())
@@ -399,6 +420,7 @@ fun HomeScreen(
             item(key = "ai") { HomeRows(Modifier.padding(top = 10.dp), onAskAi) }
 
             item(key = "extras") {
+                if (!look.bento) CurrencyRow(cur, Modifier.padding(top = 10.dp))
                 HomeAhead(mainCurrency, Modifier.padding(top = 10.dp))
             }
 
@@ -1048,7 +1070,7 @@ private fun GlassHome(
     categories: List<CategoryEntity>,
     spent: Long,
     earned: Long,
-    mainCurrency: Currency,
+    cur: CurPick,
     recent: List<TransactionEntity>,
     recentByDay: Map<LocalDate, List<TransactionEntity>>,
     accById: Map<String, AccountEntity>,
@@ -1157,7 +1179,9 @@ private fun GlassHome(
                 Box(Modifier.padding(horizontal = 16.dp)) { EmptyHero(monoConnected && settings.monoEnabled, onOpenMono, settings.monoEnabled, onRestore) }
             }
 
+            if (cur.list.size > 1) item(key = "cur") { CurrencyRow(cur, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp)) }
             item(key = "status") {
+                val mainCurrency = cur.on
                 val budget = remember(categories, mainCurrency, settings.budgetCur) { categories.limitSum(mainCurrency, settings.budgetCur) }
                 val green = LocalMoneyColors.current.income
                 val red = LocalMoneyColors.current.warning
@@ -1184,7 +1208,7 @@ private fun GlassHome(
                 Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { JarsDropdown(jars, actions) }
             }
             item(key = "ai") { HomeRows(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), onAskAi) }
-            item(key = "soon") { HomeAhead(mainCurrency, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) }
+            item(key = "soon") { HomeAhead(cur.on, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) }
 
         }
         val ops: LazyListScope.() -> Unit = {

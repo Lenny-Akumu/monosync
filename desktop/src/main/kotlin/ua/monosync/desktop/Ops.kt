@@ -75,8 +75,8 @@ class MonthSums(val ym: YearMonth, val currency: Currency, val days: List<Long>,
 
 fun monthSums(state: AppState): MonthSums {
     val f = state.ops
-    val ym = YearMonth.from(f.to ?: LocalDate.now())
-    val iso = state.account(state.accountFilter)?.currency ?: f.currency ?: 980
+    val ym = YearMonth.from(f.to ?: ua.monosync.core.Finder(f.query).period?.second?.coerceAtMost(LocalDate.now()) ?: LocalDate.now())
+    val iso = state.account(state.accountFilter)?.currency ?: f.currency ?: state.mainCur.iso
     val from = state.monthStart(ym); val to = state.monthStart(ym.plusMonths(1))
     val list = state.db.txs.filter { it.time in from until to && it.currency == iso && (state.accountFilter == null || it.accountId == state.accountFilter) }
     val days = LongArray(ym.lengthOfMonth())
@@ -195,6 +195,8 @@ private fun Filters(state: AppState) {
     FlowRowCompat {
         listOf("all" to "Усі", "out" to "Витрати", "in" to "Надходження", "transfer" to "Перекази").forEach { (k, l) -> Chip(l, f.kind == k) { state.ops = f.copy(kind = k) } }
         state.account(state.accountFilter)?.let { Chip(it.name + "  ✕", true) { state.accountFilter = null } }
+        val list = state.homeCards.map(state::cur).distinct().sortedBy { it.ordinal }
+        if (state.accountFilter == null && list.size > 1) CurrencyPills(list, Currency.byIso(f.currency) ?: state.mainCur) { c -> state.ops = f.copy(currency = c.iso.takeIf { c != state.mainCur }) }
         f.category?.let { Chip(tr(it) + "  ✕", true) { state.ops = f.copy(category = null) } }
         if (f.from != null && f.to != null) Chip(period(f.from, f.to) + "  ✕", true) { state.ops = f.copy(from = null, to = null, currency = null) }
     }
@@ -212,7 +214,7 @@ private fun ColumnScope.OpsList(state: AppState, list: List<Tx>, wide: Boolean, 
     val rows = remember(days) { days.flatMap { (d, l) -> listOf<Any>(d) + l } }
     val scroll = rememberLazyListState()
     // This design has no main page of its own.
-    val home = state.style == Style.PANES && state.back == null && state.ops == OpsFilter() && state.accountFilter == null
+    val home = state.style == Style.PANES && state.back == null && state.ops.copy(currency = null) == OpsFilter() && state.accountFilter == null
     LaunchedEffect(state.selectedTx) {
         val i = rows.indexOfFirst { it is Tx && it.id == state.selectedTx }
         if (i >= 0 && scroll.layoutInfo.visibleItemsInfo.none { it.key == state.selectedTx }) scroll.scrollToItem((i - 1).coerceAtLeast(0) + if (home) 1 else 0)
@@ -220,7 +222,7 @@ private fun ColumnScope.OpsList(state: AppState, list: List<Tx>, wide: Boolean, 
     Panel(Modifier.weight(1f).fillMaxWidth(), padding = 0.dp) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), scroll, contentPadding = PaddingValues(bottom = 8.dp)) {
             if (home) item("home") {
-                val cur = state.homeCards.firstOrNull()?.let(state::cur) ?: ua.monosync.core.Currency.UAH
+                val cur = Currency.byIso(state.ops.currency) ?: state.mainCur
                 CompositionLocalProvider(LocalPal provides p.copy(panel = p.panel2, panel2 = p.panel)) { Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 14.dp)) { HomeInsights(state, cur, 12.dp) } }
             }
             items(rows, key = { if (it is Tx) it.id else "d$it" }) { r ->
