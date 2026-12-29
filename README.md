@@ -88,4 +88,4 @@ monosync сам записує кожну операцію з Monobank та ін
 
 ---
 
-<sub>monosync не пов'язаний з monobank чи Universal Bank. Шрифти: M PLUS Rounded 1c та Unbounded (SIL Open Font License). ШІ на телефоні: модель Gemma 4 (Apache 2.0) завантажується з Hugging Face, рушій LiteRT-LM (Apache 2.0) і бібліотеки Qualcomm AI Runtime; тексти ліцензій є в застосунку на сторінці ШІ.</sub>
+<sub>monosync не пов'язаний з monobank чи Universal Bank. Шрифти: M PLUS Rounded 1c та Unbounded (SIL Open Font License). Іконки меню: MingCute Icon (Apache 2.0). ШІ на телефоні: модель Gemma 4 (Apache 2.0) завантажується з Hugging Face, рушій LiteRT-LM (Apache 2.0) і бібліотеки Qualcomm AI Runtime; тексти ліцензій є в застосунку на сторінці ШІ.</sub>

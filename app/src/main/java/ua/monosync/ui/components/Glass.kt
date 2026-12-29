@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -63,7 +64,7 @@ fun GlassPill(backdrop: Backdrop, label: String, modifier: Modifier = Modifier, 
     }
 }
 
-class GlassTab(val label: String, val icon: ImageVector)
+class GlassTab(val label: String, val icon: ua.monosync.common.MenuIcon)
 
 /** iOS-style floating tab bar with a draggable glass selection, plus an optional round action next to it. */
 @Composable
@@ -86,9 +87,10 @@ fun GlassTabBar(
             tabsCount = tabs.size,
             modifier = Modifier.weight(1f),
         ) {
-            tabs.forEach { tab ->
-                LiquidBottomTab(onClick = { onSelect(tabs.indexOf(tab)) }) {
-                    Icon(tab.icon, null, tint = fg, modifier = Modifier.size(24.dp))
+            tabs.forEachIndexed { i, tab ->
+                LiquidBottomTab(onClick = { onSelect(i) }) {
+                    val on by androidx.compose.animation.core.animateFloatAsState(if (selected() == i) 1f else 0f, label = "tab")
+                    ua.monosync.common.MenuMark(tab.icon, on, fg)
                     FitText(tab.label, MaterialTheme.typography.labelSmall.copy(color = fg, fontSize = 10.sp), Modifier.padding(horizontal = 2.dp))
                 }
             }

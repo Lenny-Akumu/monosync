@@ -1,5 +1,8 @@
 package ua.monosync.desktop
 
+import ua.monosync.common.MenuIcon
+import ua.monosync.common.MenuIcons
+import ua.monosync.common.MenuMark
 import ua.monosync.common.Skins
 import ua.monosync.core.History
 import androidx.compose.animation.core.*
@@ -111,17 +114,17 @@ fun IconBtn(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color =
     ) { Icon(icon, tr(label), tint = tint, modifier = Modifier.size(20.dp).turning(spin)) }
 }
 
-fun screenIcon(s: Screen): ImageVector = when (s) {
-    Screen.HOME -> Icons.Rounded.Home
-    Screen.OPS -> Icons.Rounded.ReceiptLong
-    Screen.ANALYTICS -> Icons.Rounded.PieChart
-    Screen.SUBS -> Icons.Rounded.EventRepeat
-    Screen.CARDS -> Icons.Rounded.CreditCard
-    Screen.LOANS -> Icons.Rounded.Payments
-    Screen.JARS -> Icons.Rounded.Savings
-    Screen.BANKS -> Icons.Rounded.AccountBalance
-    Screen.AI -> Icons.Rounded.AutoAwesome
-    Screen.SETTINGS -> Icons.Rounded.Settings
+fun screenIcon(s: Screen): MenuIcon = when (s) {
+    Screen.HOME -> MenuIcons.Home
+    Screen.OPS -> MenuIcons.Operations
+    Screen.ANALYTICS -> MenuIcons.Analytics
+    Screen.SUBS -> MenuIcons.Subscriptions
+    Screen.CARDS -> MenuIcons.Cards
+    Screen.LOANS -> MenuIcons.Loans
+    Screen.JARS -> MenuIcons.Jars
+    Screen.BANKS -> MenuIcons.Banks
+    Screen.AI -> MenuIcons.Ai
+    Screen.SETTINGS -> MenuIcons.Settings
 }
 
 /** Asks once more before doing something that cannot be undone. */
@@ -161,14 +164,15 @@ fun Sidebar(state: AppState) {
                 val on = state.screen == s
                 val fill by animateColorAsState(if (on) p.sideOn else p.sideOn.copy(alpha = 0f))
                 val ink by animateColorAsState(if (s == Screen.AI) p.sideInk else if (on) p.sideOnInk else p.sideSub)
+                val solid by animateFloatAsState(if (on) 1f else 0f)
                 val back = if (s == Screen.AI) Modifier.aiFlow(on) else Modifier.background(fill)
                 if (slim) Box(Modifier.size(48.dp).clip(CircleShape).then(back).tap(s.title) { state.open(s) }, contentAlignment = Alignment.Center) {
-                    Icon(screenIcon(s), tr(s.title), tint = ink)
+                    MenuMark(screenIcon(s), solid, ink, label = tr(s.title))
                 } else Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(if (p.cash) 24.dp else 14.dp)).then(back).tap { state.open(s) }.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(screenIcon(s), null, tint = ink, modifier = Modifier.size(20.dp))
+                    MenuMark(screenIcon(s), solid, ink, 21.dp)
                     T(s.title, color = ink, weight = if (on || s == Screen.AI) FontWeight.SemiBold else FontWeight.Medium)
                 }
             }

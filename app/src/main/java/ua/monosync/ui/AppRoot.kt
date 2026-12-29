@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
+import ua.monosync.common.MenuIcon
+import ua.monosync.common.MenuIcons
+import ua.monosync.common.MenuMark
 import ua.monosync.ui.components.GlassTab
 import ua.monosync.ui.components.GlassTabBar
 import ua.monosync.ui.screens.AppearanceScreen
@@ -127,14 +130,20 @@ import ua.monosync.ui.screens.ReceiptTools
 import ua.monosync.ui.screens.TransactionSheet
 import ua.monosync.ui.screens.TransactionsScreen
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
+private data class Tab(val route: String, val label: String, val icon: MenuIcon)
+
+@Composable
+private fun TabMark(icon: MenuIcon, selected: Boolean) {
+    val on by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, androidx.compose.animation.core.tween(180), label = "tab")
+    MenuMark(icon, on, androidx.compose.material3.LocalContentColor.current)
+}
 
 private const val FINANCE = "finance"
 private val tabs = listOf(
-    Tab("home", "Головна", Icons.Outlined.Home, Icons.Rounded.Home),
-    Tab(FINANCE, "Фінанси", Icons.Outlined.AccountBalanceWallet, Icons.Rounded.AccountBalanceWallet),
-    Tab("analytics", "Аналітика", Icons.Outlined.PieChart, Icons.Rounded.PieChart),
-    Tab("settings", "Налаштування", Icons.Outlined.Settings, Icons.Rounded.Settings),
+    Tab("home", "Головна", MenuIcons.Home),
+    Tab(FINANCE, "Фінанси", MenuIcons.Finance),
+    Tab("analytics", "Аналітика", MenuIcons.Analytics),
+    Tab("settings", "Налаштування", MenuIcons.Settings),
 )
 
 @Composable
@@ -351,7 +360,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                         NavigationBarItem(
                             selected = selected,
                             onClick = { if (!selected) openTab(tab.route) },
-                            icon = { Icon(if (selected) tab.selectedIcon else tab.icon, null) },
+                            icon = { TabMark(tab.icon, selected) },
                             label = { FitText(tab.label) },
                             colors = if (bento) NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.onPrimary,
@@ -809,7 +818,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 }
                 GlassTabBar(
                     backdrop = glassBackdrop,
-                    tabs = tabs.map { GlassTab(it.label, it.selectedIcon) },
+                    tabs = tabs.map { GlassTab(it.label, it.icon) },
                     selected = selectedTab,
                     onSelect = { i -> if (isTab) tabs.getOrNull(i)?.let { if (it.route != tabRoute) openTab(it.route) } },
                     action = if (route == "home" || route == "transactions") Icons.Rounded.Add else null,
@@ -968,7 +977,7 @@ private fun SideRail(color: Color, route: String?, onOpen: (String) -> Unit) {
             NavigationRailItem(
                 selected = selected,
                 onClick = { if (!selected) onOpen(tab.route) },
-                icon = { Icon(if (selected) tab.selectedIcon else tab.icon, null) },
+                icon = { TabMark(tab.icon, selected) },
                 label = { FitText(tab.label, modifier = Modifier.widthIn(max = 74.dp)) },
                 colors = if (look.bento) NavigationRailItemDefaults.colors(selectedIconColor = scheme.onPrimary, indicatorColor = scheme.primary)
                 else if (look.premium) NavigationRailItemDefaults.colors(

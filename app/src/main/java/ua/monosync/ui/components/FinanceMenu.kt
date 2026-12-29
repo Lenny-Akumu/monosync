@@ -17,12 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.CreditCard
-import androidx.compose.material.icons.rounded.EventRepeat
-import androidx.compose.material.icons.rounded.Payments
-import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.core.tween
@@ -46,17 +40,20 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import kotlin.math.abs
+import ua.monosync.common.MenuIcon
+import ua.monosync.common.MenuIcons
+import ua.monosync.common.MenuMark
 import ua.monosync.i18n.tr
 import ua.monosync.ui.theme.LocalLook
 
-class FinancePage(val route: String, val label: String, val icon: ImageVector)
+class FinancePage(val route: String, val label: String, val icon: MenuIcon)
 
 val financePages = listOf(
-    FinancePage("transactions", "Операції", Icons.AutoMirrored.Rounded.ReceiptLong),
-    FinancePage("accounts", "Картки", Icons.Rounded.CreditCard),
-    FinancePage("subscriptions", "Підписки", Icons.Rounded.EventRepeat),
-    FinancePage("jars", "Банки", Icons.Rounded.Savings),
-    FinancePage("loans", "Кредити", Icons.Rounded.Payments),
+    FinancePage("transactions", "Операції", MenuIcons.Operations),
+    FinancePage("accounts", "Картки", MenuIcons.Cards),
+    FinancePage("subscriptions", "Підписки", MenuIcons.Subscriptions),
+    FinancePage("jars", "Банки", MenuIcons.Jars),
+    FinancePage("loans", "Кредити", MenuIcons.Loans),
 )
 
 /** Room taken by the menus at the bottom of a page in "Фінанси"; null for a page opened on its own. */
@@ -98,7 +95,7 @@ fun FinanceMenu(selected: String?, onSelect: (String) -> Unit, modifier: Modifie
                         .selectable(i == index, touch, null, role = Role.Tab) { if (i != index) onSelect(p.route) },
                     Arrangement.Center, Alignment.CenterVertically,
                 ) {
-                    Icon(p.icon, if (shown < 0.5f) name else null, Modifier.size(20.dp), tint = ink)
+                    MenuMark(p.icon, near, ink, 21.dp, label = name.takeIf { shown < 0.5f })
                     if (shown > 0.4f) Text(name, Modifier.padding(start = 7.dp).alpha((shown - 0.4f) / 0.6f), color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                 }
             }

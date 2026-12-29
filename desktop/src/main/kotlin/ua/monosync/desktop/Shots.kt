@@ -42,6 +42,7 @@ object Shots {
         state.loadDemo(); state.message = null
         state.updatePrefs { it.copy(snow = false) }
         if (System.getProperty("shots.only") == "logos") { logos(out); periods(state, out); return }
+        if (System.getProperty("shots.only") == "menu") { menu(state, out); return }
         if (System.getProperty("shots.only") == "year") { yearChat(state, out); return }
         if (System.getProperty("shots.only") == "slip") { slip(state, out); return }
         if (System.getProperty("shots.only") == "rates") { rates(state, out); return }
@@ -331,6 +332,14 @@ object Shots {
     }
 
     /** The week, the year, export and the copy, with a credit and a double charge in the data. */
+    private fun menu(state: AppState, out: File) {
+        for (st in listOf(Style.PREMIUM, Style.CLASSIC)) for ((dark, slim, page) in listOf(Triple(true, false, Screen.HOME), Triple(false, false, Screen.JARS), Triple(true, true, Screen.OPS))) {
+            state.updatePrefs { it.copy(style = st.id, mode = (if (dark) Mode.DARK else Mode.LIGHT).id) }
+            state.toggleSide(!slim); state.open(page); shot(state, File(out, "menu-$st-$page.png"))
+        }
+        state.toggleSide(true)
+    }
+
     private fun yearChat(state: AppState, out: File) {
         val y = java.time.LocalDate.now().year
         fun say(year: Int) = "Ось твій рік у грошах:\n\n```app\n{\"buttons\":[{\"do\":\"open\",\"page\":\"year\",\"year\":$year},{\"do\":\"ask\",\"label\":\"Які були мої витрати за рік?\"}]}\n```"
