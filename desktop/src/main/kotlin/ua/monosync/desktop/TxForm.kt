@@ -76,7 +76,7 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
     val got = Money.parseMinor(gotText)?.takeIf { it > 0 }
     val minor = Money.parseMinor(sum)?.takeIf { it > 0 }
     val time = runCatching { LocalTime.parse(clock.trim().padStart(5, '0')) }.getOrNull()
-    val ready = (swap == null || got != null) && minor != null && time != null && account != null && (kind != "transfer" || ((otherId != null && otherId != accountId) || (!isNew && t.transferId == null && account.isCash)))
+    val ready = (swap == null || got != null) && minor != null && time != null && account != null && (kind != "transfer" || ((otherId != null && otherId != accountId) || (!isNew && t.transferId == null && (account.isCash || ua.monosync.core.Limits.isLimit(t.id)))))
 
     fun save() {
         if (!ready) return

@@ -1,6 +1,7 @@
 package ua.monosync.desktop
 
 import ua.monosync.core.Budgets
+import ua.monosync.core.Fees
 import ua.monosync.core.Limits
 import ua.monosync.core.Finder
 import ua.monosync.core.History
@@ -919,7 +920,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         val said = now?.takeIf { rows.isNotEmpty() && rows.last().time * 1000 < it.time - 120_000 }
         Limits.track(rows.map { Limits.Point(it.time * 1000, it.amount, it.balance) }, acc.creditLimit, said).moves.fold(d) { b, m ->
             val known = b.removed.associateWith<String, Long?> { null } + b.txs.associate { it.id to it.time }
-            if (Limits.written(id, m, known)) b else b.copy(txs = (b.txs + limitRow(b, id, m.from, m.to, m.after + 1000)).sortedByDescending { it.time })
+            if (Limits.written(id, m, known)) b else b.copy(txs = (b.txs + limitRow(b, id, m.from, m.to, m.after + 1000).let { it.copy(comment = it.comment + "\n" + Limits.ABOUT) }).sortedByDescending { it.time })
         }
     }
 
@@ -928,8 +929,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         val added = items.filter { it.id !in d.removed }.map { m ->
             val prev = known[m.id]
             val foreign = m.currencyCode.takeIf { it != acc.currency }
+            val (name, fee) = Fees.name(m.description, m.counterName, m.amount)
             if (prev?.edited == true) prev.copy(balance = m.balance)
-            else Tx(m.id, acc.id, m.time * 1000, m.description, m.mcc, m.amount, acc.currency, m.balance, m.comment, prev?.note, prev?.category, prev?.receipt,
+            else Tx(m.id, acc.id, m.time * 1000, name ?: m.description, m.mcc, m.amount, acc.currency, m.balance, Fees.comment(m.comment, fee), prev?.note, prev?.category, prev?.receipt,
                 prev?.kind, prev?.transferId, if (foreign != null) m.operationAmount else null, foreign, tags = prev?.tags.orEmpty(), photo = prev?.photo).let { asJar(d.accounts, if (prev == null) agreed(asCash(d, it)) else it) }
         }
         val ids = added.map { it.id }.toMutableSet()

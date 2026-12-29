@@ -257,6 +257,9 @@ interface RawDao {
     @Query("UPDATE raw_notifications SET parsed = :parsed, transactionId = :txId WHERE id = :id")
     suspend fun mark(id: Long, parsed: Boolean, txId: Long?)
 
+    @Query("SELECT * FROM raw_notifications WHERE source IS NULL AND text IS NOT NULL AND transactionId IS NULL AND postedAt BETWEEN :from AND :to ORDER BY postedAt")
+    suspend fun unread(from: Long, to: Long): List<RawNotificationEntity>
+
     @Query("SELECT * FROM raw_notifications WHERE source = :source AND (title IS NOT NULL OR text IS NOT NULL) ORDER BY postedAt DESC LIMIT 50")
     fun observeBySource(source: String): Flow<List<RawNotificationEntity>>
 

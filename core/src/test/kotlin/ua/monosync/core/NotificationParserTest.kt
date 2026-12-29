@@ -366,4 +366,32 @@ class NotificationParserTest {
         assertNull(NotificationParser.parse("Spotify", "Payment declined 199 UAH"))
         assertNull(NotificationParser.parse("Discord", "Потрібно поповнити картку\n279.99 ₴"))
     }
+
+    @Test
+    fun feeGoesToNotes() {
+        for (fee in listOf("Комісія 6,00 грн", "💸 Комісія 6,00 грн", "Комісія: 6.00₴", "В т.ч. комісія 6.00₴")) {
+            for (p in listOf(
+                NotificationParser.parse("👉💳 2 006.35₴", "$fee\nBro\nЗ Чорної картки\nБаланс 135.00₴"),
+                NotificationParser.parse("Bro", "$fee\n−2 006.35₴\nЗ Чорної картки"),
+                NotificationParser.parse("👉💳 2 006.35₴ Bro", "З Чорної картки\n$fee"),
+            )) {
+                assertEquals(fee, "Bro", p!!.description)
+                assertEquals(200635L, p.amountMinor)
+                assertEquals(1, p.notes.size)
+                assertTrue(p.notes[0].startsWith("Комісія") && "6" in p.notes[0])
+            }
+        }
+        assertEquals("Bro", NotificationParser.parse("Bro, комісія 6.00₴", "−2 006.35₴")!!.description)
+        assertNull(NotificationParser.parse("👉💳 2 006.35₴", "💸 Комісія 6,00 грн\nЗ Чорної картки")!!.description)
+        assertEquals(600L, NotificationParser.parse("Комісія 6.00₴", "З Чорної картки")!!.amountMinor)
+    }
+
+    @Test
+    fun feeInStatement() {
+        assertEquals("Bro" to "Комісія 6,00 грн", Fees.name("Комісія 6,00 грн", "Bro", -200635))
+        assertEquals("Bro" to "Комісія 6,00 грн", Fees.name("Bro (комісія 6,00 грн)", null, -200635))
+        assertEquals(null to "Комісія 6,00 грн", Fees.name("Комісія 6,00 грн", null, -200635))
+        assertEquals("Комісія 6,00 грн" to null, Fees.name("Комісія 6,00 грн", "Bro", -600))
+        assertEquals("Coffee 6" to null, Fees.name("Coffee 6", null, -600))
+    }
 }

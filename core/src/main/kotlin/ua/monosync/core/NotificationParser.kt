@@ -80,7 +80,7 @@ object NotificationParser {
     private val fromRx = Regex("^(від|от|from)(?:\\s*:\\s*|\\s+)(.+)$", I)
     private val toRx = Regex("^(кому|отримувач|получатель|to(?=\\s*:))(?:\\s*:\\s*|\\s+)(.+)$", I)
     private val noteRx = Regex(
-        "^(?:кредитний ліміт|кредитный лимит|credit limit|ліміт|лимит|кешбек|кешбэк|кэшбэк|кеш-бек|cashback|cash back|комісія|комиссия|fee|бонус)$R",
+        "^(?:кредитний ліміт|кредитный лимит|credit limit|ліміт|лимит|кешбек|кешбэк|кэшбэк|кеш-бек|cashback|cash back|комісія|комиссия|fee|без комісії|без комиссии|бонус)$R",
         I,
     )
     private val incomeWords = Regex(
@@ -109,14 +109,20 @@ object NotificationParser {
     fun isDeclined(text: String?): Boolean = text != null && declinedRx.containsMatchIn(text)
 
     fun parse(title: String?, text: String?, allowDeclined: Boolean = false): ParsedNotification? {
-        val lines = listOfNotNull(title, text)
+        val given = listOfNotNull(title, text)
             .flatMap { it.split('\n') }
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
-        if (lines.isEmpty() || (!allowDeclined && lines.any { isDeclined(it) })) return null
+        if (given.isEmpty() || (!allowDeclined && given.any { isDeclined(it) })) return null
 
-        val otherAmount = lines.any { !noteRx.containsMatchIn(it) && (amountSuffix.containsMatchIn(it.replace(balance, "")) || amountPrefix.containsMatchIn(it.replace(balance, ""))) }
+        fun hasSum(l: List<String>) = l.any { !noteRx.containsMatchIn(clean(it)) && (amountSuffix.containsMatchIn(it.replace(balance, "")) || amountPrefix.containsMatchIn(it.replace(balance, ""))) }
+        // The fee goes to the notes, unless the fee is the whole operation.
+        val fees = given.map { Fees.split(it) }
+        val bare = given.mapIndexed { i, l -> fees[i]?.name ?: l }.filter { it.isNotEmpty() }
+        val apart = fees.any { it != null } && hasSum(bare)
+        val lines = if (apart) bare else given
+        val otherAmount = hasSum(lines)
         var amount: Long? = null
         var currency: Currency? = null
         var sign: String? = null
@@ -134,7 +140,7 @@ object NotificationParser {
         var amountLineRest: String? = null
         var incomeHint = false
         val descCandidates = mutableListOf<String>()
-        val notes = mutableListOf<String>()
+        val notes = if (apart) fees.mapNotNull { it?.fee }.toMutableList() else mutableListOf()
 
         for (raw in lines) {
             var line = raw
@@ -159,7 +165,7 @@ object NotificationParser {
             }
             if (line.isBlank()) continue
 
-            if (noteRx.containsMatchIn(line) && (amount != null || otherAmount)) {
+            if (noteRx.containsMatchIn(clean(line)) && (amount != null || otherAmount)) {
                 notes += clean(line)
                 continue
             }

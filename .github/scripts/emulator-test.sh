@@ -258,6 +258,7 @@ adb logcat -c
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez insights true --ez files true --ez news true; sleep 14; shot ahead-classic
 adb logcat -d -s monosync | grep "FILES"
 adb logcat -d -s monosync | grep -q "FILES copy" || { echo "FILES FAILED"; adb logcat -d | grep -A25 "FILES FAILED" | head -60; exit 1; }
+adb logcat -d -s monosync | grep -q "CARDS OK" || { echo "CARDS FAILED"; adb logcat -d | grep -A25 "LIMITS FAILED" | head -40; exit 1; }
 adb logcat -d -s monosync | grep -q "LIMITS OK" || { echo "LIMITS FAILED"; adb logcat -d | grep -A25 "LIMITS FAILED" | head -40; exit 1; }
 seek "Можна витратити" || { echo "FREE MONEY MISSING"; exit 1; }
 shot ahead-classic-more

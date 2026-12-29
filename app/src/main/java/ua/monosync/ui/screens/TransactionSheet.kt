@@ -137,6 +137,7 @@ import ua.monosync.core.Receipt
 import ua.monosync.core.ai.SortBook
 import ua.monosync.core.sync.Photos
 import ua.monosync.data.Sorter
+import ua.monosync.data.db.isLimit
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.CategoryEntity
 import ua.monosync.data.db.Kind
@@ -436,7 +437,7 @@ fun TransactionSheet(
                 if (!isNew) Round(Icons.Rounded.MoreHoriz, "Ще") { panel = Panel.MORE }
                 Wide(
                     if (isNew) "Додати" else "Зберегти", Icons.Rounded.Check, Modifier.weight(1f),
-                    enabled = (amount ?: 0) > 0 && account != null && !source.busy && (kind != Kind.TRANSFER || transferId != null || (!isNew && account.isCash && initial.transferAccountId == null)),
+                    enabled = (amount ?: 0) > 0 && account != null && !source.busy && (kind != Kind.TRANSFER || transferId != null || (!isNew && (account.isCash || initial.isLimit) && initial.transferAccountId == null)),
                 ) { build()?.let { onSave(it, it.categoryId != initial.categoryId && it.receipt == initial.receipt); newFee?.takeIf { cashIn }?.let { f -> receipts.setFee(initial, it, f) }; close(it.photo) } }
             }
         }

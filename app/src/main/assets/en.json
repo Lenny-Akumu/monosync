@@ -2090,5 +2090,6 @@
 "Скільки було": "It was",
 "Скільки стало": "It is now",
 "З'явиться в операціях, але не порахується як витрата. Дату можна змінити в самій операції.": "It appears in the operations but does not count as spending. The date can be changed in the operation itself.",
-"Записано в операції": "Added to the operations"
+"Записано в операції": "Added to the operations",
+"Час приблизний, точного банк не дав": "The time is approximate, the bank gave no exact one"
 }

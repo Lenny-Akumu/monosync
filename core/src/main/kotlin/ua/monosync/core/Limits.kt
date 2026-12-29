@@ -24,6 +24,27 @@ object Limits {
     fun title(from: Long, to: Long) = if (to < from) "Кредитний ліміт зменшено" else "Кредитний ліміт збільшено"
     fun note(from: Long, to: Long) = "Було ${Money.format(from, Currency.UAH)}, стало ${Money.format(to, Currency.UAH)}. Це гроші банку, а не витрата"
 
+    /** Added when the bank only shows between which operations the change happened. */
+    const val ABOUT = "Час приблизний, точного банк не дав"
+
+    private val limitRx = Regex("кредитн\\p{L}*\\s+л[іи]м[іи]т|credit limit", RegexOption.IGNORE_CASE)
+    private val changedRx = Regex(
+        "(?:змінен|зменшен|збільшен|встановлен|знижен|підвищен|оновлен|змінили|зменшили|збільшили|встановили|" +
+            "изменен|изменён|уменьшен|увеличен|установлен|изменили|уменьшили|увеличили|changed|lowered|reduced|decreased|increased|raised|updated)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** A notification about the limit itself; under an ordinary purchase the bank mentions the limit too. */
+    fun isNews(title: String?, text: String?): Boolean {
+        val lines = listOfNotNull(title, text).flatMap { it.split('\n') }.filter { it.isNotBlank() }
+        val said = lines.filter { limitRx.containsMatchIn(it) && changedRx.containsMatchIn(it) }
+        if (said.isEmpty()) return false
+        return lines.first() in said || NotificationParser.parse(null, (lines - said.toSet()).joinToString("\n")) == null
+    }
+
+    /** The sums written in an id. */
+    fun sums(id: String): Pair<Long, Long>? = id.split(':').takeLast(3).let { p -> p.getOrNull(0)?.toLongOrNull()?.let { a -> p.getOrNull(1)?.toLongOrNull()?.let { b -> a to b } } }
+
     private fun head(account: String, from: Long, to: Long) = "$PREFIX$account:$from:$to:"
 
     /** The phone and the PC give one change the same id. */

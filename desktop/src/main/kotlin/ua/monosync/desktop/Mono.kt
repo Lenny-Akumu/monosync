@@ -36,6 +36,7 @@ data class MonoItem(
     val operationAmount: Long? = null,
     val balance: Long? = null,
     val comment: String? = null,
+    val counterName: String? = null,
 )
 
 class MonoError(message: String, val code: Int) : Exception(message)

@@ -135,8 +135,34 @@ class DemoActivity : Activity() {
         repeat(2) { check(repo.limitsOf(a, items) == listOf(1_200_000L, 1_000_000L)) }
         val rows = repo.db.transactions().limitRows("a")
         check(rows.size == 1 && rows[0].amount == -200_000L) { "rows ${rows.size}" }
+        val told = now - 90 * 60_000L
+        check(repo.ingestNotification("limit", told, "Кредитний ліміт змінено", "Тепер він 10 000₴") == ua.monosync.data.Repository.IngestResult.LimitNews)
+        repo.limitsOf(a, items)
+        check(repo.db.transactions().limitRows("a").single().time == told) { "time" }
         android.util.Log.i("monosync", "LIMITS OK")
+        cards(repo, now - 100 * 60_000L)
     }.onFailure { android.util.Log.e("monosync", "LIMITS FAILED", it) }
+
+    /** A transfer whose rate comes only with the statement, and a fee taken for the name. */
+    private suspend fun cards(repo: ua.monosync.data.Repository, at: Long) {
+        val txs = repo.db.transactions()
+        val s = repo.settings.current()
+        suspend fun push(acc: String, sum: Long, cur: Int, name: String, raw: String) = txs.insert(TransactionEntity(accountId = acc, time = at, amount = sum, currency = cur, description = name,
+            kind = if (sum > 0) Kind.INCOME else Kind.EXPENSE, rawText = raw, source = Source.NOTIFICATION, syncState = SyncState.SKIPPED))
+        val ids = listOf(
+            push("c", -200, 840, "Переказ на картку", ""), push("b", 9_580, 980, "З доларової картки", ""),
+            push("a", -200_635, 980, "Комісія 6,00 грн", "2 006.35₴\n💸 Комісія 6,00 грн\nBro\nЗ Чорної картки"),
+        )
+        suspend fun bank(acc: String, id: String, sum: Long, op: Long, cur: Int) =
+            repo.applyStatementItem(repo.db.accounts().byId(acc)!!, ua.monosync.data.remote.MonoStatementItem(id, at / 1000, "Переказ", amount = sum, operationAmount = op, currencyCode = cur), 0, s)
+        bank("c", "p1", -200, -9_580, 980); bank("b", "p2", 9_580, 200, 840)
+        repo.tidy(at + 60_000L)
+        val (out, inc, fee) = ids.map { txs.byId(it)!! }
+        check(out.kind == Kind.TRANSFER && out.transferAccountId == "b" && inc.deleted) { "transfer ${out.kind} ${inc.deleted}" }
+        check(fee.description == "Bro" && fee.comment == "Комісія 6,00 грн") { "fee ${fee.description} ${fee.comment}" }
+        ids.forEach { txs.byId(it)?.let { t -> repo.deleteTransaction(t) } }
+        android.util.Log.i("monosync", "CARDS OK")
+    }
 
     private suspend fun files() = runCatching {
         val app = application as MonoSyncApp

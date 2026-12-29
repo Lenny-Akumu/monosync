@@ -46,6 +46,14 @@ class LimitsTest {
         assertEquals(0, Limits.track(listOf(Point(1, 0, 500_00, 500_00)), 1000_00).moves.size)
     }
 
+    @Test fun `news of the limit are told from purchases`() {
+        assertTrue(Limits.isNews("Кредитний ліміт змінено", "Тепер він 0₴"))
+        assertTrue(Limits.isNews("monobank", "Кредитний ліміт на Чорній картці зменшено до 0₴"))
+        assertTrue(!Limits.isNews("👉💳 10.00₴", "З Білої картки\nБаланс -1 004.46₴\nКредитний ліміт зменшено на 10₴ до 5004.46₴"))
+        assertTrue(!Limits.isNews("АТБ", "−412.80₴\nЗ Чорної картки"))
+        assertEquals(1000_00L to 0L, Limits.sums("limit:a:100000:0:1"))
+    }
+
     @Test fun `one change is written once`() {
         val m = Limits.Move(1000, 1000_00, 0)
         val id = Limits.newId("a", m.from, m.to, emptyList())

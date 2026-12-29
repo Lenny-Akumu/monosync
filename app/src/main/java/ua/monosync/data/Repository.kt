@@ -17,6 +17,7 @@ import ua.monosync.core.Currency
 import ua.monosync.core.StatementRow
 import ua.monosync.core.Direction
 import ua.monosync.core.Charge
+import ua.monosync.core.Fees
 import ua.monosync.core.Limits
 import ua.monosync.core.Mcc
 import ua.monosync.core.Period
@@ -54,6 +55,7 @@ import ua.monosync.data.db.LoanEntity
 import ua.monosync.data.db.JAR_TYPE
 import ua.monosync.data.db.cur
 import ua.monosync.data.db.isCash
+import ua.monosync.data.db.isLimit
 import ua.monosync.data.db.isJar
 import ua.monosync.data.remote.MonoAccount
 import ua.monosync.data.remote.EbTransaction
@@ -157,6 +159,8 @@ class Repository(
         data class Recorded(val tx: TransactionEntity, val account: AccountEntity, val newAccount: Boolean) : IngestResult
         data object Ignored : IngestResult
         data object Duplicate : IngestResult
+        /** The bank says the credit limit has changed. */
+        data object LimitNews : IngestResult
     }
 
     suspend fun ensureLocalCategories() {
@@ -186,6 +190,7 @@ class Repository(
             runCatching { declined(title, text, postedAt) }
             return IngestResult.Ignored
         }
+        if (Limits.isNews(title, text)) return IngestResult.LimitNews
         val parsed = NotificationParser.parse(title, text) ?: return IngestResult.Ignored
         val settingsNow = settings.current()
 
@@ -561,15 +566,45 @@ class Repository(
     internal fun initialSyncState(account: AccountEntity, time: Long, s: AppSettings): String =
         if (!notionActive(s) || !account.confirmed || account.hidden || time < s.notionStartAt) SyncState.SKIPPED else SyncState.PENDING
 
+    private val ownWords = Regex("^(?:з|із|зі|на|до)\\s.+\\sкарт|^переказ\\s.*карт|між своїми", RegexOption.IGNORE_CASE)
+
+    /** Pushes about a transfer between currencies may come without the rate, so the sums are compared by today's one. */
+    private suspend fun closeByRate(a: TransactionEntity, b: TransactionEntity): Boolean {
+        if (a.currency == b.currency || (a.operationAmount != null && b.operationAmount != null)) return false
+        if (!ownWords.containsMatchIn(a.description) && !ownWords.containsMatchIn(b.description)) return false
+        val sum = convertOrNull(abs(a.amount), a.cur, b.cur) ?: return false
+        return abs(sum - abs(b.amount)) <= abs(b.amount) / 25
+    }
+
+    /** The rate often comes only with the statement, after both sides were already recorded. */
+    private suspend fun mergeRecentTransfers(since: Long, now: Long) =
+        db.transactions().range(since, now + 1).filter { it.kind == Kind.INCOME && !it.userEdited }.forEach { t ->
+            db.transactions().byId(t.id)?.takeIf { !it.deleted && it.kind == Kind.INCOME }?.let { mergeOwnTransfer(it, untouched = true) }
+        }
+
+    /** Names of operations recorded as a fee. */
+    private suspend fun repairFees(since: Long, now: Long) =
+        db.transactions().range(since, now + 1).filter { !it.userEdited && it.source == Source.NOTIFICATION && it.kind != Kind.TRANSFER }.forEach { t ->
+            val (_, fee) = Fees.name(t.description, null, t.amount)
+            if (fee == null) return@forEach
+            val p = NotificationParser.parse(null, t.rawText) ?: return@forEach
+            val name = p.description?.takeIf { it != t.description }
+            write(t.copy(
+                description = name ?: if (t.amount > 0) "Поповнення" else "Переказ з картки", genericDescription = name == null,
+                comment = Fees.comment(t.comment, fee), syncState = resync(t),
+            ))
+        }
+
     /** Two opposite operations on two own cards within two minutes are one transfer. */
-    private suspend fun mergeOwnTransfer(tx: TransactionEntity): TransactionEntity {
+    private suspend fun mergeOwnTransfer(tx: TransactionEntity, untouched: Boolean = false): TransactionEntity {
         if (tx.kind == Kind.TRANSFER) dropMirror(tx)
         if (tx.kind == Kind.TRANSFER || CashBox.isCash(tx.accountId)) return tx
         val window = 3 * 60_000L
-        val twin = db.transactions().around(tx.time - window, tx.time + window).firstOrNull {
+        val near = db.transactions().around(tx.time - window, tx.time + window).filter {
             it.id != tx.id && it.accountId != tx.accountId && !CashBox.isCash(it.accountId) && it.amount != 0L &&
-                (it.amount > 0) != (tx.amount > 0) && amountsClose(it, tx)
-        } ?: return tx
+                (it.amount > 0) != (tx.amount > 0) && !(untouched && it.userEdited)
+        }
+        val twin = near.firstOrNull { amountsClose(it, tx) } ?: near.firstOrNull { closeByRate(it, tx) } ?: return tx
         val out = if (tx.amount < 0) tx else twin
         val inc = if (tx.amount < 0) twin else tx
         val description = when {
@@ -940,6 +975,30 @@ class Repository(
     /** A change the user remembers and the statement does not show. */
     suspend fun noteLimit(account: AccountEntity, from: Long, to: Long) = lock.withLock { addLimit(account, from, to, System.currentTimeMillis()) }
 
+    /** Takes the time of a change from the bank's notification, when one came between the same two operations. */
+    private suspend fun timeLimits(account: AccountEntity) {
+        val now = System.currentTimeMillis()
+        val rows = db.transactions().limitRows(account.id).filter { !it.deleted && !it.userEdited && it.time > now - 45 * day }
+        if (rows.isEmpty()) return
+        val ops = db.transactions().range(rows.minOf { it.time } - 45 * day, now + 1).filter { !it.isLimit && (it.accountId == account.id || it.transferAccountId == account.id) }.map { it.time }
+        val others = db.accounts().all().filter { it.id != account.id && !it.isJar && !it.isCash && it.cardKey.length >= 3 }.map { it.cardKey }
+        rows.forEach { r ->
+            val before = ops.filter { it < r.time }.maxOrNull() ?: 0L
+            val news = db.raw().unread(before, ops.filter { it > r.time }.minOrNull() ?: now).lastOrNull { n ->
+                val said = listOfNotNull(n.title, n.text).joinToString("\n")
+                Limits.isNews(n.title, n.text) && (said.contains(account.cardKey, true) || others.none { said.contains(it, true) })
+            }
+            val (from, to) = r.monoId?.let(Limits::sums) ?: return@forEach
+            val note = Limits.note(from, to)
+            val new = when {
+                news != null -> r.copy(time = news.postedAt, comment = note)
+                r.time - before <= 120_000L -> r.copy(comment = note + "\n" + Limits.ABOUT)
+                else -> r
+            }
+            if (new != r) write(new)
+        }
+    }
+
     /** Finds the limit at each operation and writes down its changes the app has not seen itself. */
     internal suspend fun limitsOf(account: AccountEntity, items: List<MonoStatementItem>): List<Long> {
         if (!account.canHaveLimit) return items.map { account.creditLimit }
@@ -949,6 +1008,7 @@ class Repository(
             val known = db.transactions().limitRows(account.id).associate { it.monoId!! to it.time.takeUnless { _ -> it.deleted } }
             if (!Limits.written(account.id, m, known)) addLimit(account, m.from, m.to, m.after + 1000)
         }
+        timeLimits(account)
         return track.levels
     }
 
@@ -998,24 +1058,35 @@ class Repository(
             rows.forEachIndexed { i, item -> if (item.time * 1000 >= from && applyStatementItem(fresh, item, levels[i], s)) created++ }
             db.accounts().setLastStatementAt(account.id, now)
             runCatching { reconcileNotifications(from, now) }
+            tidy(now)
             created
         }
     }
 
-    private suspend fun applyStatementItem(account: AccountEntity, item: MonoStatementItem, limit: Long, s: AppSettings): Boolean {
+    internal suspend fun tidy(now: Long) {
+        runCatching { repairFees(now - 35 * day, now) }
+        runCatching { mergeRecentTransfers(now - 35 * day, now) }
+    }
+
+    internal suspend fun applyStatementItem(account: AccountEntity, item: MonoStatementItem, limit: Long, s: AppSettings): Boolean {
         val time = item.time * 1000
         val balanceOwn = item.balance?.let { it - limit }
         val opCurrency = item.currencyCode?.takeIf { it != account.currency }
         val existing = db.transactions().byMonoId(item.id)
+        val (apiDescription, fee) = Fees.name(item.description, item.counterName, item.amount)
         if (existing != null) {
             if (!existing.userEdited) {
+                val rename = apiDescription != null && existing.kind != Kind.TRANSFER && (existing.genericDescription || (fee != null && existing.description == item.description.trim()))
                 val upd = existing.copy(
+                    description = if (rename) apiDescription!! else existing.description,
+                    genericDescription = existing.genericDescription && !rename,
+                    comment = if (fee != null) Fees.comment(existing.comment, fee) else existing.comment,
                     mcc = item.mcc ?: existing.mcc,
                     balanceAfter = balanceOwn ?: existing.balanceAfter,
                     amount = if (existing.kind == Kind.TRANSFER) existing.amount else item.amount,
                 )
                 val new = asJar(upd)
-                if (new != existing) write(if (new.amount != existing.amount || new.kind != existing.kind) new.copy(syncState = resync(existing)) else new)
+                if (new != existing) write(if (rename || new.amount != existing.amount || new.kind != existing.kind) new.copy(syncState = resync(existing)) else new)
             }
             return false
         }
@@ -1030,7 +1101,6 @@ class Repository(
                 .minByOrNull { abs(it.time - time) }
         } else null
         val match = candidates.firstOrNull() ?: latePush(account.id, time, item.amount, item.operationAmount, balanceOwn) ?: elsewhere
-        val apiDescription = item.description.trim().ifBlank { null }
 
         if (match == null) {
             // The other side of a transfer we already recorded on another account (card -> jar and back).
@@ -1059,6 +1129,7 @@ class Repository(
                     operationAmount = newOp,
                     operationCurrency = if (moved) opCurrency else opCurrency ?: match.operationCurrency,
                     description = newDesc,
+                    comment = if (fee != null) Fees.comment(match.comment, fee) else match.comment,
                     genericDescription = if (takeDescription) false else match.genericDescription,
                     balanceAfter = balanceOwn ?: match.balanceAfter,
                     categoryId = category,
@@ -1083,7 +1154,7 @@ class Repository(
             categoryId = if (kind == Kind.EXPENSE) pickCategory(description, item.mcc) else null,
             kind = kind,
             balanceAfter = balanceOwn,
-            comment = item.comment,
+            comment = Fees.comment(item.comment, fee),
             source = Source.API,
             syncState = initialSyncState(account, time, s),
         )))
