@@ -173,6 +173,9 @@ class SortTools(
     val book: SortBook = SortBook(emptyMap()),
     val accept: (TransactionEntity, CategoryEntity) -> Unit = { _, _ -> },
     val refuse: (TransactionEntity, CategoryEntity) -> Unit = { _, _ -> },
+    /** Whether the operation is the salary; null when it cannot be. */
+    val pay: Boolean? = null,
+    val paySay: (TransactionEntity, Boolean) -> Unit = { _, _ -> },
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -380,6 +383,7 @@ fun TransactionSheet(
                 if (kind == Kind.TRANSFER) InfoTile(Icons.Rounded.CalendarMonth, "Дата", when_, BLUE) { panel = Panel.DATE }
                 else InfoTile(Icons.Rounded.ChatBubble, "Коментар", comment.ifBlank { "Додати" }, GREY) { panel = Panel.COMMENT }
             }
+            if (kind == Kind.INCOME && !isNew) sorting.pay?.let { on -> Row { InfoTile(Icons.Rounded.Payments, "Зарплата", if (on) "Так, це вона" else "Ні", GREEN) { sorting.paySay(initial, !on) } } }
             if (kind == Kind.TRANSFER) Row { InfoTile(Icons.Rounded.ChatBubble, "Коментар", comment.ifBlank { "Додати" }, GREY) { panel = Panel.COMMENT } }
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!isNew) Round(Icons.Rounded.MoreHoriz, "Ще") { panel = Panel.MORE }

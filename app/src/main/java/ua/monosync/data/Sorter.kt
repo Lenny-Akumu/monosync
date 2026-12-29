@@ -15,9 +15,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
+import ua.monosync.core.Salary
 import ua.monosync.core.ai.AiTx
 import ua.monosync.core.ai.SortBook
 import ua.monosync.core.ai.SortTx
+import ua.monosync.ai.RoomFinance
 import ua.monosync.ai.aiConfig
 import ua.monosync.core.sync.syncJson
 import ua.monosync.data.db.CategoryEntity
@@ -50,7 +52,7 @@ class Sorter(context: Context, private val repo: Repository) {
         db.invalidationTracker.addObserver(object : InvalidationTracker.Observer("transactions", "categories") {
             override fun onInvalidated(tables: Set<String>) { changed.value++ }
         })
-        combine(changed, repo.settings.flow.map { Triple(it.aiSort, it.aiProvider, it.aiModels) }.distinctUntilChanged(), repo.secrets.aiKeys) { a, b, c -> Triple(a, b, c) }.collectLatest {
+        combine(combine(changed, _book.map { it.map[SortBook.PAY] }.distinctUntilChanged()) { a, b -> a to b }, repo.settings.flow.map { Triple(it.aiSort, it.aiProvider, it.aiModels) }.distinctUntilChanged(), repo.secrets.aiKeys) { a, b, c -> Triple(a, b, c) }.collectLatest {
             delay(5_000)
             (after - System.currentTimeMillis()).takeIf { it > 0 }?.let { delay(it) }
             learn()
@@ -60,7 +62,9 @@ class Sorter(context: Context, private val repo: Repository) {
     private suspend fun learn() {
         val s = repo.settings.current()
         val config = s.aiConfig(repo.secrets.aiKeys.value)
-        if (!s.aiSort || !config.ready) return
+        if (!config.ready || System.currentTimeMillis() < after) return
+        try { judgePay { config.open() } } catch (e: CancellationException) { throw e } catch (_: Exception) { after = System.currentTimeMillis() + 3600_000; return }
+        if (!s.aiSort) return
         val cats = db.categories().all()
         val own = own(cats).map { it.name.trim() }
         if (own.isEmpty()) return
@@ -73,6 +77,13 @@ class Sorter(context: Context, private val repo: Repository) {
         } catch (_: Exception) {
             after = System.currentTimeMillis() + 3600_000
         }
+    }
+
+    private suspend fun judgePay(client: () -> ua.monosync.core.ai.AiClient) {
+        val b = _book.value
+        if (b.salary == null) return
+        val got = b.judgePay(client, Salary.doubts(RoomFinance(repo).transactions(0, Long.MAX_VALUE), b.salary, b))
+        if (got.isNotEmpty()) update { it.with(got) }
     }
 
     /** Lets the AI look at the names for the yearly recap; silent when it cannot. */

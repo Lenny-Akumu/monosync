@@ -16,7 +16,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -71,4 +76,40 @@ private fun pillAngles(size: Size): FloatArray {
         val a = (atan2(y, x) / (2 * PI)).toFloat()
         if (a < 0 || (a == 0f && i > 0)) a + 1 else a
     }
+}
+
+/** All the [colors] at once run around any [shape]. Goes before clip, like [glowRing]. */
+@Composable
+fun Modifier.colorRing(colors: List<Color>, shape: Shape): Modifier {
+    val run = rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(LAP, easing = LinearEasing)))
+    val at by remember { derivedStateOf { (run.value * STEPS).toInt() / STEPS.toFloat() } }
+    return drawWithCache {
+        val edge = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+        val spots = edgeAngles(edge, size)
+        val line = 2.dp.toPx()
+        val halo = List(6) { line + (it + 1) * 2.6.dp.toPx() }
+        onDrawWithContent {
+            fun tint(s: Float): Color {
+                val x = (((s - at) % 1f + 1f) % 1f) * colors.size
+                val i = x.toInt() % colors.size
+                return lerp(colors[i], colors[(i + 1) % colors.size], x - x.toInt())
+            }
+            val start = tint(spots.first().second)
+            val light = Brush.sweepGradient(0f to start, *Array(spots.size) { spots[it].first to tint(spots[it].second) }, 1f to start)
+            halo.forEach { drawPath(edge, light, 0.075f, Stroke(it)) }
+            drawContent()
+            drawPath(edge, light, 0.95f, Stroke(line))
+        }
+    }
+}
+
+/** Points spread evenly along the edge: the direction from the centre and the way passed, both from 0 to 1. */
+private fun edgeAngles(edge: Path, size: Size): List<Pair<Float, Float>> {
+    val m = PathMeasure().apply { setPath(edge, true) }
+    return List(DOTS * 2) { i ->
+        val s = i / (DOTS * 2f)
+        val p = m.getPosition(m.length * s)
+        val a = (atan2(p.y - size.height / 2, p.x - size.width / 2) / (2 * PI)).toFloat()
+        (if (a < 0) a + 1 else a) to s
+    }.sortedBy { it.first }
 }

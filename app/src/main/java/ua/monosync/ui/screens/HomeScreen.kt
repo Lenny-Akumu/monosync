@@ -241,7 +241,9 @@ fun HomeScreen(
     onRestore: (() -> Unit)?,
     onSeeAll: () -> Unit,
     subscriptions: List<SubscriptionEntity> = emptyList(),
-    onOpenSubscriptions: () -> Unit = {},
+    onReceipt: () -> Unit = {},
+    onBudgets: () -> Unit = {},
+    onSalary: () -> Unit = {},
     unread: Int = 0,
     onOpenInbox: () -> Unit = {},
     onAdd: () -> Unit = {},
@@ -287,8 +289,8 @@ fun HomeScreen(
     if (look.premium) {
         CashHome(
             settings, visible, jars, unconfirmed, categories, spent, earned, mainCurrency, recent, recentByDay, accById, catById,
-            pendingCount, unread, subscriptions, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
-            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onRestore, onSeeAll, onOpenSubscriptions, onOpenInbox, onAdd, onAnalytics, onAskAi,
+            pendingCount, unread, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
+            onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onRestore, onSeeAll, onReceipt, onBudgets, onSalary, onOpenInbox, onAdd, onAnalytics, onAskAi,
         )
         if (reorder) ReorderDialog(visible, jars, onSave = onReorder, onDismiss = { reorder = false })
         return
@@ -610,10 +612,10 @@ private fun BentoStat(modifier: Modifier, label: String, value: String, valueCol
 }
 
 @Composable
-internal fun JarsDropdown(jars: List<AccountEntity>, actions: CardActions, unfolded: Boolean = false) {
+internal fun JarsDropdown(jars: List<AccountEntity>, actions: CardActions) {
     val scheme = MaterialTheme.colorScheme
     val bento = LocalLook.current.bento
-    var open by rememberSaveable { mutableStateOf(unfolded) }
+    var open by rememberSaveable { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
     val totals = remember(jars) {
         jars.groupBy { it.cur }.map { (c, l) -> Money.formatShort(l.sumOf { it.balance ?: 0 }, c) }

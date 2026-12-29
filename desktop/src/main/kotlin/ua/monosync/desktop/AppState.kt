@@ -132,6 +132,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             askPeriod -> askPeriod = false
             editingJar != null -> editingJar = null
             editingLoan != null -> editingLoan = null
+            salaryOpen -> salaryOpen = false
             editingIcon != null -> editingIcon = null
             editingSub != null -> editingSub = null
             addSub -> addSub = false
@@ -143,7 +144,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun goForward() {
         track(spot)
-        if (wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null || cashQuestion() != null) return
+        if (wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || editingSub != null || editingIcon != null || addSub || editing != null || draft != null || cashQuestion() != null) return
         next.removeLastOrNull()?.let { past.addLast(spot); show(it) }
     }
 
@@ -414,6 +415,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun category(t: Tx): String = when {
         t.isTransfer -> "Переказ"
         t.category != null -> t.category
+        t.id in pays -> "Зарплата"
         t.amount > 0 -> "Надходження"
         else -> Mcc.group(t.mcc)?.title ?: Mcc.groupForMerchant(t.description)?.title ?: "Інше"
     }
@@ -430,6 +432,22 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     private fun agreed(t: Tx) = if (t.isOut && t.category == null) book.agreed(sortTx(t).shop, ownCategories)?.let { t.copy(category = it) } ?: t else t
 
     /** An own category the operation looks like, for the user to confirm. */
+    val salary get() = book.salary
+    private var paid: Triple<Any, Any, Set<String>>? = null
+    /** Ids of the operations that are the salary. */
+    val pays: Set<String>
+        get() {
+            val d = db
+            paid?.let { (t, s, l) -> if (t === d.txs && s === d.sorting) return l }
+            val b = SortBook(d.sorting)
+            return ua.monosync.core.Salary.find(incomes(d), b.salary, b).also { paid = Triple(d.txs, d.sorting, it) }
+        }
+    internal fun incomes(d: Db = db) = d.txs.filter { it.amount > 0 && !it.isTransfer }
+        .map { ua.monosync.core.ai.AiTx(it.time, it.amount, cur(it), it.description, it.category, null, it.note ?: it.comment, id = it.id) }
+    fun setSalary(s: ua.monosync.core.Salary?) = updateDb { it.copy(sorting = SortBook(it.sorting).salary(s).map) }
+    fun paySay(t: Tx, yes: Boolean) = updateDb { it.copy(sorting = SortBook(it.sorting).paySay(SubscriptionDetector.key(t.description), yes).map) }
+    var salaryOpen by mutableStateOf(false)
+
     fun suggest(t: Tx): String? = if (!prefs.aiSort || !t.isOut || ownCategories.isEmpty() || db.sorting.isEmpty()) null else book.suggest(sortTx(t), ownCategories)
 
     /** Other operations of the same shop that get the same answer. */
@@ -463,7 +481,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     /** Lets the AI look at new categories and shops once the data has calmed down. */
     fun followSorting() = scope.launch(Dispatchers.IO) {
-        androidx.compose.runtime.snapshotFlow { Triple(db.txs, prefs.categories, prefs.aiSort to aiConfig) }.collectLatest {
+        androidx.compose.runtime.snapshotFlow { listOf(db.txs, prefs.categories, prefs.aiSort, aiConfig, db.sorting[SortBook.PAY]) }.collectLatest {
             delay(4_000)
             if (System.currentTimeMillis() < sortAfter) delay(sortAfter - System.currentTimeMillis())
             if (!prefs.demo) learnSorting()
@@ -472,6 +490,11 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     internal fun learnSorting() {
         val config = aiConfig
+        if (config.ready) try {
+            val b = SortBook(db.sorting)
+            val got = b.judgePay({ config.open() }, ua.monosync.core.Salary.doubts(incomes(), b.salary, b))
+            if (got.isNotEmpty()) updateDb { it.copy(sorting = it.sorting + got) }
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { sortAfter = System.currentTimeMillis() + 3600_000; return }
         if (!prefs.aiSort || !config.ready || ownCategories.isEmpty()) return
         val from = System.currentTimeMillis() - 180 * 86_400_000L
         val rows = db.txs.filter { it.isOut && it.time > from }.map(::sortTx)
@@ -1145,6 +1168,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 "week" -> week = ua.monosync.core.Week.start(LocalDate.now())
                 "year" -> wrapped = LocalDate.now().let { if (it.monthValue == 1) it.year - 1 else it.year }
                 "export" -> exporting = true
+                "salary" -> salaryOpen = true
                 "backup" -> { open(Screen.SETTINGS); part = Part.APP }
                 "ai" -> aiSetup = true
                 else -> open(Screen.SETTINGS)

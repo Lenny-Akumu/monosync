@@ -27,6 +27,7 @@ import ua.monosync.common.FreeCard
 import ua.monosync.common.OddCard
 import ua.monosync.common.Pair2
 import ua.monosync.common.SeasonRow
+import ua.monosync.common.YearRow
 import ua.monosync.common.WeekAi
 import ua.monosync.common.WeekBoard
 import ua.monosync.common.WRAPPED_WAIT
@@ -71,7 +72,7 @@ fun SeasonRows(state: AppState) {
     val today = now.toLocalDate()
     val year = Yearly.season(today)
     if (year != null && remember(state.db, year) { state.db.txs.any { state.day(it).year == year } })
-        SeasonRow("Finance Wrapped $year", Icons.Rounded.Celebration, look) { state.wrapped = year }
+        YearRow(year, look) { state.wrapped = year }
     if (Week.evening(now) && state.db.txs.isNotEmpty()) SeasonRow("Статистика за цей тиждень", Icons.Rounded.BarChart, look) { state.week = Week.start(today) }
 }
 
@@ -94,7 +95,7 @@ fun MoneyAhead(state: AppState, c: Currency) {
     val today = LocalDate.now()
     val loans = remember(state.db, today) { loanStates(state.db) }
     val subs = remember(state.db, today) { aiSubs(state) }
-    val free = remember(state.db, state.prefs.categories, c, today) { Forecast.free(aiAccounts(state), aiTxs(state), subs, loans, c, today) }
+    val free = remember(state.db, state.prefs.categories, c, today) { Forecast.free(aiAccounts(state), aiTxs(state), subs, loans, c, today, salary = state.salary, pays = state.pays) }
     val dues = remember(subs, loans) { Forecast.dues(subs, loans, today, today.plusDays(7)).take(4) }
     if (free == null && dues.isEmpty()) return
     val left: @Composable () -> Unit = { free?.let { FreeCard(it, look, pad = 22.dp) } }

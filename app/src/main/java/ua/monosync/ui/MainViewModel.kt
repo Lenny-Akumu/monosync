@@ -72,8 +72,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Everything the insights are counted from. */
     @OptIn(kotlinx.coroutines.FlowPreview::class)
-    val insights: StateFlow<Insights?> = kotlinx.coroutines.flow.combine(repo.recent(Int.MAX_VALUE), repo.accounts, repo.categories, repo.db.subscriptions().observeActive(), repo.loans) { _, _, _, _, _ -> }
-        .debounce(250L).map { ua.monosync.ai.RoomFinance(repo).let { f -> Insights(f.transactions(0, Long.MAX_VALUE), f.accounts(), f.subscriptions(), f.loans()) } }
+    val insights: StateFlow<Insights?> = kotlinx.coroutines.flow.combine(kotlinx.coroutines.flow.combine(repo.recent(Int.MAX_VALUE), repo.accounts, repo.categories, repo.db.subscriptions().observeActive(), repo.loans) { _, _, _, _, _ -> }, repo.sorter.book) { _, b -> b }
+        .debounce(250L).map { b -> ua.monosync.ai.RoomFinance(repo).let { f -> Insights(f.transactions(0, Long.MAX_VALUE), f.accounts(), f.subscriptions(), f.loans(), b) } }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), null)
     fun calmOdd(key: String) = viewModelScope.launch { repo.settings.setCalm(key) }
     fun setYearMusic(v: Boolean) = viewModelScope.launch { repo.settings.setYearMusic(v) }
@@ -766,6 +766,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val job = judged.get()?.takeIf { it.isActive } ?: viewModelScope.launch(Dispatchers.IO) { repo.sorter.judge(payees) }.also(judged::set)
         job.join()
     }
+    fun setSalary(s: ua.monosync.core.Salary?) { viewModelScope.launch(Dispatchers.IO) { repo.sorter.update { it.salary(s) }; afterChange() } }
+    fun paySay(t: TransactionEntity, yes: Boolean) { viewModelScope.launch(Dispatchers.IO) { repo.sorter.update { it.paySay(ua.monosync.core.SubscriptionDetector.key(t.description), yes) }; afterChange() } }
     val questions: StateFlow<List<ua.monosync.data.Sorter.Question>> = combine(recent, repo.db.categories().observeAll(), sortBook, repo.settings.flow) { all, cats, book, s -> if (s.aiSort) ua.monosync.data.Sorter.questions(all, cats, book) else emptyList() }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

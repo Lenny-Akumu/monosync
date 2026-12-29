@@ -173,6 +173,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     var scanNew by rememberSaveable { mutableStateOf(false) }
     var pickNew by rememberSaveable { mutableStateOf(false) }
     var asked by rememberSaveable { mutableStateOf(false) }
+    var salaryOpen by rememberSaveable { mutableStateOf(false) }
     var askPhoto by rememberSaveable { mutableStateOf(false) }
     /** What a button in the chat wants to fill in or to find. */
     var newTxFrom by remember { mutableStateOf<AppAction?>(null) }
@@ -242,6 +243,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 newTxAt = null; newTxFor = null; newTxKind = Kind.EXPENSE; newTxFrom = null; askPhoto = false; asked = false
                 when (deepLink.what) {
                     "add", "receipt" -> { scanNew = deepLink.what == "receipt"; pickNew = false; asked = scanNew; openTxId = null; newTxAt = System.currentTimeMillis() }
+                    "salary" -> salaryOpen = true
                     "chat" -> go(if (vm.aiReady()) "chat" else "ai")
                     "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "subscriptions", "drive", "settings", "week", "year", "export", "backup", "transactions" -> go(deepLink.what)
                 }
@@ -278,6 +280,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val hasCards = remember(accounts) { homeCards(accounts, null).isNotEmpty() }
     /** The card shown on the home page is the one to add to, the form can still change it. */
     fun addTx() { newTxFor = homeCard.takeIf { route == "home" }; newTxAt = System.currentTimeMillis() }
+    fun addReceipt() { askPhoto = true; addTx() }
     fun act(a: AppAction) {
         val acc = AppAction.find(accounts.filter { !it.hidden }, a.account) { it.name }
         when (a.verb) {
@@ -298,6 +301,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 "operations" -> openTab("transactions")
                 "cards" -> go("accounts")
                 "devices" -> go("pc")
+                "salary" -> salaryOpen = true
                 "budgets" -> go(a.currency?.let { "budgets?cur=${it.iso}&fill=false" } ?: "budgets")
                 "jars", "loans", "subscriptions", "categories", "banks", "appearance", "drive", "notion", "ai", "errors", "week", "year", "export", "backup" -> go(p)
                 else -> openTab("settings")
@@ -400,7 +404,9 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onRestore = if (cloud == null) ({ go("drive") }) else null,
                     onSeeAll = { go("transactions") },
                     subscriptions = subscriptions,
-                    onOpenSubscriptions = { go("subscriptions") },
+                    onReceipt = ::addReceipt,
+                    onBudgets = { go("budgets") },
+                    onSalary = { salaryOpen = true },
                     unread = unreadInbox,
                     onOpenInbox = { go("inbox") },
                     onAdd = ::addTx,
@@ -537,6 +543,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onWeekNews = { vm.setWeekNews(it) },
                     onOddNews = { vm.setOddNews(it) },
                     onSnow = { vm.setSnow(it) },
+                    salary = insights?.salary,
+                    onSalary = { salaryOpen = true },
                     onWinterIcon = { vm.setWinterIcon(it) },
                 )
             }
@@ -812,7 +820,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
 
     val book by vm.sortBook.collectAsStateWithLifecycle()
     val photoTools = ReceiptTools(vm::readReceipt, vm::addPhoto, vm::photoFile, { vm.dropPhoto(it) })
-    val sortTools = ua.monosync.ui.screens.SortTools(if (settings.aiSort) book else ua.monosync.core.ai.SortBook(emptyMap()), { t, c -> vm.acceptSort(t, c.id) }, { t, c -> vm.refuseSort(t, c) })
+    val sortTools = ua.monosync.ui.screens.SortTools(if (settings.aiSort) book else ua.monosync.core.ai.SortBook(emptyMap()), { t, c -> vm.acceptSort(t, c.id) }, { t, c -> vm.refuseSort(t, c) },
+        openTx?.let { t -> insights?.takeIf { it.salary?.currency?.iso == t.currency }?.let { "${t.id}" in it.pays } }, vm::paySay)
 
     openTx?.let { tx -> key(tx.id) {
         TransactionSheet(
@@ -887,6 +896,9 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onAddCash = { sums, done -> vm.setCash(sums, done) },
         )
     } }
+    if (salaryOpen) insights?.let { d ->
+        ua.monosync.ui.screens.SalaryDialog(d.salary, accounts, d::salariesFor, { salaryOpen = false }) { vm.setSalary(it); salaryOpen = false }
+    }
     loanFor?.let { l -> key(l.id) {
         val states by vm.loans.collectAsStateWithLifecycle()
         val now = states.first.firstOrNull { it.loan.id == l.id }

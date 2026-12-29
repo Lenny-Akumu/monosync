@@ -178,6 +178,9 @@ echo "BUDGETS OK"
 # Cards, jars, subscriptions and a transfer between own cards.
 adb shell am start -W -n $ACT --es open accounts; sleep 4; shot cards
 at "^Долар США$|^Долар$" || { echo "CARDS PAGE MISSING"; exit 1; }
+adb shell am start -W -n $ACT --es open salary; sleep 4; shot salary
+at "^Орієнтовні числа місяця$" || { echo "SALARY PAGE MISSING"; exit 1; }
+adb shell input keyevent BACK; sleep 1
 adb shell am start -W -n $ACT --es open jars; sleep 4; shot jars
 at "^Відкладено$" || { echo "JARS PAGE MISSING"; exit 1; }
 adb shell am start -W -n $ACT --es open subscriptions; sleep 4; shot subs

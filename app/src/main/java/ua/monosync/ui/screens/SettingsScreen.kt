@@ -124,6 +124,8 @@ fun SettingsScreen(
     onExport: () -> Unit = {},
     onWeekNews: (Boolean) -> Unit = {},
     onOddNews: (Boolean) -> Unit = {},
+    salary: ua.monosync.core.Salary? = null,
+    onSalary: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val chevron: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }
@@ -175,6 +177,7 @@ fun SettingsScreen(
 
         Section("Планування",
             { SettingRow(Icons.Rounded.PieChart, "Бюджети", "Ліміти за категоріями на місяць", trailing = chevron, onClick = onBudgets, tint = Tint.Plan) },
+            { SettingRow(Icons.Rounded.Payments, "Зарплата", salary?.let { "${it.sums} · ${it.dates}" } ?: "Сума й дні, щоб застосунок і ШІ впізнавали її самі", trailing = chevron, onClick = onSalary, tint = Tint.Cash) },
             { SettingRow(Icons.Rounded.Category, "Категорії та правила", "Звідки беруться категорії і чого навчився застосунок", trailing = chevron, onClick = onCategories, tint = Tint.Plan) },
         )
 

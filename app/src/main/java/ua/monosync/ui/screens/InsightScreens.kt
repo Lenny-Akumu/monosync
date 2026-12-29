@@ -56,6 +56,7 @@ import ua.monosync.common.FreeCard
 import ua.monosync.common.OddCard
 import ua.monosync.common.Pair2
 import ua.monosync.common.SeasonRow
+import ua.monosync.common.YearRow
 import ua.monosync.common.WeekAi
 import ua.monosync.common.WeekBoard
 import ua.monosync.common.WRAPPED_WAIT
@@ -100,7 +101,7 @@ fun HomeRows(modifier: Modifier = Modifier, onAskAi: (() -> Unit)?) {
     val week = door?.data?.txs?.isNotEmpty() == true && Week.evening(now)
     if (year == null && !week && onAskAi == null) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (year != null) SeasonRow("Finance Wrapped $year", Icons.Rounded.Celebration, look) { door?.open?.invoke("year") }
+        if (year != null) YearRow(year, look) { door?.open?.invoke("year") }
         if (week) SeasonRow("Статистика за цей тиждень", Icons.Rounded.BarChart, look) { door?.open?.invoke("week") }
         else onAskAi?.let { AskAi(onClick = it) }
     }

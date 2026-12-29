@@ -1932,5 +1932,21 @@
 "Фото чека, можна кілька": "Receipt photo, several are fine",
 "Рядки дають {}. Перевір, чи весь чек потрапив на фото": "The lines add up to {}. Check that the photos show the whole receipt",
 "Рядки дають {}, а в чеку {}. Перевір, чи весь чек потрапив на фото": "The lines add up to {}, the receipt says {}. Check that the photos show the whole receipt",
-"Не вдалося прочитати фото {}. Сфотографуй цю частину чека рівніше й ближче": "Could not read photo {}. Photograph this part of the receipt straighter and closer"
+"Не вдалося прочитати фото {}. Сфотографуй цю частину чека рівніше й ближче": "Could not read photo {}. Photograph this part of the receipt straighter and closer",
+"Сума й дні, щоб застосунок і ШІ впізнавали її самі": "The sum and the days, so that the app and the AI recognise it",
+"Так, це вона": "Yes, this is it",
+"Зарплата затримується, чекаємо з дня на день": "The salary is late, expected any day",
+"Зарплата орієнтовно {}, ще {}": "Salary around {}, {} left",
+"Очікувана зарплата": "Expected salary",
+"Це зарплата": "This is my salary",
+"Не зарплата": "Not my salary",
+"Застосунок і ШІ самі впізнають зарплату серед надходжень і порахують, скільки можна витратити до наступної": "The app and the AI will recognise your salary among the incoming money and work out how much you can spend until the next one",
+"Сума однієї виплати, {}": "Sum of one payment, {}",
+"від": "from",
+"до": "to",
+"Орієнтовні числа місяця": "Usual days of the month",
+"Сусідні числа рахуються як одна виплата. Якщо є аванс, познач і його дні": "Neighbouring days count as one payment. If you get an advance, mark its days too",
+"Поки нічого схожого серед надходжень": "Nothing like this among the incoming money yet",
+"Схоже на зарплату": "Looks like your salary",
+"Рік у грошах": "The year in money"
 }

@@ -112,7 +112,7 @@ internal class WidgetPlans(
     private suspend fun free(): WidgetData {
         val f = ua.monosync.ai.RoomFinance(repo)
         val cur = picked?.cur ?: Currency.UAH
-        val v = ua.monosync.core.Forecast.free(f.accounts(), f.transactions(start(today.minusDays(400)), Long.MAX_VALUE), f.subscriptions(), f.loans(), cur, today)
+        val v = ua.monosync.core.Forecast.free(f.accounts(), f.transactions(start(today.minusDays(400)), Long.MAX_VALUE), f.subscriptions(), f.loans(), cur, today, salary = f.salary(), pays = f.salaries(emptyList()))
             ?: return WidgetData("Можна витратити", "—", empty = "Ще замало даних")
         fun sum(x: Long) = Money.formatShort(x, cur)
         return WidgetData(
@@ -128,16 +128,18 @@ internal class WidgetPlans(
         val label = "До зарплати"
         val incomes = repo.db.transactions().range(start(today.minusDays(100)), Long.MAX_VALUE)
             .filter { it.kind == Kind.INCOME && it.cur == Currency.UAH && onCards(it) }
-        val at = own?.toInt()?.takeIf { it in 1..31 } ?: Planner.payday(incomes.map { day(it) to it.amount })
+        val f = ua.monosync.ai.RoomFinance(repo)
+        val plan = f.salary()?.takeIf { own == null && it.currency == Currency.UAH }?.let { s -> f.salaries(emptyList()).let { ids -> s.next(incomes.filter { "${it.id}" in ids }.map(::day), today) } }
+        val at = if (plan != null) null else own?.toInt()?.takeIf { it in 1..31 } ?: Planner.payday(incomes.map { day(it) to it.amount })
             ?: return WidgetData(label, "—", empty = "Вкажи день зарплати в налаштуваннях віджета")
-        val next = Planner.nextPayday(at, today)
+        val next = plan?.day ?: Planner.nextPayday(at!!, today)
         val days = ChronoUnit.DAYS.between(today, next)
         val money = cards.filter { it.cur == Currency.UAH && (picked == null || it.id == picked.id) }.sumOf { it.balance ?: 0 }.coerceAtLeast(0)
         return WidgetData(
             label = label,
             headline = Plural.uk(days, "день", "дні", "днів"),
             caption = "по ${Money.formatShort(money / days)} на день",
-            progress = Planner.paydayProgress(at, today),
+            progress = if (at != null) Planner.paydayProgress(at, today) else 1f - (days / 30f).coerceIn(0f, 1f),
             rows = listOf(WidgetRow("Зарплата", dayFmt.format(next)), WidgetRow("Власні кошти", Money.formatShort(money))),
         )
     }

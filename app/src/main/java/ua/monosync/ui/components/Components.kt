@@ -152,7 +152,7 @@ fun TxRow(
     val subtitle = buildString {
         when (tx.kind) {
             Kind.TRANSFER -> if (tx.transferAccountId == null) append(account?.name ?: "?") else if (tx.amount < 0) append("${account?.name ?: "?"} → ${transferTo?.name ?: "?"}") else append("${transferTo?.name ?: "?"} → ${account?.name ?: "?"}")
-            Kind.INCOME -> append("Надходження")
+            Kind.INCOME -> append(if (ua.monosync.ui.LocalInsights.current?.data?.pays?.contains("${tx.id}") == true) "Зарплата" else "Надходження")
             else -> (listOf(category?.name ?: "Без категорії") + more).joinTo(this) { ua.monosync.i18n.tr(it) }
         }
         append(" · ")

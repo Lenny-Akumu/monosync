@@ -71,6 +71,10 @@ interface FinanceData {
 
     suspend fun loans(): List<LoanState> = emptyList()
 
+    /** The salary the user told about, and which of [txs] are it. */
+    suspend fun salary(): ua.monosync.core.Salary? = null
+    suspend fun salaries(txs: List<AiTx>): Set<String> = emptySet()
+
     /** Settings and connections of the app, in plain words. */
     suspend fun status(): Map<String, String> = emptyMap()
 
@@ -192,8 +196,10 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
             "search_transactions" -> {
                 val q = input.str("query").orEmpty().trim().lowercase()
                 val limit = input.str("limit")?.toDoubleOrNull()?.toInt()?.coerceIn(1, 100) ?: if (client.small) 10 else 30
-                fun fit(t: AiTx) = q.isEmpty() || (listOfNotNull(t.description, t.comment, t.category) + t.parts.keys.filterNotNull() + t.items + t.tags).any { q in it.lowercase() }
+                val paid = if (ua.monosync.core.Salary.named(q)) data.salaries(data.transactions(0, Long.MAX_VALUE)) else emptySet()
+                fun fit(t: AiTx) = q.isEmpty() || t.id in paid || (listOfNotNull(t.description, t.comment, t.category) + t.parts.keys.filterNotNull() + t.items + t.tags).any { q in it.lowercase() }
                 val list = txs().filter(::fit).ifEmpty { if (client.small && q.isNotEmpty()) data.transactions(0, Long.MAX_VALUE).filter(::fit) else emptyList() }
+                val pays = data.salaries(list)
                 buildJsonObject {
                     put("total_found", list.size)
                     if (client.small) {
@@ -216,6 +222,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
                                     if (it.tags.isNotEmpty()) put("more_categories", it.tags.joinToString())
                                     it.account?.let { v -> put("account", v) }
                                     if (it.transfer) put("kind", "transfer")
+                                    if (it.id in pays) put("kind", "salary")
                                     it.comment?.let { v -> put("comment", v) }
                                     if (it.items.isNotEmpty()) put("receipt", JsonArray(it.items.map { i -> JsonPrimitive(i) }))
                                 }
@@ -283,6 +290,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
             ).toString()
             "app_status" -> data.options().let { options -> buildJsonObject {
                 data.status().forEach { (k, v) -> put(k, v) }
+                put("salary", data.salary()?.let { "${it.sums}, days of the month: ${it.dates}" } ?: "not set")
                 putJsonObject("settings") { options.forEach { o -> put(o.key, "${o.now}; can be: ${o.values.keys.joinToString()}") } }
             } }.toString()
             else -> commands?.run(name, input) ?: throw IllegalArgumentException("unknown tool $name")

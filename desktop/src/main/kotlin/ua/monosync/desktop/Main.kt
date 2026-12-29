@@ -72,6 +72,7 @@ fun App(state: AppState) {
                 state.editingSub?.let { SubDialog(state, it) }
                 if (state.addSub) AddSubDialog(state)
                 state.editingLoan?.let { l -> key(l.id) { LoanDialog(state, l) } }
+                if (state.salaryOpen) SalaryDialog(state)
                 state.account(state.editingJar)?.let { JarColorDialog(state, it) }
                 if (state.askPeriod) PeriodDialog(state)
                 state.week?.let { WeekSheet(state, it) }

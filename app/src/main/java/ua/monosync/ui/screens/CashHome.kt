@@ -37,8 +37,7 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material.icons.rounded.Savings
-import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -50,7 +49,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,10 +74,12 @@ import ua.monosync.common.cardTint
 import ua.monosync.common.quietCents
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
+import ua.monosync.core.Plural
+import ua.monosync.i18n.tr
+import ua.monosync.ui.LocalInsights
 import ua.monosync.data.AppSettings
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.CategoryEntity
-import ua.monosync.data.db.SubscriptionEntity
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.data.db.available
 import ua.monosync.data.db.cur
@@ -112,7 +112,6 @@ internal fun CashHome(
     catById: Map<String, CategoryEntity>,
     pendingCount: Int,
     unread: Int,
-    subscriptions: List<SubscriptionEntity>,
     listenerEnabled: Boolean,
     monoConnected: Boolean,
     monoRunning: Boolean,
@@ -127,7 +126,9 @@ internal fun CashHome(
     onOpenMono: () -> Unit,
     onRestore: (() -> Unit)?,
     onSeeAll: () -> Unit,
-    onOpenSubscriptions: () -> Unit,
+    onReceipt: () -> Unit,
+    onBudgets: () -> Unit,
+    onSalary: () -> Unit,
     onOpenInbox: () -> Unit,
     onAdd: () -> Unit,
     onAnalytics: () -> Unit,
@@ -138,7 +139,6 @@ internal fun CashHome(
     val pager = rememberPagerState { visible.size.coerceAtLeast(1) }
     val current = visible.getOrNull(pager.currentPage.coerceIn(0, (visible.size - 1).coerceAtLeast(0)))
     LaunchedEffect(current?.id) { actions.shown(current?.id) }
-    var jarsOpen by rememberSaveable { mutableStateOf(false) }
     val lean = rememberPhoneLean(settings.cardLean && current != null)
     val wide = isWide()
     val sheetCard = !card || wide
@@ -197,34 +197,27 @@ internal fun CashHome(
             Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = if (wide) 14.dp else 22.dp, bottom = 22.dp)) {
                 RoundAction(Modifier.weight(1f), Icons.Rounded.Add, "Додати", main = true, onClick = onAdd)
                 if (current != null) RoundAction(Modifier.weight(1f), Icons.Rounded.Edit, "Вигляд") { actions.edit(current) }
-                RoundAction(Modifier.weight(1f), Icons.Rounded.Subscriptions, "Підписки", onClick = onOpenSubscriptions)
-                if (jars.isNotEmpty()) RoundAction(Modifier.weight(1f), Icons.Rounded.Savings, "Банки") { jarsOpen = !jarsOpen }
-                else RoundAction(Modifier.weight(1f), Icons.Rounded.PieChart, "Аналітика", onClick = onAnalytics)
+                RoundAction(Modifier.weight(1f), Icons.Rounded.PhotoCamera, "Чек", onClick = onReceipt)
+                RoundAction(Modifier.weight(1f), Icons.Rounded.PieChart, "Бюджети", onClick = onBudgets)
             }
         } else item(key = "tiles") {
             val budget = remember(categories, mainCurrency, settings.budgetCur) { categories.limitSum(mainCurrency, settings.budgetCur) }
-            val subs = subscriptions.filter { it.currency == mainCurrency.iso }.sumOf { monthlyCost(it) }
+            val payday = LocalInsights.current?.data?.payday
             Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Tile(Modifier.weight(1f), Art.BARS, "Витрати", Money.formatShort(spent, mainCurrency), onAnalytics)
-                    if (jars.isNotEmpty()) Tile(
-                        Modifier.weight(1f), Art.JAR, "Банки",
-                        jars.groupBy { it.cur }.maxBy { it.value.size }.let { (c, l) -> Money.formatShort(l.sumOf { it.balance ?: 0 }, c) },
-                    ) { jarsOpen = !jarsOpen } else Tile(Modifier.weight(1f), Art.JAR, "Надійшло", Money.formatShort(earned, mainCurrency), onAnalytics)
+                    Tile(Modifier.weight(1f), Art.JAR, "Надійшло", Money.formatShort(earned, mainCurrency), onAnalytics)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (budget > 0) Tile(Modifier.weight(1f), Art.COIN, if (budget >= spent) "Лишилось" else "Понад бюджет", Money.formatShort(abs(budget - spent), mainCurrency), onAnalytics)
-                    else if (jars.isNotEmpty()) Tile(Modifier.weight(1f), Art.COIN, "Надійшло", Money.formatShort(earned, mainCurrency), onAnalytics)
-                    Tile(Modifier.weight(1f), Art.CALENDAR, "Підписки", Money.formatShort(subs, mainCurrency), onOpenSubscriptions)
+                    if (budget > 0) Tile(Modifier.weight(1f), Art.COIN, if (budget >= spent) "Лишилось" else "Понад бюджет", Money.formatShort(abs(budget - spent), mainCurrency), onBudgets)
+                    else Tile(Modifier.weight(1f), Art.COIN, "Бюджети", tr("Додати"), onBudgets)
+                    Tile(Modifier.weight(1f), Art.CALENDAR, if (payday != null) "До зарплати" else "Зарплата", tr(payday?.let { Plural.uk(it, "день", "дні", "днів") } ?: "Додати"), onSalary)
                 }
             }
         }
 
         item(key = "ai") {
             HomeRows(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp), onAskAi)
-        }
-        if (jarsOpen && jars.isNotEmpty()) item(key = "jars") {
-            Box(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp).animateItem()) { JarsDropdown(jars, actions, unfolded = true) }
         }
         item(key = "soon") { HomeAhead(mainCurrency, Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp)) }
 

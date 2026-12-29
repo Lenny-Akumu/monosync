@@ -6,6 +6,9 @@ import ua.monosync.core.ai.Plan
 import ua.monosync.core.ai.Step
 import ua.monosync.core.Currency
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -289,6 +292,22 @@ object Shots {
         for (wide in listOf(390, 328, 288)) androidx.compose.ui.ImageComposeScene(wide * 2, 380, androidx.compose.ui.unit.Density(2f)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalPal provides palFor(Style.CLASSIC, true, null)) { ua.monosync.common.WrappedBanner(today.year, boardLook()) {} }
         }.use { s -> File(out, "banner$wide.png").writeBytes(s.render(2_000_000_000).encodeToData()!!.bytes) }
+        state.setSalary(null); state.salaryOpen = true; shot(state, File(out, "salary-new.png"))
+        state.incomes().filter { it.currency == Currency.UAH }.maxByOrNull { it.amount }?.let { t ->
+            val d = t.day(java.time.ZoneId.systemDefault()).dayOfMonth
+            state.setSalary(ua.monosync.core.Salary(t.amount * 9 / 10, t.amount * 11 / 10, Currency.UAH, setOf(d, d % 28 + 1, (d + 13) % 28 + 1)))
+            check(state.pays.isNotEmpty()) { "no salary" }
+            state.salaryOpen = false; shot(state, File(out, "salary-look.png")); state.salaryOpen = true; shot(state, File(out, "salary-look.png")); state.salaryOpen = false
+            state.open(Screen.OPS); state.openTx(state.db.txs.first { it.id in state.pays }); shot(state, File(out, "salary-op.png")); state.open(Screen.HOME); shot(state, File(out, "salary-home.png"))
+        }
+        for (dark in listOf(true, false)) androidx.compose.ui.ImageComposeScene(780, 300, androidx.compose.ui.unit.Density(2f)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPal provides palFor(Style.CLASSIC, dark, null)) {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.background(LocalPal.current.bg).fillMaxSize().padding(16.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                    ua.monosync.common.YearRow(today.year, boardLook()) {}
+                    ua.monosync.common.SeasonRow("Статистика за цей тиждень", androidx.compose.material.icons.Icons.Rounded.BarChart, boardLook()) {}
+                }
+            }
+        }.use { s -> s.render(0); File(out, "year-row-$dark.png").writeBytes(s.render(2_000_000_000).encodeToData()!!.bytes) }
         for (i in 1..12) { state.wrappedAt = i - 1; state.wrapped = today.year; if (i == 1) state.wrappedAt = -1; shot(state, File(out, "wrap-$i.png"), 620, 900) }
         state.wrappedAt = 99; shot(state, File(out, "wrap-wide.png")); state.wrapped = null; state.wrappedAt = 0
         File(out, "r.xlsx").writeBytes(state.report(today.minusMonths(2), today).bytes(false))

@@ -63,6 +63,22 @@ fun LoansScreen(state: AppState) {
 }
 
 @Composable
+fun SalaryDialog(state: AppState) {
+    val p = LocalPal.current
+    val close = { state.salaryOpen = false }
+    val used = (listOf(Currency.UAH) + state.cards.map { state.cur(it) } + listOfNotNull(state.salary?.currency)).distinct().sortedBy { it.ordinal }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = null, indication = null) { close() }, contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.padding(vertical = 16.dp).width(500.dp).clip(RoundedCornerShape(24.dp)).background(p.sheet).clickable(interactionSource = null, indication = null) {}.padding(24.dp),
+        ) {
+            ua.monosync.common.SalaryForm(state.salary, used, boardLook(), find = { s ->
+                val all = state.incomes(); val ids = ua.monosync.core.Salary.find(all, s, ua.monosync.core.ai.SortBook(state.db.sorting)); all.filter { it.id in ids }.sortedByDescending { it.time }
+            }, title = { T("Зарплата", size = 20.sp, weight = FontWeight.Bold) }, onClose = close) { state.setSalary(it); close() }
+        }
+    }
+}
+
+@Composable
 fun LoanDialog(state: AppState, loan: Loan) {
     val p = LocalPal.current
     val close = { state.closeLoan() }

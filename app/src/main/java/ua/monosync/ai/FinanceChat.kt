@@ -37,6 +37,11 @@ class RoomFinance(private val repo: Repository, private val about: suspend () ->
     private val db get() = repo.db
     override suspend fun status() = about() + ("categories" to db.categories().all().joinToString { it.name })
 
+    override suspend fun salary() = repo.sorter.book.value.salary
+    override suspend fun salaries(txs: List<AiTx>) = repo.sorter.book.value.let { b ->
+        if (b.salary == null) emptySet() else ua.monosync.core.Salary.find(transactions(0, Long.MAX_VALUE), b.salary, b)
+    }
+
     override suspend fun accounts() = db.accounts().all().filter { !it.hidden }.let { l ->
         val main = repo.settings.current().primaryAccountId
         l.map { AiAccount(it.name, if (it.isCash) "cash" else it.type ?: "card", it.balance, it.creditLimit, it.cur, it.id, it.id == main, it.maskedPan?.takeLast(4)) }

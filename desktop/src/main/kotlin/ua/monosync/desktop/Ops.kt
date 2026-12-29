@@ -265,7 +265,7 @@ private fun OpRow(state: AppState, t: Tx, on: Boolean, wide: Boolean, four: Bool
                 }
                 T(hm(t.time), color = p.sub, size = 13.sp, modifier = Modifier.width(40.dp))
             }
-            Box(if (wide) Modifier.width(118.dp) else Modifier, contentAlignment = Alignment.CenterEnd) {
+            Box(if (wide) Modifier.width(130.dp) else Modifier, contentAlignment = Alignment.CenterEnd) {
                 T(Money.format(t.amount, state.cur(t), signed = true), color = if (t.isIn) p.good else if (t.isTransfer) p.sub else p.ink, size = 15.sp, weight = FontWeight.Bold)
             }
         }
@@ -334,6 +334,7 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
             FlowRowCompat {
                 Btn("Редагувати", { state.draft = t }, icon = Icons.Rounded.Edit)
                 if (t.amount > 0 && t.kindNow == "income" && !CashBox.isCash(t.accountId) && state.cashBoxes(t).isNotEmpty()) Btn("Це моя готівка", { state.cashAsked = t }, icon = Icons.Rounded.Payments)
+                if (t.isIn && state.salary?.currency == state.cur(t)) (t.id in state.pays).let { on -> Btn(if (on) "Не зарплата" else "Це зарплата", { state.paySay(t, !on) }, icon = Icons.Rounded.Payments) }
                 if (t.isOut) {
                     if (state.reading == t.id) Btn("Читаю чек…", {}, icon = Icons.Rounded.Sync, spin = true)
                     else if (t.receipt == null) Btn("Чек", { pickReceipt()?.let { state.readReceipt(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)

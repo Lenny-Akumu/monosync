@@ -153,6 +153,7 @@ private fun MonoPanel(state: AppState) {
 private fun MoneyPart(state: AppState) = Rows {
     val budgets = { state.open(Screen.ANALYTICS); state.budgetSetup = Currency.UAH }
     GoRow(Icons.Rounded.PieChart, Tint.Plan, "Бюджети й категорії", "Ліміти на місяць, власні категорії та їхні іконки", budgets)
+    GoRow(Icons.Rounded.Payments, Tint.Cash, "Зарплата", state.salary?.let { "${it.sums} · ${it.dates}" } ?: "Сума й дні, щоб застосунок і ШІ впізнавали її самі") { state.salaryOpen = true }
     GoRow(Icons.Rounded.AccountBalance, Tint.Cash, "Мої банки", "Виписки інших банків") { state.open(Screen.BANKS) }
     GoRow(Icons.Rounded.CreditCard, Tint.Sync, "Картки", "Порядок, назви, вигляд і готівка") { state.open(Screen.CARDS) }
 }

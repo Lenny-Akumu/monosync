@@ -73,9 +73,12 @@ private fun BoardLook.big(s: String, size: Int, color: Color = ink, modifier: Mo
 
 /** Light of the app's accent slowly running through whatever is drawn. */
 @Composable
-fun Modifier.shimmer(accent: Color, base: Color): Modifier {
+fun Modifier.shimmer(accent: Color, base: Color) = shimmer(listOf(accent, lerp(accent, base, 0.55f), lerp(accent, Color.White, 0.25f), accent))
+
+/** The first and the last of [colors] are the same, so there is no seam. */
+@Composable
+fun Modifier.shimmer(colors: List<Color>): Modifier {
     val run = rememberInfiniteTransition(label = "shimmer").animateFloat(0f, 1f, infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart), label = "shimmer")
-    val colors = listOf(accent, lerp(accent, base, 0.55f), lerp(accent, Color.White, 0.25f), accent)
     return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
         val w = size.width.coerceAtLeast(1f)
@@ -84,7 +87,7 @@ fun Modifier.shimmer(accent: Color, base: Color): Modifier {
     }
 }
 
-/** A line on the main page that calls to look at something of the season: the week or the year. */
+/** A line on the main page that calls to look at the week. */
 @Composable
 fun SeasonRow(title: String, icon: ImageVector, look: BoardLook, modifier: Modifier = Modifier, onClick: () -> Unit) = Row(
     modifier.fillMaxWidth().height(54.dp).glowRing(look.accent).clip(CircleShape).background(look.panel).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
@@ -145,7 +148,8 @@ fun FreeCard(f: Free, look: BoardLook, modifier: Modifier = Modifier, pad: Dp = 
             parts.forEach { (v, c) -> Box(Modifier.weight(v.toFloat().coerceAtLeast(parts.sumOf { it.first } * 0.02f)).fillMaxHeight().background(c)) }
         }
         look.say(
-            if (bad) "Списання й звичні витрати до $day більші за залишок" else if (f.payday) "Зарплата зазвичай $day, ще ${Plural.days(f.days)}" else "Ще ${Plural.days(f.days)}",
+            if (bad) "Списання й звичні витрати до $day більші за залишок" else if (f.late) "Зарплата затримується, чекаємо з дня на день"
+            else if (f.salary != null) "Зарплата орієнтовно $day, ще ${Plural.days(f.days)}" else if (f.payday) "Зарплата зазвичай $day, ще ${Plural.days(f.days)}" else "Ще ${Plural.days(f.days)}",
             13, look.sub, modifier = Modifier.padding(top = 10.dp), lines = 2,
         )
         AnimatedVisibility(open) {
@@ -156,6 +160,12 @@ fun FreeCard(f: Free, look: BoardLook, modifier: Modifier = Modifier, pad: Dp = 
                     look.num((if (minus && v > 0) "−" else "") + sum(v), 14)
                 }
                 line("Зараз на картках і в готівці", f.balance, null, false)
+                f.salary?.let { s ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        look.say("Очікувана зарплата", 14, modifier = Modifier.padding(start = 18.dp).weight(1f), lines = 2)
+                        look.num(s.sums, 14, look.good)
+                    }
+                }
                 if (f.subs > 0) line("Підписки", f.subs, look.sub.copy(alpha = 0.42f))
                 if (f.loans > 0) line("Кредити й частини", f.loans, look.sub.copy(alpha = 0.42f))
                 if (f.usual > 0) line("Щоденне, як зазвичай: продукти, транспорт, житло, здоров'я", f.usual, look.accent.copy(alpha = 0.42f))

@@ -87,6 +87,9 @@ class LocalFinance(private val state: AppState) : FinanceData {
 
     override suspend fun loans() = loanStates(state.db)
 
+    override suspend fun salary() = state.salary
+    override suspend fun salaries(txs: List<AiTx>) = state.pays
+
     override suspend fun status() = state.prefs.let { p ->
         fun time(ms: Long) = if (ms <= 0) "never" else java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().take(16)
         mapOf(

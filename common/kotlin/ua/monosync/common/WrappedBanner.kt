@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -38,6 +39,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +102,24 @@ fun WrappedBanner(year: Int, look: BoardLook, modifier: Modifier = Modifier, low
         }
         Mosaic(year, look, if (columns == 3) tall else tall.filterIndexed { i, _ -> i % 3 in 1..columns }, columns, 58)
     }
+    }
+}
+
+private val petal = RoundedCornerShape(topStart = 27.dp, topEnd = 12.dp, bottomEnd = 27.dp, bottomStart = 12.dp)
+
+/** The way to the year from the main page: a petal in the colours of the poster. */
+@Composable
+fun YearRow(year: Int, look: BoardLook, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val poster = listOf(coral, sun, mint, sky, Color(0xFF9B7BFF), rose)
+    val inks = if (look.panel.luminance() < 0.5f) poster else poster.map { lerp(it, Color.Black, 0.42f) }
+    Row(
+        modifier.fillMaxWidth().height(54.dp).colorRing(poster, petal).clip(petal).background(look.panel).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Row(Modifier.weight(1f, fill = false).shimmer(inks + inks.first()), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Mark(Icons.Rounded.Celebration, look.ink, 20.dp)
+            look.say("Finance Wrapped $year", 16, look.ink, FontWeight.SemiBold)
+        }
     }
 }
 

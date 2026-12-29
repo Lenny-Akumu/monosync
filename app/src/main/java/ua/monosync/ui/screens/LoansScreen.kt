@@ -37,6 +37,9 @@ import ua.monosync.common.LoanScan
 import ua.monosync.common.LoansBoard
 import ua.monosync.common.ReceiptAsk
 import ua.monosync.core.Currency
+import ua.monosync.common.SalaryForm
+import ua.monosync.core.Salary
+import ua.monosync.core.ai.AiTx
 import ua.monosync.core.Loan
 import ua.monosync.core.LoanHint
 import ua.monosync.core.LoanShot
@@ -90,6 +93,12 @@ fun LoanDialog(loan: Loan, state: LoanState?, known: Boolean, accounts: List<Acc
     val photo = rememberPhotoSource(false, false) { uris, done -> read(uris.first()) { r -> r.onSuccess { shot = it }; done(r.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }) } }
     val used = (accounts.filter { !it.hidden }.map { it.cur } + (Currency.byIso(loan.currency) ?: Currency.UAH)).distinct().sortedBy { it.ordinal }
     LoanForm(loan, state, used, boardLook(), scan = LoanScan(photo.busy, photo.error, ready, shot, photo.gallery, onConnect), title = { Text(if (known) "Змінити кредит" else "Новий кредит", style = MaterialTheme.typography.titleLarge) }, onRemove = if (known) ({ onSave(loan.copy(gone = true)); onDismiss() }) else null, onClose = onDismiss) { onSave(it); onDismiss() }
+}
+
+@Composable
+fun SalaryDialog(now: Salary?, accounts: List<AccountEntity>, find: (Salary) -> List<AiTx>, onDismiss: () -> Unit, onSave: (Salary?) -> Unit) = Sheet(onDismiss) {
+    val used = (listOf(Currency.UAH) + accounts.filter { !it.hidden }.map { it.cur } + listOfNotNull(now?.currency)).distinct().sortedBy { it.ordinal }
+    SalaryForm(now, used, boardLook(), find = find, title = { Text("Зарплата", style = MaterialTheme.typography.titleLarge) }, onClose = onDismiss, onSave = onSave)
 }
 
 /** [onPhoto] gets true for the camera and false for the gallery. */
