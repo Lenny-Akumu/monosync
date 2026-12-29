@@ -120,6 +120,8 @@ data class AppSettings(
     /** AI summaries: the first day of the week and the language to the text. */
     val weekNotes: Map<String, String> = emptyMap(),
     val weekNews: Boolean = true,
+    /** Music in Finance Wrapped. */
+    val yearMusic: Boolean = true,
     val oddNews: Boolean = true,
 ) {
     /** The currency of category limits that are shared with Notion. */
@@ -142,6 +144,7 @@ class Settings(private val context: Context) {
         val calm = stringSetPreferencesKey("calm")
         val weekNotes = stringPreferencesKey("week_notes")
         val weekNews = booleanPreferencesKey("week_news")
+        val yearMusic = booleanPreferencesKey("year_music")
         val oddNews = booleanPreferencesKey("odd_news")
         val notionEnabled = booleanPreferencesKey("notion_enabled")
         val notionConfig = stringPreferencesKey("notion_config")
@@ -230,6 +233,7 @@ class Settings(private val context: Context) {
         calm = p[K.calm].orEmpty(),
         weekNotes = notes(p),
         weekNews = p[K.weekNews] ?: true,
+        yearMusic = p[K.yearMusic] ?: true,
         oddNews = p[K.oddNews] ?: true,
     )
 
@@ -239,6 +243,7 @@ class Settings(private val context: Context) {
     suspend fun setWeekNote(key: String, text: String) = context.dataStore.edit { p ->
         p[K.weekNotes] = json.encodeToString((notes(p) + (key to text)).entries.sortedBy { it.key }.takeLast(12).associate { it.key to it.value })
     }
+    suspend fun setYearMusic(v: Boolean) = context.dataStore.edit { it[K.yearMusic] = v }
     suspend fun setWeekNews(v: Boolean) = context.dataStore.edit { it[K.weekNews] = v }
     suspend fun setOddNews(v: Boolean) = context.dataStore.edit { it[K.oddNews] = v }
 

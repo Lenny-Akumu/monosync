@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -343,8 +345,18 @@ private val purchase: Body = { y ->
         rise(350) { text(b.description, 28, weight = FontWeight.Bold, lines = 2, raw = true); text(day(b.day(java.time.ZoneId.systemDefault()), look), 17, paint.ink.copy(alpha = 0.8f), raw = true) }
     }
     y.smallest?.let { s ->
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(32.dp))
         rise(900) { text("А найменша", 15, paint.ink.copy(alpha = 0.75f)); row(s.description, if (hide) sum(0, y.currency) else Money.format(-s.amount, y.currency), day(s.day(java.time.ZoneId.systemDefault()), look), raw = true, first = true) }
+    }
+    val moves = listOfNotNull(y.toJar?.let { "Найбільше в банку" to it }, y.sent?.let { "Найбільший переказ" to it })
+    if (moves.isNotEmpty()) {
+        Spacer(Modifier.height(22.dp))
+        rise(1200) {
+            moves.forEach { (title, t) ->
+                val name = t.description.substringAfter('«', "").substringBefore('»').ifBlank { t.description }
+                row(look.tr(title), sum(-t.amount, y.currency), name + " · " + day(t.day(java.time.ZoneId.systemDefault()), look), raw = true)
+            }
+        }
     }
 }
 
@@ -408,7 +420,7 @@ private fun Canvas1080(layer: GraphicsLayer, w: Dp, body: @Composable () -> Unit
 
 /** The year as a story: a tap moves on, a tap on the left goes back, a held finger stops the time. */
 @Composable
-fun WrappedShow(y: Yearly, look: BoardLook, shareText: String, start: Int = 0, live: Boolean = true, onShare: (ImageBitmap) -> Unit, onClose: () -> Unit) {
+fun WrappedShow(y: Yearly, look: BoardLook, shareText: String, start: Int = 0, live: Boolean = true, sound: Boolean = false, onSound: () -> Unit = {}, onShare: (ImageBitmap) -> Unit, onClose: () -> Unit) {
     val pages = remember(y) { story(y) }
     val last = pages.size
     var at by remember { mutableIntStateOf(start.coerceIn(0, last)) }
@@ -469,7 +481,10 @@ fun WrappedShow(y: Yearly, look: BoardLook, shareText: String, start: Int = 0, l
                 Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                     for (i in 0..last) Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(ink.copy(alpha = 0.28f)).drawBehind { drawRect(ink, size = Size(size.width * (if (i < at) 1f else if (i == at) (if (at == last) 1f else time.value) else 0f), size.height)) })
                 }
-                Box(Modifier.padding(start = 6.dp).size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = look.tr("Закрити"), onClick = onClose), Alignment.Center) { Mark(Icons.Rounded.Close, ink, 22.dp) }
+                Box(Modifier.padding(start = 6.dp).size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = look.tr(if (sound) "Вимкнути музику" else "Увімкнути музику"), onClick = onSound), Alignment.Center) {
+                    Mark(if (sound) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff, ink, 21.dp)
+                }
+                Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = look.tr("Закрити"), onClick = onClose), Alignment.Center) { Mark(Icons.Rounded.Close, ink, 22.dp) }
             }
         }
     }

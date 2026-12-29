@@ -116,7 +116,7 @@ fun aiSubs(state: AppState): List<AiSub> = subscriptions(state.db)
 fun aiTxs(state: AppState, only: (Tx) -> Boolean = { true }): List<AiTx> {
     val names = state.db.accounts.associate { it.id to it.name }
     return state.db.txs.filter(only).map {
-        AiTx(it.time, it.amount, state.cur(it), it.description, state.category(it), names[it.accountId], it.note ?: it.comment, transfer = it.isTransfer,
+        AiTx(it.time, it.amount, state.cur(it), it.description, state.category(it), names[it.accountId], it.note ?: it.comment, transfer = it.isTransfer, mcc = it.mcc,
             parts = state.parts(it).mapKeys { e -> e.key }, items = state.bill(it)?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty(), id = it.id, tags = it.tags,
             accountId = it.accountId, otherId = it.transferId)
     }

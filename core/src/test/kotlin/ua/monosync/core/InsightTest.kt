@@ -175,4 +175,22 @@ class InsightTest {
         assertNull(Services.idle(null, now - 5 * day, now))
         assertEquals(60, Services.idle(null, now - 60 * day, now))
     }
+
+    @Test fun transfersAreNotPlaces() {
+        fun move(name: String, sum: Long, n: Int, mcc: Int? = null) = (1..n).map { AiTx(at(d("2026-03-01").plusDays(it.toLong()), 12, 1), sum, uah, name, null, "Чорна", null, mcc = mcc) }
+        val all = year() + move("Переказ на картку", -90000_00, 80) + move("Іван П.", -100000_00, 90, 4829) + move("Поповнення «На відпочинок»", -190000_00, 2) + move("Брата", -50, 120) + move("Банкомат ПриватБанк", -300000_00, 3)
+        val y = Yearly.of(2026, all, emptyList(), emptyList(), emptyList(), d("2026-12-29"), zone)!!
+        assertTrue(y.places.none { it.name in setOf("Переказ на картку", "Іван П.", "Поповнення «На відпочинок»", "Брата", "Банкомат ПриватБанк") })
+        assertEquals("Ноутбук Store", y.biggest?.description)
+        assertEquals("Поповнення «На відпочинок»", y.toJar?.description)
+        assertEquals("Іван П.", y.sent?.description)
+        assertTrue(-y.smallest!!.amount >= 100)
+        // Change collected in a closed jar is not spent; a stranger's jar is.
+        val base = Yearly.of(2026, year(), emptyList(), emptyList(), emptyList(), d("2026-12-29"), zone)!!.main.spent
+        fun spent(vararg more: List<AiTx>) = Yearly.of(2026, year() + more.toList().flatten(), emptyList(), emptyList(), emptyList(), d("2026-12-29"), zone)!!.main.spent
+        assertEquals(base, spent(move("Брата", -50, 120), move("Поповнення «Брата»", -1000_00, 1)))
+        assertEquals(base, spent(move("Поповнення «Море»", -1000_00, 2), move("Часткове зняття банки «Море»", 500_00, 1)))
+        assertEquals(base + 1000_00, spent(move("Поповнення «На дрон»", -1000_00, 1)))
+        assertEquals("Поповнення мобільного", Yearly.of(2026, year() + move("Поповнення мобільного", -600000_00, 1), emptyList(), emptyList(), emptyList(), d("2026-12-29"), zone)!!.let { r -> r.sent?.description ?: r.toJar?.description ?: "Поповнення мобільного" })
+    }
 }

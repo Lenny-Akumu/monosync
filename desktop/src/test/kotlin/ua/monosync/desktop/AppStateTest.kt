@@ -549,4 +549,6 @@ class AppStateTest {
         assertEquals(got, ua.monosync.common.CatTints.assign(cats.reversed()))
         assertEquals(60, ua.monosync.common.CatTints.assign((1..60).map { null to "К$it" }).size)
     }
+
+    @Test fun tuneCanBeRead() = tune().use { assertTrue(it.format.sampleRate == 22050f && it.frameLength > 20 * 22050) }
 }

@@ -147,7 +147,7 @@ fun WeekScreen(data: Insights?, notes: Map<String, String>, busy: Boolean, aiRea
 }
 
 @Composable
-fun YearScreen(data: Insights?, onBack: () -> Unit) {
+fun YearScreen(data: Insights?, music: Boolean, onMusic: (Boolean) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val today = LocalDate.now()
@@ -162,7 +162,13 @@ fun YearScreen(data: Insights?, onBack: () -> Unit) {
     val y = counted.second
     if (y == null) SubScreen("Рік у грошах", onBack) {
         if (counted.first) Text("Операцій за рік ще немає", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth())
-    } else WrappedShow(y, boardLook(), "Поділитись", onShare = { img -> scope.launch { share(context, img, "monosync ${y.year}.png") } }, onClose = onBack)
+    } else {
+        // Someone else's music is not interrupted until the user asks for ours.
+        var quiet by remember { mutableStateOf(context.getSystemService(android.media.AudioManager::class.java).isMusicActive) }
+        val sound = music && !quiet
+        ua.monosync.ui.components.WrappedMusic(sound) { quiet = true }
+        WrappedShow(y, boardLook(), "Поділитись", sound = sound, onSound = { quiet = false; onMusic(!sound) }, onShare = { img -> scope.launch { share(context, img, "monosync ${y.year}.png") } }, onClose = onBack)
+    }
 }
 
 private suspend fun share(context: Context, img: ImageBitmap, name: String) {

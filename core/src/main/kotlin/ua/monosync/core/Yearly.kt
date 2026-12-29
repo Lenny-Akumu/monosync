@@ -40,6 +40,9 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
     var record: Pair<LocalDate, Long>? = null; internal set
     var biggest: AiTx? = null; internal set
     var smallest: AiTx? = null; internal set
+    /** The largest top-up of a jar and the largest transfer to someone else. */
+    var toJar: AiTx? = null; internal set
+    var sent: AiTx? = null; internal set
     var subsYear = 0L; internal set
     var topSub: Pair<String, Long>? = null; internal set
     var loansPaid = 0L; internal set
@@ -52,6 +55,31 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
         private val coffee = Words.matcher(listOf("кава*", "каву", "кави", "кав'яр*", "coffee*", "cafe coffee", "kava", "aroma kava", "starbucks", "espresso*", "еспресо*", "лате", "латте", "latte", "капучино", "cappuccino", "флет", "американо", "americano", "раф", "costa", "one love", "blur"))
         private val snack = Words.matcher(listOf("чіпси*", "чипси*", "chips", "lays", "шоколад*", "chocolate", "цукерк*", "печив*", "круасан*", "croissant*", "морозив*", "ice cream", "снек*", "snack*", "сухарик*", "горішк*", "попкорн*", "donut*", "пончик*", "snickers", "twix", "mars", "roshen", "рошен", "енергетик*", "red bull", "monster", "mcdonald*", "макдональдз", "kfc", "burger*", "бургер*", "shaurma", "шаурма", "хот-дог*", "hot dog"))
 
+        private val atm = setOf(6010, 6011)
+        private val moves = setOf(4829, 6012, 6051, 6536, 6537, 6538, 6540) + atm
+        private val jar = Regex("^(поповнення|на банку|на «|top[- ]?up).*[«\"“]|^(поповнення банки|на банку|у банку)", RegexOption.IGNORE_CASE)
+        private val cash = Regex("банкомат|\\batm\\b|зняття готівки|видача готівки", RegexOption.IGNORE_CASE)
+        private val move = Regex("^(грошовий |миттєвий )?(переказ|перевод|p2p|transfer|card2card)(?![\\p{L}])|^(на|з) (іншу |іншої )?(картку|карту|картки|карти)(?![\\p{L}])|\\d{4}\\*{2,}", RegexOption.IGNORE_CASE)
+
+        private val quoted = Regex("[«\"“]([^»\"”]+)[»\"”]")
+        private fun title(t: AiTx) = (quoted.find(t.description)?.groupValues?.get(1) ?: t.description).trim().lowercase()
+        private fun toJar(t: AiTx) = t.amount < 0 && jar.containsMatchIn(t.description)
+
+        /** Jars, closed ones too: a closed jar is no longer an account, only its name is left in operations. */
+        private class Boxes(all: List<AiTx>, accounts: List<AiAccount>) {
+            private val named = all.filter { toJar(it) }.mapTo(HashSet()) { title(it) }
+            // Something can be taken only from an own jar, and only an own one collects change after every purchase.
+            private val mine = accounts.filter { it.type == "jar" }.mapTo(HashSet()) { Jars.title(it.name).lowercase() } +
+                all.filter { it.amount > 0 && quoted.containsMatchIn(it.description) }.map(::title) +
+                all.filter { it.amount < 0 && !it.transfer }.groupBy(::title).filterValues { l -> l.size >= 10 && l.map { -it.amount }.sorted()[l.size / 2] < 500 }.keys
+
+            fun own(t: AiTx) = t.amount < 0 && title(t) in mine
+            fun any(t: AiTx) = own(t) || t.amount < 0 && title(t) in named || toJar(t)
+        }
+
+        /** Money that went to a person, a jar or into cash: neither a purchase nor a place. */
+        private fun moved(t: AiTx) = t.mcc in moves || t.category == "Перекази" || move.containsMatchIn(t.description) || cash.containsMatchIn(t.description) || toJar(t)
+
         /** From the middle of December to the middle of January. */
         fun season(today: LocalDate): Int? = when {
             today.month == Month.DECEMBER && today.dayOfMonth >= 15 -> today.year
@@ -61,7 +89,8 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
 
         fun of(year: Int, all: List<AiTx>, accounts: List<AiAccount>, subs: List<AiSub>, loans: List<LoanState>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Yearly? {
             val txs = all.filter { it.day(zone).year == year }
-            val real = txs.filter { !it.transfer }
+            val box = Boxes(all, accounts)
+            val real = txs.filter { !it.transfer && !box.own(it) }
             if (real.count { it.isOut } < 10) return null
             val sums = real.groupBy { it.currency }.map { (c, l) -> YearSum(c, l.filter { it.isOut }.sumOf { -it.amount }, l.filter { it.isIn }.sumOf { it.amount }, l.size) }
                 .sortedWith(compareBy({ -it.count }, { it.currency.ordinal }))
@@ -99,9 +128,9 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
             // A shop can sell a subscription and other things too: only sums like its price count.
             fun billed(t: AiTx) = subKeys[SubscriptionDetector.root(t.key)]?.any { kotlin.math.abs(-t.amount - it) <= it / 2 } == true
             val loanKeys = loans.flatMapTo(HashSet()) { it.loan.match }
-            val shops = out.filter { it.key.length >= 3 && !billed(it) && it.key !in loanKeys && Mcc.groupForMerchant(it.description)?.key !in setOf("mobile", "digital") }
+            val shops = out.filter { !moved(it) && !box.any(it) && it.key.length >= 3 && !billed(it) && it.key !in loanKeys && Mcc.groupForMerchant(it.description)?.key !in setOf("mobile", "digital") }
             y.places = shops.groupBy { it.key }.values.map { l -> YearPlace(l.groupingBy { it.description }.eachCount().maxBy { it.value }.key, l.size, l.sumOf { -it.amount }) }
-                .filter { it.visits > 1 }.sortedWith(compareBy({ -it.visits }, { -it.sum })).take(5)
+                .filter { it.visits > 1 && it.sum >= it.visits * 100L }.sortedWith(compareBy({ -it.visits }, { -it.sum })).take(5)
 
             shops.forEach { t ->
                 val rows = t.items.map { it.substringBeforeLast(": ") to (Money.parseMinor(it.substringAfterLast(": ").filter { c -> c.isDigit() || c in ",." }) ?: 0) }
@@ -132,7 +161,9 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
             y.record = out.groupBy { it.day(zone) }.mapValues { e -> e.value.sumOf { -it.amount } }.maxByOrNull { it.value }?.toPair()
 
             y.biggest = shops.minByOrNull { it.amount }
-            y.smallest = shops.maxByOrNull { it.amount }?.takeIf { it !== y.biggest }
+            y.toJar = txs.filter { t -> t.amount < 0 && t.currency == cur && (box.any(t) || t.transfer && accounts.any { it.id == t.otherId && it.type == "jar" }) }.minByOrNull { it.amount }
+            y.sent = out.filter { moved(it) && !box.any(it) && it.mcc !in atm && !cash.containsMatchIn(it.description) }.minByOrNull { it.amount }
+            y.smallest = shops.filter { it.amount <= -100 }.maxByOrNull { it.amount }?.takeIf { it !== y.biggest }
 
             val paid = out.filter(::billed).groupBy { SubscriptionDetector.root(it.key) }
             y.subsYear = paid.values.sumOf { l -> l.sumOf { -it.amount } }

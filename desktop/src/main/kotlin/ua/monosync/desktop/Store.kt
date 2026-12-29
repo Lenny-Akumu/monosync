@@ -77,6 +77,7 @@ data class Prefs(
     val aiUrl: String = "",
     val mode: String = Mode.STYLE.id,
     val askReceipt: Boolean = true,
+    val yearMusic: Boolean = true,
     val keepPhoto: Boolean = false,
     val aiSort: Boolean = true,
     val snow: Boolean = true,

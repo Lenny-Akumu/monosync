@@ -1,101 +1,156 @@
 package ua.monosync.common
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.sin
 
-private val night = Color(0xFF3A1D8F)
 private val coral = Color(0xFFFF6B4A)
+private val soot = Color(0xFF2B0700)
+private val cream = Color(0xFFFFF0C2)
 private val sun = Color(0xFFFFD84D)
-private val mint = Color(0xFF5CF2A6)
 private val rose = Color(0xFFFFB3F0)
+private val wine = Color(0xFFC2185B)
+private val mint = Color(0xFF5CF2A6)
+private val pine = Color(0xFF0B3D2A)
+private val night = Color(0xFF3A1D8F)
+private val sky = Color(0xFF8AE9FF)
+private val sea = Color(0xFF0C5C7A)
+
+private enum class Tile { DOT, LEAF, SAIL, HILLS, YEAR, RAINBOW, BARS, STAR, SHELL }
+private class Piece(val tile: Tile, val back: Color, val ink: Color)
+
+private val tall = listOf(
+    Piece(Tile.DOT, sun, soot), Piece(Tile.LEAF, soot, rose), Piece(Tile.SAIL, mint, pine),
+    Piece(Tile.HILLS, rose, wine), Piece(Tile.YEAR, cream, soot), Piece(Tile.RAINBOW, night, sky),
+    Piece(Tile.BARS, sea, Color(0xFF9BF0E1)), Piece(Tile.STAR, sun, Color(0xFFD9480F)), Piece(Tile.SHELL, soot, sun),
+)
+private val wide = listOf(
+    Piece(Tile.SHELL, soot, sun), Piece(Tile.DOT, sky, night), Piece(Tile.HILLS, rose, wine), Piece(Tile.YEAR, cream, soot), Piece(Tile.LEAF, soot, rose), Piece(Tile.SAIL, mint, pine),
+    Piece(Tile.STAR, sun, Color(0xFFD9480F)), Piece(Tile.SAIL, wine, cream), Piece(Tile.BARS, sea, Color(0xFF9BF0E1)), Piece(Tile.RAINBOW, night, sky), Piece(Tile.DOT, sun, soot), Piece(Tile.LEAF, pine, mint),
+)
 
 /** The poster that opens the year in money; [low] is one line high for a wide page. */
 @Composable
-fun WrappedBanner(year: Int, look: BoardLook, modifier: Modifier = Modifier, low: Boolean = false, onClick: () -> Unit) {
-    val time = rememberInfiniteTransition(label = "wrapped")
-    val turn = time.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart), label = "turn")
-    Row(
-        modifier.fillMaxWidth().height(if (low) 104.dp else 172.dp).clip(RoundedCornerShape(look.radius)).background(Brush.linearGradient(listOf(night, Color(0xFF7A2BC4), Color(0xFFD0396B))))
-            .drawBehind {
-                val at = Offset(size.width - size.height * 0.62f, size.height * 0.55f)
-                for (i in 0 until 4) drawCircle(Color.White.copy(alpha = 0.09f), size.height * (0.55f + 0.3f * i + 0.04f * sin(turn.value + i)), at, style = Stroke(size.height * 0.11f))
-            }
-            .clickable(role = Role.Button, onClick = onClick).padding(start = 22.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val name = look.number.copy(color = Color.White, fontSize = if (low) 28.sp else 32.sp, lineHeight = if (low) 32.sp else 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.03).em)
-        if (low) {
-            BasicText("Finance Wrapped", style = name, maxLines = 1)
-            Watch(look, Modifier.padding(start = 24.dp))
-            Box(Modifier.weight(1f))
-        } else Column(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) {
+fun WrappedBanner(year: Int, look: BoardLook, modifier: Modifier = Modifier, low: Boolean = false, onClick: () -> Unit) = Row(
+    modifier.fillMaxWidth().height(if (low) 104.dp else 174.dp).clip(RoundedCornerShape(look.radius)).background(coral).clickable(role = Role.Button, onClick = onClick),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    val name = look.number.copy(color = soot, fontSize = if (low) 28.sp else 32.sp, lineHeight = if (low) 32.sp else 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.03).em)
+    if (low) {
+        BasicText("Finance Wrapped", Modifier.padding(start = 24.dp, end = 24.dp), style = name, maxLines = 1)
+        Watch(look)
+        Spacer(Modifier.weight(1f))
+        Mosaic(year, look, wide, 6, 52)
+    } else {
+        Column(Modifier.weight(1f).padding(start = 22.dp), Arrangement.spacedBy(16.dp)) {
             BasicText("Finance\nWrapped", style = name, maxLines = 2)
             Watch(look)
         }
-        Box(Modifier.width(if (low) 210.dp else 170.dp).fillMaxHeight(), Alignment.Center) {
-            val w = if (low) 58.dp else 84.dp
-            val spread = if (low) 1.5f else 1f
-            listOf(Triple(mint, -17f, -30f), Triple(rose, 15f, 28f), Triple(coral, -6f, -10f), Triple(sun, 5f, 6f)).forEachIndexed { i, (color, lean, side) ->
-                Box(
-                    Modifier.size(w, w * 1.32f).graphicsLayer {
-                        val wave = sin(turn.value + i * 1.3f)
-                        rotationZ = lean + wave * 2.5f
-                        translationX = side * spread * density
-                        translationY = wave * 3f * density
-                        shadowElevation = 6f * density
-                        shape = RoundedCornerShape(14.dp)
-                        clip = true
-                    }.background(color),
-                    Alignment.Center,
-                ) {
-                    if (i == 3) BasicText("$year", style = look.number.copy(color = Color(0xFF2A1B00), fontSize = if (low) 21.sp else 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.05).em), maxLines = 1, softWrap = false)
+        Mosaic(year, look, tall, 3, 58)
+    }
+}
+
+/** Every tile in its turn makes a quarter of a circle. */
+@Composable
+private fun Mosaic(year: Int, look: BoardLook, pieces: List<Piece>, columns: Int, side: Int) {
+    val time = rememberInfiniteTransition(label = "mosaic").animateFloat(0f, 4f, infiniteRepeatable(tween(4 * 1100 * pieces.size, easing = LinearEasing), RepeatMode.Restart), label = "time")
+    val measurer = rememberTextMeasurer()
+    val digits = remember(look, year, side) { measurer.measure("${year % 100}", look.number.copy(color = soot, fontSize = (side * 0.48f).sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.05).em)) }
+    Canvas(Modifier.size((side * columns).dp, (side * (pieces.size / columns)).dp)) {
+        val s = size.width / columns
+        val order = pieces.size
+        pieces.forEachIndexed { i, p ->
+            val place = (i * 5) % order
+            val lap = time.value.toInt()
+            val own = ((time.value - lap) * order - place).coerceIn(0f, 1f)
+            val turned = lap + FastOutSlowInEasing.transform(own)
+            translate(i % columns * s, i / columns * s) {
+                clipRect(0f, 0f, s, s) {
+                    // Half a pixel more hides the seams.
+                    drawRect(p.back, Offset(-0.5f, -0.5f), Size(s + 1, s + 1))
+                    when (p.tile) {
+                        Tile.YEAR -> drawText(digits, topLeft = Offset((s - digits.size.width) / 2, (s - digits.size.height) / 2))
+                        Tile.BARS -> bars(s, p.ink, sin(time.value * PI.toFloat() * 4))
+                        else -> rotate(turned * 90f, Offset(s / 2, s / 2)) { shape(p, s) }
+                    }
                 }
             }
         }
     }
 }
 
+private fun DrawScope.bars(s: Float, c: Color, wave: Float) = listOf(0.44f, 0.68f, 0.88f).forEachIndexed { i, h ->
+    val top = s * (1 - h + 0.07f * wave * (if (i == 1) -1 else 1))
+    drawRoundRect(c, Offset(s * (0.14f + 0.27f * i), top), Size(s * 0.18f, s * 1.2f), CornerRadius(s * 0.03f))
+}
+
+private fun DrawScope.shape(p: Piece, s: Float) {
+    val c = p.ink
+    when (p.tile) {
+        Tile.DOT -> {
+            drawCircle(c, s * 0.36f, Offset(s / 2, s / 2))
+            drawCircle(p.back, s * 0.11f, Offset(s / 2, s * 0.3f))
+        }
+        Tile.LEAF -> drawCircle(c, s, Offset(s, s))
+        Tile.SAIL -> drawPath(Path().apply { moveTo(0f, 0f); lineTo(s, 0f); lineTo(0f, s); close() }, c)
+        Tile.HILLS -> for (row in 0..1) { drawRect(p.back, Offset(0f, s * row / 2), Size(s, s / 2)); drawArc(c, 180f, 180f, true, Offset(0f, s * row / 2), Size(s, s)) }
+        Tile.RAINBOW -> { drawCircle(c, s * 0.83f, Offset(0f, s)); drawCircle(p.back, s * 0.43f, Offset(0f, s)) }
+        Tile.STAR -> drawPath(Path().apply {
+            moveTo(s * 0.5f, s * 0.08f)
+            for ((x, y) in listOf(0.61f to 0.39f, 0.92f to 0.5f, 0.61f to 0.61f, 0.5f to 0.92f, 0.39f to 0.61f, 0.08f to 0.5f, 0.39f to 0.39f)) lineTo(s * x, s * y)
+            close()
+        }, c)
+        Tile.SHELL -> drawCircle(c, s, Offset(s, 0f))
+        else -> Unit
+    }
+}
+
 @Composable
 private fun Watch(look: BoardLook, modifier: Modifier = Modifier) =
-    Row(modifier.clip(CircleShape).background(Color.White).padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        Mark(Icons.Rounded.PlayArrow, night, 20.dp)
-        BasicText(look.tr("Дивитись"), style = look.text.copy(color = night, fontSize = 15.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+    Row(modifier.clip(CircleShape).background(soot).padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        Mark(Icons.Rounded.PlayArrow, cream, 20.dp)
+        BasicText(look.tr("Дивитись"), style = look.text.copy(color = cream, fontSize = 15.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
     }

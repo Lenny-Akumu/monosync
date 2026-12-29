@@ -276,6 +276,7 @@ adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 8
 adb shell input tap $(at "^Аналітика$"); sleep 4; shot year-banner
 case $(date +%m%d) in 121[5-9]|12[23]?|010?|011[0-5]) at "^Дивитись$" || { echo "YEAR BANNER MISSING"; exit 1; };; esac
 adb shell am start -W -n $ACT --es open year; sleep 3; shot year-1
+adb shell dumpsys audio | grep "state:started" | head -3 || echo "NO MUSIC HEARD"
 for i in 2 3 4 5 6 7 8 9 10 11 12; do adb shell input tap 260 300; sleep 2; shot year-$i; done
 adb shell input tap $(at "^Поділитись$"); sleep 5; shot year-share
 timeout 20 adb shell pidof $PKG || { echo "INSIGHTS CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }

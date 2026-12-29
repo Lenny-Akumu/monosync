@@ -45,6 +45,7 @@ class AiTx(
     val accountId: String = "",
     /** The other account of a transfer. */
     val otherId: String? = null,
+    val mcc: Int? = null,
 ) {
     val isOut get() = amount < 0 && !transfer
     val isIn get() = amount > 0 && !transfer

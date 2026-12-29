@@ -420,7 +420,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     },
                 ) { nav.popBackStack() }
             }
-            composable("year") { ua.monosync.ui.screens.YearScreen(insights) { nav.popBackStack() } }
+            composable("year") { ua.monosync.ui.screens.YearScreen(insights, settings.yearMusic, { vm.setYearMusic(it) }) { nav.popBackStack() } }
             composable("export") {
                 val busy by vm.fileBusy.collectAsStateWithLifecycle()
                 ua.monosync.ui.screens.ExportScreen(insights, busy, { uri, a, b, pdf -> vm.export(uri, a, b, pdf) }) { nav.popBackStack() }

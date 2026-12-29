@@ -151,7 +151,9 @@ fun WrappedSheet(state: AppState, year: Int) {
     val data = remember(state.db, state.prefs.categories, year) { Yearly.of(year, aiTxs(state), aiAccounts(state), aiSubs(state), loanStates(state.db), LocalDate.now()) }
     if (data == null) { SideEffect { state.wrapped = null }; return }
     Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) {}) {
-        WrappedShow(data, boardLook(), "Зберегти картинку", state.wrappedAt, state.wrappedAt == 0, { img -> state.savePicture(img, "monosync $year.png") }) { state.wrapped = null }
+        val sound = state.prefs.yearMusic
+        WrappedMusic(sound && state.wrappedAt == 0)
+        WrappedShow(data, boardLook(), "Зберегти картинку", state.wrappedAt, state.wrappedAt == 0, sound, { state.updatePrefs { it.copy(yearMusic = !sound) } }, { img -> state.savePicture(img, "monosync $year.png") }) { state.wrapped = null }
     }
 }
 

@@ -75,6 +75,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .debounce(250L).map { ua.monosync.ai.RoomFinance(repo).let { f -> Insights(f.transactions(0, Long.MAX_VALUE), f.accounts(), f.subscriptions(), f.loans()) } }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), null)
     fun calmOdd(key: String) = viewModelScope.launch { repo.settings.setCalm(key) }
+    fun setYearMusic(v: Boolean) = viewModelScope.launch { repo.settings.setYearMusic(v) }
     fun setWeekNews(v: Boolean) = viewModelScope.launch { repo.settings.setWeekNews(v) }
     fun setOddNews(v: Boolean) = viewModelScope.launch { repo.settings.setOddNews(v) }
 
