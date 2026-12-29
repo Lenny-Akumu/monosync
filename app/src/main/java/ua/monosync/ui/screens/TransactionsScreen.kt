@@ -40,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.drop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -170,6 +172,8 @@ fun TransactionsScreen(
     }) {
         // A question that comes later is put above the first visible row.
         LaunchedEffect(questions.firstOrNull()?.tx?.id) { if (questions.isNotEmpty() && scroll.firstVisibleItemIndex <= 1) scroll.scrollToItem(0) }
+        // The line with the total appears above the first row and would stay out of sight.
+        LaunchedEffect(Unit) { snapshotFlow { listOf(query, kind, accountId, categoryId, days) }.drop(1).collect { scroll.scrollToItem(0) } }
         val grouped = remember(filtered) { filtered.groupBy { dayOf(it.time) } }
         LazyColumn(
             state = scroll,

@@ -183,9 +183,9 @@ object Shots {
     private fun notes(state: AppState, out: File) {
         val was = state.cards
         val db = state.db
-        val all = listOf("UAH", "USD", "EUR", "CZK").flatMap { Skins.notes(it) }
-        check(all.size == 8 && all.all { it.picture != null }) { "a banknote has no picture" }
-        val codes = listOf("UAH", "USD", "EUR", "CZK")
+        val all = listOf("UAH", "USD", "EUR", "PLN", "GBP", "CHF", "CZK").flatMap { Skins.notes(it) }
+        check(all.size == 14 && all.all { it.picture != null }) { "a banknote has no picture" }
+        val codes = listOf("PLN", "GBP", "CHF", "CZK")
         val ids = was.take(4).map { it.id }
         for (part in listOf("", "-dark")) {
             state.updateDb { d -> d.copy(accounts = d.accounts.map { a -> ids.indexOf(a.id).let { i -> if (i < 0) a else a.copy(currency = ua.monosync.core.Currency.byCode(codes[i])!!.iso, skin = "note:" + codes[i].lowercase() + part) } }) }

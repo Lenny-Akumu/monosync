@@ -80,7 +80,7 @@ object Skins {
         val picture by lazy { runCatching { decodePicture(bytes()) }.getOrNull() }
     }
 
-    private val notes = listOf("UAH", "USD", "EUR", "CZK").flatMap { c ->
+    private val notes = listOf("UAH", "USD", "EUR", "PLN", "GBP", "CHF", "CZK").flatMap { c ->
         listOf(Note(c.lowercase(), c, "Світла купюра", dark), Note(c.lowercase() + "-dark", c, "Темна купюра", Color.White))
     }
 
