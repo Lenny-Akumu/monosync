@@ -87,7 +87,7 @@ class DemoActivity : Activity() {
             repo.db.subscriptions().insert(SubscriptionEntity(key = "netflix", name = "Netflix", amount = 29_900, currency = 980, accountId = "a", period = "MONTHLY", lastCharge = now, nextCharge = now + 20 * 86_400_000L, manual = true))
             if (intent.getBooleanExtra("insights", false)) insights(repo, now)
             if (intent.getBooleanExtra("payday", false)) {
-                val day = java.time.LocalDate.now().minusDays(1).dayOfMonth
+                val day = java.time.LocalDate.now().minusDays(6).dayOfMonth
                 repo.sorter.update { it.salary(ua.monosync.core.Salary(980, ua.monosync.core.PayPart(9_000_000, 9_500_000, setOf(day)))) }
                 ua.monosync.sync.askSalary(this@DemoActivity)
             }
