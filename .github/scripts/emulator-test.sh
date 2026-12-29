@@ -303,6 +303,18 @@ at "^Цього разу не буде$" || { echo "SALARY BUTTONS OFF SCREEN"; 
 adb shell input tap $(at "^Цього разу не буде$"); sleep 3; shot pay-skip
 at "Чи прийшла зарплата" && { echo "SALARY QUESTION STAYS"; exit 1; }
 echo "SALARY QUESTION OK"
+# The converter with the real rates of all three sources.
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 12
+seek "^1 € = " || { echo "RATES MISSING ON HOME"; exit 1; }
+shot rates-home
+adb shell input tap $(at "^1 € = "); sleep 4; shot rates
+for name in "^monobank$" "^НБУ$" "^Світовий курс$"; do at "$name" || { echo "RATE SOURCE MISSING: $name"; exit 1; }; done
+[ "$(grep -o 'text="1 € = [0-9]*,[0-9]* ₴"' $OUT/ui.xml | wc -l)" -ge 3 ] || { echo "RATES NOT LOADED"; grep -o 'text="[^"]*"' $OUT/ui.xml | head -40; exit 1; }
+adb shell input tap $(at "^НБУ$"); sleep 2; shot rates-nbu
+adb shell input tap $(at "^EUR$"); sleep 2; shot rates-list
+at "^Назва або код$" || { echo "CURRENCY LIST MISSING"; exit 1; }
+adb shell input keyevent 4; sleep 1
+echo "RATES OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 8
 adb shell input tap $(at "^Аналітика$"); sleep 4; shot year-banner
 case $(date +%m%d) in 121[5-9]|12[23]?|010?|011[0-5]) at "^Дивитись$" || { echo "YEAR BANNER MISSING"; exit 1; };; esac

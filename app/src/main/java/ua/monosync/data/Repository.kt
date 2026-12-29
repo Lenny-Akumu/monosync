@@ -1444,6 +1444,14 @@ class Repository(
         return Math.round(minor * f / t)
     }
 
+    private val _rateBook = kotlinx.coroutines.flow.MutableStateFlow(ua.monosync.core.RateBook())
+    private val rateKeeper = ua.monosync.core.RateKeeper(java.io.File(context.filesDir, "rates.json"), { url ->
+        ua.monosync.data.remote.Http.client.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { r -> check(r.isSuccessful) { "HTTP ${r.code}" }; r.body!!.string() }
+    }) { _rateBook.value = it }.also { _rateBook.value = it.book }
+    val rateBook: kotlinx.coroutines.flow.StateFlow<ua.monosync.core.RateBook> = _rateBook
+    suspend fun refreshRates(bank: Boolean, asked: Boolean = false) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { rateKeeper.refresh(bank, asked) }
+    suspend fun pickRates(a: String, b: String, from: ua.monosync.core.RateFrom?) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { rateKeeper.pick(a, b, from) }
+
     suspend fun bankRates() = loadRates().items
 
     private suspend fun loadRates(): Rates {

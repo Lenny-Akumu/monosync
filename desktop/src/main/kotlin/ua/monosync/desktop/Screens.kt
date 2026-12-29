@@ -288,6 +288,20 @@ private fun Window(width: androidx.compose.ui.unit.Dp, close: () -> Unit, conten
     }
 }
 
+/** Lets the home page show the rates. */
+@Composable
+fun Rates(state: AppState, modifier: Modifier = Modifier) = CompositionLocalProvider(
+    ua.monosync.common.LocalRates provides ua.monosync.common.RateDoor(state.rateBook, state.rateCurs, state.withMono) { state.ratesOpen = true },
+) { ua.monosync.common.RateRow(boardLook(), modifier) }
+
+@Composable
+fun RatesDialog(state: AppState) = Window(500.dp, { state.ratesOpen = false }) {
+    ua.monosync.common.Converter(
+        state.rateBook, state.withMono, state.rateCurs, state.rateBusy, boardLook(), title = { T(it, size = 20.sp, weight = FontWeight.Bold) },
+        onRefresh = { state.refreshRates() }, onPick = state::pickRates, onClose = { state.ratesOpen = false },
+    )
+}
+
 @Composable
 fun SalaryAskDialog(state: AppState, m: ua.monosync.core.Missed, alike: List<ua.monosync.core.ai.AiTx>) {
     val own = state.cards.filter { (it.isCash || it.isBank) && !it.hidden }.sortedWith(compareBy({ !it.isCash }, { it.currency != m.currency.iso })).map { ua.monosync.common.PayPlace(it.id, it.name, state.cur(it)) }

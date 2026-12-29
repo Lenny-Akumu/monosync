@@ -818,6 +818,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    val rateBook = repo.rateBook
+    private val _rateBusy = MutableStateFlow(false)
+    val rateBusy: StateFlow<Boolean> = _rateBusy.asStateFlow()
+    fun refreshRates(bank: Boolean, asked: Boolean = false) = viewModelScope.launch {
+        if (_rateBusy.value) return@launch
+        _rateBusy.value = true
+        val ok = try { repo.refreshRates(bank, asked) } finally { _rateBusy.value = false }
+        if (asked) _message.value = if (ok) "Курс оновлено" else "Не вдалося оновити курс, показую останній"
+    }
+    fun pickRates(a: String, b: String, from: ua.monosync.core.RateFrom?) = viewModelScope.launch { repo.pickRates(a, b, from) }
+
     /** Logos of subscriptions work for their operations too. */
     val faces: StateFlow<Map<String, String>> = combine(sortBook, subscriptions) { b, subs -> subs.mapNotNull { s -> s.icon?.let { s.key to it } }.toMap() + b.faces }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())

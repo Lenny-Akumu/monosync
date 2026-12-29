@@ -104,7 +104,8 @@ fun MoneyAhead(state: AppState, c: Currency) {
 }
 
 @Composable
-fun HomeInsights(state: AppState, c: Currency, gap: Dp = 18.dp) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+fun HomeInsights(state: AppState, c: Currency, gap: Dp = 18.dp, rates: Boolean = true) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+    if (rates) Rates(state)
     SeasonRows(state)
     Oddly(state)
     MoneyAhead(state, c)

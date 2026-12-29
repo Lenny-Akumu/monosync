@@ -72,6 +72,7 @@ fun App(state: AppState) {
                 state.editingSub?.let { SubDialog(state, it) }
                 if (state.addSub) AddSubDialog(state)
                 state.editingLoan?.let { l -> key(l.id) { LoanDialog(state, l) } }
+                if (state.ratesOpen) RatesDialog(state)
                 if (state.salaryOpen) SalaryDialog(state)
                 if (state.pickDays) DaysDialog(state)
                 state.facing?.let { FaceDialog(state, it) }
@@ -131,6 +132,7 @@ fun main(args: Array<String>) {
                 state.quit = { state.flush(); exitApplication() }
                 while (true) { state.checkUpdate(quiet = true); delay(30 * 60_000L) }
             }
+            LaunchedEffect(Unit) { while (true) { state.freshRates(); delay(5 * 60_000L) } }
             window.minimumSize = java.awt.Dimension(1100, 700)
             LaunchedEffect(Unit) { snapshotFlow { state.spot }.collect(state::track) }
             DisposableEffect(Unit) { val stop = mouseSteps(state::goBack, state::goForward); onDispose(stop) }

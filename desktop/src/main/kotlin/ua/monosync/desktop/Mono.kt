@@ -40,6 +40,15 @@ data class MonoItem(
 
 class MonoError(message: String, val code: Int) : Exception(message)
 
+private val pages by lazy { HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build() }
+
+/** An open page, asked for without any keys. */
+fun loadPage(url: String): String {
+    val res = pages.send(HttpRequest.newBuilder(URI(url)).timeout(Duration.ofSeconds(30)).GET().build(), HttpResponse.BodyHandlers.ofString())
+    check(res.statusCode() == 200) { "HTTP ${res.statusCode()}" }
+    return res.body()
+}
+
 class MonoApi(private val token: String) {
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build()
     private val json = Json { ignoreUnknownKeys = true }

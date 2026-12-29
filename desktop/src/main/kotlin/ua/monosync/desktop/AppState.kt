@@ -143,6 +143,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             askPeriod -> askPeriod = false
             editingJar != null -> editingJar = null
             editingLoan != null -> editingLoan = null
+            ratesOpen -> ratesOpen = false
             salaryOpen -> salaryOpen = false
             pickDays -> pickDays = false
             facing != null -> facing = null
@@ -156,7 +157,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     /** No window is open. */
-    val quiet get() = !(wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
+    val quiet get() = !(wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || ratesOpen || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
 
     fun goForward() {
         track(spot)
@@ -477,6 +478,24 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         saveTx(Tx("own:" + java.util.UUID.randomUUID(), place.id, m.time(java.time.LocalDateTime.now()), m.name, amount = sum, currency = place.currency.iso, kind = "income", edited = true))
         payday { it.payday(m.id, true) }
     }
+    // The currency rates.
+    var ratesOpen by mutableStateOf(false)
+    var rateBusy by mutableStateOf(false)
+        private set
+    var rateBook by mutableStateOf(ua.monosync.core.RateBook())
+        internal set
+    val withMono get() = prefs.token != null || db.accounts.any { !it.isCash && !it.isBank }
+    val rateCurs get() = cards.map(::cur).distinct()
+    private val rateKeeper = ua.monosync.core.RateKeeper(java.io.File(Store.dir, "rates.json"), ::loadPage) { rateBook = it }.also { rateBook = it.book }
+    fun pickRates(a: String, b: String, from: ua.monosync.core.RateFrom?) = rateKeeper.pick(a, b, from)
+    suspend fun freshRates(asked: Boolean = false) {
+        if (rateBusy) return
+        rateBusy = true
+        val ok = try { kotlinx.coroutines.withContext(Dispatchers.IO) { rateKeeper.refresh(withMono, asked) } } finally { rateBusy = false }
+        if (asked) message = if (ok) "Курс оновлено" else "Не вдалося оновити курс, показую останній"
+    }
+    fun refreshRates() = scope.launch { freshRates(true) }
+
     var salaryOpen by mutableStateOf(false)
     /** The period of the operations list is being picked. */
     var pickDays by mutableStateOf(false)
@@ -1208,6 +1227,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 "year" -> wrapped = LocalDate.now().let { if (it.monthValue == 1) it.year - 1 else it.year }
                 "export" -> exporting = true
                 "salary" -> salaryOpen = true
+                "rates" -> ratesOpen = true
                 "backup" -> { open(Screen.SETTINGS); part = Part.APP }
                 "ai" -> aiSetup = true
                 else -> open(Screen.SETTINGS)

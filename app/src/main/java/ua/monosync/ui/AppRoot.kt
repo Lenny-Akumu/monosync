@@ -174,6 +174,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     var pickNew by rememberSaveable { mutableStateOf(false) }
     var asked by rememberSaveable { mutableStateOf(false) }
     var salaryOpen by rememberSaveable { mutableStateOf(false) }
+    var ratesOpen by rememberSaveable { mutableStateOf(false) }
     var askPhoto by rememberSaveable { mutableStateOf(false) }
     /** What a button in the chat wants to fill in or to find. */
     var newTxFrom by remember { mutableStateOf<AppAction?>(null) }
@@ -195,6 +196,10 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(life) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.followPc() } }
     LaunchedEffect(life) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.followDrive() } }
+    val rateBook by vm.rateBook.collectAsStateWithLifecycle()
+    val withMono = monoToken != null || accounts.any { it.fromApi }
+    val rateCurs = remember(accounts, settings.primaryAccountId) { ua.monosync.ui.screens.homeCards(accounts, settings.primaryAccountId).map { ua.monosync.core.Currency.byIso(it.currency) ?: ua.monosync.core.Currency.UAH }.distinct() }
+    LaunchedEffect(life, withMono) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { vm.refreshRates(withMono); kotlinx.coroutines.delay(5 * 60_000L) } } }
 
     LaunchedEffect(message) {
         message?.let {
@@ -244,6 +249,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 when (deepLink.what) {
                     "add", "receipt" -> { scanNew = deepLink.what == "receipt"; pickNew = false; asked = scanNew; openTxId = null; newTxAt = System.currentTimeMillis() }
                     "salary" -> salaryOpen = true
+                    "rates" -> ratesOpen = true
                     "chat" -> go(if (vm.aiReady()) "chat" else "ai")
                     "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "subscriptions", "drive", "settings", "week", "year", "export", "backup", "transactions" -> go(deepLink.what)
                 }
@@ -301,6 +307,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 "operations" -> openTab("transactions")
                 "cards" -> go("accounts")
                 "devices" -> go("pc")
+                "rates" -> ratesOpen = true
                 "salary" -> salaryOpen = true
                 "budgets" -> go(a.currency?.let { "budgets?cur=${it.iso}&fill=false" } ?: "budgets")
                 "jars", "loans", "subscriptions", "categories", "banks", "appearance", "drive", "notion", "ai", "errors", "week", "year", "export", "backup" -> go(p)
@@ -381,7 +388,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             composable("home") {
                 val refreshing by vm.refreshing.collectAsStateWithLifecycle()
                 ua.monosync.ui.components.PullBox(refreshing, vm::refresh) {
-                    HomeScreen(
+                    androidx.compose.runtime.CompositionLocalProvider(ua.monosync.common.LocalRates provides ua.monosync.common.RateDoor(rateBook, rateCurs, withMono) { ratesOpen = true }) { HomeScreen(
                         settings = settings,
                         accounts = accounts,
                         categories = categories,
@@ -415,7 +422,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                         onCardShown = { homeCard = it },
                         onAnalytics = { openTab("analytics") },
                         onAskAi = if (settings.aiConfig(aiKeys).ready) ({ go("chat") }) else null,
-                    )
+                    ) }
                 }
             }
             composable("week") {
@@ -901,6 +908,11 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onAddCash = { sums, done -> vm.setCash(sums, done) },
         )
     } }
+    if (ratesOpen) {
+        val busy by vm.rateBusy.collectAsStateWithLifecycle()
+        LaunchedEffect(Unit) { vm.refreshRates(withMono) }
+        ua.monosync.ui.screens.RatesDialog(rateBook, withMono, rateCurs, busy, { vm.refreshRates(withMono, true) }, { a, b, f -> vm.pickRates(a, b, f) }) { ratesOpen = false }
+    }
     if (salaryOpen) insights?.let { d ->
         ua.monosync.ui.screens.SalaryDialog(d.salary, accounts, ua.monosync.ui.screens.mainCur(accounts, settings.primaryAccountId), d::salariesFor, { salaryOpen = false }) { vm.setSalary(it); salaryOpen = false }
     }
@@ -935,7 +947,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onTake = { box, given, fee -> vm.fromCash(q.tx, box, given, fee) }, onForeign = { vm.notCash(q.tx) }, onLater = { vm.cashLater() },
         )
     } }
-    insights?.missed?.takeIf { openTxId == null && newTxAt == null && question == null && !salaryOpen && openAccountId == null && cashFor == null }?.let { (m, alike) -> key(m.id) {
+    insights?.missed?.takeIf { openTxId == null && newTxAt == null && question == null && !salaryOpen && !ratesOpen && openAccountId == null && cashFor == null }?.let { (m, alike) -> key(m.id) {
         ua.monosync.ui.screens.SalaryAskDialog(m, alike, accounts, { vm.payThis(m, it) }, { p, v -> vm.payAdd(m, p, v) }, { vm.payLater(m) }, { vm.paySkip(m) })
     } }
     cashFor?.let { id -> CashDialog(accounts.firstOrNull { it.id == id }, accounts, { vm.setCash(it) }, { cashFor = null }) }

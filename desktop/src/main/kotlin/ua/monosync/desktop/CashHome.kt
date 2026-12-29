@@ -56,7 +56,7 @@ fun CashHome(state: AppState) {
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (state.prefs.cash == Cash.CARD) CardTop(state, sel, cards) else TilesTop(state, sel, cards)
-                HomeInsights(state, rememberHomeCur(state).value, 16.dp)
+                HomeInsights(state, rememberHomeCur(state).value, 16.dp, rates = false)
                 if (!wide) Panel(Modifier.fillMaxWidth()) { Ops(state, sel, 8) }
             }
             if (wide) Column(Modifier.padding(start = 22.dp).width(370.dp).fillMaxHeight().clip(RoundedCornerShape(28.dp)).background(LocalPal.current.panel).verticalScroll(rememberScrollState()).padding(18.dp)) {
@@ -108,6 +108,7 @@ private fun TilesTop(state: AppState, sel: Account, cards: List<Account>) {
             Pill("Редагувати", Modifier.weight(1f)) { state.editing = sel }
         }
     }
+    Rates(state)
     val cur = rememberHomeCur(state)
     val c = cur.value
     val jars = state.jars.filter { it.currency == c.iso }
@@ -216,6 +217,7 @@ private fun CardTop(state: AppState, sel: Account, cards: List<Account>) {
         }
     }
     if (cards.size > 1) CardChoice(state, cards, sel)
+    Rates(state)
     val cur = rememberHomeCur(state)
     val c = cur.value
     val jars = state.jars.filter { it.currency == c.iso }

@@ -42,6 +42,7 @@ object Shots {
         state.loadDemo(); state.message = null
         state.updatePrefs { it.copy(snow = false) }
         if (System.getProperty("shots.only") == "logos") { logos(out); periods(state, out); return }
+        if (System.getProperty("shots.only") == "rates") { rates(state, out); return }
         if (System.getProperty("shots.only") == "insights") { insights(state, out); return }
         if (System.getProperty("shots.only") == "notes") { notes(state, out); return }
         if (System.getProperty("shots.only") == "receipt") {
@@ -328,6 +329,27 @@ object Shots {
     }
 
     /** The week, the year, export and the copy, with a credit and a double charge in the data. */
+    private fun rates(state: AppState, out: File) {
+        val now = System.currentTimeMillis(); val day = java.time.LocalDate.now().toEpochDay()
+        fun pair(a: String, x: Double, y: Double = x) = ua.monosync.core.RatePair(a, "UAH", x, y)
+        val tables = listOf(
+            ua.monosync.core.RateTable(ua.monosync.core.RateFrom.MONO, now, listOf(pair("USD", 41.2, 41.75), pair("EUR", 48.1, 48.95), pair("PLN", 11.42), pair("GBP", 55.6), pair("CZK", 1.98))),
+            ua.monosync.core.RateTable(ua.monosync.core.RateFrom.NBU, now, listOf(pair("USD", 41.44), pair("EUR", 48.52), pair("PLN", 11.38), pair("GBP", 55.31), pair("CHF", 51.9), pair("XDR", 58.1)), day),
+            ua.monosync.core.RateTable(ua.monosync.core.RateFrom.WORLD, now, listOf("UAH" to 41.4, "EUR" to 0.853, "PLN" to 3.64, "JPY" to 156.2, "GEL" to 2.7, "BRL" to 5.4).map { (c, v) -> ua.monosync.core.RatePair("USD", c, v) }, day),
+        )
+        for ((st, cash, dark) in listOf(Triple(Style.PREMIUM, ua.monosync.common.Cash.TILES, false), Triple(Style.PREMIUM, ua.monosync.common.Cash.CARD, true), Triple(Style.CLASSIC, ua.monosync.common.Cash.TILES, false), Triple(Style.BENTO, ua.monosync.common.Cash.TILES, true), Triple(Style.GLASS, ua.monosync.common.Cash.TILES, false))) {
+            state.updatePrefs { it.copy(style = st.id, cash = cash, mode = (if (dark) Mode.DARK else Mode.LIGHT).id) }
+            state.rateBook = ua.monosync.core.RateBook(); if (st == Style.CLASSIC) shot(state, File(out, "rates-none.png"))
+            state.rateBook = ua.monosync.core.RateBook(tables)
+            state.open(Screen.HOME); shot(state, File(out, "rates-home-$st-$cash.png"))
+            state.ratesOpen = true; shot(state, File(out, "rates-$st-$cash.png")); state.ratesOpen = false
+        }
+        state.rateBook = ua.monosync.core.RateBook(tables, "UAH", "JPY", ua.monosync.core.RateFrom.WORLD)
+        state.ratesOpen = true; shot(state, File(out, "rates-world.png")); state.ratesOpen = false
+        state.rateBook = ua.monosync.core.RateBook()
+        state.ratesOpen = true; shot(state, File(out, "rates-empty.png")); state.ratesOpen = false
+    }
+
     private fun insights(state: AppState, out: File) {
         val was = state.db
         val today = java.time.LocalDate.now()

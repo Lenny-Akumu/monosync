@@ -102,6 +102,14 @@ fun SalaryDialog(now: Salary?, accounts: List<AccountEntity>, main: Currency, fi
 }
 
 @Composable
+fun RatesDialog(
+    book: ua.monosync.core.RateBook, mono: Boolean, mine: List<Currency>, busy: Boolean,
+    onRefresh: () -> Unit, onPick: (String, String, ua.monosync.core.RateFrom?) -> Unit, onDismiss: () -> Unit,
+) = Sheet(onDismiss) {
+    ua.monosync.common.Converter(book, mono, mine, busy, boardLook(), title = { Text(it, style = MaterialTheme.typography.titleLarge) }, onRefresh = onRefresh, onPick = onPick, onClose = onDismiss)
+}
+
+@Composable
 fun SalaryAskDialog(
     m: ua.monosync.core.Missed, alike: List<AiTx>, accounts: List<AccountEntity>,
     onThis: (AiTx) -> Unit, onAdd: (ua.monosync.common.PayPlace, Long) -> Unit, onLater: () -> Unit, onSkip: () -> Unit,
