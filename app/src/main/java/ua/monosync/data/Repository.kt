@@ -1407,7 +1407,7 @@ class Repository(
             val jar = Jars.linked(item.description, account.currency, all.filter { it.isJar }.map { Triple(it.id, it.name, it.currency) })
             val others = all.filterNot(::isMono).mapTo(HashSet()) { it.id }
             db.transactions().fromNotificationsBetween(time - 15 * 60_000L, time + 15 * 60_000L)
-                .filter { c -> c.accountId != account.id && c.accountId !in others && !c.userEdited && (c.kind != Kind.TRANSFER || (jar != null && c.transferAccountId == jar)) && sameOperation(c, item.amount, item.operationAmount) && (rank(c) < 3 || alike(c.description, apiDescription)) }
+                .filter { c -> c.accountId != account.id && c.accountId !in others && !c.userEdited && (c.kind != Kind.TRANSFER || (jar != null && c.transferAccountId == jar)) && sameOperation(c, item.amount, item.operationAmount) && (c.kind == Kind.TRANSFER || rank(c) < 3 || alike(c.description, apiDescription)) }
                 .minWithOrNull(compareBy({ rank(it) }, { abs(it.time - time) }))
         } else null
         val move = if (said == null) null else db.accounts().all().filter { isMono(it) && it.id != account.id && sameCard(said, it) }.firstNotNullOfOrNull { other ->

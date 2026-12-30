@@ -18,6 +18,8 @@ jobs:
       matrix:
         api: [ 34, 33 ]
         part: [ main, wide ]
+        include:
+          - { api: 34, part: store }
     steps:
       - uses: actions/checkout@v4
 

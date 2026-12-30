@@ -37,7 +37,7 @@ run() {
   grep -E "AndroidRuntime|FATAL|monosync" $OUT/$name-logcat.txt | grep -v -E "^\s*$" | head -300
 }
 
-# "wide": cash, exchange with a PC and the phone on its side; "main": the rest.
+# "wide": cash, exchange with a PC and the phone on its side; "store": pictures for stores; "main": the rest.
 PART=${1:-main}
 shot() {
   { set +x; } 2>/dev/null
@@ -172,6 +172,29 @@ adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open chat; slee
 adb shell am start -W -n $ACT --es open receipt; sleep 6; shot open-receipt
 N=$(at "^(Don.t allow|Не дозволяти)$") && adb shell input tap $N; sleep 1
 timeout 20 adb shell pidof $PKG || { echo "OPEN CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+fi
+if [ "$PART" = store ]; then
+adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+# Pictures for app stores and README: 448x997 dp like a big phone, a clean status bar. The emulator allows 1080x1920 at most.
+adb shell wm size 864x1920; adb shell wm density 308; sleep 3
+adb shell settings put global sysui_demo_allowed 1
+bar() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
+bar enter; bar clock -e hhmm 1200; bar notifications -e visible false; bar battery -e level 100 -e plugged false; bar network -e wifi show -e level 4 -e mobile hide
+for lang in uk-UA en-US; do
+  adb shell am force-stop $PKG; adb shell cmd locale set-app-locales $PKG --user 0 --locales $lang
+  for look in "card premium card" "bento bento tiles" "tiles premium tiles" "glass glass tiles"; do
+    set -- $look
+    adb shell am force-stop $PKG
+    adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true --ez insights true
+    sleep 14; shot store-${lang%-*}-$1
+    if [ $1 = card ]; then adb shell input tap $(at "^(Analytics|Аналітика)$"); sleep 5; shot store-${lang%-*}-analytics; fi
+  done
+  for page in subscriptions year; do adb shell am start -W -n $ACT --es open $page; sleep 8; shot store-${lang%-*}-$page; adb shell input keyevent 4; sleep 2; done
+done
+bar exit; adb shell wm size reset; adb shell wm density reset
+echo "STORE OK"
+exit 0
 fi
 if [ "$PART" = wide ]; then
 adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
@@ -486,23 +509,6 @@ for look in "phone-card premium card" "phone-glass glass tiles"; do
 done
 adb shell wm size reset; adb shell wm density reset
 adb shell settings put system user_rotation 0; sleep 3
-# Pictures for app stores and README: 448x997 dp like a big phone, a clean status bar. The emulator allows 1080x1920 at most.
-adb shell wm size 864x1920; adb shell wm density 308; sleep 3
-adb shell settings put global sysui_demo_allowed 1
-bar() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
-bar enter; bar clock -e hhmm 1200; bar notifications -e visible false; bar battery -e level 100 -e plugged false; bar network -e wifi show -e level 4 -e mobile hide
-for lang in uk-UA en-US; do
-  adb shell am force-stop $PKG; adb shell cmd locale set-app-locales $PKG --user 0 --locales $lang
-  for look in "card premium card" "bento bento tiles" "tiles premium tiles" "glass glass tiles"; do
-    set -- $look
-    adb shell am force-stop $PKG
-    adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true --ez insights true
-    sleep 14; shot store-${lang%-*}-$1
-    if [ $1 = card ]; then adb shell input tap $(at "^(Analytics|Аналітика)$"); sleep 5; shot store-${lang%-*}-analytics; fi
-  done
-  for page in subscriptions year; do adb shell am start -W -n $ACT --es open $page; sleep 8; shot store-${lang%-*}-$page; adb shell input keyevent 4; sleep 2; done
-done
-bar exit; adb shell wm size reset; adb shell wm density reset
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
 echo "WIDE OK"
 exit 0

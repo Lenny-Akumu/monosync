@@ -143,6 +143,17 @@ class LedgerTest {
         phone.close()
     }
 
+    @Test fun `a top-up of a jar moves to the card the statement names`() = runBlocking {
+        val phone = Phone(); val db = phone.db; val repo = phone.repo
+        val at = System.currentTimeMillis() - 3 * 3600_000L
+        listOf("a", "b").forEach { db.accounts().upsert(AccountEntity(it, it, it, "black", confirmed = true)) }
+        db.accounts().upsert(AccountEntity("j", "Відпустка", "j", "jar", confirmed = true))
+        val id = db.transactions().insert(TransactionEntity(accountId = "a", transferAccountId = "j", time = at, amount = -5_200, currency = 980, description = "Поповнення банки", kind = Kind.TRANSFER, source = ua.monosync.data.db.Source.NOTIFICATION, syncState = ua.monosync.data.db.SyncState.SKIPPED))
+        repo.applyStatementItem(db.accounts().byId("b")!!, ua.monosync.data.remote.MonoStatementItem("p5", at / 1000, "Поповнення «Відпустка»", amount = -5_200), 0, repo.settings.current())
+        val t = db.transactions().byId(id)!!
+        assertEquals(listOf("b", "p5", "j", 1), listOf(t.accountId, t.monoId, t.transferAccountId, db.transactions().range(0, Long.MAX_VALUE).size))
+    }
+
     @Test fun `pushes alone give the same ledger`() = runBlocking {
         val bad = (1..40).mapNotNull { seed ->
             val cards = cards(); val start = System.currentTimeMillis() - 5 * 24 * 60 * MIN
