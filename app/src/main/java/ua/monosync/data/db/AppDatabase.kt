@@ -113,6 +113,10 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE accountId = :accountId AND monoId IS NOT NULL AND monoId NOT LIKE 'limit:%' AND source != 'NOTIFICATION' AND time BETWEEN :from AND :to")
     suspend fun bankRowsAround(accountId: String, from: Long, to: Long): List<TransactionEntity>
 
+    /** Deleted rows too: a merged transfer keeps its other side there. */
+    @Query("SELECT * FROM transactions WHERE accountId = :accountId AND time BETWEEN :from AND :to")
+    suspend fun withDeleted(accountId: String, from: Long, to: Long): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND time BETWEEN :from AND :to AND kind != 'TRANSFER'")
     suspend fun around(from: Long, to: Long): List<TransactionEntity>
 

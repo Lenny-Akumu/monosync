@@ -160,6 +160,18 @@ class DemoActivity : Activity() {
         val (out, inc, fee) = ids.map { txs.byId(it)!! }
         check(out.kind == Kind.TRANSFER && out.transferAccountId == "b" && inc.deleted) { "transfer ${out.kind} ${inc.deleted}" }
         check(fee.description == "Bro" && fee.comment == "Комісія 6,00 грн") { "fee ${fee.description} ${fee.comment}" }
+        // The sum sent to a friend from one card is the same as the one moved from another.
+        repo.db.accounts().upsert(AccountEntity("w", "Дія", "w", "madeInUkraine", confirmed = true))
+        val sent = push("a", -10_000, 980, "Переказ на картку", ""); val got = push("c", 206, 840, "З Чорної картки", ""); val friend = push("w", -10_000, 980, "Bro", "")
+        txs.update(txs.byId(sent)!!.copy(operationAmount = -206, operationCurrency = 840))
+        txs.update(txs.byId(got)!!.copy(operationAmount = 10_000, operationCurrency = 980, deleted = true))
+        txs.update(txs.byId(friend)!!.copy(kind = Kind.TRANSFER, transferAccountId = "c", operationAmount = -206, operationCurrency = 840))
+        repeat(2) { repo.tidy(at + 60_000L) }
+        val move = txs.byId(sent)!!; val gift = txs.byId(friend)!!
+        check(move.transferAccountId == "c" && txs.byId(got)!!.deleted) { "right ${move.kind} ${move.transferAccountId}" }
+        check(gift.kind == Kind.EXPENSE && gift.transferAccountId == null && gift.operationAmount == null) { "wrong ${gift.kind}" }
+        listOf(sent, friend).forEach { txs.byId(it)?.let { t -> repo.deleteTransaction(t) } }
+        repo.db.accounts().delete("w")
         ids.forEach { txs.byId(it)?.let { t -> repo.deleteTransaction(t) } }
         android.util.Log.i("monosync", "CARDS OK")
     }

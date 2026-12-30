@@ -3,6 +3,7 @@ package ua.monosync.desktop
 import ua.monosync.core.Budgets
 import ua.monosync.core.Fees
 import ua.monosync.core.Limits
+import ua.monosync.core.Moves
 import ua.monosync.core.Finder
 import ua.monosync.core.History
 import androidx.compose.runtime.getValue
@@ -943,7 +944,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             early -= e; ids += e.id
             t.copy(note = e.note, category = e.category, tags = e.tags, photo = e.photo, receipt = e.receipt, kind = e.kind, transferId = e.transferId)
         }
-        d.copy(txs = pairTransfers((d.txs.filter { it.id !in ids } + fresh).sortedByDescending { it.time }))
+        d.copy(txs = pairTransfers((d.txs.filter { it.id !in ids } + fresh).sortedByDescending { it.time }, d.accounts))
     }
 
     // other banks
@@ -974,7 +975,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 if (r.balanceMinor != null && r.time >= (newest[a.id] ?: 0)) accounts[i] = a.copy(balance = r.balanceMinor!!, balanceAt = r.time)
                 added++
             }
-            d.copy(accounts = accounts, txs = pairTransfers((d.txs + fresh).sortedByDescending { it.time }))
+            d.copy(accounts = accounts, txs = pairTransfers((d.txs + fresh).sortedByDescending { it.time }, accounts))
         }
         return Imported(added, skipped)
     }
@@ -1397,17 +1398,35 @@ internal fun asJar(accounts: List<Account>, t: Tx): Tx {
 }
 
 /** Marks both sides of a move between own cards, so that it is neither spending nor income. */
-internal fun pairTransfers(txs: List<Tx>): List<Tx> {
-    val free = txs.filter { it.kind == null && !it.edited && it.category == null }
-    val ins = free.filter { it.amount > 0 }.toMutableList()
-    val pairs = HashMap<String, String>()
+internal fun pairTransfers(all: List<Tx>, accounts: List<Account>): List<Tx> {
+    val cards = accounts.associateBy { it.id }
     fun close(a: Tx, b: Tx) = if (a.currency == b.currency) -a.amount == b.amount
-    else (a.opCurrency == b.currency && a.opAmount?.let { kotlin.math.abs(it) } == b.amount) || (b.opCurrency == a.currency && b.opAmount?.let { kotlin.math.abs(it) } == -a.amount)
-    for (o in free) if (o.amount < 0 && (o.mcc == 4829 || o.mcc == 0)) {
-        val i = ins.filter { it.accountId != o.accountId && kotlin.math.abs(it.time - o.time) <= 5 * 60_000L && close(o, it) }.minByOrNull { kotlin.math.abs(it.time - o.time) } ?: continue
-        ins -= i; pairs[o.id] = i.accountId; pairs[i.id] = o.accountId
+    else (a.opCurrency == b.currency && a.opAmount?.let { kotlin.math.abs(it) } == kotlin.math.abs(b.amount)) || (b.opCurrency == a.currency && b.opAmount?.let { kotlin.math.abs(it) } == kotlin.math.abs(a.amount))
+    fun fits(t: Tx, other: String?) = cards[other]?.let { it.isJar || it.isCash || Moves.fits(t.description, t.amount > 0, it.type, it.currency) } ?: true
+    fun gap(a: Tx, b: Tx) = kotlin.math.abs(a.time - b.time)
+
+    // Pairs made earlier with a wrong card are taken apart.
+    val wrong = HashSet<String>()
+    for (t in all) if (t.isTransfer && !t.edited && !fits(t, t.transferId)) {
+        wrong += t.id
+        all.filter { it.isTransfer && !it.edited && it.accountId == t.transferId && it.transferId == t.accountId && (it.amount > 0) != (t.amount > 0) && gap(it, t) <= 10 * 60_000L && close(it, t) }
+            .minByOrNull { gap(it, t) }?.let { wrong += it.id }
     }
-    return if (pairs.isEmpty()) txs else txs.map { t -> pairs[t.id]?.let { t.copy(kind = "transfer", transferId = it) } ?: t }
+    val txs = if (wrong.isEmpty()) all else all.map { if (it.id in wrong) it.copy(kind = null, transferId = null) else it }
+
+    val pairs = HashMap<String, String>()
+    fun pair(outs: List<Tx>, ins: MutableList<Tx>) {
+        for (o in outs) {
+            val i = ins.filter { it.accountId != o.accountId && gap(it, o) <= 5 * 60_000L && close(o, it) && fits(o, it.accountId) && fits(it, o.accountId) }.minByOrNull { gap(it, o) } ?: continue
+            ins -= i; pairs[o.id] = i.accountId; pairs[i.id] = o.accountId
+        }
+    }
+    // The bank's own words are enough even for rows that already have a category.
+    val open = txs.filter { !it.edited && !it.isTransfer }
+    pair(open.filter { it.amount < 0 }, open.filter { it.amount > 0 && Moves.named(it.description, true) != null }.toMutableList())
+    val free = open.filter { it.kind == null && it.category == null && it.id !in pairs }
+    pair(free.filter { it.amount < 0 && (it.mcc == 4829 || it.mcc == 0) }, free.filter { it.amount > 0 }.toMutableList())
+    return if (pairs.isEmpty()) txs else txs.map { t -> pairs[t.id]?.let { t.copy(kind = "transfer", transferId = it, category = null) } ?: t }
 }
 
 fun Account.available() = balance + creditLimit

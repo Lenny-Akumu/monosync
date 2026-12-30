@@ -196,6 +196,33 @@ class AppStateTest {
         fixCurrencies(old).txs.single().let { assertEquals(980, it.currency); assertEquals(978, it.opCurrency) }
     }
 
+    @Test fun transferGoesFromTheNamedCard() {
+        val now = System.currentTimeMillis() / 1000
+        val friend = MonoItem("f", now - 300, "Bro", 4829, -10_000)
+        val got = MonoItem("g", now, "З Чорної картки", 4829, 206, 980, 10_000)
+        val sent = MonoItem("s", now - 1, "Переказ на картку", 4829, -10_000, 978, -206)
+        fun fresh() = AppState().apply {
+            resetData()
+            mergeClient(MonoClient(accounts = listOf(MonoAccount("dia", type = "madeInUkraine"), MonoAccount("eur", currencyCode = 978, type = "black"), MonoAccount("uah", type = "black"))))
+        }
+        fun check(s: AppState) {
+            val by = s.db.txs.associateBy { it.id }
+            assertEquals("uah", by["g"]!!.transferId); assertEquals("eur", by["s"]!!.transferId)
+            assertTrue(by["f"]!!.isOut); assertNull(by["f"]!!.transferId)
+        }
+        val s = fresh()
+        s.mergeItems(s.account("dia")!!, listOf(friend)); s.mergeItems(s.account("eur")!!, listOf(got)); s.mergeItems(s.account("uah")!!, listOf(sent))
+        check(s)
+        // What an earlier version paired wrongly is put right by the next sync.
+        val old = fresh()
+        old.updateDb { d -> d.copy(txs = listOf(
+            Tx("g", "eur", now * 1000, "З Чорної картки", 4829, 206, 978, kind = "transfer", transferId = "dia", opAmount = 10_000, opCurrency = 980),
+            Tx("s", "uah", now * 1000 - 1000, "Переказ на картку", 4829, -10_000, kind = "expense", category = "Перекази", opAmount = -206, opCurrency = 978),
+            Tx("f", "dia", now * 1000 - 300_000, "Bro", 4829, -10_000, kind = "transfer", transferId = "eur"),
+        )) }
+        repeat(2) { old.mergeItems(old.account("dia")!!, emptyList()); check(old) }
+    }
+
     @Test fun editsSurviveSync() {
         val s = AppState().apply { resetData() }
         s.mergeClient(MonoClient(accounts = listOf(MonoAccount("a", type = "black"))))

@@ -26,6 +26,7 @@ import ua.monosync.core.NotificationParser
 import java.util.Locale
 import java.time.format.DateTimeFormatter
 import ua.monosync.core.Money
+import ua.monosync.core.Moves
 import ua.monosync.core.Plural
 import ua.monosync.sync.Notifier
 import ua.monosync.data.db.canHaveLimit
@@ -582,6 +583,32 @@ class Repository(
             db.transactions().byId(t.id)?.takeIf { !it.deleted && it.kind == Kind.INCOME }?.let { mergeOwnTransfer(it, untouched = true) }
         }
 
+    /** False when the bank names another card in the title of one of the sides. */
+    private fun fits(t: TransactionEntity, other: AccountEntity?) =
+        other == null || other.isJar || other.isCash || Moves.fits(t.description, t.amount > 0, other.type, other.currency)
+
+    /** Takes apart transfers that were put together with a wrong card. */
+    private suspend fun splitWrongTransfers(since: Long, now: Long) {
+        val cards = db.accounts().all().associateBy { it.id }
+        db.transactions().range(since, now + 1).filter { it.kind == Kind.TRANSFER && !it.userEdited && !it.isLimit && it.amount < 0 }.forEach { t ->
+            val from = cards[t.accountId] ?: return@forEach
+            val to = cards[t.transferAccountId]?.takeIf { !it.isJar && !it.isCash } ?: return@forEach
+            val sides = db.transactions().withDeleted(to.id, t.time - 5 * 60_000L, t.time + 5 * 60_000L)
+                .filter { it.deleted && !it.userEdited && it.amount > 0 && amountsClose(it, t) }
+            val side = sides.firstOrNull { !fits(it, from) } ?: return@forEach
+            if (sides.any { Moves.named(it.description, true) != null && fits(it, from) }) return@forEach
+            val lent = t.description == side.description
+            val name = if (lent) "Переказ з картки" else t.description
+            val foreign = from.currency != to.currency && t.operationCurrency == to.currency
+            write(t.copy(
+                kind = Kind.EXPENSE, transferAccountId = null, description = name, genericDescription = lent || t.genericDescription, categoryId = pickCategory(name, t.mcc),
+                operationAmount = t.operationAmount.takeIf { !foreign }, operationCurrency = t.operationCurrency.takeIf { !foreign }, syncState = resync(t),
+            ))
+            val right = db.transactions().transfersTouching(to.id, side.time - 5 * 60_000L, side.time + 5 * 60_000L).any { it.id != t.id && amountsClose(it, side) && fits(side, cards[it.accountId]) }
+            if (!right) write(side.copy(deleted = false, kind = Kind.INCOME, transferAccountId = null, syncState = if (inNotion(side)) SyncState.PENDING else initialSyncState(to, side.time, settings.current())))
+        }
+    }
+
     /** Names of operations recorded as a fee. */
     private suspend fun repairFees(since: Long, now: Long) =
         db.transactions().range(since, now + 1).filter { !it.userEdited && it.source == Source.NOTIFICATION && it.kind != Kind.TRANSFER }.forEach { t ->
@@ -603,7 +630,7 @@ class Repository(
         val near = db.transactions().around(tx.time - window, tx.time + window).filter {
             it.id != tx.id && it.accountId != tx.accountId && !CashBox.isCash(it.accountId) && it.amount != 0L &&
                 (it.amount > 0) != (tx.amount > 0) && !(untouched && it.userEdited)
-        }
+        }.filter { fits(it, db.accounts().byId(tx.accountId)) && fits(tx, db.accounts().byId(it.accountId)) }.sortedBy { abs(it.time - tx.time) }
         val twin = near.firstOrNull { amountsClose(it, tx) } ?: near.firstOrNull { closeByRate(it, tx) } ?: return tx
         val out = if (tx.amount < 0) tx else twin
         val inc = if (tx.amount < 0) twin else tx
@@ -631,8 +658,9 @@ class Repository(
     /** The other side of this transfer was recorded earlier as an operation of its own. */
     private suspend fun dropMirror(tx: TransactionEntity) {
         val to = tx.transferAccountId?.takeIf { !CashBox.isCash(it) } ?: return
+        val from = db.accounts().byId(tx.accountId)
         db.transactions().around(tx.time - 15 * 60_000L, tx.time + 15 * 60_000L)
-            .filter { it.id != tx.id && it.accountId == to && !it.userEdited && (it.amount > 0) != (tx.amount > 0) && amountsClose(it, tx) }
+            .filter { it.id != tx.id && it.accountId == to && fits(it, from) && !it.userEdited && (it.amount > 0) != (tx.amount > 0) && amountsClose(it, tx) }
             .minByOrNull { abs(it.time - tx.time) }
             ?.let { write(it.copy(deleted = true, syncState = if (inNotion(it)) SyncState.PENDING else SyncState.SKIPPED)) }
     }
@@ -1065,6 +1093,7 @@ class Repository(
 
     internal suspend fun tidy(now: Long) {
         runCatching { repairFees(now - 35 * day, now) }
+        runCatching { splitWrongTransfers(now - 35 * day, now) }
         runCatching { mergeRecentTransfers(now - 35 * day, now) }
     }
 
@@ -1105,7 +1134,7 @@ class Repository(
         if (match == null) {
             // The other side of a transfer we already recorded on another account (card -> jar and back).
             val mirrored = db.transactions().transfersTouching(account.id, time - 15 * 60_000L, time + 15 * 60_000L)
-                .any { t -> (t.amount > 0) != (item.amount > 0) && abs(abs(t.amount) - abs(item.amount)) <= maxOf(2L, abs(item.amount) / 100) }
+                .any { t -> (t.amount > 0) != (item.amount > 0) && (db.accounts().byId(t.accountId)?.let { it.isJar || it.isCash || Moves.fits(item.description, item.amount > 0, it.type, it.currency) } ?: true) && abs(abs(t.amount) - abs(item.amount)) <= maxOf(2L, abs(item.amount) / 100) }
             if (mirrored) return false
         }
 
