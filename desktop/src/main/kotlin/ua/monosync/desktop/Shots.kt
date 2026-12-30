@@ -22,6 +22,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
@@ -52,6 +54,7 @@ object Shots {
         if (System.getProperty("shots.only") == "slip") { slip(state, out); return }
         if (System.getProperty("shots.only") == "search") { search(state, out); return }
         if (System.getProperty("shots.only") == "hints") { hints(state, out); return }
+        if (System.getProperty("shots.only") == "titles") { titles(out); return }
         if (System.getProperty("shots.only") == "rates") { rates(state, out); return }
         if (System.getProperty("shots.only") == "insights") { insights(state, out); return }
         if (System.getProperty("shots.only") == "notes") { notes(state, out); return }
@@ -535,6 +538,25 @@ object Shots {
                 }
                 scene.sendPointerEvent(PointerEventType.Move, Offset(700f, 850f), timeMillis = t / 1_000_000); frames(6); save("off")
             }
+        }
+    }
+
+    /** The title of the phone app while something loads: half way, almost done, blinking. */
+    private fun titles(out: File) {
+        for ((n, good) in listOf("good" to true, "bad" to false)) for (dark in listOf(true, false)) ImageComposeScene(300, 60, Density(1f)) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(if (dark) Color(0xFF0E1211) else Color.White).padding(8.dp)) {
+                ua.monosync.common.LoadTitle(androidx.compose.ui.text.TextStyle(fontSize = 34.sp, fontFamily = MonoRounded, fontWeight = androidx.compose.ui.text.font.FontWeight.Black, color = if (dark) Color.White else Color.Black), Color(if (dark) 0xFF00D64F else 0xFF1F6FFF))
+            }
+        }.use { scene ->
+            var t = 0L
+            fun frames(k: Int) = repeat(k) { t += 25_000_000L; scene.render(t); Thread.sleep(4) }
+            fun save(s: String) = File(out, "title-$n-$dark-$s.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            frames(5); save("0")
+            val run = ua.monosync.common.Loads.start(pc = good, exact = true)
+            run.part(0.5f); frames(60); save("1"); frames(20); save("2")
+            run.end(good); frames(if (good) 20 else 2)
+            for (i in 3..8) { frames(5); save("$i") }
+            frames(40); save("9")
         }
     }
 

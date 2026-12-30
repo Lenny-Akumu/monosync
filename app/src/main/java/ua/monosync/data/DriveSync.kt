@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
+import ua.monosync.common.Loads
 import ua.monosync.core.sync.CloudSide
 import ua.monosync.core.sync.CloudState
 import ua.monosync.core.sync.CloudSync
@@ -91,6 +92,7 @@ class DriveSync(private val context: Context, private val repo: Repository, priv
         val sync = engine?.takeIf { it.first == key }?.second ?: CloudSync(if (key.own) DriveStore(PhoneTokens(context, key.who)) else DriveStore(key), side, pc.skins).also { it.state = load(); engine = key to it }
         val changed = dirty.value || force
         dirty.value = false
+        val load = if (force) Loads.start() else null
         if (changed) _status.value = _status.value.copy(busy = true)
         try {
             val n = withContext(Dispatchers.IO) { sync.run(changed, ::save) }
@@ -102,12 +104,15 @@ class DriveSync(private val context: Context, private val repo: Repository, priv
                 BalanceWidget.refresh(context)
                 SyncScheduler.notionNow(context, 2)
             }
+            load?.end(true)
             true
         } catch (e: CancellationException) {
+            load?.drop()
             dirty.value = true
             _status.value = _status.value.copy(busy = false)
             throw e
         } catch (e: Exception) {
+            load?.end(false)
             dirty.value = true
             if (e !is java.io.IOException) repo.logError("Google Drive", e.message ?: e.javaClass.simpleName)
             _status.value = _status.value.copy(busy = false, error = driveProblem(e))

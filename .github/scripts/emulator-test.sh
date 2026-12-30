@@ -79,6 +79,17 @@ shot sync-menu
 adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml $OUT/ui.xml
 grep -q "For 6 months\|За 6 місяців" $OUT/ui.xml || { echo "SYNC MENU MISSING"; exit 1; }
 adb shell pidof $PKG || { echo "DEMO CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
+# The name of the app fills while something loads.
+for look in "title-pc premium card pc" "title-bad glass tiles bad" "title-file classic tiles file"; do
+  set -- $look
+  adb shell am force-stop $PKG; adb logcat -c
+  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true --es load $4
+  sleep 18; shot $1
+  for i in $(seq 25); do adb logcat -d -s monosync | grep -q "TITLE $4 over" && break; sleep 1; done
+  shot $1-end; sleep 3; shot $1-off
+  adb logcat -d -s monosync | grep -q "TITLE $4 over" && timeout 20 adb shell pidof $PKG || { echo "TITLE FAILED"; adb logcat -b crash -d | tail -60; exit 1; }
+done
+echo "TITLE OK"
 # Card order: long press on a card, "reorder", then drag the first row by its handle.
 adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --ez token false

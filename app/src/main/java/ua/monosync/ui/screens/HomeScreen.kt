@@ -325,7 +325,7 @@ fun HomeScreen(
         TopAppBar(
             title = {
                 Column {
-                    BigSum(AnnotatedString("monosync"), brandStyle.copy(fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurface))
+                    ua.monosync.common.LoadTitle(brandStyle.copy(fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurface), MaterialTheme.colorScheme.primary)
                     if (!look.bento && visible.isNotEmpty()) {
                         Text(
                             monthTitle(YearMonth.now(), false) + " · " + Plural.uk(visible.size, "картка", "картки", "карток"),
@@ -1123,7 +1123,7 @@ private fun GlassHome(
                     if (!wide) Box(Modifier.matchParentSize().layerBackdrop(headBack)) { wall() }
                     Column(if (wide) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().statusBarsPadding()) {
                         Spacer(Modifier.height(if (wide) 10.dp else 64.dp))
-                        Text("monosync", style = brandStyle.copy(fontSize = 34.sp), modifier = Modifier.padding(horizontal = 20.dp))
+                        ua.monosync.common.LoadTitle(brandStyle.copy(fontSize = 34.sp, color = scheme.onSurface), scheme.primary, Modifier.padding(horizontal = 20.dp))
                         if (visible.isNotEmpty()) Text(
                             monthTitle(YearMonth.now(), false) + " · " + Plural.uk(visible.size, "картка", "картки", "карток"),
                             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant,
@@ -1274,7 +1274,7 @@ private fun GlassHome(
             Row(Modifier.weight(1f).padding(end = 6.dp)) {
                 AnimatedVisibility(scrolled && !wide, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f)) {
                     Box(Modifier.glass(back).height(48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                        BigSum(AnnotatedString("monosync"), brandStyle.copy(fontSize = 19.sp, color = scheme.onSurface))
+                        ua.monosync.common.LoadTitle(brandStyle.copy(fontSize = 19.sp, color = scheme.onSurface), scheme.primary)
                     }
                 }
             }

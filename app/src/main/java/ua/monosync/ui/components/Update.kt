@@ -17,7 +17,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import ua.monosync.ui.components.Text
 import androidx.compose.material3.TextButton
@@ -120,7 +119,6 @@ fun UpdateBanner(modifier: Modifier = Modifier) {
             }
             when (val s = state) {
                 is UpdateState.Downloading -> {
-                    LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
                     Text("Завантажую… ${(s.progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
                 }
                 is UpdateState.Ready -> {

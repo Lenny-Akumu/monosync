@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ua.monosync.data.db.canHaveLimit
 import ua.monosync.app
+import ua.monosync.common.Loads
 import ua.monosync.data.db.isJar
 import ua.monosync.data.remote.ApiException
 import ua.monosync.widget.BalanceWidget
@@ -69,7 +70,7 @@ object SyncScheduler {
         val req = OneTimeWorkRequestBuilder<MonoWorker>()
             .setConstraints(network)
             .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
-            .setInputData(workDataOf("full" to full, "manual" to true, "account" to accountId, "days" to days))
+            .setInputData(workDataOf("full" to full, "manual" to true, "account" to accountId, "days" to days, "show" to (delaySeconds == 0L)))
             .setBackoffCriteria(BackoffPolicy.LINEAR, 70, TimeUnit.SECONDS)
             .build()
         // A delayed check after a push must not cancel a manual (possibly full) sync.
@@ -99,7 +100,7 @@ object SyncScheduler {
     fun ebNow(context: Context, full: Boolean = false) {
         val req = OneTimeWorkRequestBuilder<EbWorker>()
             .setConstraints(network)
-            .setInputData(workDataOf("full" to full))
+            .setInputData(workDataOf("full" to full, "show" to true))
             .setBackoffCriteria(BackoffPolicy.LINEAR, 60, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork("eb_now", ExistingWorkPolicy.REPLACE, req)
@@ -119,6 +120,7 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val s = repo.settings.current()
         if (!s.monoAutoSync && !inputData.getBoolean("manual", false)) return Result.success()
         val only = inputData.getString("account")
+        val load = if (inputData.getBoolean("show", false)) Loads.start() else null
         return try {
             val before = repo.db.accounts().all().associate { it.id to it.balance }
             // Right after connecting the same answer is already here.
@@ -140,10 +142,12 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val deep = full && days > 31
             if (deep) runCatching { setForeground(Notifier.historyProgress(applicationContext, 0, accounts.size, null, 0, 1)) }
             accounts.forEachIndexed { i, acc ->
+                load?.part(0.08f + 0.9f * i / accounts.size)
                 val fresh = acc.lastStatementAt - 2 * 3600_000L
                 val since = if (acc.lastStatementAt == 0L) historyStart else if (full) minOf(historyStart, fresh) else fresh
                 try {
                     repo.syncStatement(acc, since, look && acc.canHaveLimit) { done, total ->
+                        load?.part(0.08f + 0.9f * (i + done.toFloat() / total.coerceAtLeast(1)) / accounts.size)
                         if (deep) runCatching { setForeground(Notifier.historyProgress(applicationContext, i, accounts.size, acc.name, done, total)) }
                     }
                 } catch (e: ApiException) {
@@ -155,14 +159,18 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             afterNewCharges(applicationContext)
             BalanceWidget.refresh(applicationContext)
             SyncScheduler.notionNow(applicationContext)
+            load?.end(true)
             Result.success()
         } catch (e: ApiException) {
+            load?.end(false)
             repo.settings.setMonoStatus(e.message)
             repo.logError("Monobank", e.message)
             if ((e.code == 429 || e.code >= 500) && runAttemptCount < 3) Result.retry() else Result.failure()
         } catch (e: CancellationException) {
+            load?.drop()
             throw e
         } catch (e: Exception) {
+            load?.end(false)
             repo.settings.setMonoStatus(e.message ?: e.javaClass.simpleName)
             repo.logError("Monobank", e.message ?: e.javaClass.simpleName)
             if (runAttemptCount < 3) Result.retry() else Result.failure()
@@ -234,20 +242,25 @@ class EbWorker(context: Context, params: WorkerParameters) : CoroutineWorker(con
     override suspend fun doWork(): Result {
         val repo = applicationContext.app.repo
         if (repo.secrets.ebSession.value == null) return Result.success()
+        val load = if (inputData.getBoolean("show", false)) Loads.start() else null
         return try {
             repo.ebSync(full = inputData.getBoolean("full", false))
             afterNewCharges(applicationContext)
             BalanceWidget.refresh(applicationContext)
             SyncScheduler.notionNow(applicationContext)
+            load?.end(true)
             Result.success()
         } catch (e: ApiException) {
+            load?.end(false)
             val msg = if (e.code == 401 || e.code == 403) "Банк відхилив доступ. Увійди ще раз через BankID" else e.message
             repo.settings.updateEb { it.copy(lastError = msg) }
             repo.logError("Інші банки", msg)
             if ((e.code == 429 || e.code >= 500) && runAttemptCount < 3) Result.retry() else Result.failure()
         } catch (e: CancellationException) {
+            load?.drop()
             throw e
         } catch (e: Exception) {
+            load?.end(false)
             repo.settings.updateEb { it.copy(lastError = e.message ?: e.javaClass.simpleName) }
             repo.logError("Інші банки", e.message ?: e.javaClass.simpleName)
             if (runAttemptCount < 3) Result.retry() else Result.failure()

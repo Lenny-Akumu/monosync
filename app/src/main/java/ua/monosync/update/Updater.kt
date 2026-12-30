@@ -21,6 +21,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.Request
 import ua.monosync.BuildConfig
+import ua.monosync.common.Loads
 import ua.monosync.data.remote.Http
 import java.io.File
 import java.security.MessageDigest
@@ -120,6 +121,7 @@ object Updater {
     suspend fun download(context: Context, r: Release) {
         if (_state.value is UpdateState.Downloading) return
         _state.value = UpdateState.Downloading(r, 0f)
+        val load = Loads.start(exact = true)
         runCatching {
             withContext(Dispatchers.IO) {
                 val dir = File(context.cacheDir, "updates")
@@ -143,7 +145,7 @@ object Updater {
                                 md.update(buf, 0, n)
                                 done += n
                                 val p = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
-                                if (p - last >= 0.01f) { last = p; _state.value = UpdateState.Downloading(r, p) }
+                                if (p - last >= 0.01f) { last = p; load.part(p); _state.value = UpdateState.Downloading(r, p) }
                             }
                         }
                     }
@@ -156,9 +158,11 @@ object Updater {
                 if (!tmp.renameTo(out)) error("Не вдалося зберегти файл")
             }
         }.onSuccess {
+            load.end(true)
             _state.value = UpdateState.Ready(r)
         }.onFailure {
-            if (it is CancellationException) { _state.value = UpdateState.Available(r); throw it }
+            if (it is CancellationException) { load.drop(); _state.value = UpdateState.Available(r); throw it }
+            load.end(false)
             _state.value = UpdateState.Failed(it.message ?: "Не вдалося завантажити", r)
         }
     }
@@ -194,11 +198,13 @@ object Updater {
             }
         }.onFailure {
             if (it is CancellationException) throw it
+            Loads.start().end(false)
             _state.value = UpdateState.Failed(it.message ?: "Не вдалося встановити", r)
         }
     }
 
-    internal fun installFailed(message: String) {
+    internal fun installFailed(message: String, quiet: Boolean = false) {
+        if (!quiet) Loads.start().end(false)
         val r = when (val s = _state.value) {
             is UpdateState.Ready -> s.release
             is UpdateState.Failed -> s.release
@@ -232,7 +238,7 @@ class InstallReceiver : BroadcastReceiver() {
                 else UpdateWorker.confirmNotification(context, confirm)
             }
             PackageInstaller.STATUS_SUCCESS -> Unit
-            PackageInstaller.STATUS_FAILURE_ABORTED -> Updater.installFailed("Встановлення скасовано")
+            PackageInstaller.STATUS_FAILURE_ABORTED -> Updater.installFailed("Встановлення скасовано", quiet = true)
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
                 Updater.installFailed("Підпис не збігається з установленою версією. Встанови APK вручну зі сторінки релізу")
             PackageInstaller.STATUS_FAILURE_STORAGE -> Updater.installFailed("Бракує місця на телефоні")

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.Kind
@@ -97,6 +98,15 @@ class DemoActivity : Activity() {
                 androidx.work.WorkManager.getInstance(this@DemoActivity).enqueue(
                     androidx.work.OneTimeWorkRequestBuilder<ua.monosync.sync.WeekWorker>().setInputData(androidx.work.workDataOf("from" to "${java.time.LocalDate.now().with(java.time.DayOfWeek.MONDAY)}")).build(),
                 )
+            }
+            intent.getStringExtra("load")?.let { how ->
+                (application as MonoSyncApp).scope.launch {
+                    kotlinx.coroutines.delay(7000)
+                    val run = ua.monosync.common.Loads.start(pc = how != "file", exact = true)
+                    for (i in 1..60) { kotlinx.coroutines.delay(400); run.part(i / 80f) }
+                    run.end(how != "bad")
+                    android.util.Log.i("monosync", "TITLE $how over")
+                }
             }
             if (intent.getBooleanExtra("pc", false)) runCatching { FakePc.check(application as MonoSyncApp) }.onFailure { android.util.Log.e("monosync", "PC-SYNC FAILED", it) }
         }

@@ -57,6 +57,7 @@ import ua.monosync.core.sync.syncJson
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.JAR_TYPE
 import ua.monosync.data.db.Kind
+import ua.monosync.common.Loads
 import ua.monosync.data.db.Source
 import ua.monosync.data.db.SyncState
 import ua.monosync.data.db.TransactionEntity
@@ -92,7 +93,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
         launch {
             repo.secrets.pairing.map { it?.key }.distinctUntilChanged().collect { key ->
                 bell?.close()
-                bell = key?.let { k -> runCatching { Bell(k) { full -> scope.launch { run(full) } } }.getOrNull() }
+                bell = key?.let { k -> runCatching { Bell(k) { full -> scope.launch { run(full, show = true) } } }.getOrNull() }
             }
         }
         db.invalidationTracker.addObserver(object : InvalidationTracker.Observer("transactions", "accounts", "categories", "subscriptions", "loans") {
@@ -111,7 +112,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
 
     suspend fun pair(p: Pairing): Boolean {
         repo.secrets.setPairing(p)
-        return run()
+        return run(show = true)
     }
 
     suspend fun unpair() = mutex.withLock {
@@ -122,9 +123,13 @@ class PcSync(private val context: Context, private val repo: Repository) {
         _status.value = PcStatus()
     }
 
-    suspend fun run(full: Boolean = false): Boolean = mutex.withLock {
+    /** In the title only when asked for or when there is something to carry over. */
+    private var load: Loads.Run? = null
+
+    suspend fun run(full: Boolean = false, show: Boolean = full): Boolean = mutex.withLock {
         val pair = repo.secrets.pairing.value ?: return false
         _status.value = _status.value.copy(busy = true)
+        load = if (show) Loads.start(pc = true) else null
         val res = try {
             withContext(Dispatchers.IO) {
                 LinkClient.connect(pair).use { link ->
@@ -133,6 +138,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                 }
             }
         } catch (e: CancellationException) {
+            load?.drop()
             _status.value = _status.value.copy(busy = false)
             throw e
         } catch (e: WrongKey) {
@@ -148,6 +154,8 @@ class PcSync(private val context: Context, private val repo: Repository) {
         val now = System.currentTimeMillis()
         res.onSuccess { n -> repo.secrets.pcSeen = now; _status.value = PcStatus(at = now, changes = n) }
             .onFailure { _status.value = _status.value.copy(busy = false, error = it.message) }
+        load?.end(res.isSuccess)
+        load = null
         res.isSuccess
     }
 
@@ -161,6 +169,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
             try {
                 val old = base
                 val r = link.ask(SyncRequest("pull", if (full) "" else old?.rev.orEmpty(), device = Build.MODEL.orEmpty(), bell = bell?.port ?: 0, driveAt = repo.secrets.driveAt))
+                load?.part(0.35f)
                 shareDrive(link, r)
                 val pc = when (r.status) {
                     SyncReply.SAME -> { if (!changed) return 0; old!!.pc }
@@ -170,6 +179,8 @@ class PcSync(private val context: Context, private val repo: Repository) {
                 val mine = snapshot(old?.phone?.db ?: UUID.randomUUID().toString())
                 val m = Merge(old, mine, pc)
                 var after = pc
+                if (load == null && !(m.toPc.isEmpty && m.toPhone.isEmpty)) load = Loads.start(pc = true)
+                load?.part(0.5f)
                 m.toPc.pictures(pc).forEach { sendSkin(link, it) }
                 m.toPhone.pictures(null).forEach { fetchSkin(link, it) }
                 if (!m.toPc.isEmpty) {
@@ -177,6 +188,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
                     if (answer.status != SyncReply.OK) { dirty.value = true; return@repeat }
                     after = answer.snapshot ?: throw java.io.IOException("empty answer")
                 }
+                load?.part(0.75f)
                 val rows = if (m.toPhone.isEmpty) emptyMap() else repo.exclusive {
                     if (snapshot(mine.db).rev() == mine.rev()) take(m.toPhone) else null
                 } ?: run { dirty.value = true; return@repeat }

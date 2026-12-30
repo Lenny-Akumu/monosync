@@ -152,7 +152,7 @@ internal fun CashHome(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 6.dp, top = if (wide) 6.dp else 12.dp, bottom = if (wide) 6.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BigSum(AnnotatedString("monosync"), brandStyle.copy(fontSize = 30.sp, color = scheme.onSurface), Modifier.weight(1f).padding(end = 8.dp))
+            ua.monosync.common.LoadTitle(brandStyle.copy(fontSize = 30.sp, color = scheme.onSurface), scheme.primary, Modifier.weight(1f).padding(end = 8.dp))
             if (!card) HeadButton(LocalSearch.current) { Icon(Icons.Rounded.Search, "Пошук") }
             HeadButton(onOpenInbox) {
                 BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } }) {
