@@ -104,6 +104,13 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND source = 'API' AND COALESCE(monoId, '') NOT LIKE 'limit:%' AND time BETWEEN :from AND :to")
     suspend fun apiRowsBetween(from: Long, to: Long): List<TransactionEntity>
 
+    /** How far back the bank's statement of this card goes here. */
+    @Query("SELECT MIN(time) FROM transactions WHERE accountId = :id AND monoId IS NOT NULL AND monoId NOT LIKE 'limit:%'")
+    suspend fun statementSince(id: String): Long?
+
+    @Query("SELECT * FROM transactions WHERE source = 'API' AND COALESCE(monoId, '') NOT LIKE 'limit:%' AND time BETWEEN :from AND :to")
+    suspend fun apiRowsBetweenAll(from: Long, to: Long): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND rawText IS NOT NULL AND source = 'NOTIFICATION' AND time >= :from")
     suspend fun fromNotificationsSince(from: Long): List<TransactionEntity>
 

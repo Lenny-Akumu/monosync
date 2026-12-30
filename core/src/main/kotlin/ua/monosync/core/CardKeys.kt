@@ -36,6 +36,7 @@ object CardKeys {
         key.contains("платин") -> "platinum"
         key.contains("жовт") -> "yellow"
         key.contains("фоп") -> "fop"
+        Regex("(^|\\s)дія($|\\s)|made in ukraine|зроблен\\p{L}* в україн|нацкешбек|націонал\\p{L}* кешбек").containsMatchIn(key) -> "madeInUkraine"
         key.contains("підтримк") || key.contains("eaid") -> "eAid"
         else -> null
     }

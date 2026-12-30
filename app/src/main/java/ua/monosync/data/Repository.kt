@@ -179,23 +179,51 @@ class Repository(
         throw e
     }
 
-    suspend fun ingestNotification(key: String, postedAt: Long, title: String?, text: String?): IngestResult = lock.withLock {
+    suspend fun ingestNotification(key: String, postedAt: Long, title: String?, text: String?): IngestResult {
+        val said = clearUp(title, text)
+        return lock.withLock { ingestMono(postedAt, title, text, said) }
+    }
+
+    /** The balance in the push settles most of the doubtful ones, the AI is asked about the rest. */
+    private suspend fun clearUp(title: String?, text: String?): ParsedNotification? {
+        val p = NotificationParser.parse(title, text)
+        if (p != null && !NotificationParser.unsure(title, text, p)) return null
+        val cards = db.accounts().all().filter { isMono(it) && it.confirmed }
+        if (p == null) return askAi(title, text, cards)
+        val named = cards.filter { sameCard(p.cardPhrase!!, it) }
+        val back = p.copy(direction = if (p.direction == Direction.IN) Direction.OUT else Direction.IN, cardPhrase = null, cardKey = null, otherCard = p.cardPhrase)
+        if (byBalanceLeft(named, p) != null) return null
+        if (named.isNotEmpty() && byBalanceLeft(cards - named.toSet(), back) != null) return back
+        val ai = askAi(title, text, cards) ?: return null
+        return if (ai.amountMinor == p.amountMinor && ai.otherCard != null && named.any { it.name == ai.otherCard }) back.copy(direction = ai.direction) else null
+    }
+
+    /** Only for a text with a sum in it, and the sum has to be the bank's own. */
+    private suspend fun askAi(title: String?, text: String?, cards: List<AccountEntity>): ParsedNotification? {
+        val all = listOfNotNull(title, text).joinToString("\n")
+        if (NotificationParser.isDeclined(all) || Limits.isNews(title, text) || !NotificationParser.sums(all).any()) return null
+        val ai = kotlinx.coroutines.withTimeoutOrNull(20_000) { aiParse("monobank", title, text, settings.current(), cards.map { it.name }) } ?: return null
+        return ai.takeIf { it.amountMinor in NotificationParser.sums(all) }
+    }
+
+    private suspend fun ingestMono(postedAt: Long, title: String?, text: String?, said: ParsedNotification?): IngestResult {
         val hash = sha("$title|$text|${postedAt / (6 * 3600_000L)}")
         val rawId = db.raw().insert(RawNotificationEntity(hash = hash, postedAt = postedAt, title = title, text = text, parsed = false))
         if (rawId == -1L) return IngestResult.Duplicate
-        orForget(rawId) { recordPush(rawId, postedAt, title, text) }
+        return orForget(rawId) { recordPush(rawId, postedAt, title, text, said) }
     }
 
-    private suspend fun recordPush(rawId: Long, postedAt: Long, title: String?, text: String?): IngestResult {
+    private suspend fun recordPush(rawId: Long, postedAt: Long, title: String?, text: String?, said: ParsedNotification?): IngestResult {
         if (NotificationParser.isDeclined(title) || NotificationParser.isDeclined(text)) {
             runCatching { declined(title, text, postedAt) }
             return IngestResult.Ignored
         }
         if (Limits.isNews(title, text)) return IngestResult.LimitNews
-        val parsed = NotificationParser.parse(title, text) ?: return IngestResult.Ignored
+        val parsed = said ?: NotificationParser.parse(title, text) ?: return IngestResult.Ignored
         val settingsNow = settings.current()
 
         if (parsed.jarName != null) return ingestJar(parsed, rawId, postedAt, title, text, settingsNow)
+        parsed.otherCard?.let { named -> ingestMove(parsed, named, rawId, postedAt, title, text, settingsNow)?.let { return it } }
 
         val (account, newAccount) = resolveCard(parsed, settingsNow)
         alreadyFromApi(account, parsed, postedAt)?.let {
@@ -290,12 +318,12 @@ class Repository(
         return IngestResult.Recorded(mergeOwnTransfer(saved), db.accounts().byId(account.id) ?: account, newAccount)
     }
 
-    private suspend fun aiParse(app: String, title: String?, text: String?, s: AppSettings): ua.monosync.core.ParsedNotification? {
+    private suspend fun aiParse(app: String, title: String?, text: String?, s: AppSettings, cards: List<String> = emptyList()): ua.monosync.core.ParsedNotification? {
         if (!s.aiParse || BankPush.isNoise(listOfNotNull(title, text).joinToString(" "))) return null
         val config = s.aiConfig(secrets.aiKeys.value).takeIf { it.ready } ?: return null
         var ai: AiClient? = null
         return try {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { config.open().also { ai = it }.parsePush(app, title, text) }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { config.open().also { ai = it }.parsePush(app, title, text, cards) }
         } catch (e: Exception) {
             android.util.Log.w("monosync", "ai parse failed: ${e.message}")
             null
@@ -404,6 +432,7 @@ class Repository(
     private fun sameOperation(c: TransactionEntity, amount: Long, operationAmount: Long?): Boolean {
         if ((c.amount > 0) != (amount > 0)) return false
         val tol = maxOf(2L, abs(amount) / 100)
+        if (c.kind == Kind.TRANSFER && amount < 0 && c.source == Source.NOTIFICATION && Moves.phrase(c.description, false) != null && Moves.sameSum(-amount, -c.amount, true)) return true
         val op = operationAmount?.let { abs(it) }
         return abs(abs(c.amount) - abs(amount)) <= tol ||
             (op != null && c.operationAmount != null && abs(c.operationAmount) == op) ||
@@ -433,6 +462,54 @@ class Repository(
             }
     }
 
+    /** Transfers read from the pushes that the statements of both cards know nothing about, or know about one side only. */
+    private suspend fun dropPhantomMoves(from: Long, to: Long) {
+        val cards = db.accounts().all().filter { isMono(it) && it.fromApi }.associateBy { it.id }
+        val since = cards.mapValues { (id, _) -> db.transactions().statementSince(id) ?: Long.MAX_VALUE }
+        fun synced(id: String?, t: TransactionEntity) = cards[id]?.let { it.lastStatementAt > t.time + 20 * 60_000L && since.getValue(it.id) <= t.time } == true
+        fun move(raw: String?) = raw != null && NotificationParser.parse(null, raw)?.otherCard != null
+        db.transactions().range(from, to - 20 * 60_000L).filter { it.source == Source.NOTIFICATION && !it.userEdited && synced(it.accountId, it) }.forEach { t ->
+            if (t.kind != Kind.TRANSFER) {
+                // Read the wrong way by the earlier versions.
+                if (t.monoId == null && move(t.rawText)) deleteTransaction(t)
+                return@forEach
+            }
+            if (!synced(t.transferAccountId, t)) return@forEach
+            val h = hidden(t)
+            if (!move(t.rawText) && !move(h?.rawText)) return@forEach
+            if (t.monoId == null) {
+                deleteTransaction(t)
+                if (h?.monoId != null) unhide(h)
+            } else if (h == null || h.monoId == null) {
+                val name = if (Moves.phrase(t.description, false) != null || t.genericDescription) t.description else "Переказ з картки"
+                write(t.copy(kind = Kind.EXPENSE, transferAccountId = null, description = name, syncState = resync(t)))
+            }
+        }
+    }
+
+    /** What an earlier version matched to a statement row by mistake: the time of another push, or a purchase and a gift taken for a transfer. */
+    private suspend fun setRight(t: TransactionEntity, item: MonoStatementItem): TransactionEntity {
+        if (t.userEdited || t.source == Source.IMPORT) return t
+        val time = item.time * 1000
+        if (Moves.phrase(item.description, item.amount > 0) == null && !cardWords.containsMatchIn(item.description)) {
+            val out = if (t.kind == Kind.TRANSFER) t else if (!t.deleted) null else db.transactions().transfersTouching(t.accountId, t.time - 5 * 60_000L, t.time + 5 * 60_000L).firstOrNull { !it.userEdited && hidden(it)?.id == t.id }
+            if (out != null && db.accounts().byId(out.accountId)?.let(::isMono) == true && db.accounts().byId(out.transferAccountId.orEmpty())?.let(::isMono) == true) {
+                hidden(out)?.let { if (it.monoId != null) unhide(it) }
+                write(out.copy(kind = Kind.EXPENSE, transferAccountId = null, operationAmount = null, operationCurrency = null, categoryId = pickCategory(out.description, out.mcc), syncState = resync(out)))
+            }
+        }
+        val now = db.transactions().byId(t.id) ?: t
+        if (t.source != Source.NOTIFICATION || abs(t.time - time) <= 3 * 60_000L) return now
+        return now.copy(time = time, syncState = if (now.deleted) now.syncState else resync(now)).also { write(it) }
+    }
+
+    private val cardWords = Regex("переказ|поповнен|зарахуван|картк|рахун|банк[аиуі]", RegexOption.IGNORE_CASE)
+
+    private suspend fun unhide(t: TransactionEntity) {
+        val card = db.accounts().byId(t.accountId) ?: return
+        write(t.copy(deleted = false, kind = Kind.INCOME, transferAccountId = null, syncState = if (inNotion(t)) SyncState.PENDING else initialSyncState(card, t.time, settings.current())))
+    }
+
     /** The statement sync got there first: same card, same sign and amount, close in time. Includes merged and deleted rows. */
     private suspend fun alreadyFromApi(account: AccountEntity, parsed: ParsedNotification, postedAt: Long): TransactionEntity? {
         val window = 30 * 60_000L
@@ -453,10 +530,12 @@ class Repository(
     /** The push named no card, but the money left tells which one it was. */
     private fun byBalanceLeft(cards: List<AccountEntity>, p: ParsedNotification): AccountEntity? {
         val left = p.balanceMinor ?: return null
-        return cards.filter { a ->
+        // Sums converted by a rounded rate leave a balance a few kopecks off.
+        fun moved(off: Long) = cards.filter { a ->
             val sum = p.accountAmountMinor(a.cur) ?: return@filter false
-            a.balance == left || a.balance?.let { abs(it + (if (p.direction == Direction.IN) sum else -sum) - left) <= 1 } == true
+            a.balance?.let { abs(it + (if (p.direction == Direction.IN) sum else -sum) - left) <= off } == true
         }.singleOrNull()
+        return moved(1) ?: cards.filter { it.balance == left }.singleOrNull() ?: moved(1_00)
     }
 
     /** Finds the card a notification talks about, or creates a placeholder for a card we have not seen. */
@@ -510,6 +589,94 @@ class Repository(
         db.accounts().upsert(jar)
         return jar to true
     }
+
+    /**
+     * A transfer between own cards told by one of them: [named] is the other card, and this one shows only its balance.
+     * Null when the other card is not known here, then it is an operation like any other.
+     */
+    private suspend fun ingestMove(p: ParsedNotification, named: String, rawId: Long, postedAt: Long, title: String?, text: String?, s: AppSettings): IngestResult? {
+        val all = db.accounts().all().filter(::isMono)
+        val key = CardKeys.normalize(named)
+        val other = all.firstOrNull { it.cardKey == key || key in it.aliases.orEmpty().split('|') }
+            ?: all.firstOrNull { Moves.isCard(named, it.type, it.currency) == true }
+            ?: all.firstOrNull { CardKeys.normalize(it.name).substringBefore(" карт") == key } ?: return null
+        val incoming = p.direction == Direction.IN
+        val sum = p.amountMinor
+        val mine = all.filter { it.id != other.id && it.confirmed && it.cur == (p.currency ?: Currency.UAH) }
+
+        val proven = byBalanceLeft(mine, p)
+
+        // The statement has told about this side already.
+        db.transactions().apiRowsBetweenAll(postedAt - 15 * 60_000L, postedAt + 3 * 60_000L).filter { r ->
+            mine.any { it.id == r.accountId } && (r.amount > 0) == incoming && (if (incoming) r.amount == sum else Moves.sameSum(-r.amount, sum, true)) &&
+                db.raw().countFor(r.id) == 0 && Moves.phrase(r.description, incoming)?.let { sameCard(it, other) } == true
+        }.minByOrNull { abs(it.time - postedAt) }?.let {
+            db.raw().mark(rawId, true, it.id)
+            return IngestResult.Duplicate
+        }
+        // Or the push of the other card has.
+        findMove(incoming, proven?.let { setOf(it.id) } ?: mine.mapTo(HashSet()) { it.id }, other, postedAt, 3 * 60_000L) { side ->
+            // The sum in the other currency was only an estimate.
+            side.rawText == null && (abs(side.amount) == sum || (side.currency != other.currency && side.monoId == null && convertOrNull(sum, p.currency ?: Currency.UAH, other.cur).let { it == null || abs(abs(side.amount) - sum) <= sum / 20 }) ||
+                (!incoming && Moves.sameSum(-side.amount, sum, true)))
+        }?.let { m ->
+            val (t, h) = setMove(m, incoming, proven, other)
+            val side = if (incoming) h else t
+            db.raw().mark(rawId, true, side.id)
+            val exact = side.monoId == null && abs(side.amount) != sum
+            val now = side.copy(amount = if (exact) (if (incoming) sum else -sum) else side.amount, rawText = listOfNotNull(title, text).joinToString("\n"), balanceAfter = side.balanceAfter ?: p.balanceMinor)
+            write(now)
+            if (exact && t.currency != h.currency) write(if (incoming) t.copy(operationAmount = -sum, syncState = resync(t)) else h.copy(operationAmount = sum))
+            p.balanceMinor?.let { db.accounts().setBalanceIfNewer(side.accountId, it, postedAt) }
+            return IngestResult.Duplicate
+        }
+
+        val used = db.transactions().usedCards(System.currentTimeMillis() - 60 * day)
+        val card = proven ?: mine.singleOrNull() ?: used.firstNotNullOfOrNull { id -> mine.firstOrNull { it.id == id } } ?: mine.firstOrNull() ?: return null
+        val from = if (incoming) other else card
+        val to = if (incoming) card else other
+        val there = p.accountAmountMinor(other.cur) ?: convert(sum, card.cur, other.cur)
+        val sent = if (incoming) there else sum
+        val got = if (incoming) sum else there
+        val foreign = from.currency != to.currency
+        val raw = listOfNotNull(title, text).joinToString("\n")
+        val out = TransactionEntity(
+            accountId = from.id, transferAccountId = to.id, time = postedAt, amount = -sent, currency = from.currency,
+            operationAmount = if (foreign) -got else null, operationCurrency = if (foreign) to.currency else null,
+            description = titleOf(to, false), genericDescription = true, kind = Kind.TRANSFER, source = Source.NOTIFICATION,
+            balanceAfter = p.balanceMinor.takeIf { !incoming }, comment = p.notes.joinToString("\n").ifBlank { null }, rawText = raw.takeIf { !incoming },
+            syncState = if (initialSyncState(from, postedAt, s) == SyncState.PENDING || initialSyncState(to, postedAt, s) == SyncState.PENDING) SyncState.PENDING else SyncState.SKIPPED,
+        )
+        // The side that is kept hidden, as after two operations were put together.
+        val inc = TransactionEntity(
+            accountId = to.id, time = postedAt, amount = got, currency = to.currency,
+            operationAmount = if (foreign) sent else null, operationCurrency = if (foreign) from.currency else null,
+            description = titleOf(from, true), genericDescription = true, kind = Kind.INCOME, source = Source.NOTIFICATION,
+            balanceAfter = p.balanceMinor.takeIf { incoming }, rawText = raw.takeIf { incoming }, syncState = SyncState.SKIPPED, deleted = true,
+        )
+        val outId = db.transactions().insert(out)
+        val incId = db.transactions().insert(inc)
+        db.raw().mark(rawId, true, if (incoming) incId else outId)
+        p.balanceMinor?.let { db.accounts().setBalanceIfNewer(card.id, it, postedAt) }
+        other.balance?.let { db.accounts().setBalanceIfNewer(other.id, if (incoming) it - there else it + there, postedAt) }
+        return IngestResult.Recorded(out.copy(id = outId), db.accounts().byId(card.id) ?: card, false)
+    }
+
+    /** The words Mono itself uses for a card, so that both sides know each other later. */
+    private fun titleOf(a: AccountEntity, from: Boolean): String {
+        val word = when {
+            a.cur == Currency.EUR -> "Євров"
+            a.cur == Currency.USD -> "Доларов"
+            else -> when (a.type) { "black" -> "Чорн"; "white" -> "Біл"; "iron" -> "Залізн"; "platinum" -> "Платинов"; "yellow" -> "Жовт"; else -> null }
+        }
+        return when {
+            word != null -> if (from) "З ${word}ої картки" else "На ${word}у картку"
+            else -> a.name.replace(Regex("\\s*картка$", RegexOption.IGNORE_CASE), "").let { if (from) "З картки $it" else "На картку $it" }
+        }
+    }
+
+    private fun sameCard(phrase: String, a: AccountEntity): Boolean =
+        Moves.isCard(phrase, a.type, a.currency) ?: CardKeys.normalize(phrase).let { it == a.cardKey || it == CardKeys.normalize(a.name).substringBefore(" карт") }
 
     /** Jar operations: own top-ups and withdrawals are transfers, someone else's top-up is income of the jar. */
     private suspend fun ingestJar(
@@ -648,6 +815,14 @@ class Repository(
     private val moveWords = Regex("переказ|transfer|przelew|überweisung|virement|top.?up|revolut|wise|mono", RegexOption.IGNORE_CASE)
     private fun movesMoney(t: TransactionEntity) = moveWords.containsMatchIn(t.description) || ownWords.containsMatchIn(t.description)
 
+    /** Mono always names the own card in a transfer, so a purchase and a gift of the same sum are not one. */
+    private suspend fun ownPair(a: TransactionEntity, b: TransactionEntity): Boolean {
+        if (listOf(a, b).any { db.accounts().byId(it.accountId)?.let(::isMono) != true }) return true
+        fun own(t: TransactionEntity) = Moves.phrase(t.description, t.amount > 0) != null
+        fun open(t: TransactionEntity) = own(t) || t.genericDescription || movesMoney(t)
+        return open(a) && open(b) && (own(a) || own(b) || a.genericDescription || b.genericDescription)
+    }
+
     /** Two opposite operations on two own cards within two minutes are one transfer. */
     private suspend fun mergeOwnTransfer(tx: TransactionEntity, untouched: Boolean = false): TransactionEntity {
         if (tx.kind == Kind.TRANSFER) dropMirror(tx)
@@ -656,7 +831,7 @@ class Repository(
         val near = db.transactions().around(tx.time - window, tx.time + window).filter {
             it.id != tx.id && it.accountId != tx.accountId && !CashBox.isCash(it.accountId) && it.amount != 0L &&
                 (it.amount > 0) != (tx.amount > 0) && !(untouched && it.userEdited)
-        }.filter { fits(it, db.accounts().byId(tx.accountId)) && fits(tx, db.accounts().byId(it.accountId)) }
+        }.filter { fits(it, db.accounts().byId(tx.accountId)) && fits(tx, db.accounts().byId(it.accountId)) && ownPair(it, tx) }
             .filter { (!dayOnly(it) && !dayOnly(tx)) || movesMoney(it) || movesMoney(tx) }.sortedBy { abs(it.time - tx.time) }
         val twin = near.firstOrNull { amountsClose(it, tx) } ?: near.firstOrNull { closeByRate(it, tx) } ?: return tx
         val out = if (tx.amount < 0) tx else twin
@@ -693,7 +868,10 @@ class Repository(
     }
 
     private fun amountsClose(a: TransactionEntity, b: TransactionEntity): Boolean {
-        if (a.currency == b.currency) return abs(a.amount) == abs(b.amount)
+        if (a.currency == b.currency) {
+            val (sent, got) = if (a.amount < 0) a to b else b to a
+            return Moves.sameSum(abs(sent.amount), abs(got.amount), Moves.phrase(sent.description, false) != null && Moves.phrase(got.description, true) != null)
+        }
         val ao = a.operationAmount?.let { abs(it) }
         val bo = b.operationAmount?.let { abs(it) }
         return (ao != null && ao == abs(b.amount)) || (bo != null && bo == abs(a.amount))
@@ -1121,25 +1299,88 @@ class Repository(
         runCatching { repairFees(now - 35 * day, now) }
         runCatching { splitWrongTransfers(now - 35 * day, now) }
         runCatching { reconcileNotifications(now - 35 * day, now) }
+        runCatching { dropPhantomMoves(now - 35 * day, now) }
         runCatching { mergeRecentTransfers(now - 35 * day, now) }
+    }
+
+    private fun alike(a: String, b: String?): Boolean {
+        val x = a.lowercase().filter(Char::isLetterOrDigit); val y = b.orEmpty().lowercase().filter(Char::isLetterOrDigit)
+        return x.isEmpty() || y.isEmpty() || x in y || y in x
+    }
+
+    private class Move(val out: TransactionEntity, val inc: TransactionEntity)
+
+    /**
+     * A transfer recorded from the pushes, looked for from one of its sides. A push names the card on the other side for sure
+     * and only shows its own balance, so the card it came for may be a guess, and a guess gives way here.
+     */
+    private suspend fun findMove(incoming: Boolean, mine: Set<String>, other: AccountEntity, time: Long, window: Long, same: suspend (TransactionEntity) -> Boolean): Move? {
+        val cards = db.accounts().all().filter(::isMono).mapTo(HashSet()) { it.id }
+        return db.transactions().range(time - window, time + window + 1)
+            .filter { it.kind == Kind.TRANSFER && it.source == Source.NOTIFICATION && !it.userEdited && it.accountId in cards && it.transferAccountId in cards }
+            .mapNotNull { t -> hidden(t)?.let { Move(t, it) } }
+            .filter { m ->
+                val stated = m.out.monoId != null || m.inc.monoId != null
+                val fromSure = m.inc.rawText != null || stated
+                val toSure = m.out.rawText != null || stated
+                val (self, there) = if (incoming) m.inc.accountId to m.out.accountId else m.out.accountId to m.inc.accountId
+                val (selfSure, thereSure) = if (incoming) toSure to fromSure else fromSure to toSure
+                (self in mine || !selfSure) && (there == other.id || !thereSure) && same(if (incoming) m.inc else m.out)
+            }
+            .minWithOrNull(compareBy({ m -> (if (incoming) m.out.accountId else m.inc.accountId) != other.id }, { m -> (if (incoming) m.inc.accountId else m.out.accountId) !in mine }, { m -> abs(m.out.time - time) }))
+    }
+
+    /** A push read as one of a wrong card has left its balance there. */
+    private suspend fun returnBalance(was: TransactionEntity, right: AccountEntity) {
+        val left = was.balanceAfter?.takeIf { was.rawText != null && was.accountId != right.id } ?: return
+        val wrong = db.accounts().byId(was.accountId) ?: return
+        if (wrong.balance == left) db.transactions().withDeleted(wrong.id, was.time - 30 * day, was.time).filter { it.balanceAfter != null }.maxByOrNull { it.time }
+            ?.let { db.accounts().setBalance(wrong.id, it.balanceAfter!!, it.time) }
+        db.accounts().setBalanceIfNewer(right.id, left, was.time)
+    }
+
+    private suspend fun setMove(m: Move, incoming: Boolean, mine: AccountEntity?, other: AccountEntity): Pair<TransactionEntity, TransactionEntity> {
+        val all = db.accounts().all().associateBy { it.id }
+        val from = (if (incoming) other else mine) ?: all.getValue(m.out.accountId)
+        val to = (if (incoming) mine else other) ?: all.getValue(m.inc.accountId)
+        if (from.id == m.out.accountId && to.id == m.inc.accountId) return m.out to m.inc
+        val out = m.out.copy(accountId = from.id, transferAccountId = to.id, description = if (m.out.genericDescription) titleOf(to, false) else m.out.description, syncState = resync(m.out))
+        val inc = m.inc.copy(accountId = to.id, description = if (m.inc.genericDescription) titleOf(from, true) else m.inc.description)
+        write(out); write(inc)
+        returnBalance(m.out, from); returnBalance(m.inc, to)
+        return out to inc
+    }
+
+    /** Such rows are found by both of their cards. */
+    private suspend fun partOfMove(c: TransactionEntity): Boolean =
+        c.source == Source.NOTIFICATION && !c.userEdited && c.genericDescription && Moves.phrase(c.description, c.amount > 0) != null &&
+            (c.deleted || (c.kind == Kind.TRANSFER && db.accounts().byId(c.transferAccountId.orEmpty())?.let(::isMono) == true && hidden(c) != null))
+
+    /** The receiving side of a transfer. */
+    private suspend fun hidden(t: TransactionEntity): TransactionEntity? {
+        val to = t.transferAccountId ?: return null
+        return db.transactions().withDeleted(to, t.time - 5 * 60_000L, t.time + 5 * 60_000L)
+            .filter { it.deleted && it.amount > 0 && amountsClose(it, t) }.minByOrNull { abs(it.time - t.time) }
     }
 
     internal suspend fun applyStatementItem(account: AccountEntity, item: MonoStatementItem, limit: Long, s: AppSettings): Boolean {
         val time = item.time * 1000
         val balanceOwn = item.balance?.let { it - limit }
         val opCurrency = item.currencyCode?.takeIf { it != account.currency }
-        val existing = db.transactions().byMonoId(item.id)
+        val existing = db.transactions().byMonoId(item.id)?.let { setRight(it, item) }
         val (apiDescription, fee) = Fees.name(item.description, item.counterName, item.amount)
         if (existing != null) {
             if (!existing.userEdited) {
-                val rename = apiDescription != null && existing.kind != Kind.TRANSFER && (existing.genericDescription || (fee != null && existing.description == item.description.trim()))
+                val own = Moves.phrase(item.description, item.amount > 0) != null
+                val rename = apiDescription != null && existing.kind != Kind.TRANSFER && !alike(existing.description, apiDescription) && (own || Moves.phrase(existing.description, item.amount > 0) != null || Moves.phrase(existing.description, item.amount < 0) != null) ||
+                    apiDescription != null && existing.kind != Kind.TRANSFER && (existing.genericDescription || (fee != null && existing.description == item.description.trim()))
                 val upd = existing.copy(
                     description = if (rename) apiDescription!! else existing.description,
                     genericDescription = existing.genericDescription && !rename,
                     comment = if (fee != null) Fees.comment(existing.comment, fee) else existing.comment,
                     mcc = item.mcc ?: existing.mcc,
                     balanceAfter = balanceOwn ?: existing.balanceAfter,
-                    amount = if (existing.kind == Kind.TRANSFER) existing.amount else item.amount,
+                    amount = if (existing.kind == Kind.TRANSFER && (existing.amount > 0) != (item.amount > 0)) existing.amount else item.amount,
                 )
                 val new = asJar(upd)
                 if (new != existing) write(if (rename || new.amount != existing.amount || new.kind != existing.kind) new.copy(syncState = resync(existing)) else new)
@@ -1147,28 +1388,57 @@ class Repository(
             return false
         }
 
+        val said = Moves.phrase(item.description, item.amount > 0)
+        val ownTitle = said != null
+        // Several operations of one sum: the one with the same words comes first.
+        fun rank(c: TransactionEntity): Int = when {
+            c.description.equals(apiDescription, true) -> 0
+            ownTitle && (c.kind == Kind.TRANSFER || c.deleted) -> 1
+            c.genericDescription -> 2
+            else -> 3
+        }
         val candidates = db.transactions().unmatched(account.id, time - 15 * 60_000L, time + 15 * 60_000L)
             .filter { c -> sameOperation(c, item.amount, item.operationAmount) }
-            .sortedBy { abs(it.time - time) }
+            .filter { c -> !partOfMove(c) && (!ownTitle || rank(c) < 3 || movesMoney(c) || alike(c.description, apiDescription)) }
+            .sortedWith(compareBy({ rank(it) }, { abs(it.time - time) }))
         // A notification recorded on the wrong card (it named none, or a card of another currency).
         val elsewhere = if (candidates.isEmpty()) {
             val all = db.accounts().all()
             val jar = Jars.linked(item.description, account.currency, all.filter { it.isJar }.map { Triple(it.id, it.name, it.currency) })
             val others = all.filterNot(::isMono).mapTo(HashSet()) { it.id }
             db.transactions().fromNotificationsBetween(time - 15 * 60_000L, time + 15 * 60_000L)
-                .filter { c -> c.accountId != account.id && c.accountId !in others && !c.userEdited && (c.kind != Kind.TRANSFER || (jar != null && c.transferAccountId == jar)) && sameOperation(c, item.amount, item.operationAmount) }
-                .minByOrNull { abs(it.time - time) }
+                .filter { c -> c.accountId != account.id && c.accountId !in others && !c.userEdited && (c.kind != Kind.TRANSFER || (jar != null && c.transferAccountId == jar)) && sameOperation(c, item.amount, item.operationAmount) && (rank(c) < 3 || alike(c.description, apiDescription)) }
+                .minWithOrNull(compareBy({ rank(it) }, { abs(it.time - time) }))
         } else null
-        val match = candidates.firstOrNull() ?: latePush(account.id, time, item.amount, item.operationAmount, balanceOwn) ?: elsewhere
+        val move = if (said == null) null else db.accounts().all().filter { isMono(it) && it.id != account.id && sameCard(said, it) }.firstNotNullOfOrNull { other ->
+            findMove(item.amount > 0, setOf(account.id), other, time, 15 * 60_000L) { it.monoId == null && it.currency == account.currency && sameOperation(it, item.amount, item.operationAmount) }
+                ?.let { m ->
+                    val (out, inc) = setMove(m, item.amount > 0, account, other)
+                    // The bank knows the exact sum of the other side too.
+                    val op = item.operationAmount?.let { abs(it) }?.takeIf { out.currency != inc.currency && item.currencyCode == other.currency }
+                    if (item.amount > 0) { if (op != null && out.monoId == null) write(out.copy(amount = -op, operationAmount = -item.amount, syncState = resync(out))); inc }
+                    else { if (op != null && inc.monoId == null) write(inc.copy(amount = op, operationAmount = -item.amount)); out }
+                }
+        }
+        val late = latePush(account.id, time, item.amount, item.operationAmount, balanceOwn)?.takeIf { !partOfMove(it) && (rank(it) < 3 || alike(it.description, apiDescription)) }
+        val match = move ?: candidates.firstOrNull() ?: late ?: elsewhere
 
         if (match == null) {
             // The other side of a transfer we already recorded on another account (card -> jar and back).
             val mirrored = db.transactions().transfersTouching(account.id, time - 15 * 60_000L, time + 15 * 60_000L)
-                .filter { t -> (t.amount > 0) != (item.amount > 0) && (db.accounts().byId(t.accountId)?.let { it.isJar || it.isCash || Moves.fits(item.description, item.amount > 0, it.type, it.currency) } ?: true) && abs(abs(t.amount) - abs(item.amount)) <= maxOf(2L, abs(item.amount) / 100) }
+                .filter { t -> (t.amount > 0) != (item.amount > 0) && (db.accounts().byId(t.accountId)?.let { it.isJar || it.isCash || if (said != null) sameCard(said, it) else !isMono(it) || item.description.contains("переказ", true) } ?: true) && abs(abs(t.amount) - abs(item.amount)) <= maxOf(2L, abs(item.amount) / 100) }
             // Each such transfer has one other side: when the statement has given it already, this is another operation.
             val sides = if (mirrored.isEmpty()) 0 else db.transactions().withDeleted(account.id, time - 15 * 60_000L, time + 15 * 60_000L)
                 .count { d -> d.deleted && d.monoId != null && (d.amount > 0) == (item.amount > 0) && abs(abs(d.amount) - abs(item.amount)) <= maxOf(2L, abs(item.amount) / 100) }
-            if (mirrored.size > sides) return false
+            if (mirrored.size > sides) {
+                // Kept hidden, so that the next one of the same sum is not taken for this side again.
+                val t = mirrored.first()
+                if (db.accounts().byId(t.accountId)?.isCash != true) db.transactions().insert(TransactionEntity(
+                    monoId = item.id, accountId = account.id, time = time, amount = item.amount, currency = account.currency, description = apiDescription ?: item.description, mcc = item.mcc,
+                    kind = if (item.amount > 0) Kind.INCOME else Kind.EXPENSE, balanceAfter = balanceOwn, source = Source.API, syncState = SyncState.SKIPPED, deleted = true,
+                ))
+                return false
+            }
         }
 
         if (match != null) {
@@ -1176,7 +1446,7 @@ class Repository(
             val newDesc = if (takeDescription) apiDescription!! else match.description
             val category = match.categoryId
                 ?: if (match.kind == Kind.EXPENSE) pickCategory(newDesc, item.mcc) else null
-            val newAmount = if (match.kind == Kind.TRANSFER) match.amount else item.amount
+            val newAmount = if (match.kind == Kind.TRANSFER && (match.amount > 0) != (item.amount > 0)) match.amount else item.amount
             val moved = match.accountId != account.id
             val newOp = if (opCurrency != null || moved) item.operationAmount.takeIf { opCurrency != null } else match.operationAmount
             val moneyChanged = newAmount != match.amount || newOp != match.operationAmount ||

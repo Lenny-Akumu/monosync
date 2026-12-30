@@ -223,6 +223,14 @@ class AppStateTest {
         repeat(2) { old.mergeItems(old.account("dia")!!, emptyList()); check(old) }
     }
 
+    @Test fun aFeeDoesNotSplitTheTransfer() {
+        val now = System.currentTimeMillis() / 1000
+        val s = AppState().apply { resetData(); mergeClient(MonoClient(accounts = listOf(MonoAccount("uah", type = "black"), MonoAccount("w", type = "white")))) }
+        s.mergeItems(s.account("uah")!!, listOf(MonoItem("o", now, "На Білу картку", 4829, -10_600, 980, -10_000), MonoItem("shop", now + 5, "Сільпо", 5411, -10_000)))
+        s.mergeItems(s.account("w")!!, listOf(MonoItem("i", now + 1, "З Чорної картки", 4829, 10_000, 980, 10_000)))
+        assertEquals(setOf("o", "i"), s.db.txs.filter { it.isTransfer }.mapTo(HashSet()) { it.id })
+    }
+
     @Test fun takingApartOneSideFreesTheOther() {
         val s = AppState().apply { resetData() }
         s.updateDb { d -> d.copy(txs = listOf(

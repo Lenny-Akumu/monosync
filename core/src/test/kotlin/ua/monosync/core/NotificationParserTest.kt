@@ -18,11 +18,12 @@ class NotificationParserTest {
         p!!
         assertEquals(1000L, p.amountMinor)
         assertEquals(Currency.UAH, p.currency)
-        assertEquals(Direction.OUT, p.direction)
-        assertEquals("Білої", p.cardPhrase)
-        assertEquals("біл", p.cardKey)
+        // The balance belongs to the card that received the money.
+        assertEquals(Direction.IN, p.direction)
+        assertEquals("Білої", p.otherCard)
+        assertNull(p.cardKey)
         assertEquals(-100446L, p.balanceMinor)
-        assertNull(p.description)
+        assertEquals("З Білої картки", p.description)
         assertEquals(1, p.notes.size)
     }
 
@@ -31,11 +32,10 @@ class NotificationParserTest {
         val p = NotificationParser.parse("👉💳 49.90₴  Курс 49.9₴", "З єврової картки\nБаланс 70.79₴ 🐇")!!
         assertEquals(4990L, p.amountMinor)
         assertEquals(49.9, p.rate!!, 0.0001)
-        assertEquals("євров", p.cardKey)
+        assertEquals("єврової", p.otherCard)
+        assertEquals(Direction.IN, p.direction)
         assertEquals(7079L, p.balanceMinor)
         assertEquals(100L, p.accountAmountMinor(Currency.EUR))
-        assertEquals(Currency.EUR, CardKeys.guessCurrency(p.cardKey!!))
-        assertNull(p.description)
     }
 
     @Test
@@ -134,7 +134,7 @@ class NotificationParserTest {
         assertEquals(6000L, p.amountMinor)
         assertEquals(49.9, p.rate!!, 0.0001)
         assertEquals(120L, p.accountAmountMinor(Currency.EUR))
-        assertNull(p.description)
+        assertEquals("Єврової", p.otherCard)
     }
 
     @Test
@@ -393,5 +393,31 @@ class NotificationParserTest {
         assertEquals(null to "Комісія 6,00 грн", Fees.name("Комісія 6,00 грн", null, -200635))
         assertEquals("Комісія 6,00 грн" to null, Fees.name("Комісія 6,00 грн", "Bro", -600))
         assertEquals("Coffee 6" to null, Fees.name("Coffee 6", null, -600))
+    }
+
+    @Test
+    fun arrowsTellWhichCardThePushIsAbout() {
+        val sent = NotificationParser.parse("💳👉 100.00₴", "На Чорну картку\nБаланс 50.00₴")!!
+        assertEquals(Direction.OUT, sent.direction)
+        assertEquals("Чорну", sent.otherCard)
+        val dia = NotificationParser.parse("👉💳 100.00₴", "З картки Дія\nБаланс 50.00₴")!!
+        assertEquals("Дія", dia.otherCard)
+        assertEquals("madeInUkraine", CardKeys.guessType(CardKeys.normalize(dia.otherCard!!)))
+        assertNull(NotificationParser.parse("👉💳 100.00₴", "Сільпо\nЗ Чорної картки")!!.otherCard)
+        assertNull(NotificationParser.parse("−100.00₴", "З Чорної картки")!!.otherCard)
+        assertNull(NotificationParser.parse("👉💳 100.00₴", "На Чорну картку")!!.otherCard)
+    }
+
+    @Test
+    fun doubtfulPushes() {
+        fun unsure(a: String, b: String) = NotificationParser.unsure(a, b, NotificationParser.parse(a, b)!!)
+        assertTrue(unsure("100.00₴", "З Білої картки\nБаланс -5.00₴"))
+        for ((a, b) in listOf("👉💳 100.00₴" to "З Білої картки", "−100.00₴" to "З Білої картки", "АТБ" to "100.00₴\nЗ Білої картки", "🛒 100.00₴" to "Сільпо")) assertTrue(a, !unsure(a, b))
+    }
+
+    @Test
+    fun sumsOfTheText() {
+        assertEquals(setOf(123_456L, 200L, 500_000L), NotificationParser.sums("Оплата 1 234,56₴, комісія 2 грн, картка 1234, залишок ₴5000"))
+        assertTrue(NotificationParser.sums("Код 1234, діє 5 хв").isEmpty())
     }
 }

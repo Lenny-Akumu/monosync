@@ -99,12 +99,16 @@ def main(preview=None):
 
     path = os.path.join(work, "counts.json")
     counts = json.load(open(path)) if os.path.exists(path) else {}
+    replaced = []
     releases = [r for page in api(f"repos/{REPO}/releases?per_page=100", "--paginate", "--slurp") for r in page if not r["draft"]]
     for r in releases:
         for a in r["assets"]:
+            if r["tag_name"] == "download" and a["name"].startswith("old-"):
+                replaced.append(a["id"])
             if platform(a["name"]):
                 old = counts.get(str(a["id"]), [platform(a["name"]), 0])
                 counts[str(a["id"])] = [old[0], max(old[1], a["download_count"])]
+    releases = [r for r in releases if r["tag_name"] != "download"]
     by = {}
     for name, n in counts.values():
         by[name] = by.get(name, 0) + n
@@ -122,6 +126,8 @@ def main(preview=None):
     if git("status", "--porcelain").stdout.strip():
         git("commit", "-q", "-m", f"Скачувань: {sum(by.values())}")
         git("push", "-q", "origin", "HEAD:refs/heads/badges")
+    for i in replaced:
+        run("gh", "api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{i}", check=False)
 
 
 main(sys.argv[1] if len(sys.argv) > 1 else None)

@@ -136,7 +136,7 @@ fun AiScreen(
                 )
                 GroupDivider()
                 SettingRow(
-                    Icons.Rounded.AutoAwesome, "Розпізнавати незнайомі сповіщення", if (provider.device) "Сповіщення банку, яке застосунок не зміг прочитати, розбирає ШІ на телефоні" else "Текст сповіщення банку надсилається вибраному ШІ, якщо застосунок не зміг його прочитати",
+                    Icons.Rounded.AutoAwesome, "Розпізнавати незнайомі сповіщення", if (provider.device) "Сповіщення банку, яке застосунок не зміг прочитати, розбирає ШІ на телефоні" else "Текст сповіщення банку й назви твоїх карток надсилаються вибраному ШІ, якщо застосунок не зміг його прочитати",
                     trailing = { Switch(checked = settings.aiParse, onCheckedChange = onParse) },
                     onClick = { onParse(!settings.aiParse) },
                 )

@@ -947,7 +947,7 @@
 "Удвічі дешевша": "Half the price",
 "ШІ": "AI",
 "ШІ відповідає на питання про твої фінанси й розпізнає сповіщення банків, з якими не впорались правила. Вибери сервіс і встав свій ключ API. Запити оплачуються за тарифами сервісу.": "The AI answers questions about your finances and reads bank notifications the rules couldn't. Pick a service and paste your own API key. Requests are billed at the service's rates.",
-"Текст сповіщення банку надсилається вибраному ШІ, якщо застосунок не зміг його прочитати": "The bank notification text is sent to the chosen AI when the app couldn't read it",
+"Текст сповіщення банку й назви твоїх карток надсилаються вибраному ШІ, якщо застосунок не зміг його прочитати": "The bank notification text and the names of your cards are sent to the chosen AI when the app couldn't read it",
 "Сервіс": "Service",
 "Будь-який сервіс, сумісний з OpenAI": "Any OpenAI-compatible service",
 "Інший сервіс": "Other service",

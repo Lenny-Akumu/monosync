@@ -29,6 +29,7 @@ import ua.monosync.ui.components.glass
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.derivedStateOf
@@ -1108,7 +1109,7 @@ private fun GlassHome(
     val current = visible.getOrNull(pager.currentPage.coerceIn(0, (visible.size - 1).coerceAtLeast(0)))
     LaunchedEffect(current?.id) { actions.shown(current?.id) }
     val density = LocalDensity.current
-    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 110.dp.toPx() } } }
+    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 48.dp.toPx() } } }
     val back = rememberLayerBackdrop()
     val headBack = rememberLayerBackdrop()
     val group = RoundedCornerShape(26.dp)
@@ -1122,14 +1123,20 @@ private fun GlassHome(
                 Box(Modifier.fillMaxWidth()) {
                     if (!wide) Box(Modifier.matchParentSize().layerBackdrop(headBack)) { wall() }
                     Column(if (wide) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().statusBarsPadding()) {
-                        Spacer(Modifier.height(if (wide) 10.dp else 64.dp))
-                        ua.monosync.common.LoadTitle(brandStyle.copy(fontSize = 34.sp, color = scheme.onSurface), scheme.primary, Modifier.padding(horizontal = 20.dp))
-                        if (visible.isNotEmpty()) Text(
-                            monthTitle(YearMonth.now(), false) + " · " + Plural.uk(visible.size, "картка", "картки", "карток"),
-                            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                        )
-                        Spacer(Modifier.height(18.dp))
+                        // On one line with the floating buttons, the size does not follow the font scale so that they never meet.
+                        Column(
+                            if (wide) Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp)
+                            else Modifier.fillMaxWidth().padding(start = 20.dp, end = 222.dp, top = 4.dp).heightIn(min = 56.dp),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            ua.monosync.common.LoadTitle(brandStyle.copy(fontSize = with(density) { (if (wide) 34f else ((LocalConfiguration.current.screenWidthDp - 242) / 5.1f).coerceIn(18f, 26f)).dp.toSp() }, color = scheme.onSurface), scheme.primary)
+                            if (visible.isNotEmpty()) Text(
+                                monthTitle(YearMonth.now(), false) + " · " + Plural.uk(visible.size, "картка", "картки", "карток"),
+                                style = if (wide) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.height(if (wide) 18.dp else 12.dp))
                         if (visible.isNotEmpty()) {
                             HorizontalPager(
                                 state = pager,

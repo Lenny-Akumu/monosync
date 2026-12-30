@@ -383,8 +383,9 @@ internal fun schema(vararg props: Pair<String, String>) = buildJsonObject {
 }
 
 /** Reads a bank notification the rule-based parser could not. Null when it is not a money movement. */
-fun AiClient.parsePush(app: String, title: String?, text: String?): ParsedNotification? {
-    val json = json(PUSH_SYSTEM, "App: $app\nTitle: ${title.orEmpty()}\nText: ${text.orEmpty()}", PUSH_SCHEMA) ?: return null
+fun AiClient.parsePush(app: String, title: String?, text: String?, cards: List<String> = emptyList()): ParsedNotification? {
+    val own = if (cards.isEmpty()) "" else "Own cards of the user: ${cards.joinToString("; ")}\n"
+    val json = json(PUSH_SYSTEM, "${own}App: $app\nTitle: ${title.orEmpty()}\nText: ${text.orEmpty()}", PUSH_SCHEMA) ?: return null
     val o = runCatching { Json.parseToJsonElement(json) as JsonObject }.getOrNull() ?: return null
     fun num(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.doubleOrNull?.takeIf { it.isFinite() }
     if ((o["is_transaction"] as? JsonPrimitive)?.booleanOrNull != true) return null
@@ -404,6 +405,7 @@ fun AiClient.parsePush(app: String, title: String?, text: String?): ParsedNotifi
         balanceMinor = num("balance")?.let { (it * 100).roundToLong() },
         rate = null,
         notes = listOf("ai"),
+        otherCard = o.str("other_card")?.trim()?.let { said -> cards.firstOrNull { it.equals(said, true) } },
     )
 }
 
@@ -413,7 +415,9 @@ private const val PUSH_SYSTEM = "You read push notifications from banking apps (
     "amount is the absolute amount in the currency of the operation; currency is its ISO 4217 code. " +
     "direction is \"out\" for purchases, withdrawals, payments and transfers sent, \"in\" for top-ups, refunds and transfers received. " +
     "balance is the available balance after the operation if the text states it, else null. " +
-    "merchant is the shop, payee or sender as written, or an empty string. card_last4 is the last four digits of the card or account, or an empty string."
+    "merchant is the shop, payee or sender as written, or an empty string. card_last4 is the last four digits of the card or account, or an empty string. " +
+    "When own cards are listed and the money moved between two of them, the push is about the card whose balance it shows, and direction is that card's: " +
+    "\"З Білої картки\" with a balance usually means that money came from the white card to this one. other_card is the listed name of the other own card, else an empty string."
 
 private val PUSH_SCHEMA = schema(
     "is_transaction" to """{"type":"boolean"}""",
@@ -423,6 +427,7 @@ private val PUSH_SCHEMA = schema(
     "balance" to """{"type":["number","null"]}""",
     "merchant" to """{"type":"string"}""",
     "card_last4" to """{"type":"string"}""",
+    "other_card" to """{"type":"string"}""",
 )
 
 /** Reads a photo of a shop receipt; [categories] maps the names the model may pick to their ids. */

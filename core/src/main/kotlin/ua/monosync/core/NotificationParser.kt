@@ -16,6 +16,8 @@ data class ParsedNotification(
     val balanceMinor: Long?,
     val rate: Double?,
     val notes: List<String>,
+    /** The own card on the other side of a transfer, when the bank names that one and not the card the push is about. */
+    val otherCard: String? = null,
 ) {
     val jarKey: String? get() = jarName?.let { CardKeys.jarKey(it) }
 
@@ -105,8 +107,27 @@ object NotificationParser {
         I,
     )
 
+    private val arrowIn = Regex("👉\\s*💳")
+    private val arrowOut = Regex("💳\\s*👉")
+
     /** A failed card payment: nothing was charged, so it isn't an operation. */
     fun isDeclined(text: String?): Boolean = text != null && declinedRx.containsMatchIn(text)
+
+    private val signed = Regex("(?<![\\p{L}\\p{N}])[+\\-−–]\\s?\\d")
+
+    private val anySum = Regex("(?<![\\p{L}\\p{N}.,])(\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})+|\\d+)(?:[.,](\\d{1,2}))?(?=\\s?(?:₴|€|\\$|zł|£|грн|uah|usd|eur|pln)|(?<=[₴€$£]\\s?[\\d., ]{1,12})(?!\\d))", RegexOption.IGNORE_CASE)
+
+    /** Every sum with a currency next to it, in minor units. */
+    fun sums(text: String): Set<Long> = anySum.findAll(text).mapNotNull { m ->
+        m.groupValues[1].filter(Char::isDigit).toLongOrNull()?.takeIf { it < 1_000_000_000_000 }?.let { it * 100 + m.groupValues[2].padEnd(2, '0').toLong() }
+    }.toSet()
+
+    /** Only a card is named, with no arrow, sign or shop: it is not clear whether the money left this card or came from it. */
+    fun unsure(title: String?, text: String?, p: ParsedNotification): Boolean {
+        val all = listOfNotNull(title, text).joinToString("\n")
+        return p.cardPhrase != null && p.otherCard == null && p.jarName == null && p.description == null && p.counterpartPhrase == null &&
+            !signed.containsMatchIn(all.replace(balance, "")) && !arrowIn.containsMatchIn(all) && !arrowOut.containsMatchIn(all)
+    }
 
     fun parse(title: String?, text: String?, allowDeclined: Boolean = false): ParsedNotification? {
         val given = listOfNotNull(title, text)
@@ -123,6 +144,9 @@ object NotificationParser {
         val apart = fees.any { it != null } && hasSum(bare)
         val lines = if (apart) bare else given
         val otherAmount = hasSum(lines)
+        val toCard = given.any { arrowIn.containsMatchIn(it) }
+        val fromCard = !toCard && given.any { arrowOut.containsMatchIn(it) }
+        val otherLine = if (toCard || fromCard) lines.firstOrNull { Moves.phrase(clean(it), toCard) != null && !amountSuffix.containsMatchIn(it) } else null
         var amount: Long? = null
         var currency: Currency? = null
         var sign: String? = null
@@ -261,7 +285,12 @@ object NotificationParser {
             }
         }
 
+        // "👉💳 100 ₴, З Білої картки": the money came from the white card to another one, whose balance the push shows.
+        val other = otherLine?.takeIf { !apart && jar == null && counterpart == null && sign.isNullOrEmpty() && amountLineRest.isNullOrEmpty() && descCandidates.none { it != clean(otherLine) } }
+            ?.let { Moves.phrase(clean(it), toCard) }
+
         val direction = when {
+            other != null -> if (toCard) Direction.IN else Direction.OUT
             jar != null && cardPreposition == null && counterpart == null -> if (jarFlow == Direction.IN) Direction.OUT else Direction.IN
             sign == "+" -> Direction.IN
             sign == "-" || sign == "−" || sign == "–" -> Direction.OUT
@@ -284,9 +313,9 @@ object NotificationParser {
             amountMinor = amt,
             currency = currency,
             direction = direction,
-            description = description,
-            cardPhrase = cardPhrase,
-            cardKey = cardPhrase?.let { CardKeys.normalize(it) },
+            description = if (other != null) clean(otherLine!!) else description,
+            cardPhrase = cardPhrase.takeIf { other == null },
+            cardKey = cardPhrase?.takeIf { other == null }?.let { CardKeys.normalize(it) },
             jarName = jar,
             jarFlow = jarFlow,
             jarBalanceMinor = jarBalance,
@@ -294,6 +323,7 @@ object NotificationParser {
             balanceMinor = balanceMinor,
             rate = rate,
             notes = notes,
+            otherCard = other,
         )
     }
 

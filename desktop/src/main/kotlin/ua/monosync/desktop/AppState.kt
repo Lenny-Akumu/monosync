@@ -1415,9 +1415,12 @@ internal fun asJar(accounts: List<Account>, t: Tx): Tx {
 }
 
 /** Marks both sides of a move between own cards, so that it is neither spending nor income. */
+private val transferMcc = setOf(0, 4829, 6012, 6536, 6538, 6540)
+
 internal fun pairTransfers(all: List<Tx>, accounts: List<Account>): List<Tx> {
     val cards = accounts.associateBy { it.id }
-    fun close(a: Tx, b: Tx) = if (a.currency == b.currency) -a.amount == b.amount
+    fun own(t: Tx) = Moves.phrase(t.description, t.amount > 0) != null
+    fun close(a: Tx, b: Tx) = if (a.currency == b.currency) (if (a.amount < 0) a to b else b to a).let { (sent, got) -> sent.amount < 0 && got.amount > 0 && Moves.sameSum(-sent.amount, got.amount, own(sent) && own(got)) }
     else (a.opCurrency == b.currency && a.opAmount?.let { kotlin.math.abs(it) } == kotlin.math.abs(b.amount)) || (b.opCurrency == a.currency && b.opAmount?.let { kotlin.math.abs(it) } == kotlin.math.abs(a.amount))
     fun fits(t: Tx, other: String?) = cards[other]?.let { it.isJar || it.isCash || Moves.fits(t.description, t.amount > 0, it.type, it.currency) } ?: true
     fun gap(a: Tx, b: Tx) = kotlin.math.abs(a.time - b.time)
@@ -1440,7 +1443,7 @@ internal fun pairTransfers(all: List<Tx>, accounts: List<Account>): List<Tx> {
     }
     // The bank's own words are enough even for rows that already have a category.
     val open = txs.filter { !it.edited && !it.isTransfer }
-    pair(open.filter { it.amount < 0 }, open.filter { it.amount > 0 && Moves.named(it.description, true) != null }.toMutableList())
+    pair(open.filter { it.amount < 0 && (own(it) || it.mcc in transferMcc) }.sortedByDescending(::own), open.filter { it.amount > 0 && own(it) }.toMutableList())
     val free = open.filter { it.kind == null && it.category == null && it.id !in pairs }
     pair(free.filter { it.amount < 0 && (it.mcc == 4829 || it.mcc == 0) }, free.filter { it.amount > 0 }.toMutableList())
     return if (pairs.isEmpty()) txs else txs.map { t -> pairs[t.id]?.let { t.copy(kind = "transfer", transferId = it, category = null) } ?: t }
