@@ -45,7 +45,7 @@ fun TransferPair(state: AppState, t: Tx, other: Account) {
             Column(Modifier.width(mid), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(36.dp).clip(CircleShape).background(p.accent), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.ArrowForward, null, tint = p.onAccent, modifier = Modifier.size(20.dp)) }
                 far?.let { Exchange.rate(t.amount, state.cur(mine), it, state.cur(other)) }?.let {
-                    Box(Modifier.clip(CircleShape).background(p.panel2).padding(horizontal = 10.dp, vertical = 5.dp)) { T(it, size = 12.sp, weight = FontWeight.Medium) }
+                    Box(Modifier.clip(CircleShape).background(p.panel2).padding(horizontal = if (w < 120.dp) 4.dp else 10.dp, vertical = 5.dp)) { T(it, size = if (w < 120.dp) 11.sp else 12.sp, weight = FontWeight.Medium) }
                 }
             }
             if (out) b() else a()
