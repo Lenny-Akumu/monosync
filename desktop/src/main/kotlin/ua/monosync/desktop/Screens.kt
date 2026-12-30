@@ -206,7 +206,7 @@ fun monthLabel(ym: YearMonth) = java.time.format.DateTimeFormatter.ofPattern("LL
 @Composable
 fun CategoryBars(state: AppState, ym: YearMonth, limit: Int = 6, c: Currency = Currency.UAH) {
     val p = LocalPal.current
-    val cats = remember(state.db, ym, limit, c) { state.byCategory(ym, c.iso).take(limit) }
+    val cats = remember(state.db, ym, limit, c, state.bank) { state.byCategory(ym, c.iso).take(limit) }
     val max = (cats.maxOfOrNull { it.second } ?: 1L).coerceAtLeast(1)
     if (cats.isEmpty()) T("Витрат за цей місяць ще немає", color = p.sub)
     cats.forEach { (n, v) ->

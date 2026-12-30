@@ -84,7 +84,7 @@ internal fun MonthPill(ym: YearMonth, pick: (YearMonth) -> Unit) {
 
 /** The whole month on one page; every panel opens its details. */
 @Composable
-internal fun Board(state: AppState, s: Stats) {
+internal fun Board(state: AppState, s: Stats, whole: Stats) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val gap = Arrangement.spacedBy(16.dp)
         if (maxWidth >= 1120.dp && maxHeight >= 660.dp) Column(verticalArrangement = gap) {
@@ -96,14 +96,14 @@ internal fun Board(state: AppState, s: Stats) {
             Row(Modifier.weight(1f), horizontalArrangement = gap) {
                 HalfYear(state, s, Modifier.weight(1.55f).fillMaxHeight())
                 Shops(state, s, Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = gap) { Flow(state, s); Limit(state, s, Modifier.weight(1f).fillMaxWidth()) }
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = gap) { Flow(state, s); Limit(state, whole, Modifier.weight(1f).fillMaxWidth()) }
             }
         } else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = gap) {
             Month(state, s, Modifier.fillMaxWidth().height(330.dp))
             Row(horizontalArrangement = gap) { Shares(state, s, Modifier.weight(1f).height(390.dp)); Heat(state, s, Modifier.weight(1f).height(390.dp)) }
             Row(horizontalArrangement = gap) {
                 Shops(state, s, Modifier.weight(1f).height(330.dp))
-                Column(Modifier.weight(1f).height(330.dp), verticalArrangement = gap) { Flow(state, s); Limit(state, s, Modifier.weight(1f).fillMaxWidth()) }
+                Column(Modifier.weight(1f).height(330.dp), verticalArrangement = gap) { Flow(state, s); Limit(state, whole, Modifier.weight(1f).fillMaxWidth()) }
             }
             HalfYear(state, s, Modifier.fillMaxWidth().height(280.dp))
         }

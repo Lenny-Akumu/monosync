@@ -80,7 +80,7 @@ fun monthSums(state: AppState): MonthSums {
     val ym = YearMonth.from(f.to ?: ua.monosync.core.Finder(f.query).period?.second?.coerceAtMost(LocalDate.now()) ?: LocalDate.now())
     val iso = state.account(state.accountFilter)?.currency ?: f.currency ?: state.mainCur.iso
     val from = state.monthStart(ym); val to = state.monthStart(ym.plusMonths(1))
-    val list = state.db.txs.filter { it.time in from until to && it.currency == iso && (state.accountFilter == null || it.accountId == state.accountFilter) }
+    val list = (if (state.accountFilter == null) state.seenTxs else state.db.txs).filter { it.time in from until to && it.currency == iso && (state.accountFilter == null || it.accountId == state.accountFilter) }
     val days = LongArray(ym.lengthOfMonth())
     val cats = HashMap<String, Long>()
     list.forEach { t ->
@@ -95,8 +95,8 @@ fun monthSums(state: AppState): MonthSums {
 @Composable
 fun OpsScreen(state: AppState) {
     val p = LocalPal.current
-    val list = remember(state.db, state.ops, state.accountFilter, state.prefs) { state.shown() }
-    val sums = remember(state.db, state.ops, state.accountFilter, state.prefs) { monthSums(state) }
+    val list = remember(state.db, state.ops, state.accountFilter, state.prefs, state.bank) { state.shown() }
+    val sums = remember(state.db, state.ops, state.accountFilter, state.prefs, state.bank) { monthSums(state) }
     val open = state.db.txs.firstOrNull { it.id == state.selectedTx }
     var closed by remember { mutableStateOf<String?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -112,6 +112,7 @@ fun OpsScreen(state: AppState) {
                     SyncBtn(state)
                     if (main >= 640.dp) Btn("Додати", { state.newTx() }, icon = Icons.Rounded.Add, primary = true) else IconBtn(Icons.Rounded.Add, "Додати операцію", { state.newTx() })
                 }
+                BankPills(state)
                 MonthPanel(state, sums, low)
                 Filters(state)
                 remember(state.db, state.prefs.categories, state.prefs.aiSort) { state.questions() }.firstOrNull { it.first.id != state.selectedTx }?.let { (t, c) -> SortAsk(state, t, c, named = true) }

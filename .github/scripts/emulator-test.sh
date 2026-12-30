@@ -55,7 +55,15 @@ seek() {
   return 1
 }
 if [ "$PART" = main ]; then
-run classic
+run intro
+at "^(Hi! This is monosync|Привіт! Це monosync)$" || { echo "INTRO MISSING"; exit 1; }
+for i in access banks design; do adb shell input tap $(at "^(Next|Далі|Later|Пізніше)$"); sleep 2; shot intro-$i; done
+at "^(Pick a design|Обери дизайн)$" || { echo "INTRO STUCK"; exit 1; }
+adb shell input tap $(at "^(Done|Готово)$"); sleep 3; shot intro-done
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6
+! at "^(Hi! This is monosync|Привіт! Це monosync)$" || { echo "INTRO CAME BACK"; exit 1; }
+echo "INTRO OK"
+run classic --es monosync.style classic
 run glass --es monosync.style glass
 adb logcat -b crash -c || true
 adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
@@ -196,6 +204,16 @@ B=$(seek "^Повідомити про помилку$") || { echo "REPORT MISSI
 adb shell input tap $B; sleep 3; shot report
 at "^Відкрити GitHub$" || { echo "REPORT NOT OPEN"; exit 1; }
 echo "PRIVACY OK"
+# One bank or all of them.
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --ez token true --ez bank true; sleep 9
+P=$(at "^ПриватБанк$") || { shot bank-missing; echo "BANK SWITCH MISSING"; exit 1; }
+adb shell input tap $P; sleep 2; shot bank-one
+! at "^Чорна$" || { echo "OTHER BANK STILL SHOWN"; exit 1; }
+adb shell input tap $(at "^Аналітика$"); sleep 3; shot bank-analytics
+adb shell input tap $(at "^(All banks|Усі банки)$"); sleep 1
+# The rest of the checks expect one bank.
+adb shell pm clear $PKG; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+echo "BANKS OK"
 # Budget page in Ukrainian: the longest labels in the narrowest tiles.
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9

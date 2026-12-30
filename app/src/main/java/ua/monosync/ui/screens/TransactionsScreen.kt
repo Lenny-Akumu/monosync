@@ -81,6 +81,7 @@ fun TransactionsScreen(
     onNo: (ua.monosync.data.Sorter.Question) -> Unit = {},
     onOpenTx: (TransactionEntity) -> Unit,
 ) {
+    val banks = LocalBanks.current
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
     var accountId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -91,6 +92,7 @@ fun TransactionsScreen(
     var pickCategory by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(ask) {
         if (ask == null) return@LaunchedEffect
+        banks.pick(null)
         query = ask.name.orEmpty(); kind = when (ask.kind) { "expense" -> Kind.EXPENSE; "income" -> Kind.INCOME; "transfer" -> Kind.TRANSFER; else -> null }; days = askDays
         accountId = ua.monosync.core.ai.AppAction.find(accounts, ask.account) { it.name }?.id
         categoryId = ua.monosync.core.ai.AppAction.find(categories, ask.category) { it.name }?.id
@@ -99,11 +101,11 @@ fun TransactionsScreen(
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     val catById = remember(categories) { categories.associateBy { it.id } }
 
-    val filtered = remember(transactions, query, kind, accountId, categoryId, days, catById, accById) {
+    val filtered = remember(transactions, query, kind, accountId, categoryId, days, catById, accById, banks.on) {
         val find = ua.monosync.core.Finder(query)
         transactions.filter { tx ->
             (kind == null || tx.kind == kind) &&
-                (accountId == null || tx.accountId == accountId || tx.transferAccountId == accountId) &&
+                (if (accountId == null) banks.has(tx.accountId) else tx.accountId == accountId || tx.transferAccountId == accountId) &&
                 (categoryId == null || categoryId in tx.parts || categoryId in tx.tagIds) &&
                 (days?.let { dayOf(tx.time).toEpochDay() in it.first..it.second } ?: true) &&
                 (find.isEmpty || find.matches(tx.amount, sequence {
@@ -171,6 +173,7 @@ fun TransactionsScreen(
                 )
             },
         )
+        BankRow(PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp))
         if (wide) FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips.forEach { it() } }
         else LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -180,7 +183,8 @@ fun TransactionsScreen(
         // A question that comes later is put above the first visible row.
         LaunchedEffect(questions.firstOrNull()?.tx?.id) { if (questions.isNotEmpty() && scroll.firstVisibleItemIndex <= 1) scroll.scrollToItem(0) }
         // The line with the total appears above the first row and would stay out of sight.
-        LaunchedEffect(Unit) { snapshotFlow { listOf(query, kind, accountId, categoryId, days) }.drop(1).collect { scroll.scrollToItem(0) } }
+        val bankOn = androidx.compose.runtime.rememberUpdatedState(banks.on)
+        LaunchedEffect(Unit) { snapshotFlow { listOf(query, kind, accountId, categoryId, days, bankOn.value) }.drop(1).collect { scroll.scrollToItem(0) } }
         val grouped = remember(filtered) { filtered.groupBy { dayOf(it.time) } }
         LazyColumn(
             state = scroll,

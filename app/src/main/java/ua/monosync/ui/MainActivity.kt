@@ -22,13 +22,17 @@ import ua.monosync.common.Cash
 import kotlinx.coroutines.runBlocking
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.app.NotificationManagerCompat
 import ua.monosync.ui.theme.MonoSyncTheme
 import ua.monosync.update.UpdateWorker
 import ua.monosync.guard.Guard
+import ua.monosync.ui.screens.Intro
+import ua.monosync.ui.screens.IntroScreen
 import ua.monosync.update.Updater
 
 class MainActivity : ComponentActivity() {
@@ -47,12 +51,11 @@ class MainActivity : ComponentActivity() {
             HomeStyle.glassReady = true
             intent?.getStringExtra("monosync.style")?.let { style ->
                 runBlocking { Settings(applicationContext).setHomeStyle(style) }
+                Intro.finish(this)
             }
         }
         if (savedInstanceState == null) handle(intent)
-        if (Build.VERSION.SDK_INT >= 33 && savedInstanceState == null &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (savedInstanceState == null && Intro.done(this)) askToNotify()
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val bento = settings.homeStyle == HomeStyle.BENTO
@@ -68,12 +71,27 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize()) {
                     val faces by vm.faces.collectAsStateWithLifecycle()
                     androidx.compose.runtime.CompositionLocalProvider(ua.monosync.common.LocalFaces provides faces) {
-                        ua.monosync.guard.LockGate { AppRoot(vm, deepLink.value, onDeepLinkHandled = { deepLink.value = null }) }
+                        val intro = remember { mutableStateOf(false) }
+                        fun finish() { intro.value = false; Intro.finish(this@MainActivity); askToNotify() }
+                        LaunchedEffect(deepLink.value) {
+                            if (Intro.done(this@MainActivity)) return@LaunchedEffect
+                            if (deepLink.value == null && vm.isEmpty()) intro.value = true else finish()
+                        }
+                        ua.monosync.guard.LockGate {
+                            if (intro.value) IntroScreen(
+                                settings, vm.listenerEnabled.collectAsStateWithLifecycle().value, vm::setMonoEnabled, vm::setUaBank, vm::setHomeStyle,
+                                onRestore = { deepLink.value = DeepLink.Open("drive") }, onDone = ::finish,
+                            ) else AppRoot(vm, deepLink.value, onDeepLinkHandled = { deepLink.value = null })
+                        }
                     }
                     if (settings.snow) Snowfall(dark)
                 }
             }
         }
+    }
+
+    private fun askToNotify() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     override fun onNewIntent(intent: Intent) {

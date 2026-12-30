@@ -66,22 +66,7 @@ fun AppearanceScreen(
     val bento = settings.homeStyle == HomeStyle.BENTO
     SubScreen("Оформлення", onBack) {
         SectionLabel("Стиль")
-        listOf(
-            HomeStyle.CLASSIC to "Класичний", HomeStyle.BENTO to "Бенто",
-            HomeStyle.PREMIUM to "Cash", HomeStyle.GLASS to "Скло",
-        ).filter { it.first != HomeStyle.GLASS || HomeStyle.glassReady }.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                pair.forEach { (id, label) ->
-                    Choice(Modifier.weight(1f), label, settings.homeStyle == id, { onHomeStyle(id) }, 120) {
-                        when (id) {
-                            HomeStyle.PREMIUM -> cashPic(settings.cashLook == Cash.CARD)
-                            HomeStyle.GLASS -> glassPic()
-                            else -> stylePic(id == HomeStyle.BENTO)
-                        }
-                    }
-                }
-            }
-        }
+        StyleChoice(settings, onHomeStyle)
         Spacer(Modifier.height(8.dp))
         if (settings.homeStyle == HomeStyle.GLASS) {
             Hint("Скло в стилі iPhone: картки гаманцем, плаваюча скляна панель вкладок і кнопки, що заломлюють усе під собою. Повний ефект заломлення працює на Android 13 і новіших, на старіших скло просто розмите.")
@@ -140,6 +125,26 @@ fun AppearanceScreen(
                 trailing = { Switch(checked = settings.winterIcon, onCheckedChange = onWinterIcon) },
                 onClick = { onWinterIcon(!settings.winterIcon) },
             )
+        }
+    }
+}
+
+@Composable
+internal fun StyleChoice(settings: AppSettings, onHomeStyle: (String) -> Unit) {
+    listOf(
+        HomeStyle.CLASSIC to "Класичний", HomeStyle.BENTO to "Бенто",
+        HomeStyle.PREMIUM to "Cash", HomeStyle.GLASS to "Скло",
+    ).filter { it.first != HomeStyle.GLASS || HomeStyle.glassReady }.chunked(2).forEach { pair ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+            pair.forEach { (id, label) ->
+                Choice(Modifier.weight(1f), label, settings.homeStyle == id, { onHomeStyle(id) }, 120) {
+                    when (id) {
+                        HomeStyle.PREMIUM -> cashPic(settings.cashLook == Cash.CARD)
+                        HomeStyle.GLASS -> glassPic()
+                        else -> stylePic(id == HomeStyle.BENTO)
+                    }
+                }
+            }
         }
     }
 }

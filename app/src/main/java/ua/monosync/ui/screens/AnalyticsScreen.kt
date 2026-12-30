@@ -190,28 +190,32 @@ fun AnalyticsScreen(
     var picked by rememberSaveable(main) { mutableIntStateOf(main.iso) }
     val currency = currencies.firstOrNull { it.iso == picked } ?: currencies.firstOrNull { c -> txs.any { it.cur == c } } ?: currencies.firstOrNull() ?: Currency.UAH
 
-    val stats = remember(txs, previous, accById, currency, categories, budgetCurrency) {
-        val cur = txs.filter { it.cur == currency }
-        val prev = previous.filter { visible(it) && it.cur == currency }
+    val banks = LocalBanks.current
+    fun count(bank: BankPick?): Stats {
+        val cur = txs.filter { it.cur == currency && bank?.has(it.accountId) != false }
+        val prev = previous.filter { visible(it) && it.cur == currency && bank?.has(it.accountId) != false }
         val expenses = cur.filter { it.kind == Kind.EXPENSE }
         val prevByCat = prev.filter { it.kind == Kind.EXPENSE }.spentByCategory()
         val cats = expenses.spentByCategory()
             .map { (id, v) -> Triple(id, v.first, v.second) }
             .sortedByDescending { it.second }
-            .map { (id, v, n) -> id?.let { catById[it] }.let { c -> CatStat(c, v, prevByCat[id]?.first ?: 0, n, c?.limit(currency, budgetCurrency) ?: 0) } }
+            .map { (id, v, n) -> id?.let { catById[it] }.let { c -> CatStat(c, v, prevByCat[id]?.first ?: 0, n, c?.takeIf { bank == null }?.limit(currency, budgetCurrency) ?: 0) } }
         val merchants = expenses.groupBy { it.description.trim() }
             .map { (name, l) -> Triple(name, l.size, l.sumOf { -it.amount }) }
             .sortedByDescending { it.third }
             .take(6)
-        Stats(
+        return Stats(
             month, currency, cur, spentOf(cur), cur.filter { it.kind == Kind.INCOME }.sumOf { it.amount }, spentOf(prev), cats,
             perDay(month, cur), perDay(month.minusMonths(1), prev),
-            categories.limitSum(currency, budgetCurrency), merchants, categories, budgetCurrency,
+            if (bank == null) categories.limitSum(currency, budgetCurrency) else 0, merchants, categories, budgetCurrency,
         )
     }
+    // Budgets are common to all banks.
+    val whole = remember(txs, previous, accById, currency, categories, budgetCurrency) { count(null) }
+    val stats = if (banks.on == null) whole else remember(whole, banks.on) { count(banks) }
 
-    val months = remember(halfYear, accById, currency) {
-        val by = halfYear.filter { visible(it) && it.cur == currency }.groupBy { YearMonth.from(dayOf(it.time)) }
+    val months = remember(halfYear, accById, currency, banks.on) {
+        val by = halfYear.filter { banks.has(it.accountId) && visible(it) && it.cur == currency }.groupBy { YearMonth.from(dayOf(it.time)) }
         (5L downTo 0L).map { YearMonth.now().minusMonths(it) }.map { it to spentOf(by[it].orEmpty()) }
     }
     val wide = isWide()
@@ -233,13 +237,14 @@ fun AnalyticsScreen(
                     .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (p != 1) BankRow()
                 when (p) {
                     0 -> {
                         YearBanner()
-                        Board(stats, months, wide, onMonth, { pane = it }) { onBudgets(currency, false) }
+                        Board(stats, whole, months, wide, onMonth, { pane = it }) { onBudgets(currency, false) }
                         MoreInsights()
                     }
-                    1 -> BudgetPane(stats) { fill -> onBudgets(currency, fill) }
+                    1 -> BudgetPane(whole) { fill -> onBudgets(currency, fill) }
                     2 -> Dynamics(stats)
                     3 -> Compare(stats)
                     else -> CalendarPane(stats, accById, catById, showSync, onOpenTx)
@@ -340,14 +345,14 @@ private fun EmptyNote(text: String) {
 }
 
 @Composable
-private fun Board(s: Stats, months: List<Pair<YearMonth, Long>>, wide: Boolean, onMonth: (YearMonth) -> Unit, open: (Int) -> Unit, onBudget: () -> Unit) {
+private fun Board(s: Stats, whole: Stats, months: List<Pair<YearMonth, Long>>, wide: Boolean, onMonth: (YearMonth) -> Unit, open: (Int) -> Unit, onBudget: () -> Unit) {
     val left: @Composable () -> Unit = {
         MonthPanel(s, wide, onMonth) { open(2) }
         Totals(s) { open(3) }
         if (wide) HalfYear(s, months, onMonth) else Shares(s) { open(3) }
     }
     val right: @Composable () -> Unit = {
-        LimitPanel(s) { if (s.budget > 0) open(1) else onBudget() }
+        LimitPanel(whole) { if (whole.budget > 0) open(1) else onBudget() }
         if (wide) Shares(s) { open(3) }
         Heat(s) { open(4) }
         if (!wide) HalfYear(s, months, onMonth)

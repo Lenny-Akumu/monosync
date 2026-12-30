@@ -4,7 +4,7 @@ package ua.monosync.core
 object Veil {
     const val DOTS = "••••"
     private const val SIGNS = "₴|€|\\$|£|(?:грн|zł|kr|Kč|UAH|EUR|USD|GBP|PLN|NOK|SEK|DKK|CHF|CZK)(?!\\p{L})"
-    private const val NUMBER = "\\d(?:[\\d\\u00A0\\u202F]|[ .,](?=\\d))*"
+    private const val NUMBER = "\\d(?:\\d|[ \\u00A0\\u202F.,](?=\\d))*"
     private val sum = Regex("[−+-]?$NUMBER(?:\\s?/\\s?$NUMBER)?(?=[\\s\\u00A0]?(?:$SIGNS))")
     private val number = Regex("[−+-]?$NUMBER")
 

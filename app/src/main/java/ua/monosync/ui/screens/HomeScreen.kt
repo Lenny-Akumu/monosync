@@ -278,12 +278,15 @@ fun HomeScreen(
     LaunchedEffect(Unit) { onCardShown(null) }
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     val accById = remember(accounts) { accounts.associateBy { it.id } }
+    val banks = LocalBanks.current
+    val mine = remember(accounts, banks.on) { accounts.filter { banks.has(it.id) } }
+    val txs = remember(transactions, banks.on) { transactions.filter { banks.has(it.accountId) } }
     val catById = remember(categories) { categories.associateBy { it.id } }
-    val jars = remember(accounts) { accounts.filter { it.isJar && it.confirmed && !it.hidden } }
-    val visible = remember(accounts, settings.primaryAccountId) { homeCards(accounts, settings.primaryAccountId) }
+    val jars = remember(mine) { mine.filter { it.isJar && it.confirmed && !it.hidden } }
+    val visible = remember(mine, settings.primaryAccountId) { homeCards(mine, settings.primaryAccountId) }
     val unconfirmed = remember(accounts) { accounts.filter { !it.confirmed && !it.hidden } }
 
-    val base = mainCur(accounts, settings.primaryAccountId)
+    val base = mainCur(mine, settings.primaryAccountId)
     val used = remember(visible) { visible.map { it.cur }.distinct().sortedBy { it.ordinal } }
     var picked by rememberSaveable(base) { mutableStateOf(base.iso) }
     val mainCurrency = used.firstOrNull { it.iso == picked } ?: base
@@ -292,22 +295,26 @@ fun HomeScreen(
     var firstDay by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { firstDay = LocalDate.now().withDayOfMonth(1); onPauseOrDispose { } }
     val monthStart = remember(firstDay) { firstDay.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }
-    val month = remember(transactions, monthStart) { transactions.filter { it.time >= monthStart } }
+    val month = remember(txs, monthStart) { txs.filter { it.time >= monthStart } }
     val (spent, earned) = remember(month, accById, mainCurrency) {
-        val mine = month.filter { accById[it.accountId]?.let { a -> a.confirmed && !a.hidden } == true && it.cur == mainCurrency }
-        mine.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount } to mine.filter { it.kind == Kind.INCOME }.sumOf { it.amount }
+        val shown = month.filter { accById[it.accountId]?.let { a -> a.confirmed && !a.hidden } == true && it.cur == mainCurrency }
+        shown.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount } to shown.filter { it.kind == Kind.INCOME }.sumOf { it.amount }
+    }
+    // Budgets are common to all banks.
+    val allSpent = if (banks.on == null) spent else remember(transactions, accById, mainCurrency, monthStart) {
+        transactions.filter { it.time >= monthStart && it.kind == Kind.EXPENSE && it.cur == mainCurrency && accById[it.accountId]?.let { a -> a.confirmed && !a.hidden } == true }.sumOf { -it.amount }
     }
     val flows = remember(month) {
         month.groupBy { it.accountId }.mapValues { (_, l) ->
             MonthFlow(l.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount }, l.filter { it.kind == Kind.INCOME }.sumOf { it.amount })
         }
     }
-    val recent = remember(transactions, accById) { transactions.filter { !(accById[it.accountId]?.hidden ?: false) }.take(40) }
+    val recent = remember(txs, accById) { txs.filter { !(accById[it.accountId]?.hidden ?: false) }.take(40) }
     val recentByDay = remember(recent) { recent.groupBy { dayOf(it.time) } }
 
     if (look.glass) {
         GlassHome(
-            settings, visible, jars, unconfirmed, categories, spent, earned, cur, recent, recentByDay, accById, catById,
+            settings, visible, jars, unconfirmed, categories, spent, allSpent, earned, cur, recent, recentByDay, accById, catById,
             pendingCount, unread, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
             onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onRestore, onSeeAll, onOpenInbox, onAskAi,
         )
@@ -317,7 +324,7 @@ fun HomeScreen(
 
     if (look.premium) {
         CashHome(
-            settings, visible, jars, unconfirmed, categories, spent, earned, cur, recent, recentByDay, accById, catById,
+            settings, visible, jars, unconfirmed, categories, spent, allSpent, earned, cur, recent, recentByDay, accById, catById,
             pendingCount, unread, listenerEnabled, monoConnected, monoRunning, monoQueued, contentPadding, actions,
             onSync, onGrantListener, onConfirmAccount, onOpenTx, onOpenNotion, onOpenMono, onRestore, onSeeAll, onBudgets, onSalary, onOpenInbox, onAdd, onAnalytics, onAskAi,
         )
@@ -373,6 +380,7 @@ fun HomeScreen(
 
         val top: LazyListScope.() -> Unit = {
             item(key = "update") { UpdateBanner(Modifier.padding(bottom = 12.dp)) }
+            if (banks.list.isNotEmpty()) item(key = "banks") { BankRow(PaddingValues(bottom = 12.dp)) }
 
             if (!listenerEnabled && settings.monoEnabled) {
                 item {
@@ -1083,6 +1091,7 @@ private fun GlassHome(
     unconfirmed: List<AccountEntity>,
     categories: List<CategoryEntity>,
     spent: Long,
+    allSpent: Long,
     earned: Long,
     cur: CurPick,
     recent: List<TransactionEntity>,
@@ -1123,6 +1132,7 @@ private fun GlassHome(
 
     Box(Modifier.fillMaxSize()) {
         val wall = @Composable { GlassWallpaper(current?.let { glassCards[visible.indexOf(it).coerceAtLeast(0) % glassCards.size] }) }
+        val banks = LocalBanks.current
         val top: LazyListScope.() -> Unit = {
             item(key = "head") {
                 Box(Modifier.fillMaxWidth()) {
@@ -1174,6 +1184,7 @@ private fun GlassHome(
             }
 
             item(key = "update") { UpdateBanner(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) }
+            if (banks.list.isNotEmpty()) item(key = "banks") { BankRow(PaddingValues(start = 16.dp, end = 16.dp, bottom = 10.dp)) }
             if (!listenerEnabled && settings.monoEnabled) item(key = "listener") {
                 ActionCard(
                     icon = Icons.Rounded.NotificationsActive,
@@ -1206,7 +1217,7 @@ private fun GlassHome(
                 val green = LocalMoneyColors.current.income
                 val red = LocalMoneyColors.current.warning
                 val (label, right, part, color) = if (budget > 0) {
-                    val left = budget - spent
+                    val left = budget - allSpent
                     Quad("Бюджет місяця", if (left >= 0) "${Money.formatShort(left, mainCurrency)} лишилось" else "понад на ${Money.formatShort(-left, mainCurrency)}", spent.toFloat() / budget, if (left >= 0) green else red)
                 } else {
                     Quad("Цього місяця", "−${Money.formatShort(spent, mainCurrency)} · +${Money.formatShort(earned, mainCurrency)}", if (earned > 0) spent.toFloat() / earned else if (spent > 0) 1f else 0f, if (spent <= earned) green else red)

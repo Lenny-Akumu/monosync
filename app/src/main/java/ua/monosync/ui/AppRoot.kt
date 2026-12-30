@@ -293,6 +293,11 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val tabIndex = androidx.compose.runtime.rememberUpdatedState(if (routeTab >= 0) routeTab else lastTab.intValue)
     val selectedTab = remember { { tabIndex.value } }
 
+    var bankOn by rememberSaveable { mutableStateOf<String?>(null) }
+    val bankList = remember(accounts, settings.customBanks) {
+        ua.monosync.core.BankOf.choice(accounts.filter { it.confirmed && !it.hidden }.map { it.id }).map { it to ua.monosync.core.BankOf.title(it, settings.customBanks) }
+    }
+    val bankPick = ua.monosync.ui.screens.BankPick(bankList, bankOn?.takeIf { k -> bankList.any { it.first == k } }) { bankOn = it }
     val hasCards = remember(accounts) { homeCards(accounts, null).isNotEmpty() }
     /** The card shown on the home page is the one to add to, the form can still change it. */
     fun addTx() { newTxFor = homeCard.takeIf { route == "home" }; newTxAt = System.currentTimeMillis() }
@@ -414,7 +419,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 if (glass) Modifier.layerBackdrop(glassBackdrop).background(MaterialTheme.colorScheme.background) else Modifier,
             ),
         ) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalInsights provides door) { NavHost(
+        androidx.compose.runtime.CompositionLocalProvider(LocalInsights provides door, ua.monosync.ui.screens.LocalBanks provides bankPick) { NavHost(
             nav, startDestination = "home",
             enterTransition = { fadeIn(tween(220)) }, exitTransition = { fadeOut(tween(140)) },
         ) {

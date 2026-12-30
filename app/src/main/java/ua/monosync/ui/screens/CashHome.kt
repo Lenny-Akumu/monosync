@@ -106,6 +106,7 @@ internal fun CashHome(
     unconfirmed: List<AccountEntity>,
     categories: List<CategoryEntity>,
     spent: Long,
+    allSpent: Long,
     earned: Long,
     cur: CurPick,
     recent: List<TransactionEntity>,
@@ -164,8 +165,10 @@ internal fun CashHome(
             if (monoConnected) SyncButton(monoRunning, monoQueued, CircleShape, scheme.surfaceContainerHigh, Modifier.padding(end = 8.dp), onSync = onSync)
         }
     }
+    val banks = LocalBanks.current
     val top: LazyListScope.() -> Unit = {
         item(key = "update") { UpdateBanner(banner) }
+        if (banks.list.isNotEmpty()) item(key = "banks") { BankRow(PaddingValues(start = 14.dp, end = 14.dp, bottom = 10.dp)) }
         if (!listenerEnabled && settings.monoEnabled) item(key = "listener") {
             ActionCard(
                 icon = Icons.Rounded.NotificationsActive,
@@ -213,7 +216,7 @@ internal fun CashHome(
                     Tile(Modifier.weight(1f), Art.JAR, "Надійшло", Money.formatShort(earned, mainCurrency), onAnalytics)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (budget > 0) Tile(Modifier.weight(1f), Art.COIN, if (budget >= spent) "Лишилось" else "Понад бюджет", Money.formatShort(abs(budget - spent), mainCurrency)) { onBudgets(mainCurrency) }
+                    if (budget > 0) Tile(Modifier.weight(1f), Art.COIN, if (budget >= allSpent) "Лишилось" else "Понад бюджет", Money.formatShort(abs(budget - allSpent), mainCurrency)) { onBudgets(mainCurrency) }
                     else Tile(Modifier.weight(1f), Art.COIN, "Бюджети", tr("Додати")) { onBudgets(mainCurrency) }
                     Tile(Modifier.weight(1f), Art.CALENDAR, if (pay?.earned != null) "Зароблено" else if (pay?.payday?.advance == true) "До авансу" else if (pay?.payday != null) "До зарплати" else "Зарплата",
                         pay?.earned?.let { Money.formatShort(it, pay.salary?.currency) } ?: tr(pay?.payIn?.let { Plural.uk(it, "день", "дні", "днів") } ?: "Додати"), onSalary)

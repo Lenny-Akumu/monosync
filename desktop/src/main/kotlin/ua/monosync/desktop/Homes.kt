@@ -1,6 +1,7 @@
 package ua.monosync.desktop
 
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.input.key.*
@@ -39,7 +40,7 @@ private fun RecentPanel(state: AppState, modifier: Modifier, title: String = "О
             T(title, weight = FontWeight.SemiBold, size = 16.sp, modifier = Modifier.weight(1f))
             T("Усі", color = p.link, weight = FontWeight.SemiBold, modifier = Modifier.clickableNoRipple { state.drill(OpsFilter()) })
         }
-        val list = state.db.txs.take(count)
+        val list = state.seenTxs.take(count)
         if (list.isEmpty()) Empty(state)
         list.forEach { TxRow(state, it) }
     }
@@ -51,6 +52,16 @@ private fun SearchHeader(state: AppState, title: String, sub: String) {
         SearchPill(state, Modifier.width(240.dp))
         SyncBtn(state)
         Btn("Картки", { state.open(Screen.CARDS) }, icon = Icons.Rounded.Edit)
+    }
+}
+
+/** One bank or all of them; hidden while there is only one. */
+@Composable
+internal fun BankPills(state: AppState, modifier: Modifier = Modifier) {
+    if (state.banks.isEmpty()) return
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip("Усі банки", state.bank == null) { state.bank = null }
+        state.banks.forEach { b -> Chip(state.bankName(b), state.bank == b) { state.bank = b } }
     }
 }
 
@@ -99,6 +110,7 @@ private fun ClassicHome(state: AppState) {
     val cur = rememberHomeCur(state)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SearchHeader(state, "Головна", "${monthTitle()} · ${ua.monosync.core.Plural.uk(state.homeCards.size, "картка", "картки", "карток")}")
+        BankPills(state, Modifier.padding(bottom = 16.dp))
         CardsStrip(state, 300.dp, 180.dp)
         Spacer(Modifier.height(18.dp))
         HomeInsights(state, cur.value)
@@ -136,6 +148,7 @@ private fun BentoHome(state: AppState) {
             SyncMenu(state) { Btn("Синхронізувати", { state.sync() }, icon = Icons.Rounded.Sync, primary = true, spin = state.syncStatus != null) }
         }
         Spacer(Modifier.height(18.dp))
+        BankPills(state, Modifier.padding(bottom = 16.dp))
         CardsStrip(state, 320.dp, 190.dp)
         Spacer(Modifier.height(18.dp))
         HomeInsights(state, cur.value)
@@ -155,6 +168,7 @@ private fun GlassHome(state: AppState) {
     val cur = rememberHomeCur(state)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SearchHeader(state, "Огляд", "${monthTitle()} · ${ua.monosync.core.Plural.uk(state.homeCards.size, "картка", "картки", "карток")}")
+        BankPills(state, Modifier.padding(bottom = 16.dp))
         CardsStrip(state, 290.dp, 180.dp)
         Spacer(Modifier.height(18.dp))
         HomeInsights(state, cur.value)
@@ -162,7 +176,7 @@ private fun GlassHome(state: AppState) {
             RecentPanel(state, Modifier.weight(1.4f), title = "Останні операції")
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Panel(Modifier.fillMaxWidth()) { PanelHead(state, "Категорії", cur); CategoryBars(state, YearMonth.now(), 4, cur.value) }
-                state.jars.take(2).forEach { j -> Panel(Modifier.fillMaxWidth().tap(lift = true) { state.drill(OpsFilter(query = j.name)) }) { JarBody(state, j) } }
+                state.homeJars.take(2).forEach { j -> Panel(Modifier.fillMaxWidth().tap(lift = true) { state.drill(OpsFilter(query = j.name)) }) { JarBody(state, j) } }
             }
         }
     }

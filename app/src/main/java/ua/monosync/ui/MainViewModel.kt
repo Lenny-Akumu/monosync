@@ -180,6 +180,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun consumeMessage() { _message.value = null }
     fun say(text: String) { _message.value = text }
 
+    suspend fun isEmpty() = repo.db.accounts().all().isEmpty()
+
     fun refreshPermissions() {
         val now = YearMonth.now()
         if (now != today) { _month.compareAndSet(today, now); today = now }

@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.core.BankOf
 import ua.monosync.core.Budgets
 import ua.monosync.core.Fees
 import ua.monosync.core.Limits
@@ -64,7 +65,19 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         private set
     var screen by mutableStateOf(Screen.HOME)
     var selectedTx by mutableStateOf<String?>(null)
-    var accountFilter by mutableStateOf<String?>(null)
+    private var filterOn by mutableStateOf<String?>(null)
+    var accountFilter: String?
+        get() = filterOn
+        set(v) { filterOn = v; if (v != null && bank != null && BankOf.key(v) != bank) bankOn = null }
+    private var bankOn by mutableStateOf<String?>(null)
+    /** The bank whose numbers the pages show; null is all of them. */
+    var bank: String?
+        get() = bankOn?.takeIf { it in banks }
+        set(v) { bankOn = v; if (filterOn?.let { v != null && BankOf.key(it) != v } == true) filterOn = null }
+    val banks: List<String> get() = BankOf.choice(db.accounts.filter { !it.hidden }.map { it.id })
+    fun bankName(key: String) = BankOf.title(key, db.accounts.filter { it.isBank }.associate { BankOf.key(it.id) to it.name.substringBefore(" •") })
+    private fun ofBank(id: String) = bank.let { it == null || BankOf.key(id) == it }
+    val seenTxs: List<Tx> get() = bank.let { b -> if (b == null) db.txs else db.accounts.filter { BankOf.key(it.id) == b }.mapTo(HashSet()) { it.id }.let { ids -> db.txs.filter { it.accountId in ids } } }
     var editing by mutableStateOf<Account?>(null)
     var syncStatus by mutableStateOf<String?>(null)
     /** From 0 to 1, or nothing while the amount of work is unknown. */
@@ -180,8 +193,9 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     val mode: Mode get() = Mode.byId(prefs.mode)
     val style: Style get() = Style.byId(prefs.style)
     val cards: List<Account> get() = db.accounts.filter { !it.isJar }.sortedBy { it.order }
-    val homeCards: List<Account> get() = cards.filter { !it.hidden }
+    val homeCards: List<Account> get() = cards.filter { !it.hidden && ofBank(it.id) }
     val jars: List<Account> get() = db.accounts.filter { it.isJar }.sortedBy { it.order }
+    val homeJars: List<Account> get() = jars.filter { ofBank(it.id) }
     fun account(id: String?) = db.accounts.firstOrNull { it.id == id }
     val syncing get() = syncJob?.isActive == true
 
@@ -1325,7 +1339,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun txs(filter: String = "all", query: String = "", account: String? = accountFilter): List<Tx> {
         val find = Finder(query)
-        return db.txs.filter { t ->
+        return (if (account == null) seenTxs else db.txs).filter { t ->
             (account == null || t.accountId == account || t.transferId == account) &&
                 when (filter) { "out" -> t.isOut; "in" -> t.isIn; "transfer" -> t.isTransfer; else -> true } &&
                 (find.isEmpty || find.matches(t.amount, sequence { yield(t.description); yield(category(t)); yieldAll(t.tags); yield(t.note); yield(t.comment); yieldAll(this@AppState.parts(t).keys); bill(t)?.items?.forEach { yield(it.name) } }) { day(t) })
@@ -1350,19 +1364,19 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         return t.opAmount?.takeIf { t.opCurrency == o.currency }?.let { if (t.amount > 0) -kotlin.math.abs(it) else kotlin.math.abs(it) }
     }
 
-    fun spentIn(ym: java.time.YearMonth, currency: Int = 980): Long {
+    fun spentIn(ym: java.time.YearMonth, currency: Int = 980, everywhere: Boolean = false): Long {
         val a = monthStart(ym); val b = monthStart(ym.plusMonths(1))
-        return db.txs.filter { it.time in a until b && it.isOut && it.currency == currency }.sumOf { -it.amount }
+        return (if (everywhere) db.txs else seenTxs).filter { it.time in a until b && it.isOut && it.currency == currency }.sumOf { -it.amount }
     }
 
     fun earnedIn(ym: java.time.YearMonth, currency: Int = 980): Long {
         val a = monthStart(ym); val b = monthStart(ym.plusMonths(1))
-        return db.txs.filter { it.time in a until b && it.isIn && it.currency == currency }.sumOf { it.amount }
+        return seenTxs.filter { it.time in a until b && it.isIn && it.currency == currency }.sumOf { it.amount }
     }
 
     fun byCategory(ym: java.time.YearMonth, currency: Int = 980): List<Pair<String, Long>> {
         val a = monthStart(ym); val b = monthStart(ym.plusMonths(1))
-        return db.txs.filter { it.time in a until b && it.isOut && it.currency == currency }
+        return seenTxs.filter { it.time in a until b && it.isOut && it.currency == currency }
             .flatMap { parts(it).entries }.groupBy({ it.key }, { it.value }).map { (k, v) -> k to v.sum() }.sortedByDescending { it.second }
     }
 

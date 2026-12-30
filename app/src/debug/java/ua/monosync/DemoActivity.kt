@@ -43,6 +43,13 @@ class DemoActivity : Activity() {
                 val all = all()
                 if (all.isNotEmpty() && all.none { it.budget != null }) upsert(all.take(5).map { it.copy(budget = 350_000) })
             }
+            if (intent.getBooleanExtra("bank", false)) {
+                val id = "ua:privat:7788:UAH"
+                repo.db.accounts().upsert(AccountEntity(id, "Універсальна", "privat:7788", "bank", balance = 412_050, confirmed = true, sortOrder = 5))
+                if (repo.db.transactions().byMonoId("bank0") == null) repo.db.transactions().insert(
+                    TransactionEntity(monoId = "bank0", accountId = id, time = now - 3600_000L, amount = -64_000, currency = 980, description = "ОККО", mcc = 5541, kind = Kind.EXPENSE, source = Source.API, syncState = SyncState.SKIPPED),
+                )
+            }
             if (intent.getBooleanExtra("loans", false)) {
                 val day = java.time.LocalDate.now().minusMonths(3).plusDays(9).toEpochDay()
                 repo.saveLoan(ua.monosync.core.Loan("l1", "Ноутбук", 980, 4_200_000, 420_000, 10, day, true, 4))

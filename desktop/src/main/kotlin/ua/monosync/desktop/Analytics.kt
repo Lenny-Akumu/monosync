@@ -58,17 +58,18 @@ class Stats(
         if (month != YearMonth.from(today) || today.dayOfMonth < 3 || spent <= 0) null else spent * month.lengthOfMonth() / today.dayOfMonth
 }
 
-fun statsOf(state: AppState, month: YearMonth, currency: Currency): Stats {
+/** Budgets are common to all banks, so they are left out when only one is counted. */
+fun statsOf(state: AppState, month: YearMonth, currency: Currency, everywhere: Boolean = false): Stats {
     fun of(ym: YearMonth): List<Tx> {
         val a = state.monthStart(ym); val b = state.monthStart(ym.plusMonths(1))
-        return state.db.txs.filter { it.time in a until b && it.currency == currency.iso }
+        return (if (everywhere) state.db.txs else state.seenTxs).filter { it.time in a until b && it.currency == currency.iso }
     }
     fun days(ym: YearMonth, l: List<Tx>) = LongArray(ym.lengthOfMonth()).also { d -> l.forEach { if (it.isOut) d[state.day(it).dayOfMonth - 1] -= it.amount } }
     fun parts(l: List<Tx>) = l.filter { it.isOut }.flatMap { state.parts(it).entries }.groupBy({ it.key }, { it.value })
     val cur = of(month); val prev = of(month.minusMonths(1))
     val out = cur.filter { it.isOut }
     val before = parts(prev)
-    val budgets = state.budgets(currency)
+    val budgets = if (everywhere || state.bank == null) state.budgets(currency) else emptyMap()
     val cats = parts(cur).map { (c, l) -> CatStat(c, l.sum(), before[c]?.sum() ?: 0, l.size, budgets[c]) }.sortedByDescending { it.spent }
     val merchants = out.groupBy { it.description.trim() }.map { (n, l) -> Triple(n, l.size, l.sumOf { -it.amount }) }.sortedByDescending { it.third }.take(8)
     return Stats(
@@ -96,7 +97,8 @@ fun AnalyticsScreen(state: AppState) {
     var picked by state::statsCurrency
     state.budgetSetup?.let { c -> LaunchedEffect(c) { picked = c }; BudgetSetup(state, c); return }
     val currency = picked.takeIf { it in currencies } ?: currencies.firstOrNull() ?: Currency.UAH
-    val s = remember(state.db, state.prefs.budgets, state.prefs.moreBudgets, ym, currency) { statsOf(state, ym, currency) }
+    val s = remember(state.db, state.prefs.budgets, state.prefs.moreBudgets, ym, currency, state.bank) { statsOf(state, ym, currency) }
+    val whole = if (state.bank == null) s else remember(state.db, state.prefs.budgets, state.prefs.moreBudgets, ym, currency) { statsOf(state, ym, currency, everywhere = true) }
     val tab = state.analyticsTab
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -109,12 +111,13 @@ fun AnalyticsScreen(state: AppState) {
             MonthPill(ym) { ym = it }
             IconBtn(Icons.Rounded.ChevronRight, "Наступний місяць", { if (ym < YearMonth.now()) ym = ym.plusMonths(1) }, tint = if (ym < YearMonth.now()) p.ink else p.sub)
         }
+        if (tab != 1) BankPills(state, Modifier.padding(bottom = 16.dp))
         val year = if (tab == 0) ua.monosync.core.Yearly.season(java.time.LocalDate.now())?.takeIf { y -> remember(state.db.txs, y) { state.db.txs.any { Instant.ofEpochMilli(it.time).atZone(ZoneId.systemDefault()).year == y } } } else null
         if (year != null) ua.monosync.common.WrappedBanner(year, boardLook(), Modifier.padding(bottom = 16.dp), low = true) { state.wrapped = year }
         AnimatedContent(tab, Modifier.weight(1f), transitionSpec = { (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { if (targetState > initialState) it / 12 else -it / 12 }) togetherWith fadeOut(tween(90)) }) { t ->
-            if (t == 0) Board(state, s) else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (t == 0) Board(state, s, whole) else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when (t) {
-                    1 -> BudgetTab(state, s)
+                    1 -> BudgetTab(state, whole)
                     2 -> Dynamics(state, s)
                     3 -> Compare(state, s)
                     else -> CalendarTab(state, s)

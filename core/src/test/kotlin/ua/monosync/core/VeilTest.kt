@@ -4,7 +4,7 @@ import org.junit.Test
 import org.junit.Assert.assertEquals
 
 class VeilTest {
-    private fun plain(s: String) = Veil.text(s).replace('\u00A0', ' ')
+    private fun plain(s: String) = Veil.text(s).replace(Regex("[\\u00A0\\u202F]"), " ")
 
     @Test fun hidesSums() {
         assertEquals("•••• ₴", plain(Money.format(1_248_055)))

@@ -50,6 +50,7 @@ object Shots {
             state.wrapped = null; return
         }
         if (System.getProperty("shots.only") == "hush") { hush(state, out); return }
+        if (System.getProperty("shots.only") == "banks") { banks(state, out); return }
         if (System.getProperty("shots.only") == "menu") { menu(state, out); return }
         if (System.getProperty("shots.only") == "year") { yearChat(state, out); return }
         if (System.getProperty("shots.only") == "slip") { slip(state, out); return }
@@ -731,6 +732,23 @@ object Shots {
     }
 
     /** Two clicks on the balance hide the sums and two more bring them back. */
+    private fun banks(state: AppState, out: File) {
+        val card = Account("bank:privat:7788:UAH", "ПриватБанк •7788", 980, 412050, maskedPan = "516875******7788", type = "bank", order = 4)
+        val now = System.currentTimeMillis()
+        state.updateDb { d -> d.copy(accounts = d.accounts + card, txs = (d.txs + (1..6).map { Tx("p$it", card.id, now - it * 5_400_000L, listOf("Сільпо", "ОККО", "Аптека")[it % 3], amount = -12_000L * it, currency = 980) }).sortedByDescending { it.time }) }
+        val all = state.spentIn(java.time.YearMonth.now())
+        state.bank = "privat"
+        val one = state.spentIn(java.time.YearMonth.now())
+        state.bank = "mono"
+        check(one > 0 && state.spentIn(java.time.YearMonth.now()) + one == all) { "the banks do not add up" }
+        state.accountFilter = card.id
+        check(state.bank == null) { "a card of another bank must leave the bank" }
+        state.accountFilter = null; state.bank = "privat"
+        for (st in Style.entries) { state.setStyle(st); state.open(Screen.HOME); shot(state, File(out, "bank-${st.id}.png")) }
+        for (s in listOf(Screen.ANALYTICS, Screen.OPS)) { state.open(s); shot(state, File(out, "bank-${s.name.lowercase()}.png")) }
+        println("BANKS OK")
+    }
+
     private fun hush(state: AppState, out: File) {
         for (st in listOf(Style.PREMIUM to Offset(420f, 128f), Style.GLASS to Offset(390f, 211f), Style.CLASSIC to Offset(370f, 192f))) {
             state.setStyle(st.first); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }; state.open(Screen.HOME)
