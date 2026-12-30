@@ -2,13 +2,18 @@
 
 <p align="center"><img src="docs/readme/hero-en.webp" width="100%" alt="monosync: money that keeps track of itself"></p>
 
-<p align="center">
-  <a href="https://github.com/Lenny-Akumu/monosync/releases/latest"><img src="docs/readme/get-android.svg" height="52" alt="Download: Android"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-windows.svg" height="52" alt="Download: Windows"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-arch.svg" height="52" alt="Download: Arch Linux"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-debian.svg" height="52" alt="Download: Ubuntu, Mint, Debian"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-linux-en.svg" height="52" alt="Download: Other Linux"></a>
-</p>
+<h2 align="center">⬇️ Download</h2>
+
+<table align="center">
+  <tr>
+    <td align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases/latest"><img src="docs/readme/get-android.svg" width="156" alt="Download: Android"></a></td>
+    <td align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-windows.svg" width="156" alt="Download: Windows"></a></td>
+    <td align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-arch.svg" width="156" alt="Download: Arch Linux"></a></td>
+    <td align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-debian.svg" width="156" alt="Download: Ubuntu, Mint, Debian"></a></td>
+    <td align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-linux-en.svg" width="156" alt="Download: Other Linux"></a></td>
+  </tr>
+  <tr><td colspan="5" align="center"><sub>Free, no ads, no sign-up</sub></td></tr>
+</table>
 
 <p align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases"><img src="https://raw.githubusercontent.com/Lenny-Akumu/monosync/badges/stats-en.svg" width="100%" alt="Downloads, version and releases"></a></p>
 

@@ -2,13 +2,18 @@
 
 <p align="center"><img src="docs/readme/hero-uk.webp" width="100%" alt="monosync: витрати, які записуються самі"></p>
 
-<p align="center">
-  <a href="https://github.com/Lenny-Akumu/monosync/releases/latest"><img src="docs/readme/get-android.svg" height="52" alt="Завантажити: Android"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-windows.svg" height="52" alt="Завантажити: Windows"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-arch.svg" height="52" alt="Завантажити: Arch Linux"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-debian.svg" height="52" alt="Завантажити: Ubuntu, Mint, Debian"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-linux.svg" height="52" alt="Завантажити: Інший Linux"></a>
-</p>
+<h2 align="center">⬇️ Завантажити</h2>
+
+<table align="center">
+  <tr>
+    <td align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases/latest"><img src="docs/readme/get-android.svg" width="156" alt="Завантажити: Android"></a></td>
+    <td align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-windows.svg" width="156" alt="Завантажити: Windows"></a></td>
+    <td align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-arch.svg" width="156" alt="Завантажити: Arch Linux"></a></td>
+    <td align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-debian.svg" width="156" alt="Завантажити: Ubuntu, Mint, Debian"></a></td>
+    <td align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-linux.svg" width="156" alt="Завантажити: Інший Linux"></a></td>
+  </tr>
+  <tr><td colspan="5" align="center"><sub>Безкоштовно, без реклами й без реєстрації</sub></td></tr>
+</table>
 
 <p align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases"><img src="https://raw.githubusercontent.com/Lenny-Akumu/monosync/badges/stats-uk.svg" width="100%" alt="Скачування, версія й випуски"></a></p>
 
