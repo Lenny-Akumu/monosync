@@ -1,0 +1,10 @@
+monosync keeps track of your money by itself. Purchases, transfers and top-ups from Monobank, PrivatBank, PUMB and other Ukrainian banks appear in the app a moment after the bank's notification.
+
+- Transfers between your own cards are recognised and not counted as spending
+- Budgets, analytics, subscriptions, loans, savings jars and a yearly summary
+- Notion sync, Google Drive backup and exchange with the PC app for Windows and Linux
+- Receipts by photo and an optional AI assistant, including one that runs on the phone
+- Several designs, card skins and home screen widgets
+- Ukrainian and English
+
+No ads, no sign-up and no server: your data stays on your devices. This is an independent project, not an official app of any bank.
