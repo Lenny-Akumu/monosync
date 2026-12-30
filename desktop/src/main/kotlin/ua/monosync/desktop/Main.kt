@@ -42,7 +42,7 @@ fun App(state: AppState) {
     I18n.lang
     remember(state.categories) { ua.monosync.common.CatTints.learn(state.categories.map { c -> ua.monosync.core.Mcc.groups.firstOrNull { it.title == c }?.key to c }) }
     MaterialTheme(colorScheme = if (p.dark) darkColorScheme(primary = p.accent, background = p.bg) else lightColorScheme(primary = p.accent, background = p.bg)) {
-        CompositionLocalProvider(LocalPal provides p, LocalAccent provides state.accent, LocalContextMenuRepresentation provides AppMenu, ua.monosync.common.LocalFaces provides remember(state.db.sorting, state.db.subIcons) { state.db.subIcons + ua.monosync.core.ai.SortBook(state.db.sorting).faces }) {
+        CompositionLocalProvider(LocalPal provides p, LocalAccent provides state.accent, LocalContextMenuRepresentation provides AppMenu, ua.monosync.common.LocalHint provides { m, text -> m.hinted(text) }, ua.monosync.common.LocalFaces provides remember(state.db.sorting, state.db.subIcons) { state.db.subIcons + ua.monosync.core.ai.SortBook(state.db.sorting).faces }) {
             Box(Modifier.fillMaxSize().background(p.backdrop)) {
                 Row(Modifier.fillMaxSize()) {
                     Sidebar(state)
@@ -103,6 +103,7 @@ fun App(state: AppState) {
                     }
                     UpdateBar(state, Modifier.padding(horizontal = 24.dp))
                 }
+                HintLayer()
             }
         }
     }

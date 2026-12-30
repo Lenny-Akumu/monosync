@@ -101,7 +101,7 @@ fun AnalyticsScreen(state: AppState) {
         Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (tab != 0) IconBtn(Icons.Rounded.ArrowBack, "Назад", { state.analyticsTab = 0 })
             T(pages[tab], size = 30.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            IconBtn(Icons.Rounded.DateRange, "Тиждень", { state.week = ua.monosync.core.Week.start(java.time.LocalDate.now()) })
+            IconBtn(Icons.Rounded.DateRange, "Підсумок тижня", { state.week = ua.monosync.core.Week.start(java.time.LocalDate.now()) })
             IconBtn(Icons.Rounded.FileDownload, "Експорт у файл", { state.exporting = true })
             if (currencies.size > 1) CurrencyPills(currencies, currency) { picked = it }
             IconBtn(Icons.Rounded.ChevronLeft, "Попередній місяць", { ym = ym.minusMonths(1) })

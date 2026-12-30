@@ -14,12 +14,12 @@ enum class Period(val days: Int, val title: String) {
     MONTHLY(30, "щомісяця"),
     YEARLY(365, "щороку");
 
-    fun next(from: Long, zone: ZoneId): Long {
+    fun next(from: Long, zone: ZoneId, times: Long = 1): Long {
         val t = Instant.ofEpochMilli(from).atZone(zone)
         return when (this) {
-            WEEKLY -> t.plusWeeks(1)
-            MONTHLY -> t.plusMonths(1)
-            YEARLY -> t.plusYears(1)
+            WEEKLY -> t.plusWeeks(times)
+            MONTHLY -> t.plusMonths(times)
+            YEARLY -> t.plusYears(times)
         }.toInstant().toEpochMilli()
     }
 
@@ -151,9 +151,8 @@ object SubscriptionDetector {
 
     /** Next date of a [period] counted from [last]; a late charge is still expected for five days. */
     fun nextFrom(last: Long, period: Period, now: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
-        var next = period.next(last, zone)
-        while (next < now - 5 * DAY) next = period.next(next, zone)
-        return next
+        // Counted from the first date, or a short month would move the day for good.
+        return generateSequence(1L) { it + 1 }.map { period.next(last, zone, it) }.first { it >= now - 5 * DAY }
     }
 
     fun detect(charges: List<Charge>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<DetectedSubscription> =

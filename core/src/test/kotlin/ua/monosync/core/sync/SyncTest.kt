@@ -213,6 +213,25 @@ class SyncTest {
         assertEquals(2, v.pc.txs.size)
     }
 
+    @Test fun takenApartTransferKeepsTheIncome() {
+        val two = listOf(card, card.copy(id = "m2", name = "Біла", key = "біл"))
+        fun pair() = world(
+            listOf(tx("1", "a", 0, -500, kind = TRANSFER, other = "m2"), tx("2", "b", 0, 500, "m2").copy(deleted = true)),
+            listOf(tx("a", "a", 0, -500, kind = TRANSFER, other = "m2"), tx("b", "b", 0, 500, "m2", TRANSFER, other = "m1")), two, two,
+        ).apply { settle() }
+        fun check(w: World) {
+            w.sync(); w.settle()
+            assertEquals(listOf(EXPENSE, INCOME), w.pc.txs.sortedBy { it.amount }.map { it.kind })
+            assertEquals(listOf(EXPENSE, INCOME), w.phone.txs.filter { !it.deleted }.sortedBy { it.amount }.map { it.kind })
+        }
+        check(pair().apply { c("a") { it.copy(kind = EXPENSE, other = null) } })
+        check(pair().apply { c("a") { it.copy(kind = EXPENSE, other = null) }; c("b") { it.copy(kind = INCOME, other = null) } })
+        check(pair().apply { p("1") { it.copy(kind = EXPENSE, other = null, edited = true) } })
+        // A transfer deleted on the phone goes away with both sides.
+        val gone = pair().apply { p("1") { it.copy(deleted = true) }; sync(); settle() }
+        assertEquals(0, gone.pc.txs.size)
+    }
+
     @Test fun accountsMeetByIdPrefixAndName() {
         val w = world(
             listOf(tx("1", null, 0, -100, "notif:чорн"), tx("2", null, 0, -70, "ua:privat:1111:UAH")), listOf(tx("a", "a", 0, -100)),

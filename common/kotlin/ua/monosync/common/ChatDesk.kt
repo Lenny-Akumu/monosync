@@ -61,7 +61,8 @@ class ChatDesk(private val scope: CoroutineScope, private val host: ChatHost) {
 
     private var talk: Pair<AiClient, FinanceChat>? = null
     private var job: Job? = null
-    private var saving = false
+    internal var saving = false
+        private set
     private var loaded = false
     private val disk = Mutex()
 

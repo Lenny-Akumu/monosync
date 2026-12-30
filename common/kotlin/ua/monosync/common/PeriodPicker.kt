@@ -88,7 +88,7 @@ fun PeriodPicker(
     fun has(x: LocalDate, y: LocalDate) = a != null && b != null && x >= a!! && y <= b!!
 
     @Composable fun step(icon: ImageVector, label: String, on: Boolean, go: () -> Unit) = Box(
-        Modifier.size(38.dp).alpha(if (on) 1f else 0.3f).clip(CircleShape).background(look.soft).clickable(on, look.tr(label), Role.Button, go).semantics { contentDescription = look.tr(label) },
+        Modifier.size(38.dp).hint(look.tr(label)).alpha(if (on) 1f else 0.3f).clip(CircleShape).background(look.soft).clickable(on, look.tr(label), Role.Button, go).semantics { contentDescription = look.tr(label) },
         Alignment.Center,
     ) { Mark(icon, look.ink, 22.dp) }
     @Composable fun cell(text: String, on: Boolean, dim: Boolean, m: Modifier, go: () -> Unit) = Box(

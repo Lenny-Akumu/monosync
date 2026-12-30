@@ -191,7 +191,10 @@ class LinkServer(private val key: String, port: Int = 0, private val handle: (Sy
     private fun serve(s: Socket) {
         s.soTimeout = 10_000
         s.tcpNoDelay = true
-        Channel(s, rawKey(key), server = true).use { ch ->
+        // Someone who only holds the line open must not take the place of the phone.
+        val late = thread(isDaemon = true, name = "sync-late") { try { Thread.sleep(15_000); s.close() } catch (_: InterruptedException) { } }
+        val channel = try { Channel(s, rawKey(key), server = true) } finally { late.interrupt() }
+        channel.use { ch ->
             s.soTimeout = 60_000
             peer = s.inetAddress.hostAddress
             while (open) {

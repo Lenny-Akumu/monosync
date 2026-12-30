@@ -54,7 +54,7 @@ private val rainbow = Brush.sweepGradient(List(7) { Color.hsv((it * 60f) % 360f,
 @Composable
 private fun Dot(brush: Brush, mark: Color, on: Boolean, name: String, size: Dp, ring: Color, onClick: () -> Unit) {
     Box(
-        Modifier.size(size).then(if (on) Modifier.border(2.dp, ring, CircleShape) else Modifier).padding(if (on) 4.dp else 0.dp).clip(CircleShape).background(brush)
+        Modifier.size(size).hint(name).then(if (on) Modifier.border(2.dp, ring, CircleShape) else Modifier).padding(if (on) 4.dp else 0.dp).clip(CircleShape).background(brush)
             .clickable(onClick = onClick).semantics { contentDescription = name; selected = on },
         contentAlignment = Alignment.Center,
     ) { if (on) Check(mark) }
@@ -111,7 +111,7 @@ fun SubIconPicker(name: String, icon: String?, look: PickerInk, modifier: Modifi
         LazyVerticalGrid(GridCells.Adaptive(44.dp), Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             @Composable
             fun cell(title: String, on: Boolean, onClick: () -> Unit, body: @Composable () -> Unit) = Box(
-                Modifier.size(44.dp).then(if (on) Modifier.border(2.dp, look.ink, CircleShape) else Modifier).padding(4.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = title; selected = on },
+                Modifier.size(44.dp).hint(title).then(if (on) Modifier.border(2.dp, look.ink, CircleShape) else Modifier).padding(4.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = title; selected = on },
                 contentAlignment = Alignment.Center,
             ) { body() }
             item { cell(look.tr("Своє фото"), now.photo != null, onPhoto) { Box(Modifier.size(36.dp).clip(CircleShape).background(look.soft), contentAlignment = Alignment.Center) { Plus(look.ink) } } }

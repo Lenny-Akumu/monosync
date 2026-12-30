@@ -32,6 +32,11 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         private const val CHANNEL = "updates_alert"
         const val EXTRA = "update"
 
+        /** Known only to this app, so that no other one can start an update. */
+        fun pass(context: Context): String = context.getSharedPreferences("update", Context.MODE_PRIVATE).run {
+            getString("pass", null) ?: java.util.UUID.randomUUID().toString().also { edit().putString("pass", it).commit() }
+        }
+
         fun schedule(context: Context) {
             Updater.cleanup(context)
             if (Build.VERSION.SDK_INT >= 26) {
@@ -82,7 +87,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 context, code,
                 Intent(context, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    .apply { if (start) putExtra(EXTRA, "start") },
+                    .apply { if (start) putExtra(EXTRA, pass(context)) },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val n = NotificationCompat.Builder(context, CHANNEL)

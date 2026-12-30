@@ -284,10 +284,13 @@ fun HomeScreen(
     var picked by rememberSaveable(base) { mutableStateOf(base.iso) }
     val mainCurrency = used.firstOrNull { it.iso == picked } ?: base
     val cur = CurPick(used, mainCurrency) { picked = it.iso }
-    val monthStart = remember { LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+    // Read on every return to the app, so that a new month starts on time.
+    var firstDay by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { firstDay = LocalDate.now().withDayOfMonth(1); onPauseOrDispose { } }
+    val monthStart = remember(firstDay) { firstDay.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }
     val month = remember(transactions, monthStart) { transactions.filter { it.time >= monthStart } }
     val (spent, earned) = remember(month, accById, mainCurrency) {
-        val mine = month.filter { accById[it.accountId]?.confirmed == true && it.cur == mainCurrency }
+        val mine = month.filter { accById[it.accountId]?.let { a -> a.confirmed && !a.hidden } == true && it.cur == mainCurrency }
         mine.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount } to mine.filter { it.kind == Kind.INCOME }.sumOf { it.amount }
     }
     val flows = remember(month) {

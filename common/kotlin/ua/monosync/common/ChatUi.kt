@@ -281,7 +281,7 @@ fun ChatBar(
 }
 
 fun ChatDesk.send() {
-    if (busy || draft.isBlank() && files.isEmpty()) return
+    if (busy || saving || draft.isBlank() && files.isEmpty()) return
     val q = draft
     draft = ""
     ask(q)
@@ -289,7 +289,7 @@ fun ChatDesk.send() {
 
 @Composable
 private fun Round(icon: ImageVector, say: String, back: Color, tint: Color, grow: Float = 1f, onClick: () -> Unit) =
-    Box(Modifier.size(44.dp).scale(grow).clip(CircleShape).background(back).clickable(onClick = onClick), Alignment.Center) { Glyph(icon, tint, 22.dp, say) }
+    Box(Modifier.size(44.dp).hint(say).scale(grow).clip(CircleShape).background(back).clickable(onClick = onClick), Alignment.Center) { Glyph(icon, tint, 22.dp, say) }
 
 @Composable
 private fun Wave(level: Float) {
@@ -323,7 +323,7 @@ fun FileChip(name: String, photo: ByteArray?, look: AnswerLook, picture: (ByteAr
         if (img != null) Image(img, null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
         else Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(look.accent.copy(alpha = 0.2f)), Alignment.Center) { Glyph(Icons.Rounded.Description, look.ink) }
         look.Say(name, 12, modifier = Modifier.widthIn(max = 130.dp).padding(end = if (onDrop == null) 6.dp else 0.dp))
-        if (onDrop != null) Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onDrop), Alignment.Center) { Glyph(Icons.Rounded.Close, look.sub, 16.dp, look.tr("Прибрати")) }
+        if (onDrop != null) Box(Modifier.size(32.dp).hint(look.tr("Прибрати")).clip(CircleShape).clickable(onClick = onDrop), Alignment.Center) { Glyph(Icons.Rounded.Close, look.sub, 16.dp, look.tr("Прибрати")) }
     }
 }
 
@@ -362,7 +362,7 @@ fun ChatList(desk: ChatDesk, look: AnswerLook, modifier: Modifier = Modifier, on
 private fun ChatRow(c: Chat, on: Boolean, ask: Boolean, look: AnswerLook, onOpen: () -> Unit, onDelete: () -> Unit) =
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) look.sub.copy(alpha = 0.18f) else Color.Transparent).clickable(onClick = onOpen).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         look.Say(c.title.ifEmpty { "…" }, 14, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
-        Box(Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 44.dp).clip(CircleShape).clickable(onClick = onDelete).padding(horizontal = if (ask) 12.dp else 0.dp), Alignment.Center) {
+        Box(Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 44.dp).hint(look.tr("Видалити чат")).clip(CircleShape).clickable(onClick = onDelete).padding(horizontal = if (ask) 12.dp else 0.dp), Alignment.Center) {
             if (ask) look.Say(look.tr("Видалити?"), 13, look.bad, FontWeight.SemiBold) else Glyph(Icons.Rounded.DeleteOutline, look.sub.copy(alpha = 0.7f), 18.dp, look.tr("Видалити чат"))
         }
     }

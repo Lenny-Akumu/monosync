@@ -429,6 +429,25 @@ for look in "phone-card premium card" "phone-glass glass tiles"; do
 done
 adb shell wm size reset; adb shell wm density reset
 adb shell settings put system user_rotation 0; sleep 3
+# Pictures for app stores: a tall screen, English, a clean status bar.
+adb shell cmd locale set-app-locales $PKG --user 0 --locales en-US
+adb shell wm size 1080x2280; adb shell wm density 440; sleep 3
+adb shell settings put global sysui_demo_allowed 1
+bar() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
+bar enter; bar clock -e hhmm 1200; bar notifications -e visible false; bar battery -e level 100 -e plugged false; bar network -e wifi show -e level 4 -e mobile hide
+for look in "card premium card" "tiles premium tiles" "bento bento tiles" "glass glass tiles"; do
+  set -- $look
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true --ez insights true
+  sleep 14; shot store-$1
+  if [ $1 != tiles ]; then
+    adb shell input tap $(at "^Analytics$"); sleep 5; shot store-$1-analytics
+    adb shell input tap $(at "^Finances$"); sleep 5; shot store-$1-finances
+  fi
+done
+for page in subscriptions jars year; do adb shell am start -W -n $ACT --es open $page; sleep 8; shot store-$page; adb shell input keyevent 4; sleep 2; done
+bar exit; adb shell wm size reset; adb shell wm density reset
+adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
 echo "WIDE OK"
 exit 0
 fi

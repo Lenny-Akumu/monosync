@@ -195,7 +195,7 @@ fun OddCard(o: Odd, look: BoardLook, modifier: Modifier = Modifier, onClick: () 
             look.say(o.title, 15, weight = FontWeight.SemiBold, lines = 2)
             look.say(o.text, 13, look.sub, lines = 3)
         }
-        Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = look.tr("Сховати"), onClick = onClose), Alignment.Center) { Mark(Icons.Rounded.Close, look.sub, 18.dp) }
+        Box(Modifier.size(36.dp).hint(look.tr("Сховати")).clip(CircleShape).clickable(role = Role.Button, onClickLabel = look.tr("Сховати"), onClick = onClose), Alignment.Center) { Mark(Icons.Rounded.Close, look.sub, 18.dp) }
     }
 
 @Composable

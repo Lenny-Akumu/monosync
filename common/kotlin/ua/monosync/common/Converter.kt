@@ -85,7 +85,7 @@ private fun number(s: String) = s.replace(',', '.').toDoubleOrNull()?.takeIf { i
 
 @Composable
 private fun IconSpot(icon: ImageVector, label: String, look: BoardLook, size: Dp = 40.dp, onClick: () -> Unit) = Box(
-    Modifier.size(size).clip(CircleShape).background(look.soft).background(look.ink.copy(alpha = 0.03f)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = look.tr(label) }, contentAlignment = Alignment.Center,
+    Modifier.size(size).hint(look.tr(label)).clip(CircleShape).background(look.soft).background(look.ink.copy(alpha = 0.03f)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = look.tr(label) }, contentAlignment = Alignment.Center,
 ) { Mark(icon, look.ink, size / 2) }
 
 @Composable
@@ -133,7 +133,7 @@ fun Converter(
                     Side("Отримаю", b, low, look, { choosing = 2 }) { typed = it; below = true }
                 }
                 Box(
-                    Modifier.padding(end = 128.dp).size(42.dp).clip(CircleShape).background(look.accent).clickable(role = Role.Button) { pair(b, a) }
+                    Modifier.padding(end = 128.dp).size(42.dp).hint(look.tr("Поміняти місцями")).clip(CircleShape).background(look.accent).clickable(role = Role.Button) { pair(b, a) }
                         .semantics { contentDescription = look.tr("Поміняти місцями") }, contentAlignment = Alignment.Center,
                 ) { Mark(Icons.Rounded.SwapVert, look.onAccent, 24.dp) }
             }

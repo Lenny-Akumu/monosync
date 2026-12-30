@@ -114,6 +114,10 @@ interface TransactionDao {
     suspend fun bankRowsAround(accountId: String, from: Long, to: Long): List<TransactionEntity>
 
     /** Deleted rows too: a merged transfer keeps its other side there. */
+    /** Cards by how often the bank's statement showed them. */
+    @Query("SELECT accountId FROM transactions WHERE deleted = 0 AND monoId IS NOT NULL AND monoId NOT LIKE 'limit:%' AND time > :since GROUP BY accountId ORDER BY COUNT(*) DESC")
+    suspend fun usedCards(since: Long): List<String>
+
     @Query("SELECT * FROM transactions WHERE accountId = :accountId AND time BETWEEN :from AND :to")
     suspend fun withDeleted(accountId: String, from: Long, to: Long): List<TransactionEntity>
 

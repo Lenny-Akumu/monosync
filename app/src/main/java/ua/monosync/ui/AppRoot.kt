@@ -904,7 +904,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onDismiss = { openTxId = null },
         )
     } }
-    newTxAt?.let { at -> key(at) {
+    newTxAt?.let { at -> key(at, accounts.isEmpty()) {
         val draft = remember(at) {
             val acc = accounts.firstOrNull { it.id == newTxFor }
                 ?: accounts.firstOrNull { it.id == settings.primaryAccountId && !it.hidden }

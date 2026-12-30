@@ -493,7 +493,7 @@ fun WrappedShow(years: List<Yearly>, look: BoardLook, start: Int = 0, live: Bool
                                 p.pill(if (hide) "Показати суми" else "Сховати суми", false, Modifier.weight(1.25f)) { hide = !hide }
                                 fun give(to: (ImageBitmap, String) -> Unit) { scope.launch { to(layer.toImageBitmap(), "monosync ${y.year}" + if (years.size > 1) " ${y.currency.code}" else "") } }
                                 val load = look.tr("Завантажити картинку")
-                                Box(Modifier.size(50.dp).clip(CircleShape).background(paint.ink.copy(alpha = 0.16f)).clickable(role = Role.Button, onClickLabel = load) { give(onSave) }, Alignment.Center) {
+                                Box(Modifier.size(50.dp).hint(load).clip(CircleShape).background(paint.ink.copy(alpha = 0.16f)).clickable(role = Role.Button, onClickLabel = load) { give(onSave) }, Alignment.Center) {
                                     Mark(MenuIcons.Download, paint.ink, 23.dp, Modifier.semantics { contentDescription = load })
                                 }
                                 p.pill("Поділитись", true, Modifier.weight(1f)) { give(onShare) }
@@ -508,10 +508,10 @@ fun WrappedShow(years: List<Yearly>, look: BoardLook, start: Int = 0, live: Bool
                     for (i in 0..last) Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(ink.copy(alpha = 0.28f)).drawBehind { drawRect(ink, size = Size(size.width * (if (i < at) 1f else if (i == at) (if (at == last) 1f else time.value) else 0f), size.height)) })
                 }
                 val soundText = look.tr(if (sound) "Вимкнути музику" else "Увімкнути музику")
-                Box(Modifier.padding(start = 6.dp).size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = soundText, onClick = onSound), Alignment.Center) {
+                Box(Modifier.padding(start = 6.dp).size(40.dp).hint(soundText).clip(CircleShape).clickable(role = Role.Button, onClickLabel = soundText, onClick = onSound), Alignment.Center) {
                     Mark(if (sound) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff, ink, 21.dp, Modifier.semantics { contentDescription = soundText })
                 }
-                Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = look.tr("Закрити"), onClick = onClose), Alignment.Center) { Mark(Icons.Rounded.Close, ink, 22.dp) }
+                Box(Modifier.size(40.dp).hint(look.tr("Закрити")).clip(CircleShape).clickable(role = Role.Button, onClickLabel = look.tr("Закрити"), onClick = onClose), Alignment.Center) { Mark(Icons.Rounded.Close, ink, 22.dp) }
             }
         }
     }

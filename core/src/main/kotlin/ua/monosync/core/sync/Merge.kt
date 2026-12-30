@@ -176,7 +176,16 @@ class Merge(
         // Deleted before the last sync and then brought back by hand.
         val backOnPc = state?.pc?.removed.orEmpty().filterTo(HashSet()) { it in pcs && it !in pc.removed }
         fun backOnPhone(p: STx) = pBase[p.id]?.deleted == true || state != null && p.id in state.phone.removed
+        // The hidden side of a move that is no longer a move is an operation again, not a deletion.
+        val apart = HashMap<String, String>()
+        fun leftAlone(id: String) = id in cBase && pcs.getValue(id).let { t ->
+            pc.txs.any {
+                it.amount < 0 && it.account != t.account && (t.kind != TRANSFER || t.other == it.account) && it.id in taken &&
+                    abs(it.time - t.time) <= 5 * 60_000L && (it.currency != t.currency || it.amount == -t.amount)
+            }
+        }
         phone.txs.filter { it.deleted && !mirrored(it.forPc()) }.forEach { p ->
+            if (!same && p.bank != null && p.bank in pcs && p.bank !in taken && pBase[p.id]?.deleted == true && leftAlone(p.bank)) { apart[p.bank] = p.id; return@forEach }
             listOfNotNull(p.bank, state?.txs?.get(p.id)).forEach { id ->
                 if (id !in taken && id !in pc.removed && id !in backOnPc && (id in pcs || id == p.bank)) { removedOnPhone += id; outPc.removed += id }
             }
@@ -233,6 +242,14 @@ class Merge(
         }
 
         for (c in pc.txs) {
+            val hidden = apart[c.id]?.takeIf { c.account in back }
+            if (hidden != null) {
+                val alone = if (c.kind == TRANSFER) c.copy(kind = INCOME, other = null) else c
+                links[hidden] = c.id
+                outPhone.txs += alone.forPhone().copy(id = hidden, deleted = false)
+                if (alone != c) outPc.txs += alone
+                continue
+            }
             val old = if (c.id in backOnPc) phone.txs.firstOrNull { it.deleted && (it.bank == c.id || it.id == c.id) }?.id else null
             if (c.id in taken || c.id in stale || c.id in removedOnPhone || c.id in dead && old == null) continue
             if (c.account !in back) continue

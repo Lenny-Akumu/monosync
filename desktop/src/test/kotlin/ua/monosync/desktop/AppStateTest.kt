@@ -223,6 +223,24 @@ class AppStateTest {
         repeat(2) { old.mergeItems(old.account("dia")!!, emptyList()); check(old) }
     }
 
+    @Test fun takingApartOneSideFreesTheOther() {
+        val s = AppState().apply { resetData() }
+        s.updateDb { d -> d.copy(txs = listOf(
+            Tx("in", "b", 2_000, "Bro", 4829, 500, kind = "transfer", transferId = "a"), Tx("out", "a", 1_000, "Bro", 4829, -500, kind = "transfer", transferId = "b"),
+        )) }
+        s.saveTx(s.db.txs.first { it.id == "out" }.copy(kind = "expense", transferId = null, edited = true))
+        val by = s.db.txs.associateBy { it.id }
+        assertTrue(by["in"]!!.isIn); assertNull(by["in"]!!.transferId); assertTrue(by["out"]!!.isOut)
+    }
+
+    @Test fun fileImportedOnThePhoneIsKnown() {
+        val s = AppState().apply { resetData() }
+        val row = ua.monosync.core.StatementRow(1_700_000_000_000, -10_000, ua.monosync.core.Currency.UAH, "АТБ")
+        val id = ua.monosync.core.ImportIds("privat").next(row).phone
+        s.updateDb { it.copy(txs = listOf(Tx(id, "bank:privat:main:UAH", row.time, "АТБ", amount = -10_000))) }
+        assertEquals(0, s.importRows("privat", "ПриватБанк", listOf(row)).added)
+    }
+
     @Test fun editsSurviveSync() {
         val s = AppState().apply { resetData() }
         s.mergeClient(MonoClient(accounts = listOf(MonoAccount("a", type = "black"))))

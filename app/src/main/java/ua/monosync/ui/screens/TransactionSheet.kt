@@ -267,7 +267,7 @@ fun TransactionSheet(
     fun build(): TransactionEntity? {
         val a = amount?.takeIf { it > 0 } ?: return null
         return initial.copy(
-            description = description.trim().ifBlank { if (kind == Kind.INCOME) "Поповнення" else "Витрата" },
+            description = description.trim().ifBlank { when (kind) { Kind.INCOME -> "Поповнення"; Kind.TRANSFER -> "Переказ"; else -> "Витрата" } },
             genericDescription = initial.genericDescription && description == initial.description,
             amount = when (kind) { Kind.INCOME -> a; Kind.TRANSFER -> if (incoming) a else -a; else -> -a },
             currency = currency.iso,
@@ -471,7 +471,7 @@ fun TransactionSheet(
                         Choice(a.id == (if (mine) accountId else transferId), {
                             if (a.isJar) Box(Modifier.size(54.dp, 36.dp).clip(RoundedCornerShape(10.dp)).background(VIOLET), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Savings, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
                             else CardFace(a, all, RoundedCornerShape(10.dp), Modifier.size(54.dp, 36.dp)) {}
-                        }, a.name, a.balance?.let { Money.format(it, a.cur) } ?: a.cur.code) { if (mine) accountId = a.id else transferId = a.id; done() }
+                        }, a.name, a.balance?.let { Money.format(it, a.cur) } ?: a.cur.code) { if (mine) { if (a.id == transferId) transferId = accountId; accountId = a.id } else transferId = a.id; done() }
                     }
                     if (mine && usable.none { it.isCash }) Choice(false, { Badge(Icons.Rounded.Add, GREEN) }, "Готівка", "Додати гаманець") { addCash = true }
                 }

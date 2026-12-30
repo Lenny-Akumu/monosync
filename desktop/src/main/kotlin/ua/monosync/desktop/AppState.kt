@@ -387,7 +387,15 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         }
     }
 
-    fun saveTx(t: Tx) = updateDb { d -> d.copy(txs = (d.txs.filter { it.id != t.id } + t).sortedByDescending { it.time }) }
+    fun saveTx(t: Tx) = updateDb { d ->
+        // The other side of a transfer that is not one any more.
+        val was = d.txs.firstOrNull { it.id == t.id }?.takeIf { it.isTransfer && !t.isTransfer }
+        val pair = was?.let { w ->
+            d.txs.filter { it.id != w.id && it.isTransfer && !it.edited && it.accountId == w.transferId && it.transferId == w.accountId && (it.amount > 0) != (w.amount > 0) && kotlin.math.abs(it.time - w.time) <= 10 * 60_000L && (it.currency != w.currency || it.amount == -w.amount) }
+                .minByOrNull { kotlin.math.abs(it.time - w.time) }
+        }
+        d.copy(txs = (d.txs.filter { it.id != t.id && it.id != pair?.id } + listOfNotNull(t, pair?.copy(kind = null, transferId = null))).sortedByDescending { it.time })
+    }
 
     /** The id is remembered, so that the next sync or statement does not bring the operation back. */
     fun removeTx(id: String) = updateDb { d -> d.copy(txs = d.txs.filter { it.id != id }, removed = d.removed + id) }
@@ -961,14 +969,12 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             val accounts = d.accounts.toMutableList()
             val known = d.txs.mapTo(HashSet(d.removed)) { it.id }
             val newest = d.txs.groupBy { it.accountId }.mapValues { (_, l) -> l.maxOf { it.time } }
-            val repeats = HashMap<String, Int>()
+            val names = ua.monosync.core.ImportIds(source)
             val fresh = ArrayList<Tx>()
             for (r in ordered) {
-                fun print(time: Long) = "$source|${r.card}|${r.currency}|$time|${r.amountMinor}|${r.description}"
-                val n = repeats.merge(print(r.time), 1, Int::plus)!!
-                fun idAt(time: Long) = "imp:" + sha256((if (n > 1) print(time) + "|$n" else print(time)).toByteArray()).take(32)
-                val id = idAt(r.time)
-                if (id in known || r.localTime?.let(::idAt) in known) { skipped++; continue }
+                val ids = names.next(r)
+                val id = ids.pc
+                if (ids.all.any { it in known }) { skipped++; continue }
                 val i = bankAccount(accounts, source, bank, r.card, r.currency)
                 val a = accounts[i]
                 fresh += Tx(id, a.id, r.time, r.description, r.mcc ?: 0, r.amountMinor, a.currency, r.balanceMinor, opAmount = r.operationMinor, opCurrency = r.operationCurrency?.iso).let { asJar(accounts, asCash(d, it)) }

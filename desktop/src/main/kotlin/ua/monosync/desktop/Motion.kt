@@ -32,7 +32,7 @@ fun Modifier.tap(label: String? = null, lift: Boolean = false, enabled: Boolean 
     val pressed by source.collectIsPressedAsState()
     val hovered by source.collectIsHoveredAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else if (lift && hovered) 1.015f else 1f, spring(stiffness = Spring.StiffnessMediumLow))
-    return this.graphicsLayer { scaleX = scale; scaleY = scale }.pointerHoverIconHand()
+    return this.graphicsLayer { scaleX = scale; scaleY = scale }.then(if (label != null) Modifier.hinted(tr(label)) else Modifier).pointerHoverIconHand()
         .clickable(source, LocalIndication.current, onClickLabel = label?.let(::tr), onClick = onClick)
 }
 

@@ -51,6 +51,7 @@ object Shots {
         if (System.getProperty("shots.only") == "year") { yearChat(state, out); return }
         if (System.getProperty("shots.only") == "slip") { slip(state, out); return }
         if (System.getProperty("shots.only") == "search") { search(state, out); return }
+        if (System.getProperty("shots.only") == "hints") { hints(state, out); return }
         if (System.getProperty("shots.only") == "rates") { rates(state, out); return }
         if (System.getProperty("shots.only") == "insights") { insights(state, out); return }
         if (System.getProperty("shots.only") == "notes") { notes(state, out); return }
@@ -516,6 +517,25 @@ object Shots {
         check(state.budgets(ua.monosync.core.Currency.UAH).values.contains(200_000L)) { "no limit" }
         state.draft = null; state.message = null
         println("CHAT OK")
+    }
+
+    /** The pointer rests on small buttons, each one has to say what it does. */
+    private fun hints(state: AppState, out: File) {
+        for ((style, dark) in listOf(Style.PREMIUM to false, Style.GLASS to true)) {
+            state.setStyle(style); state.open(Screen.ANALYTICS); state.toggleSide(false)
+            ImageComposeScene(1360, 860, Density(1f)) { App(state) }.use { scene ->
+                var t = 0L
+                fun frames(n: Int) = repeat(n) { t += 50_000_000L; scene.render(t); Thread.sleep(8) }
+                fun save(n: String) = File(out, "hint-$style-$n.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                frames(30)
+                System.getProperty("shots.at").orEmpty().split(";").filter { it.isNotEmpty() }.forEachIndexed { i, xy ->
+                    val at = xy.split(",").map { it.toFloat() }.let { Offset(it[0], it[1]) }
+                    scene.sendPointerEvent(PointerEventType.Move, at, timeMillis = t / 1_000_000)
+                    frames(4); Thread.sleep(450); frames(12); save("$i")
+                }
+                scene.sendPointerEvent(PointerEventType.Move, Offset(700f, 850f), timeMillis = t / 1_000_000); frames(6); save("off")
+            }
+        }
     }
 
     private fun railCheck(state: AppState, out: File) {

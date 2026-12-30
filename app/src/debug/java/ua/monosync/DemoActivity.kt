@@ -171,6 +171,13 @@ class DemoActivity : Activity() {
         check(move.transferAccountId == "c" && txs.byId(got)!!.deleted) { "right ${move.kind} ${move.transferAccountId}" }
         check(gift.kind == Kind.EXPENSE && gift.transferAccountId == null && gift.operationAmount == null) { "wrong ${gift.kind}" }
         listOf(sent, friend).forEach { txs.byId(it)?.let { t -> repo.deleteTransaction(t) } }
+        // A push that named no card was put on one nobody uses; the statement knows the right one.
+        repo.db.accounts().upsert(repo.db.accounts().byId("w")!!.copy(fromApi = true, lastStatementAt = at + 40 * 60_000L))
+        val lost = push("w", -12_300, 980, "Bro", "")
+        val real = txs.insert(TransactionEntity(monoId = "p3", accountId = "a", time = at + 5_000, amount = -12_300, currency = 980, description = "Bro", kind = Kind.EXPENSE, source = Source.API, syncState = SyncState.SKIPPED))
+        repo.tidy(at + 40 * 60_000L)
+        check(txs.byId(lost)?.deleted != false && txs.byId(real)?.deleted == false) { "lost ${txs.byId(lost)?.deleted}" }
+        txs.byId(real)?.let { repo.deleteTransaction(it) }
         repo.db.accounts().delete("w")
         ids.forEach { txs.byId(it)?.let { t -> repo.deleteTransaction(t) } }
         android.util.Log.i("monosync", "CARDS OK")

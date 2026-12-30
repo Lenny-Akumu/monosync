@@ -235,7 +235,7 @@ private fun SearchField(
 
 @Composable
 private fun Tap(label: String, icon: ImageVector, look: BoardLook, size: Dp, onClick: () -> Unit) =
-    Box(Modifier.size(size).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = look.tr(label) }, Alignment.Center) { Mark(icon, look.sub, 20.dp) }
+    Box(Modifier.size(size).hint(look.tr(label)).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = look.tr(label) }, Alignment.Center) { Mark(icon, look.sub, 20.dp) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

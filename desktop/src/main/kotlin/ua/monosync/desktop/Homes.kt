@@ -124,7 +124,7 @@ private fun CardsStrip(state: AppState, w: androidx.compose.ui.unit.Dp, h: andro
 private fun BentoHome(state: AppState) {
     val cur = rememberHomeCur(state)
     val p = LocalPal.current
-    val total = state.cards.filter { it.currency == cur.value.iso }.sumOf { it.available() }
+    val total = state.homeCards.filter { it.currency == cur.value.iso }.sumOf { it.available() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {

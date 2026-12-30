@@ -502,10 +502,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun mergeAccounts(from: AccountEntity, into: AccountEntity) = viewModelScope.launch {
         repo.mergeAccounts(from, into)
+        BalanceWidget.refresh(app)
         _message.value = "«${from.name}» об'єднано з «${into.name}»"
     }
 
-    fun deleteAccount(account: AccountEntity) = viewModelScope.launch { repo.deleteAccount(account) }
+    fun deleteAccount(account: AccountEntity) = viewModelScope.launch { repo.deleteAccount(account); BalanceWidget.refresh(app) }
 
     fun reorderAccounts(ids: List<String>) = viewModelScope.launch {
         repo.reorderAccounts(ids)
@@ -589,6 +590,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setLimits(currency: Currency, limits: Map<String, Long>) = viewModelScope.launch {
         val main = repo.settings.current().budgetCur
         repo.db.withTransaction { repo.db.categories().run { upsert(all().filter { it.id in limits }.map { it.withLimit(currency, limits.getValue(it.id), main) }) } }
+        BalanceWidget.refresh(app)
     }
 
     /** Limits changed on the budget page go to Notion when the page is left. */
@@ -610,6 +612,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteCategory(c: CategoryEntity) = viewModelScope.launch {
         repo.deleteCategory(c)
+        BalanceWidget.refresh(app)
         _message.value = "Категорію «${c.name}» видалено"
     }
 
@@ -904,6 +907,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val r = repo.importStatement(source, bankName, rows)
         _message.value = "Додано ${r.added}, звірено зі сповіщеннями ${r.linked}, вже були ${r.skipped}"
         if (r.added > 0) ua.monosync.sync.SyncScheduler.notionNow(app, 5)
+        BalanceWidget.refresh(app)
     }
 
     fun importEbKey(pem: String) {

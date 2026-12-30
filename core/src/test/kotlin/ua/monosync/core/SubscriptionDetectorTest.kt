@@ -233,4 +233,11 @@ class SubscriptionDetectorTest {
         assertEquals("apple bill", SubscriptionDetector.root("apple bill itunes"))
         assertEquals("liqpay megogo", SubscriptionDetector.root("liqpay megogo ua"))
     }
+
+    @Test fun shortMonthKeepsTheDay() {
+        val zone = java.time.ZoneId.of("Europe/Kyiv")
+        fun day(y: Int, m: Int, d: Int) = java.time.LocalDate.of(y, m, d).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        org.junit.Assert.assertEquals(day(2026, 12, 31), SubscriptionDetector.nextFrom(day(2026, 10, 31), Period.MONTHLY, day(2026, 12, 30), zone))
+        org.junit.Assert.assertEquals(day(2026, 3, 31), SubscriptionDetector.nextFrom(day(2026, 1, 31), Period.MONTHLY, day(2026, 3, 30), zone))
+    }
 }

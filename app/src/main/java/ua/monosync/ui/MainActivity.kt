@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("open")?.let { deepLink.value = DeepLink.Open(it) }
         if (BuildConfig.SMOKE) intent.getStringExtra("monosync.ai")?.let { deepLink.value = DeepLink.Ask(it) }
         intent.getStringExtra("inbox")?.toLongOrNull()?.let { deepLink.value = DeepLink.Inbox(it) }
-        if (intent.getStringExtra(UpdateWorker.EXTRA) == "start") {
+        if (intent.getStringExtra(UpdateWorker.EXTRA)?.let { it == UpdateWorker.pass(this) } == true) {
             intent.removeExtra(UpdateWorker.EXTRA)
             NotificationManagerCompat.from(this).cancel("update".hashCode())
             Updater.launchUpdate(applicationContext) { Updater.canInstall(this) }

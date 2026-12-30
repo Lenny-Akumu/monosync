@@ -142,11 +142,11 @@ object Store {
 
     fun loadPrefs(): Prefs = read("prefs.json") ?: Prefs()
     fun loadDb(): Db = read("data.json") ?: Db()
-    fun save(p: Prefs) = write("prefs.json", json.encodeToString(p), secret = true)
+    fun save(p: Prefs) = write("prefs.json", json.encodeToString(p))
     fun loadCloud(): ua.monosync.core.sync.CloudState = read("cloud.json") ?: ua.monosync.core.sync.CloudState()
     fun save(c: ua.monosync.core.sync.CloudState) = write("cloud.json", json.encodeToString(c))
     fun loadChats(): List<ua.monosync.core.ai.Chat> = read("chats.json") ?: emptyList()
-    fun save(c: List<ua.monosync.core.ai.Chat>) = write("chats.json", json.encodeToString(c), secret = true)
+    fun save(c: List<ua.monosync.core.ai.Chat>) = write("chats.json", json.encodeToString(c))
     fun save(d: Db) = write("data.json", json.encodeToString(d))
 
     private inline fun <reified T> read(name: String): T? {
@@ -160,17 +160,15 @@ object Store {
     }
 
     @Synchronized
-    private fun write(name: String, text: String, secret: Boolean = false) {
+    private fun write(name: String, text: String) {
         try {
             dir.mkdirs()
             val tmp = file("$name.tmp")
             tmp.delete()
             tmp.createNewFile()
-            if (secret) {
-                tmp.setReadable(false, false); tmp.setReadable(true, true)
-                tmp.setWritable(false, false); tmp.setWritable(true, true)
-            }
-            tmp.writeText(text)
+            tmp.setReadable(false, false); tmp.setReadable(true, true)
+            tmp.setWritable(false, false); tmp.setWritable(true, true)
+            java.io.FileOutputStream(tmp).use { it.write(text.toByteArray()); it.fd.sync() }
             try {
                 Files.move(tmp.toPath(), file(name).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } catch (e: java.nio.file.AtomicMoveNotSupportedException) {

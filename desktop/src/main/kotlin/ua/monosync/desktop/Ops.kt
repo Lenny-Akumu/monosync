@@ -280,7 +280,10 @@ private fun Details(state: AppState, t: Tx, columns: Int) {
     val p = LocalPal.current
     val cur = state.cur(t)
     var note by remember(t.id) { mutableStateOf(t.note ?: "") }
-    fun keepNote() { if (note.ifBlank { null } != state.db.txs.firstOrNull { it.id == t.id }?.let { it.note ?: "" }?.ifBlank { null }) state.setNote(t.id, note) }
+    var kept by remember(t.id) { mutableStateOf(note) }
+    fun keepNote() { if (note.trim() != kept.trim() && state.db.txs.any { it.id == t.id }) { kept = note; state.setNote(t.id, note) } }
+    // A note that came from another device while nothing was typed here.
+    LaunchedEffect(t.note) { if (note == kept) note = t.note ?: ""; kept = t.note ?: "" }
     LaunchedEffect(note) { delay(600); keepNote() }
     DisposableEffect(t.id) { onDispose { keepNote() } }
     var picking by remember(t.id) { mutableStateOf(false) }
