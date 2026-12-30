@@ -149,6 +149,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             editingJar != null -> editingJar = null
             editingLoan != null -> editingLoan = null
             ratesOpen -> ratesOpen = false
+            bankGuide != null -> bankGuide = null
             salaryOpen -> salaryOpen = false
             pickDays -> pickDays = false
             facing != null -> facing = null
@@ -162,7 +163,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     /** No window is open. */
-    val quiet get() = !(searching || slipFound != null || wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || ratesOpen || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
+    val quiet get() = !(searching || slipFound != null || wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || ratesOpen || bankGuide != null || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
 
     fun goForward() {
         track(spot)
@@ -503,6 +504,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
     // The currency rates.
     var ratesOpen by mutableStateOf(false)
+    var bankGuide by mutableStateOf<Pair<String, String>?>(null)
     var rateBusy by mutableStateOf(false)
         private set
     var rateBook by mutableStateOf(ua.monosync.core.RateBook())

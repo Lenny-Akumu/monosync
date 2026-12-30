@@ -74,6 +74,7 @@ fun App(state: AppState) {
                 state.editingLoan?.let { l -> key(l.id) { LoanDialog(state, l) } }
                 if (state.searching) SearchDialog(state)
                 if (state.ratesOpen) RatesDialog(state)
+                state.bankGuide?.let { (key, name) -> BankGuideDialog(state, key, name) }
                 state.slipFound?.let { SlipDialog(state, it) }
                 if (state.salaryOpen) SalaryDialog(state)
                 if (state.pickDays) DaysDialog(state)

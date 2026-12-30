@@ -54,6 +54,7 @@ object Shots {
         if (System.getProperty("shots.only") == "slip") { slip(state, out); return }
         if (System.getProperty("shots.only") == "search") { search(state, out); return }
         if (System.getProperty("shots.only") == "hints") { hints(state, out); return }
+        if (System.getProperty("shots.only") == "guides") { guides(state, out); return }
         if (System.getProperty("shots.only") == "titles") { titles(out); return }
         if (System.getProperty("shots.only") == "rates") { rates(state, out); return }
         if (System.getProperty("shots.only") == "insights") { insights(state, out); return }
@@ -116,7 +117,7 @@ object Shots {
         state.open(Screen.SUBS); shot(state, File(out, "subs.png"))
         state.editingSub = subRows(state.db).first(); shot(state, File(out, "sub-edit.png")); state.editingSub = null
         state.updatePrefs { it.copy(linkKey = null, phoneSeen = 0, phoneName = "") }
-        state.open(Screen.BANKS); shot(state, File(out, "banks.png"))
+        guides(state, out)
         val t = state.db.txs.first { it.isOut }
         state.setReceipt(t.id, ua.monosync.core.Receipt(listOf(ua.monosync.core.ReceiptItem("Хліб", 4500, "Продукти"), ua.monosync.core.ReceiptItem("Шампунь", 12900, "Краса")), -t.amount, null, "Сільпо", null))
         state.openTx(t); shot(state, File(out, "receipt.png"))
@@ -542,6 +543,12 @@ object Shots {
     }
 
     /** The title of the phone app while something loads: half way, almost done, blinking. */
+    private fun guides(state: AppState, out: File) {
+        state.open(Screen.BANKS); shot(state, File(out, "banks.png"))
+        for ((k, n) in listOf("raif" to "Райффайзен Банк", "pumb" to "ПУМБ")) { state.bankGuide = k to n; shot(state, File(out, "bank-guide-$k.png")) }
+        state.bankGuide = null
+    }
+
     private fun titles(out: File) {
         for ((n, good) in listOf("good" to true, "bad" to false)) for (dark in listOf(true, false)) ImageComposeScene(300, 60, Density(1f)) {
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(if (dark) Color(0xFF0E1211) else Color.White).padding(8.dp)) {

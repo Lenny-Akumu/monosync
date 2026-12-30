@@ -4,7 +4,10 @@ import ua.monosync.common.spot
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.monosync.core.Plural
+import ua.monosync.core.StatementGuides
 import ua.monosync.core.UaBanks
 
 private fun sourceOf(name: String) = "own-" + sha256(name.trim().lowercase().toByteArray()).take(10)
@@ -42,6 +46,7 @@ fun BanksScreen(state: AppState) {
                     var sure by remember(key) { mutableStateOf(false) }
                     Btn(if (sure) "Точно стерти з операціями?" else "Прибрати", { if (sure) state.removeBank(key) else sure = true })
                 }
+                Btn("Інструкція", { state.bankGuide = key to name }, icon = Icons.AutoMirrored.Rounded.HelpOutline)
                 ImportBtn(state, key, name, accounts == null)
             }
         }
@@ -68,6 +73,37 @@ private fun BankRow(name: String, sub: String, actions: @Composable RowScope.() 
                 T(sub, color = LocalPal.current.sub, size = 13.sp)
             }
             actions()
+        }
+    }
+}
+
+@Composable
+fun BankGuideDialog(state: AppState, key: String, name: String) {
+    val p = LocalPal.current
+    val g = StatementGuides.of(key)
+    val close = { state.bankGuide = null }
+    Window(520.dp, close) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column {
+                T(name, size = 20.sp, weight = FontWeight.Bold)
+                T(g.place, color = p.sub, size = 14.sp)
+            }
+            g.steps.forEachIndexed { i, step ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(26.dp).background(p.panel2, CircleShape), contentAlignment = Alignment.Center) { T("${i + 1}", size = 13.sp, weight = FontWeight.SemiBold) }
+                    T(step, Modifier.weight(1f).padding(top = 3.dp), size = 14.sp, maxLines = 6)
+                }
+            }
+            g.note?.let { T(it, size = 13.sp, maxLines = 8) }
+            T(
+                if (g.known) "Назви кнопок у твоїй версії можуть трохи відрізнятися." else "Точної інструкції цього банку знайти не вдалося, тож це загальний шлях. Якщо виписки не видно, попроси її в чаті банку.",
+                color = p.sub, size = 13.sp, maxLines = 4,
+            )
+            T("PDF і старий XLS monosync не читає. XLS відкрий в Excel чи LibreOffice та збережи як XLSX.", color = p.sub, size = 13.sp, maxLines = 4)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+            Btn("Закрити", close)
+            ImportBtn(state, key, name, true)
         }
     }
 }
