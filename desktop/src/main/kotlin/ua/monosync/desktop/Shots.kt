@@ -55,6 +55,7 @@ object Shots {
         if (System.getProperty("shots.only") == "search") { search(state, out); return }
         if (System.getProperty("shots.only") == "hints") { hints(state, out); return }
         if (System.getProperty("shots.only") == "guides") { guides(state, out); return }
+        if (System.getProperty("shots.only") == "designs") { designs(state, out); return }
         if (System.getProperty("shots.only") == "titles") { titles(out); return }
         if (System.getProperty("shots.only") == "rates") { rates(state, out); return }
         if (System.getProperty("shots.only") == "insights") { insights(state, out); return }
@@ -547,6 +548,17 @@ object Shots {
         state.open(Screen.BANKS); shot(state, File(out, "banks.png"))
         for ((k, n) in listOf("raif" to "Райффайзен Банк", "pumb" to "ПУМБ")) { state.bankGuide = k to n; shot(state, File(out, "bank-guide-$k.png")) }
         state.bankGuide = null
+    }
+
+    /** Pictures for the README. */
+    private fun designs(state: AppState, out: File) {
+        state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }
+        for (style in Style.entries) for (mode in listOf(Mode.DARK, Mode.LIGHT)) {
+            state.setStyle(style); state.setMode(mode)
+            val theme = mode.name.lowercase()
+            state.open(Screen.HOME); shot(state, File(out, "look-${style.id}-$theme.png"))
+            state.open(Screen.ANALYTICS); shot(state, File(out, "look-${style.id}-$theme-analytics.png"))
+        }
     }
 
     private fun titles(out: File) {

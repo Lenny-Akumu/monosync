@@ -40,14 +40,31 @@ monosync сам записує кожну операцію з Monobank та ін
 
 ## Як виглядає
 
-<p align="center"><img src="docs/readme/pc-home.webp" width="100%" alt="monosync на ПК"></p>
+### На ПК
 
 <table>
   <tr>
-    <td width="25%" align="center"><img src="docs/store/1.webp" width="100%" alt="Cash"><br><sub>Cash</sub></td>
-    <td width="25%" align="center"><img src="docs/store/3.webp" width="100%" alt="Бенто"><br><sub>Бенто</sub></td>
+    <td width="50%" align="center"><img src="docs/readme/pc-glass-light.webp" width="100%" alt="Скло"><br><sub>Скло</sub></td>
+    <td width="50%" align="center"><img src="docs/readme/pc-bento-dark.webp" width="100%" alt="Бенто"><br><sub>Бенто</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/readme/pc-classic-light.webp" width="100%" alt="Класичний"><br><sub>Класичний</sub></td>
+    <td width="50%" align="center"><img src="docs/readme/pc-premium-dark.webp" width="100%" alt="Cash"><br><sub>Cash</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/readme/pc-panes-light.webp" width="100%" alt="Три панелі"><br><sub>Три панелі</sub></td>
+    <td width="50%" align="center"><img src="docs/readme/pc-glass-dark-analytics.webp" width="100%" alt="Аналітика у темному склі"><br><sub>Аналітика у темному склі</sub></td>
+  </tr>
+</table>
+
+### На телефоні
+
+<table>
+  <tr>
     <td width="25%" align="center"><img src="docs/store/4.webp" width="100%" alt="Скло"><br><sub>Скло</sub></td>
-    <td width="25%" align="center"><img src="docs/store/2.webp" width="100%" alt="Аналітика"><br><sub>Аналітика</sub></td>
+    <td width="25%" align="center"><img src="docs/store/3.webp" width="100%" alt="Бенто"><br><sub>Бенто</sub></td>
+    <td width="25%" align="center"><img src="docs/store/1.webp" width="100%" alt="Cash з карткою"><br><sub>Cash з карткою</sub></td>
+    <td width="25%" align="center"><img src="docs/store/7.webp" width="100%" alt="Cash із плитками"><br><sub>Cash із плитками</sub></td>
   </tr>
 </table>
 

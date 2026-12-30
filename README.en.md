@@ -40,14 +40,31 @@ monosync records every transaction from Monobank and other Ukrainian banks by it
 
 ## Screenshots
 
-<p align="center"><img src="docs/readme/pc-home.webp" width="100%" alt="monosync on a PC"></p>
+### On a PC
 
 <table>
   <tr>
-    <td width="25%" align="center"><img src="docs/store/1.webp" width="100%" alt="Cash"><br><sub>Cash</sub></td>
-    <td width="25%" align="center"><img src="docs/store/3.webp" width="100%" alt="Bento"><br><sub>Bento</sub></td>
+    <td width="50%" align="center"><img src="docs/readme/pc-glass-light.webp" width="100%" alt="Glass"><br><sub>Glass</sub></td>
+    <td width="50%" align="center"><img src="docs/readme/pc-bento-dark.webp" width="100%" alt="Bento"><br><sub>Bento</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/readme/pc-classic-light.webp" width="100%" alt="Classic"><br><sub>Classic</sub></td>
+    <td width="50%" align="center"><img src="docs/readme/pc-premium-dark.webp" width="100%" alt="Cash"><br><sub>Cash</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/readme/pc-panes-light.webp" width="100%" alt="Three panes"><br><sub>Three panes</sub></td>
+    <td width="50%" align="center"><img src="docs/readme/pc-glass-dark-analytics.webp" width="100%" alt="Analytics in dark glass"><br><sub>Analytics in dark glass</sub></td>
+  </tr>
+</table>
+
+### On a phone
+
+<table>
+  <tr>
     <td width="25%" align="center"><img src="docs/store/4.webp" width="100%" alt="Glass"><br><sub>Glass</sub></td>
-    <td width="25%" align="center"><img src="docs/store/2.webp" width="100%" alt="Analytics"><br><sub>Analytics</sub></td>
+    <td width="25%" align="center"><img src="docs/store/3.webp" width="100%" alt="Bento"><br><sub>Bento</sub></td>
+    <td width="25%" align="center"><img src="docs/store/1.webp" width="100%" alt="Cash with a card"><br><sub>Cash with a card</sub></td>
+    <td width="25%" align="center"><img src="docs/store/7.webp" width="100%" alt="Cash with tiles"><br><sub>Cash with tiles</sub></td>
   </tr>
 </table>
 

@@ -446,7 +446,7 @@ adb shell wm size 1080x2280; adb shell wm density 440; sleep 3
 adb shell settings put global sysui_demo_allowed 1
 bar() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
 bar enter; bar clock -e hhmm 1200; bar notifications -e visible false; bar battery -e level 100 -e plugged false; bar network -e wifi show -e level 4 -e mobile hide
-for look in "card premium card" "tiles premium tiles" "bento bento tiles" "glass glass tiles"; do
+for look in "classic classic card" "card premium card" "tiles premium tiles" "bento bento tiles" "glass glass tiles"; do
   set -- $look
   adb shell am force-stop $PKG
   adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true --ez insights true
