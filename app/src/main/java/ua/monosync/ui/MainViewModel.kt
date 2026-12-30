@@ -137,7 +137,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val monoToken = repo.secrets.monoToken
     val notionToken = repo.secrets.notionToken
 
-    private val _month = MutableStateFlow(YearMonth.now())
+    private var today = YearMonth.now()
+    private val _month = MutableStateFlow(today)
     val month: StateFlow<YearMonth> = _month.asStateFlow()
 
     val monthTx: StateFlow<List<TransactionEntity>> = _month.flatMapLatest { ym ->
@@ -180,6 +181,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun say(text: String) { _message.value = text }
 
     fun refreshPermissions() {
+        val now = YearMonth.now()
+        if (now != today) { _month.compareAndSet(today, now); today = now }
         _listener.value = MonoListenerService.isEnabled(app)
         if (_listener.value) MonoListenerService.requestRebind(app)
     }
@@ -583,8 +586,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateCategory(c: CategoryEntity) = work("Зберігаю категорію…") {
-        if (c.fromNotion && notion.canWriteCategories()) notion.updateCategory(c.id, c.name, c.budget)
         repo.db.categories().upsert(listOf(c))
+        if (c.fromNotion && notion.canWriteCategories()) notion.updateCategory(c.id, c.name, c.budget)
     }
 
     fun setLimits(currency: Currency, limits: Map<String, Long>) = viewModelScope.launch {
@@ -847,7 +850,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun payThis(m: ua.monosync.core.Missed, t: ua.monosync.core.ai.AiTx) { viewModelScope.launch(Dispatchers.IO) { payday(m.id) { b -> (if (t.key.isEmpty()) b else b.paySay(t.key, true)).payday(m.id, true) } } }
     fun payLater(m: ua.monosync.core.Missed) { viewModelScope.launch(Dispatchers.IO) { payday(m.id) { it.paydayLater(m.id, java.time.LocalDate.now().plusDays(1)) } } }
     fun paySkip(m: ua.monosync.core.Missed) { viewModelScope.launch(Dispatchers.IO) { payday(m.id) { it.payday(m.id, false) } } }
+    private val paid = HashSet<String>()
     fun payAdd(m: ua.monosync.core.Missed, place: ua.monosync.common.PayPlace, sum: Long) {
+        if (!paid.add(m.id)) return
         viewModelScope.launch(Dispatchers.IO) {
             if (repo.db.accounts().byId(place.id) == null) repo.setCash(place.currency, 0)
             repo.addManual(TransactionEntity(accountId = place.id, time = m.time(java.time.LocalDateTime.now()), amount = sum, currency = place.currency.iso, kind = Kind.INCOME, description = m.name, source = ua.monosync.data.db.Source.MANUAL))

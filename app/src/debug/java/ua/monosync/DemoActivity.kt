@@ -189,6 +189,18 @@ class DemoActivity : Activity() {
         check(txs.byId(lost)?.deleted != false && txs.byId(real)?.deleted == false) { "lost ${txs.byId(lost)?.deleted}" }
         txs.byId(real)?.let { repo.deleteTransaction(it) }
         repo.db.accounts().delete("w")
+        // Another bank is never guessed for a push of Mono and never gives its rows to a statement of Mono.
+        repo.db.accounts().upsert(AccountEntity("ua:privat:1:UAH", "Приват", "ua:privat:1:UAH", "black", confirmed = true))
+        val far = at - 3 * 3600_000L
+        repeat(3) { i -> txs.insert(TransactionEntity(monoId = "imp:w$i", accountId = "ua:privat:1:UAH", time = far + i, amount = -700, currency = 980, description = "АТБ", kind = Kind.EXPENSE, source = Source.IMPORT, syncState = SyncState.SKIPPED)) }
+        val other = txs.insert(TransactionEntity(accountId = "ua:privat:1:UAH", time = far, amount = -5_100, currency = 980, description = "Сільпо", kind = Kind.EXPENSE, source = Source.NOTIFICATION, syncState = SyncState.SKIPPED))
+        val jar = txs.insert(TransactionEntity(accountId = "a", transferAccountId = "j", time = far, amount = -5_200, currency = 980, description = "Поповнення банки", kind = Kind.TRANSFER, source = Source.NOTIFICATION, syncState = SyncState.SKIPPED))
+        suspend fun row(id: String, acc: String, name: String, sum: Long) = repo.applyStatementItem(repo.db.accounts().byId(acc)!!, ua.monosync.data.remote.MonoStatementItem(id, far / 1000, name, amount = sum), 0, s)
+        row("p4", "a", "Рукавичка", -5_100); row("p5", "b", "Поповнення «Відпустка»", -5_200)
+        check(txs.byId(other)!!.accountId == "ua:privat:1:UAH" && txs.byMonoId("p4") != null) { "other bank" }
+        check(txs.byId(jar)!!.let { it.accountId == "b" && it.monoId == "p5" && it.transferAccountId == "j" }) { "jar ${txs.byId(jar)}" }
+        listOf("p4", "p5", "imp:w0", "imp:w1", "imp:w2").forEach { id -> txs.byMonoId(id)?.let { repo.deleteTransaction(it) } }
+        repo.db.accounts().delete("ua:privat:1:UAH")
         ids.forEach { txs.byId(it)?.let { t -> repo.deleteTransaction(t) } }
         android.util.Log.i("monosync", "CARDS OK")
     }

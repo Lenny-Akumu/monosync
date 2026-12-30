@@ -283,7 +283,11 @@ fun TransactionSheet(
             operationAmount = gave.takeIf { cashIn } ?: initial.operationAmount,
         )
     }
-    fun close(saved: String?) { shot?.takeIf { it != saved && it != initial.photo }?.let(receipts.drop); onDismiss() }
+    fun close(saved: String?) {
+        val kept = Photos.ids(saved) + Photos.ids(initial.photo)
+        Photos.join(Photos.ids(shot) - kept.toSet())?.let(receipts.drop)
+        onDismiss()
+    }
 
     fun take(r: Receipt) {
         // A new operation is filled from the receipt, an existing one keeps what the bank said.

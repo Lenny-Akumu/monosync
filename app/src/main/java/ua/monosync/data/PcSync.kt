@@ -93,12 +93,26 @@ class PcSync(private val context: Context, private val repo: Repository) {
         launch {
             repo.secrets.pairing.map { it?.key }.distinctUntilChanged().collect { key ->
                 bell?.close()
-                bell = key?.let { k -> runCatching { Bell(k) { full -> scope.launch { run(full, show = true) } } }.getOrNull() }
+                bell = key?.let { k -> runCatching { Bell(k) { full -> rang(scope, full) } }.getOrNull() }
             }
         }
         db.invalidationTracker.addObserver(object : InvalidationTracker.Observer("transactions", "accounts", "categories", "subscriptions", "loans") {
             override fun onInvalidated(tables: Set<String>) { dirty.value = true; onChange?.invoke() }
         })
+    }
+
+    private val rings = java.util.concurrent.atomic.AtomicInteger()
+
+    /** The PC rings again until it gets an answer: one exchange is enough for all of them. */
+    private fun rang(scope: CoroutineScope, full: Boolean) {
+        if (rings.getAndUpdate { maxOf(it, if (full) 2 else 1) } > 0) return
+        scope.launch {
+            var done = 0
+            do {
+                done = rings.get()
+                run(done == 2, show = true)
+            } while (!rings.compareAndSet(done, 0))
+        }
     }
 
     /** Runs while the app is on the screen: right away, soon after a change and every minute. */
@@ -130,33 +144,36 @@ class PcSync(private val context: Context, private val repo: Repository) {
         val pair = repo.secrets.pairing.value ?: return false
         _status.value = _status.value.copy(busy = true)
         load = if (show) Loads.start(pc = true) else null
-        val res = try {
-            withContext(Dispatchers.IO) {
-                LinkClient.connect(pair).use { link ->
-                    if (link.host != pair.hosts.first()) repo.secrets.setPairing(pair.copy(hosts = (listOf(link.host) + pair.hosts).distinct().take(4)))
-                    Result.success(exchange(link, full))
+        try {
+            val res = try {
+                withContext(Dispatchers.IO) {
+                    LinkClient.connect(pair).use { link ->
+                        if (link.host != pair.hosts.first()) repo.secrets.setPairing(pair.copy(hosts = (listOf(link.host) + pair.hosts).distinct().take(4)))
+                        Result.success(exchange(link, full))
+                    }
                 }
+            } catch (e: CancellationException) {
+                _status.value = _status.value.copy(busy = false)
+                throw e
+            } catch (e: WrongKey) {
+                Result.failure(Exception("ПК не приймає цей код. Відскануй новий"))
+            } catch (e: PcRefused) {
+                Result.failure(e)
+            } catch (e: java.io.IOException) {
+                Result.failure(Exception("ПК не знайдено. Увімкни monosync на комп'ютері й перевір, що обидва в одній мережі Wi-Fi"))
+            } catch (e: Exception) {
+                repo.logError("Синхронізація з ПК", e.message ?: e.javaClass.simpleName)
+                Result.failure(Exception("Не вдалося синхронізувати"))
             }
-        } catch (e: CancellationException) {
+            val now = System.currentTimeMillis()
+            res.onSuccess { n -> repo.secrets.pcSeen = now; _status.value = PcStatus(at = now, changes = n) }
+                .onFailure { _status.value = _status.value.copy(busy = false, error = it.message) }
+            load?.end(res.isSuccess)
+            res.isSuccess
+        } finally {
             load?.drop()
-            _status.value = _status.value.copy(busy = false)
-            throw e
-        } catch (e: WrongKey) {
-            Result.failure(Exception("ПК не приймає цей код. Відскануй новий"))
-        } catch (e: PcRefused) {
-            Result.failure(e)
-        } catch (e: java.io.IOException) {
-            Result.failure(Exception("ПК не знайдено. Увімкни monosync на комп'ютері й перевір, що обидва в одній мережі Wi-Fi"))
-        } catch (e: Exception) {
-            repo.logError("Синхронізація з ПК", e.message ?: e.javaClass.simpleName)
-            Result.failure(Exception("Не вдалося синхронізувати"))
+            load = null
         }
-        val now = System.currentTimeMillis()
-        res.onSuccess { n -> repo.secrets.pcSeen = now; _status.value = PcStatus(at = now, changes = n) }
-            .onFailure { _status.value = _status.value.copy(busy = false, error = it.message) }
-        load?.end(res.isSuccess)
-        load = null
-        res.isSuccess
     }
 
     private class PcRefused(message: String) : Exception(message)
@@ -355,7 +372,9 @@ class PcSync(private val context: Context, private val repo: Repository) {
                     monoId = cur.monoId ?: t.bank?.takeIf { db.transactions().byMonoId(it) == null },
                     accountId = t.account, time = t.time, amount = t.amount, currency = t.currency, operationAmount = t.opAmount, operationCurrency = t.opCurrency,
                     description = t.title, genericDescription = cur.genericDescription && cur.description == t.title, mcc = t.mcc, categoryId = if (t.kind.uppercase() == Kind.TRANSFER) null else cat,
-                    kind = t.kind.uppercase(), transferAccountId = t.other, comment = t.comment, receipt = bill, tags = tags, photo = t.photo, userEdited = cur.userEdited || t.edited, deleted = t.deleted, syncState = repo.resync(cur),
+                    kind = t.kind.uppercase(), transferAccountId = t.other, comment = t.comment, receipt = bill, tags = tags, photo = t.photo, userEdited = cur.userEdited || t.edited, deleted = t.deleted, syncState =
+                        if (cur.deleted && !t.deleted && cur.notionPageId == null) db.accounts().byId(t.account)?.let { repo.initialSyncState(it, t.time, s) } ?: SyncState.SKIPPED
+                        else repo.resync(cur),
                 )
             )
         }

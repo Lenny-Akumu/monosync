@@ -120,7 +120,7 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val s = repo.settings.current()
         if (!s.monoAutoSync && !inputData.getBoolean("manual", false)) return Result.success()
         val only = inputData.getString("account")
-        val load = if (inputData.getBoolean("show", false)) Loads.start() else null
+        val load = if (inputData.getBoolean("show", false) && runAttemptCount == 0) Loads.start() else null
         return try {
             val before = repo.db.accounts().all().associate { it.id to it.balance }
             // Right after connecting the same answer is already here.
@@ -162,7 +162,7 @@ class MonoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             load?.end(true)
             Result.success()
         } catch (e: ApiException) {
-            load?.end(false)
+            if (e.code == 429) load?.drop() else load?.end(false)
             repo.settings.setMonoStatus(e.message)
             repo.logError("Monobank", e.message)
             if ((e.code == 429 || e.code >= 500) && runAttemptCount < 3) Result.retry() else Result.failure()
@@ -242,16 +242,17 @@ class EbWorker(context: Context, params: WorkerParameters) : CoroutineWorker(con
     override suspend fun doWork(): Result {
         val repo = applicationContext.app.repo
         if (repo.secrets.ebSession.value == null) return Result.success()
-        val load = if (inputData.getBoolean("show", false)) Loads.start() else null
+        val load = if (inputData.getBoolean("show", false) && runAttemptCount == 0) Loads.start() else null
         return try {
             repo.ebSync(full = inputData.getBoolean("full", false))
+            val ok = repo.settings.current().eb.lastError == null
             afterNewCharges(applicationContext)
             BalanceWidget.refresh(applicationContext)
             SyncScheduler.notionNow(applicationContext)
-            load?.end(true)
+            load?.end(ok)
             Result.success()
         } catch (e: ApiException) {
-            load?.end(false)
+            if (e.code == 429) load?.drop() else load?.end(false)
             val msg = if (e.code == 401 || e.code == 403) "Банк відхилив доступ. Увійди ще раз через BankID" else e.message
             repo.settings.updateEb { it.copy(lastError = msg) }
             repo.logError("Інші банки", msg)

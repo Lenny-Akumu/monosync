@@ -32,7 +32,7 @@ class CloudSync(private val disk: CloudDisk, private val side: CloudSide, privat
     var state = CloudState()
 
     /** Returns how many changes were made on this device. Without [dirty] an unchanged file ends the work at once. */
-    fun run(dirty: Boolean, save: (CloudState) -> Unit): Int {
+    fun run(dirty: Boolean, work: () -> Unit = {}, save: (CloudState) -> Unit): Int {
         repeat(4) {
             val files = disk.files()
             val entry = files.firstOrNull { it.name == NAME }
@@ -59,6 +59,7 @@ class CloudSync(private val disk: CloudDisk, private val side: CloudSide, privat
             var tag = entry?.tag.orEmpty()
             var seq = if (lost) seen else state.seq
             val push = entry == null || !m.toPc.isEmpty
+            if (push || !toMe.isEmpty) work()
             if (push) {
                 sendSkins(files, m.toPc.pictures(file.data))
                 after = after.take(m.toPc)

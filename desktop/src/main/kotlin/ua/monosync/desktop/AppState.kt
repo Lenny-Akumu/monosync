@@ -388,13 +388,22 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     fun saveTx(t: Tx) = updateDb { d ->
-        // The other side of a transfer that is not one any more.
-        val was = d.txs.firstOrNull { it.id == t.id }?.takeIf { it.isTransfer && !t.isTransfer }
-        val pair = was?.let { w ->
-            d.txs.filter { it.id != w.id && it.isTransfer && !it.edited && it.accountId == w.transferId && it.transferId == w.accountId && (it.amount > 0) != (w.amount > 0) && kotlin.math.abs(it.time - w.time) <= 10 * 60_000L && (it.currency != w.currency || it.amount == -w.amount) }
-                .minByOrNull { kotlin.math.abs(it.time - w.time) }
-        }
-        d.copy(txs = (d.txs.filter { it.id != t.id && it.id != pair?.id } + listOfNotNull(t, pair?.copy(kind = null, transferId = null))).sortedByDescending { it.time })
+        val was = d.txs.firstOrNull { it.id == t.id }
+        val turned = was != null && (was.isTransfer != t.isTransfer || was.transferId != t.transferId || was.accountId != t.accountId)
+        fun near(a: Tx, b: Tx) = (a.amount > 0) != (b.amount > 0) && kotlin.math.abs(a.time - b.time) <= 10 * 60_000L
+        val others = if (turned) d.txs.filter { it.id != t.id && !it.edited } else emptyList()
+        // The old other side is on its own again, the new one joins.
+        val left = was?.takeIf { turned && it.isTransfer }?.let { w ->
+            others.filter { it.isTransfer && it.accountId == w.transferId && it.transferId == w.accountId && near(it, w) }.minByOrNull { kotlin.math.abs(it.time - w.time) }
+        }?.copy(kind = null, transferId = null)
+        val rest = others.map { if (it.id == left?.id) left!! else it }
+        val joined = t.takeIf { it.isTransfer && it.transferId != null }?.let { n ->
+            rest.filter { !it.isTransfer && it.kind == null && it.category == null && it.accountId == n.transferId && it.currency == n.currency && it.amount == -n.amount && near(it, n) }
+                .minByOrNull { kotlin.math.abs(it.time - n.time) }
+        }?.copy(kind = "transfer", transferId = t.accountId)
+        val fresh = listOfNotNull(t, joined, left?.takeIf { it.id != joined?.id })
+        val ids = fresh.map { it.id }.toSet()
+        d.copy(txs = (d.txs.filter { it.id !in ids } + fresh).sortedByDescending { it.time })
     }
 
     /** The id is remembered, so that the next sync or statement does not bring the operation back. */

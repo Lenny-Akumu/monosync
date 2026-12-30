@@ -175,6 +175,8 @@ private val cover: Body = { y ->
     rise(800) { text("${Plural.ops(y.main.count)}, і в кожної своя історія", 18, paint.ink.copy(alpha = 0.8f)) }
 }
 
+private fun days(year: Int) = java.time.LocalDate.now().let { if (it.year == year) it.dayOfYear else java.time.Year.of(year).length() }
+
 private val totals: Body = { y ->
     rise(0) { text("Рік у цифрах", 32, weight = FontWeight.Bold) }
     Spacer(Modifier.height(30.dp))
@@ -184,7 +186,7 @@ private val totals: Body = { y ->
     if (y.main.got > 0) rise(500) { row("Надійшло", "+" + sum(y.main.got, y.currency)) }
     if (y.main.got > 0) rise(600) { (y.main.got - y.main.spent).let { d -> row(if (d >= 0) "Лишилось" else "Витрачено понад дохід", sum(kotlin.math.abs(d), y.currency), first = true) } }
     rise(700) { row("Операцій", "${y.main.count}") }
-    if (y.main.spent >= 365_00) rise(760) { row("В середньому за день", sum(y.main.spent / 365, y.currency)) }
+    if (y.main.spent >= 365_00) rise(760) { row("В середньому за день", sum(y.main.spent / days(y.year), y.currency)) }
     y.sums.drop(1).take(3).forEachIndexed { i, s -> rise(850 + i * 90) { row(s.currency.title, "−" + sum(s.spent, s.currency), if (s.got > 0) "+" + sum(s.got, s.currency) else null) } }
 }
 

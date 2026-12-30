@@ -124,7 +124,7 @@ fun main(args: Array<String>) {
     state.followChanges()
     state.followSorting()
     state.drive.follow()
-    application {
+    application(exitProcessOnExit = false) {
         Window(
             onCloseRequest = { state.flush(); exitApplication() }, title = "MonoSync",
             state = rememberWindowState(size = DpSize(1360.dp, 860.dp)),
@@ -146,4 +146,7 @@ fun main(args: Array<String>) {
             App(state)
         }
     }
+    // A note typed right before closing.
+    state.flush()
+    kotlin.system.exitProcess(0)
 }

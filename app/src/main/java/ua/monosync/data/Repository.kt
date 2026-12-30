@@ -417,16 +417,16 @@ class Repository(
      * Cards of other banks have no statement here, and a card synced earlier may still claim its row.
      */
     private suspend fun reconcileNotifications(from: Long, to: Long) {
-        val api = db.transactions().apiRowsBetween(from - 20 * 60_000L, to + 20 * 60_000L)
+        val api = db.transactions().apiRowsBetween(from - 20 * 60_000L, to + 20 * 60_000L).filter { !it.accountId.startsWith("eb:") }
         if (api.isEmpty()) return
         val cards = db.accounts().all().associateBy { it.id }
         val taken = HashSet<Long>()
         db.transactions().fromNotificationsBetween(from, to - 20 * 60_000L)
-            .filter { !it.userEdited && it.kind != Kind.TRANSFER }
+            .filter { !it.userEdited && (it.kind != Kind.TRANSFER || cards[it.transferAccountId]?.isJar == true) }
             .filter { n -> cards[n.accountId].let { a -> a == null || a.id.startsWith("card:") || (a.fromApi && !a.isJar && !a.id.startsWith("eb:") && a.lastStatementAt > n.time + 20 * 60_000L) } }
             .forEach { n ->
                 val twin = api.filter { a ->
-                    a.id !in taken && abs(a.time - n.time) <= 15 * 60_000L && sameOperation(n, a.amount, a.operationAmount) && db.raw().countFor(a.id) == 0
+                    a.id !in taken && (n.kind != Kind.TRANSFER || a.transferAccountId == n.transferAccountId) && abs(a.time - n.time) <= 15 * 60_000L && sameOperation(n, a.amount, a.operationAmount) && db.raw().countFor(a.id) == 0
                 }.minByOrNull { abs(it.time - n.time) } ?: return@forEach
                 taken += twin.id
                 deleteTransaction(n)
@@ -448,6 +448,8 @@ class Repository(
             }
     }
 
+    private fun isMono(a: AccountEntity) = !a.isJar && !a.isCash && !a.id.startsWith("eb:") && !a.id.startsWith("ua:")
+
     /** The push named no card, but the money left tells which one it was. */
     private fun byBalanceLeft(cards: List<AccountEntity>, p: ParsedNotification): AccountEntity? {
         val left = p.balanceMinor ?: return null
@@ -465,11 +467,11 @@ class Repository(
         (existing.firstOrNull { it.confirmed && it.cur == cur } ?: existing.firstOrNull { it.cur == cur }
             ?: existing.firstOrNull { it.confirmed } ?: existing.firstOrNull())?.let { return it to false }
         if (cardKey == null && guessIfUnnamed) {
-            val cards = db.accounts().all().filter { !it.isJar && !it.isCash && !it.hidden }
+            val cards = db.accounts().all().filter { isMono(it) && !it.hidden }
             val used = db.transactions().usedCards(System.currentTimeMillis() - 60 * day)
             val primary = cards.firstOrNull { it.id == s.primaryAccountId }
             val fit = cards.filter { it.confirmed && (cur == null || it.cur == cur) }
-            val guess = byBalanceLeft(fit, parsed)
+            val guess = byBalanceLeft(cards.filter { it.confirmed }, parsed)
                 ?: primary?.takeIf { (cur == null || it.cur == cur) && (used.isEmpty() || it.id in used) }
                 ?: used.firstNotNullOfOrNull { id -> fit.firstOrNull { it.id == id && it.cur == (cur ?: Currency.UAH) } }
                 ?: primary?.takeIf { cur == null || it.cur == cur }
@@ -720,7 +722,7 @@ class Repository(
     }
 
     suspend fun setCategory(tx: TransactionEntity, categoryId: String?, remember: Boolean) {
-        write(tx.copy(categoryId = categoryId, tags = Tags.join(tx.tagIds - setOfNotNull(categoryId)), userEdited = true, syncState = resync(tx)))
+        write(cashRate(tx, db.transactions().byId(tx.id)).copy(categoryId = categoryId, tags = Tags.join(tx.tagIds - setOfNotNull(categoryId)), userEdited = true, syncState = resync(tx)))
         if (remember && categoryId != null) {
             sorter.settle(tx, categoryId)
             val pattern = tx.description.lowercase().trim()
@@ -1150,8 +1152,11 @@ class Repository(
             .sortedBy { abs(it.time - time) }
         // A notification recorded on the wrong card (it named none, or a card of another currency).
         val elsewhere = if (candidates.isEmpty()) {
+            val all = db.accounts().all()
+            val jar = Jars.linked(item.description, account.currency, all.filter { it.isJar }.map { Triple(it.id, it.name, it.currency) })
+            val others = all.filterNot(::isMono).mapTo(HashSet()) { it.id }
             db.transactions().fromNotificationsBetween(time - 15 * 60_000L, time + 15 * 60_000L)
-                .filter { c -> c.accountId != account.id && !c.userEdited && c.kind != Kind.TRANSFER && sameOperation(c, item.amount, item.operationAmount) }
+                .filter { c -> c.accountId != account.id && c.accountId !in others && !c.userEdited && (c.kind != Kind.TRANSFER || (jar != null && c.transferAccountId == jar)) && sameOperation(c, item.amount, item.operationAmount) }
                 .minByOrNull { abs(it.time - time) }
         } else null
         val match = candidates.firstOrNull() ?: latePush(account.id, time, item.amount, item.operationAmount, balanceOwn) ?: elsewhere

@@ -92,10 +92,10 @@ class DriveSync(private val context: Context, private val repo: Repository, priv
         val sync = engine?.takeIf { it.first == key }?.second ?: CloudSync(if (key.own) DriveStore(PhoneTokens(context, key.who)) else DriveStore(key), side, pc.skins).also { it.state = load(); engine = key to it }
         val changed = dirty.value || force
         dirty.value = false
-        val load = if (force) Loads.start() else null
+        var load = if (force) Loads.start() else null
         if (changed) _status.value = _status.value.copy(busy = true)
         try {
-            val n = withContext(Dispatchers.IO) { sync.run(changed, ::save) }
+            val n = withContext(Dispatchers.IO) { sync.run(changed, { if (load == null) load = Loads.start() }, ::save) }
             val now = System.currentTimeMillis()
             if (changed || n > 0 || now - _status.value.at > 60_000) repo.secrets.driveSeen = now
             _status.value = PcStatus(at = now, changes = n)
@@ -117,6 +117,8 @@ class DriveSync(private val context: Context, private val repo: Repository, priv
             if (e !is java.io.IOException) repo.logError("Google Drive", e.message ?: e.javaClass.simpleName)
             _status.value = _status.value.copy(busy = false, error = driveProblem(e))
             false
+        } finally {
+            load?.drop()
         }
     }
 

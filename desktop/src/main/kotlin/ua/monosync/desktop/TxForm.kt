@@ -82,14 +82,17 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
         if (!ready) return
         val sign = when (kind) { "income" -> 1; "transfer" -> if (incoming) 1 else -1; else -> -1 }
         val sameTime = date == was.toLocalDate() && time!!.hour == was.hour && time.minute == was.minute
-        state.saveTx(t.copy(
+        // The note, the receipt and the photo could have changed while the form was open.
+        val now = state.db.txs.firstOrNull { it.id == t.id } ?: t
+        val bill = receipt?.toJson().let { if (it == Receipt.fromJson(t.receipt)?.toJson()) now.receipt else it }
+        state.saveTx(now.copy(
             description = name.trim().ifBlank { when (kind) { "income" -> "Надходження"; "transfer" -> "Переказ"; else -> "Витрата" } }, amount = sign * minor!!, currency = account!!.currency,
             accountId = accountId, kind = kind, transferId = if (kind == "transfer") otherId else null, category = if (kind == "expense" || (kind == "income" && t.isIn)) category else null,
-            comment = comment.trim().ifBlank { null }, time = if (sameTime) t.time else date.atTime(time).atZone(zone).toInstant().toEpochMilli(),
-            receipt = if (kind == "expense") receipt?.toJson() else null, edited = true,
-            opAmount = if (swap != null) sign * got!! else if (cashTarget != null) null else t.opAmount, opCurrency = if (swap != null) swap.currency else if (cashTarget != null) null else t.opCurrency,
+            comment = if (comment == (t.comment ?: "")) now.comment else comment.trim().ifBlank { null }, time = if (sameTime) t.time else date.atTime(time).atZone(zone).toInstant().toEpochMilli(),
+            receipt = if (kind == "expense") bill else null, edited = true,
+            opAmount = if (swap != null) sign * got!! else if (cashTarget != null) null else now.opAmount, opCurrency = if (swap != null) swap.currency else if (cashTarget != null) null else now.opCurrency,
             tags = if (kind == "expense" || (kind == "income" && t.isIn)) tags - setOfNotNull(category) else emptyList(),
-            photo = if (kind == "transfer" && state.isCashIn(t.copy(kind = kind, amount = sign.toLong(), accountId = accountId, transferId = otherId))) t.photo else if (kind != "expense") null else if (isNew && receipt != null && state.keepPhoto) state.keepShot(t.id) else t.photo,
+            photo = if (kind == "transfer" && state.isCashIn(t.copy(kind = kind, amount = sign.toLong(), accountId = accountId, transferId = otherId))) now.photo else if (kind != "expense") null else if (isNew && receipt != null && state.keepPhoto) state.keepShot(t.id) else now.photo,
         ))
         state.selectedTx = t.id
         onDone()

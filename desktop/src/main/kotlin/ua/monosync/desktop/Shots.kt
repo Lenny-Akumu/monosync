@@ -549,13 +549,13 @@ object Shots {
             }
         }.use { scene ->
             var t = 0L
-            fun frames(k: Int) = repeat(k) { t += 25_000_000L; scene.render(t); Thread.sleep(4) }
+            fun frames(k: Int) = repeat(k) { t += 40_000_000L; scene.render(t); Thread.sleep(28) }
             fun save(s: String) = File(out, "title-$n-$dark-$s.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
             frames(5); save("0")
             val run = ua.monosync.common.Loads.start(pc = good, exact = true)
-            run.part(0.5f); frames(60); save("1"); frames(20); save("2")
-            run.end(good); frames(if (good) 20 else 2)
-            for (i in 3..8) { frames(5); save("$i") }
+            run.part(0.5f); frames(50); save("1"); frames(12); save("2")
+            run.end(good); frames(if (good) 13 else 2)
+            for (i in 3..8) { frames(4); save("$i") }
             frames(40); save("9")
         }
     }
@@ -729,6 +729,7 @@ object Shots {
 
     /** Pulls the first card by its handle below the second one. */
     private fun dragCheck(state: AppState, f: File) {
+        state.setStyle(Style.CLASSIC); state.updatePrefs { it.copy(slim = null) }
         val before = state.cards.map { it.id }
         ImageComposeScene(1440, 900, Density(1f)) { App(state) }.use { scene ->
             var t = 0L

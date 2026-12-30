@@ -233,6 +233,19 @@ class AppStateTest {
         assertTrue(by["in"]!!.isIn); assertNull(by["in"]!!.transferId); assertTrue(by["out"]!!.isOut)
     }
 
+    @Test fun editedTransferFindsItsOtherSide() {
+        val s = AppState().apply { resetData() }
+        fun at(id: String) = s.db.txs.first { it.id == id }
+        s.updateDb { d -> d.copy(txs = listOf(
+            Tx("in", "b", 2_000, "Bro", 4829, 500, kind = "transfer", transferId = "a"), Tx("out", "a", 1_000, "Bro", 4829, -500, kind = "transfer", transferId = "b"),
+        )) }
+        s.saveTx(at("out").copy(kind = "expense", transferId = null, edited = true))
+        s.saveTx(at("out").copy(kind = "transfer", transferId = "b"))
+        assertTrue(at("in").isTransfer); assertEquals("a", at("in").transferId)
+        s.saveTx(at("out").copy(transferId = "c"))
+        assertTrue(at("in").isIn); assertNull(at("in").transferId); assertEquals(2, s.db.txs.size)
+    }
+
     @Test fun fileImportedOnThePhoneIsKnown() {
         val s = AppState().apply { resetData() }
         val row = ua.monosync.core.StatementRow(1_700_000_000_000, -10_000, ua.monosync.core.Currency.UAH, "АТБ")
