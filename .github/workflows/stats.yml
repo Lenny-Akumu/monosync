@@ -1,0 +1,25 @@
+name: README stats
+
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_run:
+    workflows: [ 'Build APK', 'Desktop', 'Emulator smoke test' ]
+    types: [ completed ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stats
+
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/stats.py
+        env:
+          GH_TOKEN: ${{ github.token }}

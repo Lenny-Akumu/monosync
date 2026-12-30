@@ -1,0 +1,75 @@
+<p align="center"><img src="docs/readme/hero-en.webp" width="100%" alt="monosync: money that keeps track of itself"></p>
+
+<p align="center"><a href="README.md">Українська</a> · <b>English</b></p>
+
+<p align="center">
+  <a href="https://github.com/Lenny-Akumu/monosync/releases/latest"><img src="docs/readme/get-android.svg" height="52" alt="Download: Android"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-windows.svg" height="52" alt="Download: Windows"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-arch.svg" height="52" alt="Download: Arch Linux"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-debian.svg" height="52" alt="Download: Ubuntu, Mint, Debian"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-linux-en.svg" height="52" alt="Download: Other Linux"></a>
+</p>
+
+<p align="center"><a href="https://github.com/Lenny-Akumu/monosync/releases"><img src="https://raw.githubusercontent.com/Lenny-Akumu/monosync/badges/stats-en.svg" width="100%" alt="Downloads, version and releases"></a></p>
+
+monosync records every transaction from Monobank and other Ukrainian banks by itself: it reads bank notifications, checks them against your personal Monobank API and keeps balances up to date. It runs on Android, Windows and Linux, and the phone and PC share their data.
+
+<p align="center"><img src="docs/readme/strip.svg" width="100%" alt=""></p>
+
+## What it does
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/readme/notify.svg" width="100%" alt=""><br><b>Records by itself</b><br>A purchase appears a second after the bank notification, with its category and the fee kept apart.</td>
+    <td width="33%" valign="top"><img src="docs/readme/banks.svg" width="100%" alt=""><br><b>All your banks</b><br>Monobank, PrivatBank, PUMB, Oschadbank, A-Bank, Sense, Raiffeisen and more, plus cash in any currency.</td>
+    <td width="33%" valign="top"><img src="docs/readme/stats.svg" width="100%" alt=""><br><b>Clear analytics</b><br>Where the money went, a forecast for the month and how much you can spend until payday.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/readme/wrapped.svg" width="100%" alt=""><br><b>Finance Wrapped</b><br>Your year in bright pages with music: numbers, favourite places, coffee, taxis.</td>
+    <td width="33%" valign="top"><img src="docs/readme/receipt.svg" width="100%" alt=""><br><b>Receipts from a photo</b><br>AI reads the items and splits the total by category.</td>
+    <td width="33%" valign="top"><img src="docs/readme/ai.svg" width="100%" alt=""><br><b>AI assistant</b><br>Answers questions about your money, adds transactions and budgets. It can run right on the phone.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/readme/plan.svg" width="100%" alt=""><br><b>Plans</b><br>Budgets, subscriptions with a calendar, loans, instalments and savings jars.</td>
+    <td width="33%" valign="top"><img src="docs/readme/sync.svg" width="100%" alt=""><br><b>Phone, PC and cloud</b><br>Pair with a QR code, or sync through Google Drive and Notion databases.</td>
+    <td width="33%" valign="top"><img src="docs/readme/designs.svg" width="100%" alt=""><br><b>Five designs</b><br>Classic, bento, Cash, liquid glass and Three panes. Your own colours, photos and animated card skins.</td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/readme/strip.svg" width="100%" alt=""></p>
+
+## Screenshots
+
+<p align="center"><img src="docs/readme/pc-home.webp" width="100%" alt="monosync on a PC"></p>
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="docs/store/1.webp" width="100%" alt="Cash"><br><sub>Cash</sub></td>
+    <td width="25%" align="center"><img src="docs/store/3.webp" width="100%" alt="Bento"><br><sub>Bento</sub></td>
+    <td width="25%" align="center"><img src="docs/store/4.webp" width="100%" alt="Glass"><br><sub>Glass</sub></td>
+    <td width="25%" align="center"><img src="docs/store/2.webp" width="100%" alt="Analytics"><br><sub>Analytics</sub></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/readme/strip.svg" width="100%" alt=""></p>
+
+## Install
+
+- **Android 8.0+**: download the APK from [Releases](https://github.com/Lenny-Akumu/monosync/releases/latest), install it and allow notification access. Only banks you turn on are read.
+- **Windows**: `setup.exe`, `.msi` or a portable `.zip`.
+- **Arch Linux**: `.pkg.tar.zst`, install with `sudo pacman -U`.
+- **Ubuntu, Mint, Debian**: `.deb`. **Any other Linux**: `.tar.gz`.
+
+PC builds are on the [releases page](https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true). The app updates itself.
+
+## Privacy
+
+All data stays on your devices. Tokens are encrypted and the app has no server of its own. Data goes only to services you connect: your bank's API, Notion, Google Drive or the AI you choose.
+
+## Licence
+
+[GPL-3.0](LICENSE): use, change and share the code as long as derived versions stay open.
+
+---
+
+<sub>monosync is not affiliated with monobank or Universal Bank. Fonts, icons and libraries are credited in the <a href="README.md">Ukrainian README</a>.</sub>
