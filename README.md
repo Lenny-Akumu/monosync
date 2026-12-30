@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/readme/hero-uk.webp" width="100%" alt="monosync: витрати, які записуються самі"></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-ua-on-dark.svg"><img src="docs/readme/tab-ua-on-light.svg" height="48" alt="README UA"></picture><a href="README.en.md"><img src="docs/readme/tab-eng-off.svg" height="48" alt="README ENG"></a></p>
 
-<p align="center"><b>Українська</b> · <a href="README.en.md">English</a></p>
+<p align="center"><img src="docs/readme/hero-uk.webp" width="100%" alt="monosync: витрати, які записуються самі"></p>
 
 <p align="center">
   <a href="https://github.com/Lenny-Akumu/monosync/releases/latest"><img src="docs/readme/get-android.svg" height="52" alt="Завантажити: Android"></a>

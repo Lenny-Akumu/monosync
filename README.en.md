@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/readme/hero-en.webp" width="100%" alt="monosync: money that keeps track of itself"></p>
+<p><a href="https://github.com/Lenny-Akumu/monosync#readme"><img src="docs/readme/tab-ua-off.svg" height="48" alt="README UA"></a><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/tab-eng-on-dark.svg"><img src="docs/readme/tab-eng-on-light.svg" height="48" alt="README ENG"></picture></p>
 
-<p align="center"><a href="README.md">Українська</a> · <b>English</b></p>
+<p align="center"><img src="docs/readme/hero-en.webp" width="100%" alt="monosync: money that keeps track of itself"></p>
 
 <p align="center">
   <a href="https://github.com/Lenny-Akumu/monosync/releases/latest"><img src="docs/readme/get-android.svg" height="52" alt="Download: Android"></a>
