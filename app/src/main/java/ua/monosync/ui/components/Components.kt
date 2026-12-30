@@ -152,15 +152,16 @@ fun TxRow(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    fun name(a: AccountEntity?) = ua.monosync.i18n.tr(a?.name ?: "?")
     val subtitle = buildString {
         when (tx.kind) {
-            Kind.TRANSFER -> if (tx.transferAccountId == null) append(account?.name ?: "?") else if (tx.amount < 0) append("${account?.name ?: "?"} → ${transferTo?.name ?: "?"}") else append("${transferTo?.name ?: "?"} → ${account?.name ?: "?"}")
+            Kind.TRANSFER -> if (tx.transferAccountId == null) append(name(account)) else if (tx.amount < 0) append("${name(account)} → ${name(transferTo)}") else append("${name(transferTo)} → ${name(account)}")
             Kind.INCOME -> append(if (ua.monosync.ui.LocalInsights.current?.data?.pays?.contains("${tx.id}") == true) "Зарплата" else "Надходження")
             else -> (listOf(category?.name ?: "Без категорії") + more).joinTo(this) { ua.monosync.i18n.tr(it) }
         }
         append(" · ")
         append(timeOf(tx.time))
-        if (tx.kind != Kind.TRANSFER && account != null) append(" · ").append(account.name)
+        if (tx.kind != Kind.TRANSFER && account != null) append(" · ").append(name(account))
     }
     ListItem(
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
