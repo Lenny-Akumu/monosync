@@ -65,10 +65,10 @@ monosync сам записує кожну операцію з Monobank та ін
 
 <table>
   <tr>
-    <td width="25%" align="center"><img src="docs/store/4.webp" width="100%" alt="Скло"><br><sub>Скло</sub></td>
-    <td width="25%" align="center"><img src="docs/store/3.webp" width="100%" alt="Бенто"><br><sub>Бенто</sub></td>
-    <td width="25%" align="center"><img src="docs/store/1.webp" width="100%" alt="Cash з карткою"><br><sub>Cash з карткою</sub></td>
-    <td width="25%" align="center"><img src="docs/store/7.webp" width="100%" alt="Cash із плитками"><br><sub>Cash із плитками</sub></td>
+    <td width="25%" align="center"><img src="docs/store/uk/4.webp" width="100%" alt="Скло"><br><sub>Скло</sub></td>
+    <td width="25%" align="center"><img src="docs/store/uk/3.webp" width="100%" alt="Бенто"><br><sub>Бенто</sub></td>
+    <td width="25%" align="center"><img src="docs/store/uk/1.webp" width="100%" alt="Cash з карткою"><br><sub>Cash з карткою</sub></td>
+    <td width="25%" align="center"><img src="docs/store/uk/7.webp" width="100%" alt="Cash із плитками"><br><sub>Cash із плитками</sub></td>
   </tr>
 </table>
 
