@@ -5,11 +5,11 @@
 <br>
 
 <p align="center">
-  <a href="https://github.com/Lenny-Akumu/monosync/releases/latest"><img src="docs/readme/get-android.svg" height="52" alt="Download: Android"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-windows.svg" height="52" alt="Download: Windows"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-arch.svg" height="52" alt="Download: Arch Linux"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-debian.svg" height="52" alt="Download: Ubuntu, Mint, Debian"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-linux-en.svg" height="52" alt="Download: Other Linux"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases/download/download/MonoSync.apk"><img src="docs/readme/get-android.svg" height="52" alt="Download: Android"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases/download/download/MonoSync-setup.exe"><img src="docs/readme/get-windows.svg" height="52" alt="Download: Windows"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases/download/download/monosync-x86_64.pkg.tar.zst"><img src="docs/readme/get-arch.svg" height="52" alt="Download: Arch Linux"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases/download/download/monosync_amd64.deb"><img src="docs/readme/get-debian.svg" height="52" alt="Download: Ubuntu, Mint, Debian"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases/download/download/MonoSync-linux-x64.tar.gz"><img src="docs/readme/get-linux-en.svg" height="52" alt="Download: Other Linux"></a>
 </p>
 
 <br>

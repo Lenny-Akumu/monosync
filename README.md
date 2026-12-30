@@ -5,11 +5,11 @@
 <br>
 
 <p align="center">
-  <a href="https://github.com/Lenny-Akumu/monosync/releases/latest"><img src="docs/readme/get-android.svg" height="52" alt="Завантажити: Android"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-windows.svg" height="52" alt="Завантажити: Windows"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-arch.svg" height="52" alt="Завантажити: Arch Linux"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-debian.svg" height="52" alt="Завантажити: Ubuntu, Mint, Debian"></a>
-  <a href="https://github.com/Lenny-Akumu/monosync/releases?q=%D0%9F%D0%9A&expanded=true"><img src="docs/readme/get-linux.svg" height="52" alt="Завантажити: Інший Linux"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases/download/download/MonoSync.apk"><img src="docs/readme/get-android.svg" height="52" alt="Завантажити: Android"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases/download/download/MonoSync-setup.exe"><img src="docs/readme/get-windows.svg" height="52" alt="Завантажити: Windows"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases/download/download/monosync-x86_64.pkg.tar.zst"><img src="docs/readme/get-arch.svg" height="52" alt="Завантажити: Arch Linux"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases/download/download/monosync_amd64.deb"><img src="docs/readme/get-debian.svg" height="52" alt="Завантажити: Ubuntu, Mint, Debian"></a>
+  <a href="https://github.com/Lenny-Akumu/monosync/releases/download/download/MonoSync-linux-x64.tar.gz"><img src="docs/readme/get-linux.svg" height="52" alt="Завантажити: Інший Linux"></a>
 </p>
 
 <br>
