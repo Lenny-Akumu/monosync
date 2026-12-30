@@ -141,6 +141,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             wrapped != null -> wrapped = null
             week != null -> week = null
             exporting -> exporting = false
+            reporting -> reporting = false
             askCash != null -> askCash = null
             question != null && pairing == null -> cashLater(question)
             draft != null -> draft = null
@@ -163,7 +164,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     /** No window is open. */
-    val quiet get() = !(searching || slipFound != null || wrapped != null || week != null || exporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || ratesOpen || bankGuide != null || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
+    val quiet get() = !(searching || slipFound != null || wrapped != null || week != null || exporting || reporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || ratesOpen || bankGuide != null || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
 
     fun goForward() {
         track(spot)
@@ -187,6 +188,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     init {
         ua.monosync.common.decodePicture = { b -> org.jetbrains.skia.Image.makeFromEncoded(b).toComposeImageBitmap() }
         I18n.apply(prefs.lang)
+        ua.monosync.common.Hush.on = prefs.hush
+        ua.monosync.common.Hush.keep = { v -> updatePrefs { it.copy(hush = v) } }
         if (prefs.style == Style.PANES.id && screen == Screen.HOME) screen = Screen.OPS
     }
 
@@ -782,6 +785,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     /** A page of the year to stand on, for pictures of the app. */
     internal var wrappedAt = 0
     var exporting by mutableStateOf(false)
+    var reporting by mutableStateOf(false)
     var fileBusy by mutableStateOf(false)
         private set
     var weekBusy by mutableStateOf(false)

@@ -2166,5 +2166,20 @@
 "Застосунок або сайт банку": "The bank's app or website",
 "Назви кнопок у твоїй версії можуть трохи відрізнятися.": "Button names in your version may differ slightly.",
 "Точної інструкції цього банку знайти не вдалося, тож це загальний шлях. Якщо виписки не видно, попроси її в чаті банку.": "We found no exact instructions from this bank, so these are the usual steps. If there is no statement, ask for it in the bank's chat.",
-"PDF і старий XLS monosync не читає. XLS відкрий в Excel чи LibreOffice та збережи як XLSX.": "monosync can't read PDF or old XLS. Open an XLS in Excel or LibreOffice and save it as XLSX."
+"PDF і старий XLS monosync не читає. XLS відкрий в Excel чи LibreOffice та збережи як XLSX.": "monosync can't read PDF or old XLS. Open an XLS in Excel or LibreOffice and save it as XLSX.",
+"Вхід у monosync": "Unlock monosync",
+"Розблокувати": "Unlock",
+"Приватність": "Privacy",
+"Замок на вхід": "App lock",
+"Відбиток, обличчя або код телефона. Просить знову, якщо застосунок був згорнутий понад хвилину": "Fingerprint, face or the phone's code. Asks again after more than a minute in the background",
+"Спершу встанови блокування екрана в налаштуваннях телефона": "Set up a screen lock in the phone settings first",
+"Приховати суми": "Hide sums",
+"Крапки замість цифр у застосунку й віджетах. Те саме робить подвійний дотик до балансу картки на головній": "Dots instead of numbers in the app and widgets. A double tap on a card's balance on the home page does the same",
+"Крапки замість цифр. Те саме робить подвійний клік по балансу картки на головній": "Dots instead of numbers. A double click on a card's balance on the home page does the same",
+"Повідомити про помилку": "Report a bug",
+"Звіт на GitHub без особистих даних": "A report on GitHub without personal data",
+"Що сталося?": "What happened?",
+"Звіт побачать усі на GitHub. Суми, номери карток, пошту й ключі з журналу прибрано, але перевір текст перед відправкою. Потрібен акаунт GitHub": "Everyone on GitHub will see the report. Sums, card numbers, emails and keys are removed from the log, but check the text before sending. You need a GitHub account",
+"Відкрити GitHub": "Open GitHub",
+"Скопіювати": "Copy"
 }

@@ -49,6 +49,7 @@ object Shots {
             for (w in listOf(320, 400)) shot(state, File(out, "wrapped-$w.png"), w, 800)
             state.wrapped = null; return
         }
+        if (System.getProperty("shots.only") == "hush") { hush(state, out); return }
         if (System.getProperty("shots.only") == "menu") { menu(state, out); return }
         if (System.getProperty("shots.only") == "year") { yearChat(state, out); return }
         if (System.getProperty("shots.only") == "slip") { slip(state, out); return }
@@ -727,6 +728,36 @@ object Shots {
         }
         state.updatePrefs { keep }
         println("LOOKS OK")
+    }
+
+    /** Two clicks on the balance hide the sums and two more bring them back. */
+    private fun hush(state: AppState, out: File) {
+        for (st in listOf(Style.PREMIUM to Offset(420f, 128f), Style.GLASS to Offset(390f, 211f), Style.CLASSIC to Offset(370f, 192f))) {
+            state.setStyle(st.first); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }; state.open(Screen.HOME)
+            ImageComposeScene(1440, 900, Density(1f)) { App(state) }.use { scene ->
+                var t = 0L
+                fun frames(n: Int) = repeat(n) { t += 20_000_000L; scene.render(t) }
+                fun twice(at: Offset) {
+                    scene.sendPointerEvent(PointerEventType.Move, at, timeMillis = t / 1_000_000)
+                    repeat(2) {
+                        scene.sendPointerEvent(PointerEventType.Press, at, timeMillis = t / 1_000_000); frames(2)
+                        scene.sendPointerEvent(PointerEventType.Release, at, timeMillis = t / 1_000_000); frames(4)
+                    }
+                    frames(40)
+                }
+                frames(60)
+                File(out, "hush-${st.first.id}-before.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                twice(st.second)
+                File(out, "hush-${st.first.id}.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                check(ua.monosync.common.Hush.on && state.screen == Screen.HOME) { "two clicks did not hide the sums" }
+                println("HUSH ${st.first.id} ${ua.monosync.common.Hush.on} ${state.screen}")
+                ua.monosync.common.Hush.set(false)
+            }
+        }
+        ua.monosync.common.Hush.set(true)
+        for (s in listOf(Screen.ANALYTICS, Screen.SETTINGS)) { state.part = Part.APP; state.open(s); shot(state, File(out, "hush-${s.name.lowercase()}.png")) }
+        ua.monosync.common.Hush.set(false)
+        state.reporting = true; shot(state, File(out, "report.png")); state.reporting = false
     }
 
     /** The big card turns after the mouse. */

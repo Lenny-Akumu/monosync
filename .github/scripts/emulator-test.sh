@@ -168,6 +168,34 @@ fi
 if [ "$PART" = wide ]; then
 adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+# Two taps on the balance hide the sums, two more show them; the lock asks for the code of the phone.
+adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true; sleep 9
+twice() { adb shell "input tap $1 & sleep 0.12; input tap $1; wait"; sleep 2; }
+veiled() { at "^•••• ₴" >/dev/null; }
+B=$(at "^12.480,55 ₴$") || { echo "BALANCE MISSING"; exit 1; }
+for i in 1 2 3 4 5; do twice "$B"; veiled && break; adb shell input keyevent 4; sleep 1; adb shell am start -W -n $ACT; sleep 3; done
+shot hush
+veiled || { echo "SUMS NOT HIDDEN"; exit 1; }
+at "12.480" && { echo "SUMS STILL SEEN"; exit 1; }
+adb shell am start -W -n $ACT --es open settings; sleep 4; shot privacy
+adb shell input tap $(at "^Приховати суми$"); sleep 2
+adb shell locksettings set-pin 1234; sleep 2
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open settings; sleep 6
+adb shell input tap $(at "^Замок на вхід$"); sleep 4
+adb shell input text 1234; adb shell input keyevent 66; sleep 4; shot lock-on
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; shot locked
+at "₴" && { echo "LOCK SHOWS SUMS"; exit 1; }
+adb shell input text 1234; adb shell input keyevent 66; sleep 5; shot unlocked
+at "₴" || { echo "NOT UNLOCKED"; exit 1; }
+adb shell locksettings clear --old 1234; sleep 1
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open errors; sleep 5
+adb shell dumpsys shortcut $PKG | grep -c "ShortcutInfo {" || { echo "SHORTCUTS MISSING"; exit 1; }
+adb shell am start -W -n $ACT --es open settings; sleep 4
+B=$(seek "^Повідомити про помилку$") || { echo "REPORT MISSING"; exit 1; }
+adb shell input tap $B; sleep 3; shot report
+at "^Відкрити GitHub$" || { echo "REPORT NOT OPEN"; exit 1; }
+echo "PRIVACY OK"
 # Budget page in Ukrainian: the longest labels in the narrowest tiles.
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9

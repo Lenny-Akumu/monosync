@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -159,6 +158,7 @@ private fun CashArt(art: Art, modifier: Modifier, glossy: List<Color>, deep: Lis
 /** A sum as large as the width allows. */
 @Composable
 fun BigSum(text: AnnotatedString, style: TextStyle, modifier: Modifier = Modifier, align: Alignment = Alignment.CenterStart) {
+    @Suppress("NAME_SHADOWING") val text = text.veiled()
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier, contentAlignment = align) {
         val full = remember(text.text, style, constraints.maxWidth) { measurer.measure(text, style, softWrap = false, maxLines = 1).size.width }

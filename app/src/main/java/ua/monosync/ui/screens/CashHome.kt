@@ -72,6 +72,7 @@ import ua.monosync.common.CashArt
 import ua.monosync.common.TiltedCard
 import ua.monosync.common.cardGlow
 import ua.monosync.common.cardTint
+import ua.monosync.common.hushTap
 import ua.monosync.common.quietCents
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
@@ -302,7 +303,7 @@ private fun TileBalance(cards: List<AccountEntity>, pager: PagerState, actions: 
             if (lean != null) Canvas(Modifier.matchParentSize()) { if (acc.skin != null) glare(lean.value) else tileShade(lean.value) }
             Column(Modifier.padding(20.dp)) {
                 Text(title(acc), color = ink, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BigSum(AnnotatedString(sum(acc)), bigNum.copy(color = ink, fontSize = 60.sp), Modifier.fillMaxWidth().padding(top = 6.dp))
+                BigSum(AnnotatedString(sum(acc)), bigNum.copy(color = ink, fontSize = 60.sp), Modifier.fillMaxWidth().padding(top = 6.dp).hushTap())
                 if (anyCredit) Text(creditSplit(acc).orEmpty(), color = ink.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                 Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CashPill(Modifier.weight(1f), "Додати", scheme.primaryContainer, scheme.onPrimaryContainer, onAdd)
@@ -339,7 +340,7 @@ private fun CardBalance(cards: List<AccountEntity>, pager: PagerState, current: 
                 }
             }
         }
-        BigSum(quietCents(sum(current), scheme.onSurfaceVariant), bigNum.copy(color = scheme.onSurface, fontSize = if (wide) 44.sp else 60.sp), Modifier.fillMaxWidth().padding(horizontal = 24.dp), Alignment.Center)
+        BigSum(quietCents(sum(current), scheme.onSurfaceVariant), bigNum.copy(color = scheme.onSurface, fontSize = if (wide) 44.sp else 60.sp), Modifier.fillMaxWidth().hushTap().padding(horizontal = 24.dp), Alignment.Center)
         if (cards.any { creditSplit(it) != null }) Text(
             creditSplit(current).orEmpty(), color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),

@@ -57,7 +57,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.runtime.CompositionLocalProvider
 import ua.monosync.common.BrandMark
+import ua.monosync.common.Hold
+import ua.monosync.common.LocalHold
+import ua.monosync.common.hushTap
+import ua.monosync.common.veiled
 import ua.monosync.core.Money
 import kotlin.math.roundToInt
 
@@ -75,7 +80,7 @@ fun T(
     I18n.lang
     val cash = LocalPal.current.cash
     Text(
-        tr(text), modifier, color = if (color == Color.Unspecified) LocalPal.current.ink else color, fontSize = size, fontWeight = weight,
+        tr(text).veiled(), modifier, color = if (color == Color.Unspecified) LocalPal.current.ink else color, fontSize = size, fontWeight = weight,
         maxLines = maxLines, overflow = TextOverflow.Ellipsis,
         fontFamily = family ?: if (cash) Onest else null, letterSpacing = if (cash && family == null) (-0.01).em else TextUnit.Unspecified,
         style = style.copy(fontFeatureSettings = "tnum"),
@@ -368,7 +373,9 @@ fun CardView(state: AppState, a: Account, index: Int, modifier: Modifier = Modif
                 }
                 Spacer(Modifier.weight(1f))
                 T("Баланс", color = soft, size = 12.sp)
-                T(Money.format(rolled(a.available()), state.cur(a)), color = ink, size = if (compact) 22.sp else 30.sp, weight = FontWeight.Bold)
+                CompositionLocalProvider(LocalHold provides Hold({ state.drill(OpsFilter(), a.id) }) {}) {
+                    T(Money.format(rolled(a.available()), state.cur(a)), color = ink, size = if (compact) 22.sp else 30.sp, weight = FontWeight.Bold, modifier = Modifier.hushTap())
+                }
                 creditSplit(state, a)?.let { T(it, color = soft, size = 12.sp) }
                 a.maskedPan?.let { T("•••• " + it.takeLast(4), color = soft, size = 12.sp, modifier = Modifier.padding(top = 2.dp)) }
             }

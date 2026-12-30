@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import ua.monosync.common.veiled
 import ua.monosync.i18n.L10n
 
 @Composable
@@ -39,7 +40,7 @@ fun Text(
 ) {
     L10n.choice
     androidx.compose.material3.Text(
-        text = L10n.tr(text), modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle,
+        text = L10n.tr(text).veiled(), modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle,
         fontWeight = fontWeight, fontFamily = fontFamily, letterSpacing = letterSpacing, textDecoration = textDecoration,
         textAlign = textAlign, lineHeight = lineHeight, overflow = overflow, softWrap = softWrap, maxLines = maxLines,
         minLines = minLines, onTextLayout = onTextLayout, style = style,
@@ -67,7 +68,7 @@ fun Text(
     onTextLayout: (TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current,
 ) = androidx.compose.material3.Text(
-    text = text, modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle,
+    text = text.veiled(), modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle,
     fontWeight = fontWeight, fontFamily = fontFamily, letterSpacing = letterSpacing, textDecoration = textDecoration,
     textAlign = textAlign, lineHeight = lineHeight, overflow = overflow, softWrap = softWrap, maxLines = maxLines,
     minLines = minLines, inlineContent = inlineContent, onTextLayout = onTextLayout, style = style,

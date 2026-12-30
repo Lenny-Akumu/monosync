@@ -44,7 +44,9 @@ class MonoSyncApp : Application(), coil.ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        ua.monosync.guard.Crash.watch(this)
         ua.monosync.i18n.L10n.init(this)
+        ua.monosync.guard.Guard.init(this)
         ua.monosync.common.decodePicture = { b -> ua.monosync.ui.components.decodeAndroid(b) }
         repo = Repository(this, AppDatabase.create(this), Settings(this), Secrets(this))
         phoneAi = ua.monosync.ai.device.PhoneAi(this, repo.settings, scope)

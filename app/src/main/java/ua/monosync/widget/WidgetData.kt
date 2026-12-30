@@ -7,7 +7,9 @@ import ua.monosync.ai.RoomFinance
 import ua.monosync.core.Currency
 import ua.monosync.core.Forecast
 import ua.monosync.core.Money
+import ua.monosync.common.Hush
 import ua.monosync.core.Plural
+import ua.monosync.core.Veil
 import ua.monosync.data.Repository
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.TransactionEntity
@@ -84,7 +86,12 @@ object WidgetLoader {
     private val dayFmt get() = DateTimeFormatter.ofPattern("d MMM", L10n.locale)
     private val timeFmt get() = DateTimeFormatter.ofPattern("HH:mm", L10n.locale)
 
-    suspend fun load(repo: Repository, mode: WidgetMode, accountId: String?, own: Long? = null): WidgetData {
+    suspend fun load(repo: Repository, mode: WidgetMode, accountId: String?, own: Long? = null): WidgetData = read(repo, mode, accountId, own).let { d ->
+        if (!Hush.on || mode == WidgetMode.RATES) d
+        else d.copy(headline = Veil.text(d.headline), short = Veil.text(d.short), caption = d.caption?.let(Veil::text), rows = d.rows.map { it.copy(value = Veil.text(it.value), sub = it.sub?.let(Veil::text)) })
+    }
+
+    private suspend fun read(repo: Repository, mode: WidgetMode, accountId: String?, own: Long?): WidgetData {
         val s = repo.settings.current()
         val all = repo.db.accounts().all().filter { it.confirmed && !it.hidden }
         val cards = all.filter { !it.isJar }

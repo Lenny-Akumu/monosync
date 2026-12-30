@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
+import ua.monosync.common.veiledNumber
 import ua.monosync.data.db.tagIds
 import ua.monosync.common.groupTint
 import ua.monosync.data.db.limit
@@ -534,7 +535,7 @@ private fun HalfYear(s: Stats, months: List<Pair<YearMonth, Long>>, onMonth: (Ye
             months.forEach { (ym, v) ->
                 val on = ym == s.month
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { onMonth(ym) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (v > 0) FitLine(Money.formatShort(v, null), MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center, color = if (on) scheme.onSurface else scheme.onSurfaceVariant), Modifier.fillMaxWidth())
+                    if (v > 0) FitLine(Money.formatShort(v, null).veiledNumber(), MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center, color = if (on) scheme.onSurface else scheme.onSurfaceVariant), Modifier.fillMaxWidth())
                     Box(Modifier.padding(vertical = 5.dp).fillMaxWidth().height((100f * v / max).coerceAtLeast(5f).dp).clip(RoundedCornerShape(12.dp)).background(if (on) scheme.primary else scheme.surfaceContainerHighest))
                     Text(java.time.format.DateTimeFormatter.ofPattern("LLL", ua.monosync.i18n.L10n.locale).format(ym), style = MaterialTheme.typography.labelSmall, color = if (on) scheme.onSurface else scheme.onSurfaceVariant, maxLines = 1)
                 }

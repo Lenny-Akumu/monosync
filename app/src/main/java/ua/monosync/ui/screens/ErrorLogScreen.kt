@@ -39,9 +39,11 @@ fun ErrorLogScreen(
     onRetry: () -> Unit,
     onClear: () -> Unit,
     onOpenTx: (TransactionEntity) -> Unit,
+    onReport: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     SubScreen("Журнал помилок", onBack) {
+        FilledTonalButton(onClick = onReport, modifier = Modifier.fillMaxWidth()) { Text("Повідомити про помилку") }
         if (errors.isEmpty() && failed.isEmpty()) {
             Hint("Помилок немає. Тут з'являтиметься все, що не вдалося: записи, які не дійшли в Notion, і збої Monobank чи інших банків.")
             return@SubScreen

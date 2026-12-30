@@ -100,7 +100,7 @@ private fun TilesTop(state: AppState, sel: Account, cards: List<Account>) {
     val p = LocalPal.current
     Panel(Modifier.fillMaxWidth(), padding = 28.dp) {
         T(sel.name + pan(sel), size = 17.sp, weight = FontWeight.SemiBold)
-        Big(Money.format(rolled(sel.available()), state.cur(sel)), 100, Modifier.fillMaxWidth().padding(top = 8.dp))
+        Big(Money.format(rolled(sel.available()), state.cur(sel)), 100, Modifier.fillMaxWidth().hushTap().padding(top = 8.dp))
         creditSplit(state, sel)?.let { T(it, color = p.sub, size = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
         Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Pill("Додати", Modifier.weight(1f), primary = true) { state.accountFilter = sel.id; state.newTx() }
@@ -195,7 +195,7 @@ private fun CardTop(state: AppState, sel: Account, cards: List<Account>) {
         Row(Modifier.padding(horizontal = 32.dp, vertical = 34.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 28.dp)) {
                 T("Баланс", color = p.sub, size = 16.sp, weight = FontWeight.SemiBold)
-                Big(quietCents(Money.format(rolled(sel.available()), state.cur(sel)), p.sub), 68, Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                Big(quietCents(Money.format(rolled(sel.available()), state.cur(sel)), p.sub), 68, Modifier.fillMaxWidth().hushTap().padding(vertical = 6.dp))
                 creditSplit(state, sel)?.split(" | ")?.forEach { T(it, color = p.sub, size = 15.sp, modifier = Modifier.padding(top = 3.dp)) }
                 Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Pill("Додати", primary = true) { state.accountFilter = sel.id; state.newTx() }

@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.common.Hush
 import ua.monosync.common.spot
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -198,6 +199,7 @@ private fun AppPart(state: AppState) {
     Rows {
         GoRow(Icons.Rounded.AutoAwesome, Tint.Mind, "ШІ-помічник", "Сервіс, ключ і модель для чату та чеків") { state.open(Screen.AI); state.aiSetup = true }
         OnRow(Icons.Rounded.PhotoCamera, Tint.Mind, "Пропонувати фото чека", "Коли додаєш операцію вручну", state.prefs.askReceipt) { state.updatePrefs { it.copy(askReceipt = !it.askReceipt) } }
+        OnRow(Icons.Rounded.VisibilityOff, Tint.App, "Приховати суми", "Крапки замість цифр. Те саме робить подвійний клік по балансу картки на головній", Hush.on, Hush::toggle)
     }
     UpdatePanel(state)
     SetPanel(Icons.Rounded.Save, Tint.Sync, "Резервна копія", "Операції, картки, категорії, бюджети, кредити й картинки одним файлом. Паролів і ключів у ньому немає. Відновлення додає лише те, чого бракує", end = {
@@ -205,6 +207,7 @@ private fun AppPart(state: AppState) {
         Btn("Відновити", { state.openCopy() })
     })
     Rows { GoRow(Icons.Rounded.FileDownload, Tint.Cash, "Експорт операцій", "Excel або PDF за будь-який період") { state.exporting = true } }
+    Rows { GoRow(Icons.Rounded.BugReport, Tint.App, "Повідомити про помилку", "Звіт на GitHub без особистих даних") { state.reporting = true } }
     SetPanel(Icons.Rounded.Folder, Tint.App, "Файли застосунку", Store.dir.absolutePath, end = {
         Btn("Відкрити папку", { runCatching { java.awt.Desktop.getDesktop().open(Store.dir) } })
     })

@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.app.NotificationManagerCompat
 import ua.monosync.ui.theme.MonoSyncTheme
 import ua.monosync.update.UpdateWorker
+import ua.monosync.guard.Guard
 import ua.monosync.update.Updater
 
 class MainActivity : ComponentActivity() {
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        Shortcuts.update(this)
         if (savedInstanceState == null) Updater.launchAutoCheck(this, start = true)
         if (BuildConfig.DEBUG) {
             // Debug: glass is selectable; emulator tests force a style via an extra.
@@ -56,6 +58,7 @@ class MainActivity : ComponentActivity() {
             val bento = settings.homeStyle == HomeStyle.BENTO
             val cash = settings.homeStyle == HomeStyle.PREMIUM
             val dark = if (cash) settings.cashLook == Cash.CARD else bento || isSystemInDarkTheme()
+            androidx.compose.runtime.LaunchedEffect(Guard.lock) { Guard.cover(this@MainActivity) }
             DisposableEffect(dark) {
                 val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(style, style)
@@ -65,7 +68,7 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize()) {
                     val faces by vm.faces.collectAsStateWithLifecycle()
                     androidx.compose.runtime.CompositionLocalProvider(ua.monosync.common.LocalFaces provides faces) {
-                        AppRoot(vm, deepLink.value, onDeepLinkHandled = { deepLink.value = null })
+                        ua.monosync.guard.LockGate { AppRoot(vm, deepLink.value, onDeepLinkHandled = { deepLink.value = null }) }
                     }
                     if (settings.snow) Snowfall(dark)
                 }
@@ -76,6 +79,16 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)
+    }
+
+    override fun onStart() {
+        Guard.back(this)
+        super.onStart()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Guard.left()
     }
 
     override fun onResume() {

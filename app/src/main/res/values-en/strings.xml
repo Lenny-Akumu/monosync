@@ -25,4 +25,7 @@
     <string name="widget_tip_about">Tip of the week and a way to the chat</string>
     <string name="widget_budgets">Budgets</string>
     <string name="widget_budgets_about">Rings by category</string>
+    <string name="tile_add">Add transaction</string>
+    <string name="tile_receipt">Scan a receipt</string>
+    <string name="tile_chat">Ask AI</string>
 </resources>

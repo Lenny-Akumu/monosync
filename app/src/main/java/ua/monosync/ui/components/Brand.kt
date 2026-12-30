@@ -35,7 +35,7 @@ val NotionLogo: ImageVector by lazy {
 /** Single-line label that shrinks instead of wrapping, for big system font sizes. */
 @Composable
 fun FitText(text: String, style: TextStyle = MaterialTheme.typography.labelMedium, modifier: Modifier = Modifier) {
-    var scale by remember(text) { mutableFloatStateOf(1f) }
+    var scale by remember(text, ua.monosync.common.Hush.on) { mutableFloatStateOf(1f) }
     Text(
         text,
         maxLines = 1,
@@ -48,7 +48,7 @@ fun FitText(text: String, style: TextStyle = MaterialTheme.typography.labelMediu
 
 @Composable
 fun FitLine(text: String, style: TextStyle, modifier: Modifier = Modifier) {
-    var scale by remember(text) { mutableFloatStateOf(1f) }
+    var scale by remember(text, ua.monosync.common.Hush.on) { mutableFloatStateOf(1f) }
     Text(
         text,
         maxLines = 1,

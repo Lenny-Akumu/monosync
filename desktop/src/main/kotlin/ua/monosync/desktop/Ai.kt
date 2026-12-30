@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.common.veiled
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -269,7 +270,7 @@ private fun Bubble(state: AppState, i: Int, l: ChatLine, look: AnswerLook, hands
     if (l.mine || l.error) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), if (l.mine) Alignment.End else Alignment.Start) {
         l.files.forEachIndexed { n, f -> FileChip(f, l.photos.getOrNull(n).takeIf { l.files.size == l.photos.size }, look, photo) }
         if (l.text.isNotEmpty()) Box(Modifier.widthIn(max = 620.dp).clip(RoundedCornerShape(20.dp, 20.dp, if (l.mine) 6.dp else 20.dp, if (l.mine) 20.dp else 6.dp)).background(if (l.mine) p.accent else Color(0xFFB3261E)).padding(horizontal = 16.dp, vertical = 11.dp)) {
-            SelectionContainer { Text(if (l.error) tr(l.text) else l.text, color = if (l.mine) p.onAccent else Color.White, fontSize = 15.sp, lineHeight = 22.sp, fontFamily = if (p.cash) Onest else null) }
+            SelectionContainer { Text((if (l.error) tr(l.text) else l.text).veiled(), color = if (l.mine) p.onAccent else Color.White, fontSize = 15.sp, lineHeight = 22.sp, fontFamily = if (p.cash) Onest else null) }
         }
     } else Column(Modifier.widthIn(max = 720.dp), Arrangement.spacedBy(10.dp)) {
         if (l.text.isNotEmpty()) Box(Modifier.then(if (l.text.length < 60) Modifier else Modifier.fillMaxWidth()).clip(RoundedCornerShape(24.dp, 24.dp, 24.dp, 6.dp)).background(p.panel).padding(horizontal = 20.dp, vertical = 16.dp)) {

@@ -55,7 +55,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PieChart
@@ -83,7 +86,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import ua.monosync.common.Hush
 import ua.monosync.core.Plural
+import ua.monosync.guard.Guard
+import ua.monosync.guard.rememberOwnerCheck
 import ua.monosync.BuildConfig
 import ua.monosync.data.AppSettings
 import ua.monosync.ui.components.Group
@@ -110,6 +116,7 @@ fun SettingsScreen(
     onPc: () -> Unit,
     pcName: String?,
     onErrors: () -> Unit = {},
+    onReport: () -> Unit = {},
     onAppearance: () -> Unit = {},
     onDynamicColor: (Boolean) -> Unit,
     onHomeStyle: (String) -> Unit,
@@ -161,6 +168,24 @@ fun SettingsScreen(
             )
         }
         if (!listenerEnabled || !ignoring) Section("Потребує уваги", listener.takeIf { !listenerEnabled }, battery.takeIf { !ignoring })
+
+        val owner = rememberOwnerCheck { Guard.set(!Guard.lock) }
+        val lockable = Guard.lock || Guard.possible(context)
+        Section("Приватність",
+            {
+                SettingRow(
+                    Icons.Rounded.Lock, "Замок на вхід",
+                    if (lockable) "Відбиток, обличчя або код телефона. Просить знову, якщо застосунок був згорнутий понад хвилину" else "Спершу встанови блокування екрана в налаштуваннях телефона",
+                    trailing = { Switch(checked = Guard.lock, onCheckedChange = { owner() }, enabled = lockable) }, onClick = { if (lockable) owner() }, tint = Tint.Bad,
+                )
+            },
+            {
+                SettingRow(
+                    Icons.Rounded.VisibilityOff, "Приховати суми", "Крапки замість цифр у застосунку й віджетах. Те саме робить подвійний дотик до балансу картки на головній",
+                    trailing = { Switch(checked = Hush.on, onCheckedChange = Hush::set) }, onClick = Hush::toggle, tint = Tint.Look,
+                )
+            },
+        )
 
         Section("Гроші",
             {
@@ -266,6 +291,7 @@ fun SettingsScreen(
             { UpdateRow(Tint.App) },
             { SettingRow(Icons.AutoMirrored.Rounded.ReceiptLong, "Журнал сповіщень", "Сирі тексти від Mono, щоб перевірити розпізнавання", trailing = chevron, onClick = onLog, tint = Tint.App) },
             { SettingRow(Icons.Rounded.Warning, "Журнал помилок", "Що не дійшло в Notion і збої банків, з повтором", trailing = chevron, onClick = onErrors, tint = Tint.App) },
+            { SettingRow(Icons.Rounded.BugReport, "Повідомити про помилку", "Звіт на GitHub без особистих даних", trailing = chevron, onClick = onReport, tint = Tint.App) },
             { SettingRow(Icons.Rounded.Info, "MonoSync ${BuildConfig.VERSION_NAME}", "Дані лежать на твоїх пристроях і лише там, куди ти їх сам під'єднав", tint = Tint.App) },
         )
         Spacer(Modifier.height(12.dp))

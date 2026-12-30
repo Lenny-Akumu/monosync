@@ -232,7 +232,7 @@ private fun Split(parts: List<Pair<CategoryEntity, Long>>, total: Long, income: 
     val free = income - total
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (income > 0) Row {
-            Text("${Money.formatShort(total, null)} з ${Money.formatShort(income, cur)} доходу", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${Money.formatShort(total, cur)} з ${Money.formatShort(income, cur)} доходу", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (free >= 0) "ще ${Money.formatShort(free, cur)} вільно" else "на ${Money.formatShort(-free, cur)} більше", style = MaterialTheme.typography.labelLarge, color = if (free >= 0) money.income else money.warning, maxLines = 1)
         }
         Row(Modifier.fillMaxWidth().height(16.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {

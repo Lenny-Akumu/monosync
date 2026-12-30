@@ -82,6 +82,7 @@ data class Prefs(
     val yearMusic: Boolean = true,
     val aiSort: Boolean = true,
     val snow: Boolean = true,
+    val hush: Boolean = false,
     val winterIcon: Boolean = false,
     val slim: Boolean? = null,
     val categories: List<String> = emptyList(),

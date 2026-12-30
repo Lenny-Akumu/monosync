@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.ui.text.AnnotatedString
 import ua.monosync.common.BigSum
+import ua.monosync.common.Hold
+import ua.monosync.common.LocalHold
+import ua.monosync.common.hushTap
 import ua.monosync.data.db.tagIds
 import ua.monosync.ui.components.barsAndCutout
 import ua.monosync.ui.components.isWide
@@ -518,6 +521,7 @@ private fun CardCarousel(cards: List<AccountEntity>, flows: Map<String, MonthFlo
                 FitLine(
                     acc.available?.let { Money.format(it, acc.cur) } ?: "—",
                     TextStyle(fontFamily = MonoRounded, fontWeight = FontWeight.Black, fontSize = 38.sp, letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum"),
+                    Modifier.fillMaxWidth().hushTap(),
                 )
                 creditSplit(acc)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Spacer(Modifier.height(10.dp))
@@ -614,6 +618,7 @@ private fun BentoCard(
             FitLine(
                 acc.available?.let { if (big) Money.formatShort(it, acc.cur) else Money.format(it, acc.cur) } ?: "—",
                 TextStyle(fontFamily = LocalLook.current.display, fontSize = if (big) 34.sp else 22.sp, letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum"),
+                Modifier.fillMaxWidth().hushTap(),
             )
             if (big) {
                 flows[acc.id]?.let { f ->
@@ -715,15 +720,15 @@ class CardActions(
 internal fun HoldBox(acc: AccountEntity, actions: CardActions, shape: Shape, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val hold = Hold({ actions.open(acc, Tabs.ALL) }) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }
     Box(
         modifier.clip(shape).combinedClickable(
             onClickLabel = "Відкрити операції",
             onLongClickLabel = "Дії з карткою",
-            onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
-            onClick = { actions.open(acc, Tabs.ALL) },
+            onLongClick = hold.long, onClick = hold.tap,
         ),
     ) {
-        content()
+        androidx.compose.runtime.CompositionLocalProvider(LocalHold provides hold) { content() }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             MenuItem("Операції картки", Icons.AutoMirrored.Rounded.ReceiptLong) { menu = false; actions.open(acc, Tabs.ALL) }
             MenuItem("Лише витрати", Icons.Rounded.ArrowUpward) { menu = false; actions.open(acc, Tabs.OUT) }
@@ -936,7 +941,7 @@ private fun StripCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>
     Surface(onClick = { actions.open(acc, Tabs.ALL) }, shape = RoundedCornerShape(26.dp), color = scheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp)) {
             Text("${acc.name} · Баланс", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
-            FitLine(acc.available?.let { Money.format(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 36.sp), Modifier.padding(top = 2.dp, bottom = 10.dp))
+            FitLine(acc.available?.let { Money.format(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 36.sp), Modifier.fillMaxWidth().hushTap().padding(top = 2.dp, bottom = 10.dp))
             creditSplit(acc)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 0.dp, bottom = 10.dp).offset(y = (-6).dp)) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BentoStat(Modifier.weight(1f), "Витрачено", Money.formatShort(f?.spent ?: 0, acc.cur), scheme.onSurface)
@@ -964,7 +969,7 @@ private fun BankCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>,
                                 .background(Brush.linearGradient(listOf(Color(0xFFE8D28A), Color(0xFFB8963E)))),
                         )
                         Spacer(Modifier.weight(1f))
-                        FitLine(acc.available?.let { Money.format(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 28.sp))
+                        FitLine(acc.available?.let { Money.format(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 28.sp), Modifier.fillMaxWidth().hushTap())
                         Row {
                             Text(acc.maskedPan?.let { "•••• " + it.takeLast(4) } ?: "", style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 2.sp), color = fg.copy(alpha = 0.75f), modifier = Modifier.weight(1f))
                             flows[acc.id]?.let { f ->
@@ -990,7 +995,7 @@ private fun SquareCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow
                         Text(acc.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                         acc.maskedPan?.let { Text("•• " + it.takeLast(4), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.65f)) }
                         Spacer(Modifier.weight(1f))
-                        FitLine(acc.available?.let { Money.formatShort(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 22.sp, textAlign = TextAlign.Center))
+                        FitLine(acc.available?.let { Money.formatShort(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 22.sp, textAlign = TextAlign.Center), Modifier.fillMaxWidth().hushTap())
                         flows[acc.id]?.let { Text("−" + Money.formatShort(it.spent, acc.cur), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f)) }
                     }
                 }
@@ -1018,7 +1023,7 @@ private fun RingCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>,
                     CardFace(acc, cards, CircleShape, Modifier.fillMaxSize().padding(9.dp)) { fg ->
                         Column(Modifier.fillMaxSize().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             acc.maskedPan?.let { Text("•• " + it.takeLast(4), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f)) }
-                            FitLine(acc.available?.let { Money.formatShort(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 20.sp, textAlign = TextAlign.Center))
+                            FitLine(acc.available?.let { Money.formatShort(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 20.sp, textAlign = TextAlign.Center), Modifier.fillMaxWidth().hushTap())
                             f?.let { Text("−" + Money.formatShort(it.spent, acc.cur), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f)) }
                         }
                     }
@@ -1047,7 +1052,7 @@ private fun FanCards(cards: List<AccountEntity>, flows: Map<String, MonthFlow>, 
                             acc.maskedPan?.let { Text("•• " + it.takeLast(4), style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.7f)) }
                             Spacer(Modifier.weight(1f))
                             Text("Баланс", style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.7f))
-                            FitLine(acc.available?.let { Money.formatShort(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 30.sp))
+                            FitLine(acc.available?.let { Money.formatShort(it, acc.cur) } ?: "—", numStyle.copy(fontSize = 30.sp), Modifier.fillMaxWidth().hushTap())
                             creditSplit(acc)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             flows[acc.id]?.let { f ->
                                 Text("↓ ${Money.formatShort(f.earned, acc.cur)}   ↑ ${Money.formatShort(f.spent, acc.cur)}", style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.75f), modifier = Modifier.padding(top = 6.dp))
@@ -1331,7 +1336,7 @@ private fun WalletCard(acc: AccountEntity, index: Int, actions: CardActions) {
                 }
                 Spacer(Modifier.weight(1f))
                 Text("Баланс", color = ink.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium)
-                FitLine(acc.available?.let { Money.format(it, acc.cur) } ?: "—", TextStyle(color = ink, fontWeight = FontWeight.Bold, fontSize = 34.sp, letterSpacing = (-0.8).sp, fontFeatureSettings = "tnum"))
+                FitLine(acc.available?.let { Money.format(it, acc.cur) } ?: "—", TextStyle(color = ink, fontWeight = FontWeight.Bold, fontSize = 34.sp, letterSpacing = (-0.8).sp, fontFeatureSettings = "tnum"), Modifier.fillMaxWidth().hushTap())
                 creditSplit(acc)?.let { Text(it, color = ink.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 acc.maskedPan?.let { Text("•••• " + it.takeLast(4), color = ink.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.5.sp), modifier = Modifier.padding(top = 4.dp)) }
             }

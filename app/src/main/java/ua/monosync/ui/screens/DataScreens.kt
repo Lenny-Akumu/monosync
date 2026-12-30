@@ -1,5 +1,6 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.common.veiledNumber
 import ua.monosync.data.db.available
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -159,7 +160,7 @@ private fun logEntry(raw: RawNotificationEntity): LogEntry {
             append(if (it.direction == ua.monosync.core.Direction.IN) "+" else "−")
             append(Money.format(it.amountMinor, it.currency))
             it.cardPhrase?.let { c -> append(" · картка «").append(c).append("»") }
-            it.balanceMinor?.let { b -> append(" · баланс ").append(Money.format(b, null)) }
+            it.balanceMinor?.let { b -> append(" · баланс ").append(Money.format(b, null).veiledNumber()) }
             it.rate?.let { r -> append(" · курс ").append(r) }
             it.description?.let { d -> append(" · ").append(d) }
         }

@@ -83,6 +83,7 @@ fun App(state: AppState) {
                 if (state.askPeriod) PeriodDialog(state)
                 state.week?.let { WeekSheet(state, it) }
                 if (state.exporting) ExportSheet(state)
+                if (state.reporting) ReportSheet(state)
                 state.wrapped?.let { WrappedSheet(state, it) }
                 state.pairing?.let { PairDialog(state, it) }
                 state.draft?.let { FormSheet(state, it) }
@@ -119,6 +120,7 @@ fun main(args: Array<String>) {
         javax.swing.JOptionPane.showMessageDialog(null, tr("MonoSync уже відкрито"), "MonoSync", javax.swing.JOptionPane.INFORMATION_MESSAGE)
         return
     }
+    Crash.watch()
     val state = AppState()
     state.openLink()
     state.followAccent()

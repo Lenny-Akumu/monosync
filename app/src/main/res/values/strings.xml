@@ -27,4 +27,7 @@
     <string name="widget_tip_about">Порада тижня і вхід у чат</string>
     <string name="widget_budgets">Бюджети</string>
     <string name="widget_budgets_about">Кільця по категоріях</string>
+    <string name="tile_add">Додати операцію</string>
+    <string name="tile_receipt">Сканувати чек</string>
+    <string name="tile_chat">Спитати ШІ</string>
 </resources>

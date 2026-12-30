@@ -183,6 +183,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     var pickNew by rememberSaveable { mutableStateOf(false) }
     var asked by rememberSaveable { mutableStateOf(false) }
     var salaryOpen by rememberSaveable { mutableStateOf(false) }
+    var reportOpen by rememberSaveable { mutableStateOf(false) }
     var ratesOpen by rememberSaveable { mutableStateOf(false) }
     var askPhoto by rememberSaveable { mutableStateOf(false) }
     /** What a button in the chat wants to fill in or to find. */
@@ -487,6 +488,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onRetry = { vm.retryFailed() },
                     onClear = { vm.clearErrors() },
                     onOpenTx = { openTxId = it.id },
+                    onReport = { reportOpen = true },
                 )
             }
             composable("inbox") {
@@ -576,6 +578,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onPc = { go("pc") },
                     pcName = pairing?.let { it.name.ifBlank { "ПК" } },
                     onErrors = { go("errors") },
+                    onReport = { reportOpen = true },
                     onAppearance = { go("appearance") },
                     onDynamicColor = { vm.setDynamicColor(it) },
                     onHomeStyle = { vm.setHomeStyle(it) },
@@ -953,6 +956,11 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onAddCash = { sums, done -> vm.setCash(sums, done) },
         )
     } }
+    if (reportOpen) {
+        val errors by vm.errors.collectAsStateWithLifecycle()
+        val failed by vm.failedTx.collectAsStateWithLifecycle()
+        ua.monosync.ui.screens.ReportDialog(errors.map { "${it.title}: ${it.text}" } + failed.mapNotNull { it.syncError }) { reportOpen = false }
+    }
     if (ratesOpen) {
         val busy by vm.rateBusy.collectAsStateWithLifecycle()
         LaunchedEffect(Unit) { vm.refreshRates(withMono) }

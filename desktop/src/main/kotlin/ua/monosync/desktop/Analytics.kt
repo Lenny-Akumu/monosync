@@ -1,5 +1,6 @@
 package ua.monosync.desktop
 
+import ua.monosync.common.veiledNumber
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -423,7 +424,7 @@ private fun CalendarTab(state: AppState, s: Stats) {
                         ) {
                             val fg = if (a > 0.55f) p.onAccent else if (future) p.sub else p.ink
                             T("$d", color = fg, weight = if (d == day) FontWeight.Black else FontWeight.SemiBold)
-                            if (v > 0) T(Money.formatShort(v, null), color = fg, size = 11.sp)
+                            if (v > 0) T(Money.formatShort(v, null).veiledNumber(), color = fg, size = 11.sp)
                         }
                     }
                     repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
