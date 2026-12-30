@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/readme/lang-ua-on.svg" width="320" alt="README UA">&nbsp;&nbsp;<a href="README.en.md"><img src="docs/readme/lang-eng-off.svg" width="320" alt="README ENG"></a></p>
+<p align="center"><img src="docs/readme/lang-ua-on.svg" width="190" alt="README UA">&nbsp;<a href="README.en.md"><img src="docs/readme/lang-eng-off.svg" width="190" alt="README ENG"></a></p>
 
 <p align="center"><img src="docs/readme/hero-uk.webp" width="100%" alt="monosync: витрати, які записуються самі"></p>
 

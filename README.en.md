@@ -1,4 +1,4 @@
-<p align="center"><a href="https://github.com/Lenny-Akumu/monosync#readme"><img src="docs/readme/lang-ua-off.svg" width="320" alt="README UA"></a>&nbsp;&nbsp;<img src="docs/readme/lang-eng-on.svg" width="320" alt="README ENG"></p>
+<p align="center"><a href="https://github.com/Lenny-Akumu/monosync#readme"><img src="docs/readme/lang-ua-off.svg" width="190" alt="README UA"></a>&nbsp;<img src="docs/readme/lang-eng-on.svg" width="190" alt="README ENG"></p>
 
 <p align="center"><img src="docs/readme/hero-en.webp" width="100%" alt="monosync: money that keeps track of itself"></p>
 
