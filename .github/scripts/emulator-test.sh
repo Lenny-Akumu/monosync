@@ -528,6 +528,7 @@ adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActi
 shot cash-home
 adb shell am start -W -n $ACT --es open add; sleep 5
 shot cash-new
+P=$(at "^Заповнити вручну$") && { adb shell input tap $P; sleep 3; }
 for i in 1 2; do at "^Рахунок$" && break; adb shell input keyevent 4; sleep 2; done
 adb shell input tap $(at "^Рахунок$"); sleep 2; shot cash-add
 at "^Готівка$" || { echo "CASH CHIP MISSING"; exit 1; }
@@ -611,13 +612,12 @@ adb shell wm size reset; adb shell wm density reset
 adb shell settings put system user_rotation 0; sleep 3
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
 # The chosen size reaches the pages and survives turning the phone.
-tab() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml $OUT/ui.xml >/dev/null; python3 -c 'import re,sys; b=re.search(r"text=\"Аналітика\"[^>]*bounds=\"\[(\d+),\d+\]\[(\d+),", open(sys.argv[1]).read()); print(int(b[2])-int(b[1]) if b else 0)' $OUT/ui.xml; }
+tab() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml $OUT/ui.xml >/dev/null; python3 -c 'import re,sys; b=re.search(r"text=\"Операції\"[^>]*bounds=\"\[(\d+),\d+\]\[(\d+),", open(sys.argv[1]).read()); print(int(b[2])-int(b[1]) if b else 0)' $OUT/ui.xml; }
 for n in 100 120; do
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true --ei scale $n; sleep 9; shot scale-$n
   eval "W$n=$(tab)"
 done
 adb shell settings put system user_rotation 1; sleep 4; shot scale-turned; adb shell settings put system user_rotation 0; sleep 4; TURNED=$(tab)
-adb shell am start -W -n $ACT --es open appearance; sleep 4; shot scale-page
 echo "scale: $W100 $W120 $TURNED"
 [ $W100 -gt 0 ] && [ $((W120 * 100)) -gt $((W100 * 110)) ] && [ $TURNED = $W120 ] || { echo "SCALE LOST"; exit 1; }
 echo "SCALE OK"
