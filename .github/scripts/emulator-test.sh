@@ -392,7 +392,7 @@ at "^Зберегти$" || { echo "LOAN BUTTONS UNDER THE KEYBOARD"; exit 1; }
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez loans true; sleep 9
 adb shell am start -W -n $ACT --es open loans; sleep 5; shot loans
 at "^Лишилось сплатити$" || { echo "LOANS PAGE MISSING"; adb logcat -b crash -d | tail -80; exit 1; }
-adb shell input tap $(at "^Ноутбук$"); sleep 3; shot loan-page
+adb shell input tap $(seek "^Ноутбук$"); sleep 3; shot loan-page
 at "^Виплачено$" && ! at "^Зберегти$" || { echo "LOAN PAGE MISSING"; exit 1; }
 adb shell input tap $(at "^Платежі$"); sleep 3; shot loan-all
 at "^платіж 7$" && ! at "^Історія$" || { echo "LOAN PAYMENTS CLOSED"; exit 1; }
@@ -403,13 +403,13 @@ at "^Зберегти$" || { echo "LOAN PENCIL DEAD"; exit 1; }
 echo "LOANS OK"
 # One purchase recorded three times: a copy is deleted, the other one is called real.
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez twice true; sleep 9
-adb shell am start -W -n $ACT --es open transactions; sleep 5; shot doubles
-at "Дублікат" || { echo "DOUBLES MISSING"; adb logcat -b crash -d | tail -80; exit 1; }
-adb shell input tap $(at "Дублікат"); sleep 3; shot double-ask
+adb shell am start -W -n $ACT --es open transactions; sleep 5; P=$(seek "Дублікат"); shot doubles
+[ -n "$P" ] || { echo "DOUBLES MISSING"; adb logcat -b crash -d | tail -80; exit 1; }
+adb shell input tap $(seek "Дублікат"); sleep 3; shot double-ask
 at "^Так, це дублікат$" || { echo "DOUBLE QUESTION MISSING"; exit 1; }
 adb shell input tap $(at "^Так, це дублікат$"); sleep 4
-at "Дублікат" || { echo "SECOND DOUBLE GONE"; exit 1; }
-adb shell input tap $(at "Дублікат"); sleep 3; adb shell input tap $(at "^Ні$"); sleep 3
+seek "Дублікат" || { echo "SECOND DOUBLE GONE"; exit 1; }
+adb shell input tap $(seek "Дублікат"); sleep 3; adb shell input tap $(at "^Ні$"); sleep 3
 adb shell input keyevent 4; sleep 3; shot doubles-done
 ! at "Дублікат" && at "^Фора$" || { echo "DOUBLES LEFT"; exit 1; }
 echo "DOUBLES OK"
@@ -419,7 +419,7 @@ if [ "$PART" = days ]; then
 adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true; sleep 9
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true --ez loans true --ez vape true; sleep 9
 # Free money, charges, odd things, the week, the year, files.
 adb logcat -c
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez insights true --ez files true --ez news true; sleep 14; shot ahead-classic
