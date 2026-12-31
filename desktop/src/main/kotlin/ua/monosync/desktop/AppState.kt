@@ -207,7 +207,6 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         ua.monosync.common.Lite.on = lite
         ua.monosync.common.decodePicture = { b -> org.jetbrains.skia.Image.makeFromEncoded(b).toComposeImageBitmap() }
         I18n.apply(prefs.lang)
-        shelve()
         ua.monosync.common.Hush.on = prefs.hush
         ua.monosync.common.Hush.keep = { v -> updatePrefs { it.copy(hush = v) } }
         if (prefs.style == Style.PANES.id && screen == Screen.HOME) screen = Screen.OPS

@@ -49,6 +49,19 @@ class AppStateTest {
         assertTrue(again.homeCards.none { it.id == a.id })
     }
 
+    @Test fun startsWithAnOwnPicture() {
+        val s = fresh()
+        val pic = java.io.File(Pictures.dir.apply { mkdirs() }, "old.jpg").apply { writeBytes(ByteArray(300) { it.toByte() }) }.path
+        s.saveCard(s.cards.first().copy(skin = pic))
+        s.updatePrefs { it.copy(ownSkins = emptyList()) }
+        s.flush()
+        val again = AppState()
+        again.shelve()
+        assertEquals(listOf(pic), again.prefs.ownSkins)
+        again.editCard(again.cards.first().id, "", 0, null)
+        assertTrue(java.io.File(pic).exists())
+    }
+
     @Test fun notesAndCategories() {
         val s = fresh()
         val t = s.db.txs.first { it.amount < 0 }

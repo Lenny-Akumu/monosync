@@ -140,6 +140,7 @@ fun main(args: Array<String>) {
     }
     Crash.watch()
     val state = AppState()
+    state.shelve()
     state.openLink()
     state.followAccent()
     state.followChanges()
