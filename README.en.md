@@ -68,7 +68,7 @@ monosync records every transaction from Monobank and other Ukrainian banks by it
     <td width="25%" align="center"><img src="docs/store/4.webp" width="100%" alt="Glass"><br><sub>Glass</sub></td>
     <td width="25%" align="center"><img src="docs/store/3.webp" width="100%" alt="Bento"><br><sub>Bento</sub></td>
     <td width="25%" align="center"><img src="docs/store/1.webp" width="100%" alt="Cash with a card"><br><sub>Cash with a card</sub></td>
-    <td width="25%" align="center"><img src="docs/store/7.webp" width="100%" alt="Cash with tiles"><br><sub>Cash with tiles</sub></td>
+    <td width="25%" align="center"><img src="docs/store/7.webp" width="100%" alt="Cash, light theme"><br><sub>Cash, light theme</sub></td>
   </tr>
 </table>
 
