@@ -361,7 +361,8 @@ done
 adb shell input tap $(at "^Так$"); sleep 1; adb shell input tap $(at "^Готівка$|^Кафе"); sleep 1; shot op-two
 at "^Готово · 2$" || { echo "ONLY ONE CATEGORY"; exit 1; }
 adb shell input keyevent 4; sleep 1
-for tile in Рахунок Дата Тип Коментар; do adb shell input tap $(at "^$tile$"); sleep 2; shot op-$tile; adb shell input keyevent 4; sleep 1; at "^Зберегти$" || { adb shell input keyevent 4; sleep 1; }; done
+for tile in Рахунок Дата Тип Коментар; do adb shell input tap $(at "^$tile$"); sleep 2; shot op-$tile; adb shell input keyevent 4; sleep 1; at "^Рахунок$" && at "^Дата$" || { adb shell input keyevent 4; sleep 1; }; done
+adb shell input swipe 160 500 160 150 400; sleep 1
 adb shell input tap $(at "^Ще$"); sleep 2; shot op-more
 at "^Видалити$" || { echo "OPERATION MENU MISSING"; exit 1; }
 adb shell input keyevent 4; sleep 1; adb shell input tap $(at "^Зберегти$"); sleep 2; shot op-saved
@@ -388,8 +389,8 @@ adb shell input tap $(at "^Ноутбук$"); sleep 3; shot loan-page
 at "^Виплачено$" && ! at "^Зберегти$" || { echo "LOAN PAGE MISSING"; exit 1; }
 adb shell input tap $(at "^Платежі$"); sleep 3; shot loan-all
 at "^платіж 7$" && ! at "^Історія$" || { echo "LOAN PAYMENTS CLOSED"; exit 1; }
-adb shell input tap $(at "^Платежі$"); sleep 2
-at "^Історія$" || { echo "LOAN PAYMENTS STUCK"; exit 1; }
+adb shell input tap $(at "^Платежі$"); sleep 2; shot loan-shut
+! at "^платіж 7$" || { echo "LOAN PAYMENTS STUCK"; exit 1; }
 adb shell input tap $(at "^Змінити кредит$"); sleep 3; shot loan-edit
 at "^Зберегти$" || { echo "LOAN PENCIL DEAD"; exit 1; }
 echo "LOANS OK"
