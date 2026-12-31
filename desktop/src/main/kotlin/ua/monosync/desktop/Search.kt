@@ -62,6 +62,7 @@ fun AppState.openFound(i: SearchItem) {
     when {
         i.kind == SearchKind.CARD -> drill(OpsFilter(), id)
         i.go == "marks" && i.id.startsWith("mark:") -> { debtsOpen = false; markOpen = id; open(Screen.MARKS) }
+        i.kind == SearchKind.LOAN -> { open(Screen.LOANS); loanOpen = id }
         i.kind == SearchKind.CATEGORY -> drill(OpsFilter(category = id))
         i.kind == SearchKind.CHAT -> { desk.chats.firstOrNull { it.id == id }?.let(desk::open); open(Screen.AI) }
         i.go == "chat" -> open(Screen.AI)

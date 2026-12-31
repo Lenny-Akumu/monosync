@@ -384,6 +384,10 @@ at "^Зберегти$" || { echo "LOAN BUTTONS UNDER THE KEYBOARD"; exit 1; }
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez loans true; sleep 9
 adb shell am start -W -n $ACT --es open loans; sleep 5; shot loans
 at "^Лишилось сплатити$" || { echo "LOANS PAGE MISSING"; adb logcat -b crash -d | tail -80; exit 1; }
+adb shell input tap $(at "^Ноутбук$"); sleep 3; shot loan-page
+at "^Виплачено$" && ! at "^Зберегти$" || { echo "LOAN PAGE MISSING"; exit 1; }
+adb shell input tap $(at "^Змінити кредит$"); sleep 3; shot loan-edit
+at "^Зберегти$" || { echo "LOAN PENCIL DEAD"; exit 1; }
 echo "LOANS OK"
 # Free money, charges, odd things, the week, the year, files.
 adb logcat -c

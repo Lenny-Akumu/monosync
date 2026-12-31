@@ -2334,5 +2334,11 @@
   "з {}, {}": "of {}, {}",
   "Коли нагадати": "When to remind",
   "Можна вибрати кілька": "You can pick several",
-  "За 1 день": "1 day before"
+  "За 1 день": "1 day before",
+  "Виплачено": "Paid off",
+  "Історія": "History",
+  "до {}": "until {}",
+  "платіж {}": "payment {}",
+  "через {}": "in {}",
+  "завтра": "tomorrow"
 }

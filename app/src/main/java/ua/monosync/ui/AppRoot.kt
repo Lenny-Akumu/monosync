@@ -342,6 +342,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
         val id = i.id.substringAfter(':')
         when (i.kind) {
             ua.monosync.core.SearchKind.CARD, ua.monosync.core.SearchKind.JAR -> return go("account/${android.net.Uri.encode(id)}")
+            ua.monosync.core.SearchKind.LOAN -> return go("loan/${android.net.Uri.encode(id)}")
             ua.monosync.core.SearchKind.CATEGORY -> if (i.id.startsWith("mark:")) { debtsOpen = false; markOpen = id; return go("marks") } else { findDays = null; findOps = AppAction(AppAction.Verb.OPERATIONS, "", category = i.title); return go("transactions") }
             ua.monosync.core.SearchKind.CHAT -> { vm.desk.chats.firstOrNull { it.id == id }?.let(vm.desk::open); return go("chat") }
             else -> Unit
@@ -700,10 +701,16 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 val loans by vm.loans.collectAsStateWithLifecycle()
                 ua.monosync.ui.screens.LoansScreen(
                     loans.first, loans.second, accounts,
-                    ua.monosync.common.LoanActions({ newLoan() }, { loanFor = it }, { vm.payLoan(it) }, { h -> newLoan(h.title, h.payment, h.currency, h.first, h.parts) }, { vm.saveLoan(ua.monosync.core.Loans.skip(it)) }),
+                    ua.monosync.common.LoanActions({ newLoan() }, { go("loan/${android.net.Uri.encode(it.id)}") }, { vm.payLoan(it) }, { h -> newLoan(h.title, h.payment, h.currency, h.first, h.parts) }, { vm.saveLoan(ua.monosync.core.Loans.skip(it)) }),
                     onBack = { nav.popBackStack() },
                 )
             } }
+            composable("loan/{id}", listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                val loans by vm.loans.collectAsStateWithLifecycle()
+                val i = loans.first.indexOfFirst { it.loan.id == entry.arguments?.getString("id") }
+                if (i < 0) LaunchedEffect(loans.first.isEmpty()) { if (loans.first.isNotEmpty()) nav.popBackStack() }
+                else loans.first[i].let { s -> ua.monosync.ui.screens.LoanScreen(s, ua.monosync.common.loanTint(s.loan, i), { nav.popBackStack() }, { loanFor = s.loan }) { vm.payLoan(s) } }
+            }
             composable("jars") { InFinance(padding) {
                 val halfYear by vm.halfYear.collectAsStateWithLifecycle()
                 JarsScreen(accounts, halfYear, settings.jarGlass, vm::setJarGlass, onBack = { nav.popBackStack() }, onTint = { a, skin -> vm.setCardPreset(a, skin) }, onOpen = { go("account/${android.net.Uri.encode(it.id)}") })

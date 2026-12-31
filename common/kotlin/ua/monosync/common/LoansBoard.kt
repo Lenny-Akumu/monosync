@@ -62,7 +62,7 @@ class BoardLook(
 
 class CardDebt(val name: String, val debt: Long, val limit: Long, val currency: Currency)
 
-class LoanActions(val add: () -> Unit, val edit: (Loan) -> Unit, val pay: (LoanState) -> Unit, val take: (LoanHint) -> Unit, val skip: (LoanHint) -> Unit)
+class LoanActions(val add: () -> Unit, val open: (Loan) -> Unit, val pay: (LoanState) -> Unit, val take: (LoanHint) -> Unit, val skip: (LoanHint) -> Unit)
 
 @Composable
 internal fun BoardLook.say(s: String, size: Int = 14, color: Color = ink, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier, lines: Int = 1) =
@@ -175,7 +175,7 @@ internal fun Slab(look: BoardLook, back: Color, modifier: Modifier = Modifier, o
 @Composable
 private fun LoanPanel(s: LoanState, tint: Color, wide: Boolean, look: BoardLook, date: (LocalDate) -> String, act: LoanActions) {
     val l = s.loan
-    Slab(look, look.panel, Modifier.spot(l.name), onClick = { act.edit(l) }) {
+    Slab(look, look.panel, Modifier.spot(l.name), onClick = { act.open(l) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 look.say(l.name, if (wide) 20 else 17, weight = FontWeight.SemiBold)

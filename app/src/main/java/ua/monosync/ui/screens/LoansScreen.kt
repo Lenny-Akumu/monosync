@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +77,12 @@ fun LoansScreen(list: List<LoanState>, hints: List<LoanHint>, accounts: List<Acc
         LoansBoard(list, debts, hints, isWide(), boardLook(), act)
     }
 }
+
+@Composable
+fun LoanScreen(s: LoanState, tint: androidx.compose.ui.graphics.Color, onBack: () -> Unit, onEdit: () -> Unit, onPay: () -> Unit) =
+    SubScreenWith({ SubScreenBar("", onBack) { androidx.compose.material3.IconButton(onEdit) { Icon(androidx.compose.material.icons.Icons.Rounded.Edit, tr("Змінити кредит")) } } }) {
+        ua.monosync.common.LoanPage(s, tint, isWide(), boardLook(), onPay = onPay)
+    }
 
 @Composable
 internal fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) =

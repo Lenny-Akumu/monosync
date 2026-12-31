@@ -103,7 +103,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun open(s: Screen) {
         if (s == Screen.OPS) { ops = OpsFilter(); selectedTx = null }
-        back = null; draft = null; budgetSetup = null; screen = s
+        back = null; draft = null; budgetSetup = null; loanOpen = null; screen = s
     }
 
     fun openTx(t: Tx) {
@@ -125,7 +125,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         get() = homeBase.let { b -> homePick?.takeIf { p -> p.first == b?.id && homeCards.any { cur(it) == p.second } }?.second ?: b?.let(::cur) ?: Currency.UAH }
         set(v) { homePick = homeBase?.id to v }
 
-    val spot get() = Spot(screen, analyticsTab, ops, accountFilter, selectedTx, back, budgetSetup)
+    val spot get() = Spot(screen, analyticsTab, ops, accountFilter, selectedTx, back, budgetSetup, loanOpen)
     private val past = ArrayDeque<Spot>()
     private val next = ArrayDeque<Spot>()
     private var here: Spot? = null
@@ -190,7 +190,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     private fun show(s: Spot) {
         here = s
-        analyticsTab = s.tab; ops = s.ops; accountFilter = s.account; selectedTx = s.tx; back = s.back; budgetSetup = s.setup; screen = s.screen
+        analyticsTab = s.tab; ops = s.ops; accountFilter = s.account; selectedTx = s.tx; back = s.back; budgetSetup = s.setup; loanOpen = s.loan; screen = s.screen
     }
 
     val mode: Mode get() = Mode.byId(prefs.mode)
@@ -298,6 +298,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         tidySkins()
     }
 
+    /** The credit whose page is open. */
+    var loanOpen by mutableStateOf<String?>(null)
     var editingLoan by mutableStateOf<ua.monosync.core.Loan?>(null)
     var loanBusy by mutableStateOf(false)
         private set
@@ -1512,10 +1514,11 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun day(t: Tx): LocalDate = java.time.Instant.ofEpochMilli(t.time).atZone(ZoneId.systemDefault()).toLocalDate()
 }
 
-data class Spot(val screen: Screen, val tab: Int, val ops: OpsFilter, val account: String?, val tx: String?, val back: Screen?, val setup: Currency? = null) {
+data class Spot(val screen: Screen, val tab: Int, val ops: OpsFilter, val account: String?, val tx: String?, val back: Screen?, val setup: Currency? = null, val loan: String? = null) {
     fun samePlace(o: Spot) = screen == o.screen && when (screen) {
         Screen.OPS -> tx == o.tx && account == o.account && ops.copy(query = "") == o.ops.copy(query = "")
         Screen.ANALYTICS -> tab == o.tab && (setup == null) == (o.setup == null)
+        Screen.LOANS -> loan == o.loan
         else -> true
     }
 }

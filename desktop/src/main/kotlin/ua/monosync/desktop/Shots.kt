@@ -50,6 +50,7 @@ object Shots {
             state.wrapped = null; return
         }
         if (System.getProperty("shots.only") == "hush") { hush(state, out); return }
+        if (System.getProperty("shots.only") == "loans") return loansCheck(state, out)
         if (System.getProperty("shots.only") == "jars") {
             state.open(Screen.JARS); shot(state, File(out, "road.png"), 1300, 850); state.updatePrefs { it.copy(jarGlass = true) }
             for (s in Style.entries) { state.setStyle(s); shot(state, File(out, "jars-${s.id}.png"), 1300, 850) }
@@ -199,6 +200,10 @@ object Shots {
         for (s in Style.entries) { state.setStyle(s); shot(state, File(out, "loans-${s.id}.png")) }
         state.setMode(Mode.DARK); shot(state, File(out, "loans-dark.png"), 1100, 700); state.setMode(Mode.LIGHT)
         state.editingLoan = state.db.loans.getValue("l2"); shot(state, File(out, "loan-form.png")); state.editingLoan = null
+        for ((id, s, d) in listOf(Triple("l1", Style.PREMIUM, true), Triple("l2", Style.CLASSIC, false), Triple("l1", Style.GLASS, false), Triple("l3", Style.BENTO, true))) {
+            state.setStyle(s); state.setMode(if (d) Mode.DARK else Mode.LIGHT); state.loanOpen = id; shot(state, File(out, "loan-page-$id-${s.id}.png"), 1300, 850)
+        }
+        state.setStyle(Style.PREMIUM); shot(state, File(out, "loan-page-small.png"), 700, 1100); state.setMode(Mode.LIGHT); state.open(Screen.LOANS)
         state.setStyle(was)
         println("LOANS OK")
     }

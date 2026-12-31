@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -23,7 +25,9 @@ import ua.monosync.common.LoanActions
 import ua.monosync.common.LoanForm
 import ua.monosync.common.BoardLook
 import ua.monosync.common.LoanScan
+import ua.monosync.common.LoanPage
 import ua.monosync.common.LoansBoard
+import ua.monosync.common.loanTint
 import ua.monosync.core.Currency
 import ua.monosync.core.Loan
 import ua.monosync.core.LoanOp
@@ -48,6 +52,7 @@ fun boardLook(): BoardLook {
 @Composable
 fun LoansScreen(state: AppState) {
     val list = remember(state.db) { loanStates(state.db) }
+    list.withIndex().firstOrNull { it.value.loan.id == state.loanOpen }?.let { (i, s) -> return LoanDetail(state, s, loanTint(s.loan, i)) }
     val hints = remember(state.db) { Loans.hints(state.db.loans.values, loanOps(state.db), LocalDate.now()) }
     val debts = state.cards.filter { it.creditLimit > 0 && it.balance < 0 }.map { CardDebt(it.name, -it.balance, it.creditLimit, state.cur(it)) }
     Column(Modifier.fillMaxSize()) {
@@ -56,9 +61,21 @@ fun LoansScreen(state: AppState) {
         }
         LoansBoard(
             list, debts, hints, true, boardLook(),
-            LoanActions({ state.newLoan() }, { state.editingLoan = it }, { state.payLoan(it) }, { h -> state.newLoan(h.title, h.payment, h.currency, h.first, h.parts) }, { state.saveLoan(Loans.skip(it)) }),
+            LoanActions({ state.newLoan() }, { state.loanOpen = it.id }, { state.payLoan(it) }, { h -> state.newLoan(h.title, h.payment, h.currency, h.first, h.parts) }, { state.saveLoan(Loans.skip(it)) }),
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
         )
+    }
+}
+
+@Composable
+private fun LoanDetail(state: AppState, s: LoanState, tint: Color) = Column(Modifier.fillMaxSize()) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBtn(Icons.Rounded.ArrowBack, "Назад", { state.loanOpen = null })
+        Spacer(Modifier.weight(1f))
+        IconBtn(Icons.Rounded.Edit, "Змінити кредит", { state.editingLoan = s.loan })
+    }
+    BoxWithConstraints(Modifier.weight(1f)) {
+        LoanPage(s, tint, maxWidth >= 720.dp, boardLook(), Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { state.payLoan(s) }
     }
 }
 

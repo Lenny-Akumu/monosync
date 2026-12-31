@@ -77,7 +77,7 @@ private fun jarBody(r: Rect) = Path().apply {
     close()
 }
 
-private fun sign(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.Black)).build()
+internal fun sign(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.Black)).build()
 
 val jarSign: ImageVector by lazy { sign("jar", "M7.5 2h9A1.5 1.5 0 0 1 16.5 5h-9A1.5 1.5 0 0 1 7.5 2zM7.5 6.5h9Q20 8.5 20 12v6q0 4-4 4H8q-4 0-4-4v-6Q4 8.500 7.500 6.500z") }
 val roadSign: ImageVector by lazy { sign("road", "M4.500 4h15a2 2 0 0 1 0 4h-15a2 2 0 0 1 0-4zM4.500 10h8a2 2 0 0 1 0 4h-8a2 2 0 0 1 0-4zM4.500 16h11.500a2 2 0 0 1 0 4h-11.500a2 2 0 0 1 0-4z") }
