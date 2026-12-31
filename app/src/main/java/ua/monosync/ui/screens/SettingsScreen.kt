@@ -89,7 +89,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import ua.monosync.common.Hush
 import ua.monosync.core.Plural
 import ua.monosync.guard.Guard
-import ua.monosync.guard.rememberOwnerCheck
+import ua.monosync.guard.NewPassDialog
+import ua.monosync.guard.rememberGuardCheck
+import ua.monosync.core.Pass
+import ua.monosync.data.World
+import androidx.compose.material.icons.rounded.Pin
+import androidx.compose.material.icons.rounded.Science
 import ua.monosync.BuildConfig
 import ua.monosync.data.AppSettings
 import ua.monosync.ui.components.Group
@@ -169,14 +174,27 @@ fun SettingsScreen(
         }
         if (!listenerEnabled || !ignoring) Section("Потребує уваги", listener.takeIf { !listenerEnabled }, battery.takeIf { !ignoring })
 
-        val owner = rememberOwnerCheck { Guard.set(!Guard.lock) }
-        val lockable = Guard.lock || Guard.possible(context)
+        var newPass by remember { mutableStateOf(false) }
+        val toggle = rememberGuardCheck { Guard.set(!Guard.lock) }
+        val change = rememberGuardCheck { newPass = true }
+        val phoneLock = Guard.possible(context)
+        val flip = { if (Guard.lock || phoneLock || Guard.pass != null) toggle() else newPass = true }
+        val passRow = { if (Guard.lock) change() else newPass = true }
+        if (newPass) NewPassDialog { newPass = false }
+        if (World.demo) Section("Демо-режим", { DemoRow() })
         Section("Приватність",
             {
                 SettingRow(
                     Icons.Rounded.Lock, "Замок на вхід",
-                    if (lockable) "Відбиток, обличчя або код телефона. Просить знову, якщо застосунок був згорнутий понад хвилину" else "Спершу встанови блокування екрана в налаштуваннях телефона",
-                    trailing = { Switch(checked = Guard.lock, onCheckedChange = { owner() }, enabled = lockable) }, onClick = { if (lockable) owner() }, tint = Tint.Bad,
+                    if (phoneLock) "Відбиток, обличчя або код телефона. Просить знову, якщо застосунок був згорнутий понад хвилину" else "Просить код, якщо застосунок був згорнутий понад хвилину",
+                    trailing = { Switch(checked = Guard.lock, onCheckedChange = { flip() }) }, onClick = flip, tint = Tint.Bad,
+                )
+            },
+            {
+                SettingRow(
+                    Icons.Rounded.Pin, "Свій PIN або пароль",
+                    Guard.pass?.let { if (Pass.isPin(it)) "Стоїть PIN" else "Стоїть пароль" } ?: "Відкриє застосунок, коли відбиток не спрацює",
+                    trailing = chevron, onClick = passRow, tint = Tint.Bad,
                 )
             },
             {
@@ -292,10 +310,30 @@ fun SettingsScreen(
             { SettingRow(Icons.AutoMirrored.Rounded.ReceiptLong, "Журнал сповіщень", "Сирі тексти від Mono, щоб перевірити розпізнавання", trailing = chevron, onClick = onLog, tint = Tint.App) },
             { SettingRow(Icons.Rounded.Warning, "Журнал помилок", "Що не дійшло в Notion і збої банків, з повтором", trailing = chevron, onClick = onErrors, tint = Tint.App) },
             { SettingRow(Icons.Rounded.BugReport, "Повідомити про помилку", "Звіт на GitHub без особистих даних", trailing = chevron, onClick = onReport, tint = Tint.App) },
+            if (World.demo) null else ({ DemoRow() }),
             { SettingRow(Icons.Rounded.Info, "MonoSync ${BuildConfig.VERSION_NAME}", "Дані лежать на твоїх пристроях і лише там, куди ти їх сам під'єднав", tint = Tint.App) },
         )
         Spacer(Modifier.height(12.dp))
     }
+}
+
+@Composable
+private fun DemoRow() {
+    val activity = LocalContext.current as? android.app.Activity
+    var ask by remember { mutableStateOf(false) }
+    val tap = { if (World.demo) { activity?.let { World.move(it, false) }; Unit } else ask = true }
+    SettingRow(
+        Icons.Rounded.Science, "Демо-режим",
+        if (World.demo) "Твої дані сховані й цілі. Вимкни, і все повернеться, а зроблене в демо зітреться" else "Застосунок відкриється як уперше, а твої дані сховаються, доки не вимкнеш",
+        trailing = { Switch(checked = World.demo, onCheckedChange = { tap() }) }, onClick = tap, tint = Tint.Plan,
+    )
+    if (ask) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { ask = false },
+        title = { Text("Увімкнути демо-режим?") },
+        text = { Text("Застосунок перезапуститься порожнім, з вітальними екранами. Твої операції, картки й підключення нікуди не дінуться: вимкнеш демо, і все буде як зараз.") },
+        confirmButton = { androidx.compose.material3.TextButton({ activity?.let { World.move(it, true) } }) { Text("Увімкнути") } },
+        dismissButton = { androidx.compose.material3.TextButton({ ask = false }) { Text("Скасувати") } },
+    )
 }
 
 private object Tint {

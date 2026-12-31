@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import ua.monosync.core.UaBanks
 import ua.monosync.data.AppSettings
+import ua.monosync.data.World
 import ua.monosync.ui.components.Group
 import ua.monosync.ui.components.GroupDivider
 import ua.monosync.ui.components.SettingRow
@@ -64,7 +65,7 @@ import ua.monosync.ui.components.Text
 
 /** Shown once, on an empty app. */
 object Intro {
-    private fun prefs(c: Context) = c.getSharedPreferences("intro", Context.MODE_PRIVATE)
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("intro", Context.MODE_PRIVATE)
     fun done(c: Context) = prefs(c).getBoolean("done", false)
     fun finish(c: Context) = prefs(c).edit().putBoolean("done", true).apply()
 }
@@ -85,6 +86,7 @@ fun IntroScreen(
     val scheme = MaterialTheme.colorScheme
     var page by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(page > 0) { page-- }
+    val activity = LocalContext.current as? android.app.Activity
     Surface(Modifier.fillMaxSize(), color = scheme.background) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
@@ -95,6 +97,7 @@ fun IntroScreen(
                         Box(Modifier.size(w, 8.dp).clip(CircleShape).background(c))
                     }
                     Spacer(Modifier.weight(1f))
+                    if (World.demo) TextButton(onClick = { activity?.let { World.move(it, false) } }) { Text("Вийти з демо") }
                     TextButton(onClick = onDone) { Text("Пропустити") }
                 }
                 AnimatedContent(

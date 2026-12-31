@@ -89,7 +89,7 @@ data class Prefs(
     val aiKeys: Map<String, String> = emptyMap(),
     val aiModels: Map<String, String> = emptyMap(),
     val aiUrl: String = "",
-    val mode: String = Mode.STYLE.id,
+    val mode: String = Mode.SYSTEM.id,
     val askReceipt: Boolean = true,
     val yearMusic: Boolean = true,
     val aiSort: Boolean = true,
@@ -139,7 +139,8 @@ data class Db(val accounts: List<Account> = emptyList(), val txs: List<Tx> = emp
 object Store {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
 
-    val dir: File by lazy {
+    /** The real place, whatever the mode. */
+    val root: File by lazy {
         val os = System.getProperty("os.name").lowercase()
         val base = when {
             os.contains("win") -> System.getenv("APPDATA")?.let { File(it, "MonoSync") }
@@ -148,12 +149,24 @@ object Store {
         System.getProperty("monosync.dir")?.let(::File) ?: base
     }
 
+    private val flag get() = File(root, "demo.on")
+    private val away get() = File(root, "demo")
+
+    /** In the demo mode the app lives in an empty folder of its own, the real data waits untouched. */
+    var demo = false
+        private set
+    val dir: File get() = if (demo) away else root
+
+    fun begin() { demo = flag.exists(); if (!demo) away.deleteRecursively() }
+
+    fun mark(on: Boolean) { if (on) { away.deleteRecursively(); root.mkdirs(); flag.createNewFile() } else flag.delete() }
+
     private var lock: java.nio.channels.FileLock? = null
 
     /** Two copies would overwrite each other's data. */
     fun claim(): Boolean = try {
-        dir.mkdirs()
-        lock = java.io.RandomAccessFile(file("lock"), "rw").channel.tryLock()
+        root.mkdirs()
+        lock = java.io.RandomAccessFile(File(root, "lock"), "rw").channel.tryLock()
         lock != null
     } catch (e: java.nio.channels.OverlappingFileLockException) { false } catch (e: java.io.IOException) { true }
 
@@ -161,6 +174,8 @@ object Store {
 
     fun loadPrefs(): Prefs = read("prefs.json") ?: Prefs()
     fun loadDb(): Db = read("data.json") ?: Db()
+    fun loadPass(): PassFile = read("pass.json") ?: PassFile()
+    fun save(p: PassFile) = write("pass.json", p)
     fun save(p: Prefs) = write("prefs.json", p)
     fun loadCloud(): ua.monosync.core.sync.CloudState = read("cloud.json") ?: ua.monosync.core.sync.CloudState()
     fun save(c: ua.monosync.core.sync.CloudState) = write("cloud.json", c)

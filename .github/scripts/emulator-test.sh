@@ -220,6 +220,32 @@ at "₴" && { echo "LOCK SHOWS SUMS"; exit 1; }
 adb shell input text 1234; adb shell input keyevent 66; sleep 5; shot unlocked
 at "₴" || { echo "NOT UNLOCKED"; exit 1; }
 adb shell locksettings clear --old 1234; sleep 1
+# The user's own PIN, and the demo that hides everything and gives it back.
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open settings; sleep 6
+adb shell input tap $(seek "^Свій PIN або пароль$"); sleep 3
+adb shell input tap $(at "^PIN, 4–8 цифр$"); sleep 1; adb shell input text 0427
+adb shell input tap $(at "^Ще раз$"); sleep 1; adb shell input text 0427; sleep 1; shot pin-new
+adb shell input tap $(at "^Зберегти$"); sleep 4
+pinned() { at "^Введи PIN, щоб відкрити$" && ! at "₴" >/dev/null; }
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; shot pin-ask
+pinned || { echo "PIN NOT ASKED"; exit 1; }
+adb shell input text 1111; sleep 3; at "^Неправильний PIN$" || { shot pin-wrong; echo "WRONG PIN PASSED"; exit 1; }
+adb shell input text 0427; sleep 4; at "₴" || { shot pin-shut; echo "PIN DOES NOT OPEN"; exit 1; }
+adb shell am start -W -n $ACT --es open settings; sleep 4
+adb shell input tap $(seek "^Демо-режим$"); sleep 2; shot demo-ask
+adb shell input tap $(at "^Увімкнути$"); sleep 10; shot demo-on
+at "^Привіт! Це monosync$" || { adb logcat -d -s AndroidRuntime | tail -40; echo "DEMO NOT STARTED"; exit 1; }
+adb shell input tap $(at "^Пропустити$"); sleep 4; shot demo-empty
+at "12.48" && { echo "DEMO SHOWS DATA"; exit 1; }
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open settings; sleep 6
+adb shell input tap $(at "^Демо-режим$"); sleep 10; shot demo-off
+pinned || { echo "DEMO LEFT WITHOUT PIN"; exit 1; }
+adb shell input text 0427; sleep 5; shot demo-back
+at "12.48" || { echo "DATA NOT BACK AFTER DEMO"; exit 1; }
+adb shell am start -W -n $ACT --es open settings; sleep 4
+adb shell input tap $(seek "^Свій PIN або пароль$"); sleep 3; adb shell input text 0427; adb shell input tap $(at "^Далі$"); sleep 3
+adb shell input tap $(at "^Прибрати код$"); sleep 2
+echo "PIN AND DEMO OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open errors; sleep 5
 adb shell dumpsys shortcut $PKG | grep -c "ShortcutInfo {" || { echo "SHORTCUTS MISSING"; exit 1; }
 adb shell am start -W -n $ACT --es open settings; sleep 4
@@ -243,7 +269,8 @@ P=$(seek "^(Change days|Змінити дні)$") || { echo "LABEL PAGE MISSING"
 adb shell input tap $P; sleep 2; shot mark-days; adb shell input keyevent BACK; sleep 1
 adb shell input keyevent BACK; sleep 1
 adb shell input tap $(at "^(Owed to me|Мені винні)$"); sleep 2; shot debts
-at "^Максим$" && at "^(All paid back|Усе повернуто)$" || { echo "DEBTS WRONG"; exit 1; }
+at "^Максим$" && seek "^(All paid back|Усе повернуто)$" || { echo "DEBTS WRONG"; exit 1; }
+for i in 1 2 3; do adb shell input swipe 160 200 160 460 200; done; sleep 1
 adb shell input tap $(at "^(Add a debt|Додати борг)$"); sleep 2; shot debt-new
 at "^(New debt|Новий борг)$" || { echo "DEBT FORM MISSING"; exit 1; }
 P=$(seek "^Пузата хата$") && { adb shell input tap $P; sleep 3; shot mark-op; }
@@ -520,6 +547,7 @@ for look in "phone-card premium card" "phone-glass glass tiles"; do
   adb shell input tap $(at "^Аналітика$"); sleep 3
   adb shell input tap $(at "^Бюджет$"); sleep 2; shot $1-budget
   adb shell input tap $(at "^Фінанси$"); sleep 3; shot $1-operations
+  [ $2 != premium ] || { adb shell input tap $(at "^Картка$"); sleep 3; shot $1-cards; at "^Усі картки$" || { echo "NO CARD MENU"; exit 1; }; adb shell input keyevent BACK; sleep 1; }
   timeout 20 adb shell pidof $PKG || { echo "WIDE CRASHED: $1"; adb logcat -b crash -d | tail -80; exit 1; }
 done
 adb shell wm size reset; adb shell wm density reset

@@ -42,7 +42,7 @@ object Shots {
         val state = AppState()
         state.setLang("uk")
         state.loadDemo(); state.message = null
-        state.updatePrefs { it.copy(snow = false) }
+        state.updatePrefs { it.copy(snow = false, mode = Mode.STYLE.id) }
         if (System.getProperty("shots.only") == "logos") { logos(out); periods(state, out); return }
         if (System.getProperty("shots.only") == "wrapped") {
             state.open(Screen.AI); state.wrappedAt = 99; state.wrapped = java.time.LocalDate.now().year
@@ -50,6 +50,7 @@ object Shots {
             state.wrapped = null; return
         }
         if (System.getProperty("shots.only") == "hush") { hush(state, out); return }
+        if (System.getProperty("shots.only") == "lock") { lock(state, out); return }
         if (System.getProperty("shots.only") == "banks") { banks(state, out); return }
         if (System.getProperty("shots.only") == "scale") {
             state.open(Screen.SETTINGS); state.part = Part.LOOK
@@ -906,6 +907,20 @@ object Shots {
         check(after == listOf(before[1], before[0]) + before.drop(2)) { "drag did not reorder: $before -> $after" }
         state.moveCardTo(before[0], 0)
         println("DRAG OK")
+    }
+
+    private fun lock(state: AppState, out: File) {
+        state.open(Screen.SETTINGS); state.part = Part.APP; shot(state, File(out, "lock-settings.png"))
+        state.demoAsked = true; shot(state, File(out, "lock-demo.png")); state.demoAsked = false
+        state.passOpen = true; shot(state, File(out, "lock-new.png"), 1100, 700); state.passOpen = false
+        for ((id, secret, pin) in listOf(Triple("pin", "042715", true), Triple("word", "секрет", false))) {
+            Lock.set(ua.monosync.core.Pass.make(secret, pin)); Lock.close()
+            for (m in listOf(Mode.LIGHT, Mode.DARK)) { state.setMode(m); shot(state, File(out, "lock-$id-${m.id}.png")) }
+            shot(state, File(out, "lock-$id-small.png"), 700, 420)
+        }
+        check(!Lock.matches("чуже") && Lock.closed) { "wrong password opened" }
+        check(Lock.matches("секрет")) { "right password refused" }
+        Lock.set(null); state.setMode(Mode.STYLE)
     }
 
     private fun shot(state: AppState, f: File, w: Int = 1440, h: Int = 900) {

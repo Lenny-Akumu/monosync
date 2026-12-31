@@ -156,6 +156,8 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             week != null -> week = null
             exporting -> exporting = false
             reporting -> reporting = false
+            passOpen -> passOpen = false
+            demoAsked -> demoAsked = false
             askCash != null -> askCash = null
             question != null && pairing == null -> cashLater(question)
             draft != null -> draft = null
@@ -178,7 +180,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
 
     /** No window is open. */
-    val quiet get() = !(searching || slipFound != null || wrapped != null || week != null || exporting || reporting || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || ratesOpen || bankGuide != null || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
+    val quiet get() = !(searching || slipFound != null || wrapped != null || week != null || exporting || reporting || passOpen || demoAsked || askCash != null || pairing != null || askPeriod || editingJar != null || editingLoan != null || salaryOpen || ratesOpen || bankGuide != null || pickDays || facing != null || editingSub != null || editingIcon != null || addSub || editing != null || draft != null)
 
     fun goForward() {
         track(spot)
@@ -236,6 +238,10 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     }
     var systemAccent by mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
         private set
+
+    var systemDark by mutableStateOf<Boolean?>(null)
+        private set
+    fun readSystemDark() = scope.launch(Dispatchers.IO) { systemDark = ua.monosync.desktop.systemDark() }
 
     /** The system does not report changes, so the colour is read again now and then. */
     fun followAccent() = scope.launch(Dispatchers.IO) { while (true) { if (systemAccent == null || prefs.accent == ua.monosync.common.Accent.SYSTEM) systemAccent = ua.monosync.desktop.systemAccent(); delay(15_000) } }
@@ -911,6 +917,16 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     /** A page of the year to stand on, for pictures of the app. */
     internal var wrappedAt = 0
     var exporting by mutableStateOf(false)
+    var passOpen by mutableStateOf(false)
+    var demoAsked by mutableStateOf(false)
+
+    fun moveDemo(on: Boolean) {
+        demoAsked = false
+        flush()
+        Store.mark(on)
+        if (Updater.restart()) quit() else message = "Відкрий застосунок знову"
+    }
+
     var reporting by mutableStateOf(false)
     var fileBusy by mutableStateOf(false)
         private set

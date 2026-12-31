@@ -12,7 +12,7 @@ object UiScale {
     var now = 100
         private set
 
-    private fun prefs(c: Context) = c.getSharedPreferences("look", Context.MODE_PRIVATE)
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("look", Context.MODE_PRIVATE)
     fun save(c: Context, percent: Int) = prefs(c).edit().putInt("scale", percent).commit()
 
     /** For attachBaseContext: dialogs and menus follow the density of the activity. */

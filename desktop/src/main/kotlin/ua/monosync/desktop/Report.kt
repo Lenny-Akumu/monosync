@@ -26,7 +26,7 @@ import java.io.File
 
 /** The last crash, kept until the user sends it. */
 object Crash {
-    private val file get() = File(Store.dir, "crash.txt")
+    private val file get() = File(Store.root, "crash.txt")
 
     fun watch() {
         val next = Thread.getDefaultUncaughtExceptionHandler()

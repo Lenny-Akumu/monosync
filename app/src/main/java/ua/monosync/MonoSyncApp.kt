@@ -1,6 +1,5 @@
 package ua.monosync
 
-import android.app.Application
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +21,7 @@ import ua.monosync.update.UpdateWorker
 var weak = false
     private set
 
-class MonoSyncApp : Application(), coil.ImageLoaderFactory {
+class MonoSyncApp : ua.monosync.data.WorldApp(), coil.ImageLoaderFactory {
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
         .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(if (weak) 0.08 else 0.15).build() }
         .allowRgb565(weak)
@@ -67,6 +66,10 @@ class MonoSyncApp : Application(), coil.ImageLoaderFactory {
         pc = PcSync(this, repo).also { it.watch(scope) }
         drive = ua.monosync.data.DriveSync(this, repo, pc).also { it.watch(scope) }
         Notifier.createChannels(this)
+        scope.launch {
+            if (ua.monosync.data.World.justMoved(baseContext)) runCatching { ua.monosync.widget.redrawAll(this@MonoSyncApp) }
+            runCatching { ua.monosync.sync.takeWaiting(this@MonoSyncApp) }
+        }
         scope.launch { repo.keepCash() }
         scope.launch(Dispatchers.Default) { repo.keepExtra() }
         scope.launch { repo.settings.flow.map { it.lite }.distinctUntilChanged().collect { ua.monosync.common.Lite.on = it } }

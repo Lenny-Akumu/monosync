@@ -2,6 +2,7 @@ package ua.monosync.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -259,6 +260,15 @@ class BalanceWidget : GlanceAppWidget() {
                 }
             }
         }
+    }
+}
+
+/** Also when nothing is known yet about the widgets on the screen. */
+fun redrawAll(context: Context) {
+    val m = AppWidgetManager.getInstance(context)
+    m.installedProviders.map { it.provider }.filter { it.packageName == context.packageName }.forEach { p ->
+        val ids = m.getAppWidgetIds(p)
+        if (ids.isNotEmpty()) context.sendBroadcast(Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).setComponent(p).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids))
     }
 }
 

@@ -62,6 +62,52 @@ class AppStateTest {
         assertTrue(java.io.File(pic).exists())
     }
 
+    @Test fun demoHidesAndGivesBack() {
+        val s = fresh()
+        s.setNote(s.db.txs.first().id, "справжнє"); s.flush()
+        val was = Store.loadDb()
+        Store.mark(true); Store.begin()
+        try {
+            assertTrue(Store.demo)
+            val d = AppState()
+            assertTrue(d.db.txs.isEmpty() && d.db.accounts.isEmpty() && d.intro)
+            Lock.load(); assertFalse(Lock.closed)
+            d.loadDemo(); d.setNote(d.db.txs.first().id, "з демо"); d.flush()
+            Store.mark(false); d.flush()
+        } finally { Store.mark(false); Store.begin() }
+        assertFalse(Store.demo); assertFalse(java.io.File(Store.root, "demo").exists())
+        assertEquals(was, Store.loadDb())
+        assertEquals("справжнє", AppState().db.let { db -> db.txs.first { it.note == "справжнє" }.note })
+    }
+
+    @Test fun lockOpensOnlyWithItsCode() {
+        Lock.set(ua.monosync.core.Pass.make("0427", true)); assertFalse(Lock.closed)
+        Lock.load(); assertTrue(Lock.closed)
+        repeat(5) { assertFalse(Lock.matches("1111")) }
+        assertTrue(Lock.waitMs() in 1..30_000)
+        assertFalse(Lock.matches("0427"))
+        Store.save(PassFile(Lock.pass, 5, 0)); Lock.load()
+        assertTrue(Lock.matches("0427")); assertEquals(0, Lock.waitMs())
+        Lock.set(null); Lock.close(); assertFalse(Lock.closed)
+        Lock.load(); assertFalse(Lock.closed)
+    }
+
+    @Test fun leanIsTheSameAtAnyRate() {
+        fun after(hz: Int, sec: Float): Float {
+            val l = ua.monosync.common.Lean(); l.next(0f, 5f, 1f / hz)
+            var x = 0f
+            repeat((hz * sec).toInt()) { x = l.next(-2f, 5f, 1f / hz).x }
+            return x
+        }
+        for (sec in listOf(0.2f, 1f, 3f)) for (hz in listOf(25, 100, 200, 400)) assertEquals(after(50, sec), after(hz, sec), 0.03f)
+        assertTrue(after(200, 1f) > 0.4f)
+    }
+
+    @Test fun linuxTheme() {
+        assertEquals(true, portalDark("(<<uint32 1>>,)")); assertEquals(false, portalDark("(<<uint32 2>>,)")); assertNull(portalDark("(<<uint32 0>>,)")); assertNull(portalDark("Error"))
+        assertEquals(true, kdeDark("[Colors:Window]\nBackgroundNormal=32,35,38")); assertEquals(false, kdeDark("[Colors:Window]\nBackgroundNormal=239,240,241")); assertNull(kdeDark(""))
+    }
+
     @Test fun notesAndCategories() {
         val s = fresh()
         val t = s.db.txs.first { it.amount < 0 }

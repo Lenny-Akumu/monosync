@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
@@ -54,6 +53,7 @@ fun IntroSheet(state: AppState) {
                 }
                 Spacer(Modifier.weight(1f))
                 listOf("uk" to "УКР", "en" to "ENG").forEach { (id, t) -> Chip(t, I18n.lang == id) { state.setLang(id) } }
+                if (Store.demo) Btn("Вийти з демо", { state.moveDemo(false) })
                 Btn("Пропустити", { state.endIntro() })
             }
             AnimatedContent(
@@ -158,7 +158,7 @@ private fun Bank(state: AppState) {
 
 @Composable
 private fun Look(state: AppState) = Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    val system = isSystemInDarkTheme()
+    val system = isDark(state)
     Head(Icons.Rounded.Palette, "Обери дизайн", "Змінити його, тему й кольори можна будь-коли в налаштуваннях.")
     FlowRowCompat { Style.entries.forEach { s -> StyleTile(s, state.style == s, state.mode.dark(s, system, state.prefs.cash), state.accent) { state.setStyle(s) } } }
     FlowRowCompat { Mode.entries.forEach { m -> Chip(m.title, state.mode == m) { state.setMode(m) } } }

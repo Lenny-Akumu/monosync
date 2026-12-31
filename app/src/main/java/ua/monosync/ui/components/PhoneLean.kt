@@ -33,14 +33,17 @@ fun rememberPhoneLean(on: Boolean): State<Offset>? {
     val active = on && moving && sensor != null
     LifecycleResumeEffect(active) {
         val filter = Lean()
+        var last = 0L
         val listener = object : SensorEventListener {
             override fun onSensorChanged(e: SensorEvent) {
                 val x = e.values[0]; val y = e.values[1]
+                val dt = if (last == 0L) 0.02f else (e.timestamp - last) / 1e9f
+                last = e.timestamp
                 val now = when (view.display?.rotation) {
-                    Surface.ROTATION_90 -> filter.next(-y, x)
-                    Surface.ROTATION_180 -> filter.next(-x, -y)
-                    Surface.ROTATION_270 -> filter.next(y, -x)
-                    else -> filter.next(x, y)
+                    Surface.ROTATION_90 -> filter.next(-y, x, dt)
+                    Surface.ROTATION_180 -> filter.next(-x, -y, dt)
+                    Surface.ROTATION_270 -> filter.next(y, -x, dt)
+                    else -> filter.next(x, y, dt)
                 }
                 if ((now - lean.value).getDistance() > 0.006f) lean.value = now
             }

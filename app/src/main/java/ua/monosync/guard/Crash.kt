@@ -1,13 +1,14 @@
 package ua.monosync.guard
 
 import android.content.Context
+import ua.monosync.data.World
 import java.io.File
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /** The last crash, kept on the phone until the user sends or clears it. */
 object Crash {
-    private fun file(context: Context) = File(context.filesDir, "crash.txt")
+    private fun file(context: Context) = File(World.home(context).filesDir, "crash.txt")
 
     fun watch(context: Context) {
         val app = context.applicationContext

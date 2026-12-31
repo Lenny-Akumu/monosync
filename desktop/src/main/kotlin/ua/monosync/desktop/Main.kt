@@ -52,13 +52,17 @@ fun App(state: AppState) = BoxWithConstraints(Modifier.fillMaxSize()) {
 }
 
 @Composable
+fun isDark(state: AppState) = state.systemDark ?: isSystemInDarkTheme()
+
+@Composable
 private fun Pages(state: AppState) {
-    val p = palFor(state.style, state.mode.dark(state.style, isSystemInDarkTheme(), state.prefs.cash), state.accent)
+    val p = palFor(state.style, state.mode.dark(state.style, isDark(state), state.prefs.cash), state.accent)
     I18n.lang
     remember(state.categories) { ua.monosync.common.CatTints.learn(state.categories.map { c -> ua.monosync.core.Mcc.groups.firstOrNull { it.title == c }?.key to c }) }
     MaterialTheme(colorScheme = if (p.dark) darkColorScheme(primary = p.accent, background = p.bg) else lightColorScheme(primary = p.accent, background = p.bg)) {
         CompositionLocalProvider(LocalPal provides p, LocalAccent provides state.accent, LocalContextMenuRepresentation provides AppMenu, ua.monosync.common.LocalHint provides { m, text -> m.hinted(text) }, ua.monosync.common.LocalFaces provides remember(state.db.sorting, state.db.subIcons) { ua.monosync.common.allFaces(state.db.subIcons, ua.monosync.core.ai.SortBook(state.db.sorting)) }) {
-            Box(Modifier.fillMaxSize().background(p.backdrop)) {
+            if (Lock.closed) LockPage()
+            else Box(Modifier.fillMaxSize().background(p.backdrop)) {
                 Row(Modifier.fillMaxSize()) {
                     Sidebar(state)
                     Box(
@@ -100,6 +104,8 @@ private fun Pages(state: AppState) {
                 state.week?.let { WeekSheet(state, it) }
                 if (state.exporting) ExportSheet(state)
                 if (state.reporting) ReportSheet(state)
+                if (state.passOpen) PassDialog(state)
+                if (state.demoAsked) DemoDialog(state)
                 state.wrapped?.let { WrappedSheet(state, it) }
                 state.pairing?.let { PairDialog(state, it) }
                 state.draft?.let { FormSheet(state, it) }
@@ -133,16 +139,19 @@ fun main(args: Array<String>) {
     args.indexOf("--shots").takeIf { it >= 0 }?.let { Shots.run(args.getOrElse(it + 1) { "shots" }); return }
     args.indexOf("--ai-check").takeIf { it >= 0 }?.let { aiCheck(args[it + 1]) }
     args.indexOf("--self-update").takeIf { it >= 0 }?.let { selfUpdate(args[it + 1]) }
+    Store.begin()
     if (!Store.claim()) {
         I18n.apply(Store.loadPrefs().lang)
         javax.swing.JOptionPane.showMessageDialog(null, tr("MonoSync уже відкрито"), "MonoSync", javax.swing.JOptionPane.INFORMATION_MESSAGE)
         return
     }
     Crash.watch()
+    Lock.load()
     val state = AppState()
     state.shelve()
     state.openLink()
     state.followAccent()
+    state.readSystemDark()
     state.followChanges()
     state.followSorting()
     state.followLogos()
@@ -153,10 +162,11 @@ fun main(args: Array<String>) {
             state = rememberWindowState(size = DpSize(1360.dp, 860.dp)),
             icon = androidx.compose.ui.res.painterResource(if (state.prefs.winterIcon) "icon-winter.png" else "icon.png"),
             onPreviewKeyEvent = { e ->
-                if (e.type != KeyEventType.KeyDown) false
+                if (e.type != KeyEventType.KeyDown || Lock.closed) false
                 else if (e.key == Key.Escape) state.closeTop()
                 else if (e.key in setOf(Key.K, Key.F) && (e.isCtrlPressed || e.isMetaPressed)) { state.search(); true }
                 else if (e.isCtrlPressed || e.isMetaPressed) when (e.key) {
+                    Key.L -> { Lock.close(); true }
                     Key.Equals, Key.Plus, Key.NumPadAdd -> { state.zoom(1); true }
                     Key.Minus, Key.NumPadSubtract -> { state.zoom(-1); true }
                     Key.Zero, Key.NumPad0 -> { state.setScale(100); true }
@@ -175,7 +185,9 @@ fun main(args: Array<String>) {
                 window.minimumSize = java.awt.Dimension(maxOf(MIN_W, minOf((MIN_W * k).toInt(), room.width)), maxOf(MIN_H, minOf((MIN_H * k).toInt() + window.insets.top, room.height)))
             }
             LaunchedEffect(Unit) { snapshotFlow { state.spot }.collect(state::track) }
-            DisposableEffect(Unit) { val stop = mouseSteps(state::goBack, state::goForward); onDispose(stop) }
+            val active = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+            LaunchedEffect(active) { if (active) state.readSystemDark() else { delay(Lock.AWAY_MS); Lock.close() } }
+            DisposableEffect(Unit) { val stop = mouseSteps({ if (!Lock.closed) state.goBack() }, { if (!Lock.closed) state.goForward() }); onDispose(stop) }
             App(state)
         }
     }

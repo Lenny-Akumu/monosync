@@ -163,10 +163,6 @@ fun TransactionsScreen(
                     trailingIcon = if (days == null) null else ({ Icon(Icons.Rounded.Close, ua.monosync.i18n.tr("Очистити дату"), Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable { days = null }) }),
                 )
             },
-            { FilterChip(selected = kind == null, onClick = { kind = null }, label = { Text("Усі") }) },
-            { FilterChip(selected = kind == Kind.EXPENSE, onClick = { kind = Kind.EXPENSE }, label = { Text("Витрати") }) },
-            { FilterChip(selected = kind == Kind.INCOME, onClick = { kind = Kind.INCOME }, label = { Text("Надходження") }) },
-            { FilterChip(selected = kind == Kind.TRANSFER, onClick = { kind = Kind.TRANSFER }, label = { Text("Перекази") }) },
             {
                 FilterChip(
                     selected = accountId != null,
@@ -175,6 +171,10 @@ fun TransactionsScreen(
                     leadingIcon = { Icon(Icons.Rounded.CreditCard, null) },
                 )
             },
+            { FilterChip(selected = kind == null, onClick = { kind = null }, label = { Text("Усі") }) },
+            { FilterChip(selected = kind == Kind.EXPENSE, onClick = { kind = Kind.EXPENSE }, label = { Text("Витрати") }) },
+            { FilterChip(selected = kind == Kind.INCOME, onClick = { kind = Kind.INCOME }, label = { Text("Надходження") }) },
+            { FilterChip(selected = kind == Kind.TRANSFER, onClick = { kind = Kind.TRANSFER }, label = { Text("Перекази") }) },
             {
                 FilterChip(
                     selected = categoryId != null,
@@ -248,18 +248,7 @@ fun TransactionsScreen(
     }
 
     if (pickDays) PeriodDialog(days, transactions.minOfOrNull { it.time }?.let(::dayOf), onDismiss = { pickDays = false }) { days = it; pickDays = false }
-    if (pickAccount) {
-        SelectDialog(
-            title = "Картка",
-            options = accounts.filter { !it.hidden },
-            selected = accounts.firstOrNull { it.id == accountId },
-            label = { "${it.name} · ${it.cur.code}" },
-            onSelect = { accountId = it.id },
-            onDismiss = { pickAccount = false },
-            noneLabel = "Усі картки",
-            onNone = { accountId = null },
-        )
-    }
+    if (pickAccount) CardPicker(accounts.filter { !it.hidden }, accountId, { pickAccount = false }) { accountId = it }
     if (pickMark) SelectDialog(title = "Мітка", options = marks, selected = mark, label = { it }, onSelect = { mark = it }, onDismiss = { pickMark = false })
     if (pickCategory) {
         SelectDialog(

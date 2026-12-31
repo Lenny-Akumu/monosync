@@ -13,10 +13,41 @@ import ua.monosync.app
 import ua.monosync.core.BankPush
 import ua.monosync.core.NotificationParser
 import ua.monosync.core.UaBanks
+import ua.monosync.data.AppSettings
 import ua.monosync.data.Repository
+import ua.monosync.data.World
 import ua.monosync.data.db.Kind
 import ua.monosync.data.db.SyncState
 import ua.monosync.widget.BalanceWidget
+
+private fun bankOf(pkg: String, s: AppSettings): Pair<String, String>? {
+    val known = UaBanks.byPackage(pkg)
+    return when {
+        known != null && known.key in s.uaBanks -> known.key to known.name
+        pkg in s.customBanks -> "app:$pkg" to s.customBanks.getValue(pkg)
+        else -> null
+    }
+}
+
+/** Records what the banks sent while the demo was on. */
+suspend fun takeWaiting(context: Context) {
+    val repo = context.app.repo
+    var recorded = false
+    val n = World.collect(context) { w ->
+        val result = runCatching {
+            if (w.pkg in MonoListenerService.MONO_PACKAGES) repo.ingestNotification(w.key, w.at, w.title, w.text)
+            else {
+                val bank = bankOf(w.pkg, repo.settings.current())
+                if (bank == null && BankPush.parse(w.title, w.text) != null) MoneyApps.remember(context, w.pkg, w.label)
+                bank?.let { (source, name) -> repo.ingestBankNotification(source, name, w.key, w.at, w.title, w.text) }
+            }
+        }.getOrNull()
+        if (result is Repository.IngestResult.Recorded) recorded = true
+    }
+    if (n == 0) return
+    if (repo.secrets.monoToken.value != null) SyncScheduler.monoNow(context, delaySeconds = 5)
+    if (recorded) { BalanceWidget.refresh(context); SyncScheduler.notionNow(context, 5) }
+}
 
 class MonoListenerService : NotificationListenerService() {
 
@@ -33,6 +64,7 @@ class MonoListenerService : NotificationListenerService() {
         if (title == null && body == null) return
 
         val app = applicationContext.app
+        if (World.demo) { later(sbn, title, body); return }
         app.scope.launch {
             val face = n.getLargeIcon()
             val result = runCatching { app.repo.ingestNotification(sbn.key ?: sbn.id.toString(), sbn.postTime, title, body) }
@@ -80,18 +112,17 @@ class MonoListenerService : NotificationListenerService() {
         val pkg = sbn.packageName ?: return
         if (pkg == packageName || pkg == "android" || pkg.startsWith("com.android.")) return
         val (title, text) = texts(sbn) ?: return
+        if (World.demo) {
+            if (UaBanks.byPackage(pkg) != null || BankPush.parse(title, text) != null) later(sbn, title, text)
+            return
+        }
         val app = applicationContext.app
         app.scope.launch {
             runCatching {
                 val s = app.repo.settings.current()
-                val known = UaBanks.byPackage(pkg)
-                val (source, name) = when {
-                    known != null && known.key in s.uaBanks -> known.key to known.name
-                    pkg in s.customBanks -> "app:$pkg" to s.customBanks.getValue(pkg)
-                    else -> {
-                        if (BankPush.parse(title, text) != null) MoneyApps.remember(applicationContext, pkg, appLabel(sbn))
-                        return@launch
-                    }
+                val (source, name) = bankOf(pkg, s) ?: run {
+                    if (BankPush.parse(title, text) != null) MoneyApps.remember(applicationContext, pkg, appLabel(sbn))
+                    return@launch
                 }
                 val result = app.repo.ingestBankNotification(source, name, sbn.key ?: sbn.id.toString(), sbn.postTime, title, text)
                 if (result !is Repository.IngestResult.Recorded) return@launch
@@ -101,6 +132,12 @@ class MonoListenerService : NotificationListenerService() {
                 if (result.tx.syncState == SyncState.PENDING) SyncScheduler.notionNow(applicationContext, 5)
             }
         }
+    }
+
+    /** The demo must not see it, and the real data must not lose it. */
+    private fun later(sbn: StatusBarNotification, title: String?, text: String?) {
+        val app = applicationContext.app
+        app.scope.launch { runCatching { World.keep(app, World.Waiting(sbn.packageName, appLabel(sbn), sbn.key ?: sbn.id.toString(), sbn.postTime, title, text)) } }
     }
 
     private fun appLabel(sbn: StatusBarNotification): String = runCatching {

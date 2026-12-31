@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import kotlin.math.pow
 
 /** Turns gravity readings into a lean of -1..1 per axis, counted from the way the phone is usually held. */
 class Lean {
@@ -14,17 +15,21 @@ class Lean {
     private var y = 0f
     private var started = false
 
-    fun next(gx: Float, gy: Float): Offset {
+    /** [seconds] since the last reading: phones send them at very different rates. */
+    fun next(gx: Float, gy: Float, seconds: Float = STEP): Offset {
+        val steps = (seconds / STEP).coerceIn(0f, 10f)
+        val rest = 1 - 0.994f.pow(steps)
+        val move = 1 - 0.8f.pow(steps)
         if (!started) { restX = gx; restY = gy; started = true }
         // The rest position follows slowly, so a new grip becomes level in a few seconds.
-        restX += (gx - restX) * 0.006f
-        restY += (gy - restY) * 0.006f
-        x += (((restX - gx) / REACH).coerceIn(-1f, 1f) - x) * 0.2f
-        y += (((gy - restY) / REACH).coerceIn(-1f, 1f) - y) * 0.2f
+        restX += (gx - restX) * rest
+        restY += (gy - restY) * rest
+        x += (((restX - gx) / REACH).coerceIn(-1f, 1f) - x) * move
+        y += (((gy - restY) / REACH).coerceIn(-1f, 1f) - y) * move
         return Offset(x, y)
     }
 
-    private companion object { const val REACH = 3.4f }
+    private companion object { const val REACH = 3.4f; const val STEP = 0.02f }
 }
 
 /** A soft strip of light that runs across the card as it leans. */

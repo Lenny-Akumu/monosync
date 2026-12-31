@@ -82,7 +82,7 @@ object Updater {
     private fun dir(): File {
         val base = if (windows) System.getenv("LOCALAPPDATA")?.let { File(it, "MonoSyncUpdate") }
         else (System.getenv("XDG_CACHE_HOME")?.let(::File) ?: File(System.getProperty("user.home"), ".cache")).let { File(it, "monosync") }
-        return File(base ?: Store.dir, "updates").apply { mkdirs() }
+        return File(base ?: Store.root, "updates").apply { mkdirs() }
     }
 
     private const val STALL = 30_000_000_000L
@@ -118,6 +118,13 @@ object Updater {
         if (stalled) { out.delete(); error("Завантаження зупинилось, спробуй ще раз") }
         if (!hex(md.digest()).equals(sha, true)) { out.delete(); error("Файл пошкоджений, спробуй ще раз") }
         return out
+    }
+
+    /** The app starts again after this copy quits; false when run from sources. */
+    fun restart(): Boolean {
+        val app = exe ?: return false
+        if (windows) powershell("", app) else relaunch(app)
+        return true
     }
 
     /** Returns once the caller may quit: the new version is in place or a helper installs it after the exit. */

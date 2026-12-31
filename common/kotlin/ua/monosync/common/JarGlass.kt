@@ -3,6 +3,7 @@ package ua.monosync.common
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -23,6 +24,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
@@ -49,25 +51,7 @@ fun JarGlass(name: String, part: Float?, tint: Color, dark: Boolean, font: TextS
     val glass = if (dark) Color.White else Color.Black
     Box(
         modifier.drawBehind {
-            val t = run.value
-            val w = size.width; val h = size.height
-            val line = 2.dp.toPx()
-            drawRoundRect(glass.copy(alpha = if (dark) 0.22f else 0.3f), Offset(w * 0.09f, 0f), Size(w * 0.82f, h * 0.1f), CornerRadius(h * 0.04f))
-            val body = Rect(line / 2, h * 0.13f, w - line / 2, h - line / 2)
-            val shape = Path().apply { addRoundRect(RoundRect(body, CornerRadius(w * 0.17f))) }
-            drawPath(shape, glass.copy(alpha = 0.06f))
-            val swing = body.height * (0.018f + 0.05f * (1 - t))
-            val top = body.bottom - body.height * level * minOf(1f, t * 1.8f)
-            fun wave(shift: Float) = Path().apply {
-                moveTo(body.left, body.bottom)
-                for (i in 0..24) lineTo(body.left + body.width * i / 24, top + swing * sin((i / 24f + shift) * 2 * PI).toFloat())
-                lineTo(body.right, body.bottom); close()
-            }
-            if (level > 0f) clipPath(shape) {
-                drawPath(wave(0.45f - t * 1.5f), lerp(tint, Color.Black, 0.18f))
-                drawPath(wave(t * 2f), tint)
-            }
-            drawPath(shape, glass.copy(alpha = 0.3f), style = Stroke(line))
+            jar(level, run.value, tint, glass, if (dark) 0.22f else 0.3f, 2.dp.toPx())
         },
     ) {
         Box(Modifier.fillMaxSize().padding(top = 8.dp), contentAlignment = Alignment.Center) {
@@ -77,4 +61,31 @@ fun JarGlass(name: String, part: Float?, tint: Color, dark: Boolean, font: TextS
             else Image(rememberVectorPainter(jarIcon(name)), null, Modifier.fillMaxHeight(0.34f).fillMaxWidth(0.4f), colorFilter = ColorFilter.tint(if (dark) Color.White else Color(0xFF16181D)))
         }
     }
+}
+
+/** [t] runs from 0 to 1 while the liquid rises. */
+private fun DrawScope.jar(level: Float, t: Float, tint: Color, glass: Color, lid: Float, line: Float) {
+    val w = size.width; val h = size.height
+    drawRoundRect(glass.copy(alpha = lid), Offset(w * 0.09f, 0f), Size(w * 0.82f, h * 0.1f), CornerRadius(h * 0.04f))
+    val body = Rect(line / 2, h * 0.13f, w - line / 2, h - line / 2)
+    val shape = Path().apply { addRoundRect(RoundRect(body, CornerRadius(w * 0.17f))) }
+    drawPath(shape, glass.copy(alpha = 0.06f))
+    val swing = body.height * (0.018f + 0.05f * (1 - t))
+    val top = body.bottom - body.height * level * minOf(1f, t * 1.8f)
+    fun wave(shift: Float) = Path().apply {
+        moveTo(body.left, body.bottom)
+        for (i in 0..24) lineTo(body.left + body.width * i / 24, top + swing * sin((i / 24f + shift) * 2 * PI).toFloat())
+        lineTo(body.right, body.bottom); close()
+    }
+    if (level > 0f) clipPath(shape) {
+        drawPath(wave(0.45f - t * 1.5f), lerp(tint, Color.Black, 0.18f))
+        drawPath(wave(t * 2f), tint)
+    }
+    drawPath(shape, glass.copy(alpha = 0.3f), style = Stroke(line))
+}
+
+/** The same jar as a small still sign. */
+@Composable
+fun JarMark(part: Float?, tint: Color, dark: Boolean, modifier: Modifier = Modifier) = Canvas(modifier) {
+    jar((part ?: 0.5f).coerceIn(0f, 1f), 1f, tint, if (dark) Color.White else Color.Black, if (dark) 0.4f else 0.45f, 1.5.dp.toPx())
 }

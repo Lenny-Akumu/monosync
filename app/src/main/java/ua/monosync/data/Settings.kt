@@ -474,7 +474,7 @@ class Secrets(context: Context) {
             val prefs = runCatching { create(context) }
                 .recoverCatching { create(context) }
                 .recoverCatching { e ->
-                    if (!keyLost(e)) throw e
+                    if (World.demo || !keyLost(e)) throw e
                     // ключ у Keystore втрачено: старі шифровані дані вже не прочитати
                     context.deleteSharedPreferences(FILE)
                     runCatching {

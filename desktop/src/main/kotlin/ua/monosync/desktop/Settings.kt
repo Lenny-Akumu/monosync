@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -163,7 +162,7 @@ private fun MoneyPart(state: AppState) = Rows {
 @Composable
 private fun LookPart(state: AppState) {
     val p = LocalPal.current
-    val system = isSystemInDarkTheme()
+    val system = isDark(state)
     SetPanel(Icons.Rounded.Dashboard, Tint.Look, "Дизайн", state.style.title) {
         FlowRowCompat(Modifier.padding(top = 16.dp)) { Style.entries.forEach { s -> StyleTile(s, state.style == s, state.mode.dark(s, system, state.prefs.cash), state.accent) { state.setStyle(s) } } }
         AnimatedVisibility(state.style == Style.PREMIUM) {
@@ -204,6 +203,7 @@ private fun AppPart(state: AppState) {
     Rows {
         GoRow(Icons.Rounded.AutoAwesome, Tint.Mind, "ШІ-помічник", "Сервіс, ключ і модель для чату та чеків") { state.open(Screen.AI); state.aiSetup = true }
         OnRow(Icons.Rounded.PhotoCamera, Tint.Mind, "Пропонувати фото чека", "Коли додаєш операцію вручну", state.prefs.askReceipt) { state.updatePrefs { it.copy(askReceipt = !it.askReceipt) } }
+        GoRow(Icons.Rounded.Lock, Tint.Mind, "PIN або пароль", Lock.pass?.let { if (ua.monosync.core.Pass.isPin(it)) "Стоїть PIN. Замикається, коли вікно неактивне 5 хвилин, і клавішами Ctrl+L" else "Стоїть пароль. Замикається, коли вікно неактивне 5 хвилин, і клавішами Ctrl+L" } ?: "Щоб застосунок відкривав лише ти") { state.passOpen = true }
         OnRow(Icons.Rounded.VisibilityOff, Tint.App, "Приховати суми", "Крапки замість цифр. Те саме робить подвійний клік по балансу картки на головній", Hush.on, Hush::toggle)
     }
     UpdatePanel(state)
@@ -212,6 +212,9 @@ private fun AppPart(state: AppState) {
         Btn("Відновити", { state.openCopy() })
     })
     Rows { GoRow(Icons.Rounded.FileDownload, Tint.Cash, "Експорт операцій", "Excel або PDF за будь-який період") { state.exporting = true } }
+    Rows {
+        OnRow(Icons.Rounded.Science, Tint.Plan, "Демо-режим", if (Store.demo) "Твої дані сховані й цілі. Вимкни, і все повернеться, а зроблене в демо зітреться" else "Застосунок відкриється як уперше, а твої дані сховаються, доки не вимкнеш", Store.demo) { if (Store.demo) state.moveDemo(false) else state.demoAsked = true }
+    }
     Rows { GoRow(Icons.Rounded.BugReport, Tint.App, "Повідомити про помилку", "Звіт на GitHub без особистих даних") { state.reporting = true } }
     SetPanel(Icons.Rounded.Folder, Tint.App, "Файли застосунку", Store.dir.absolutePath, end = {
         Btn("Відкрити папку", { runCatching { java.awt.Desktop.getDesktop().open(Store.dir) } })
