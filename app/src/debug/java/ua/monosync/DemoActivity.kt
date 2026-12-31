@@ -43,6 +43,15 @@ class DemoActivity : Activity() {
                 val all = all()
                 if (all.isNotEmpty() && all.none { it.budget != null }) upsert(all.take(5).map { it.copy(budget = 350_000) })
             }
+            if (intent.getBooleanExtra("marks", false) && repo.db.transactions().byMonoId("m1") == null) {
+                fun op(id: String, h: Int, sum: Long, name: String, mcc: Int, extra: ua.monosync.core.Extra = ua.monosync.core.Extra.NONE) = TransactionEntity(monoId = id, accountId = "a", time = System.currentTimeMillis() - h * 60_000L, amount = sum, currency = 980, description = name, mcc = mcc, kind = if (sum < 0) Kind.EXPENSE else Kind.INCOME, source = Source.API, syncState = SyncState.SKIPPED, extra = extra.toJson())
+                listOf(
+                    op("m1", 50, -90_000, "Пузата хата", 5812, ua.monosync.core.Extra(shares = ua.monosync.core.Extra.evenly(-90_000, listOf("Іван", "Оля")))),
+                    op("m2", 40, -240_000, "Rozetka", 5732), op("m3", 30, 60_000, "Rozetka", 5732), op("m4", 20, 30_000, "Іван П.", 4829),
+                ).forEach { repo.db.transactions().insert(it) }
+                repo.settings.setMarks { mapOf("Карпати" to ua.monosync.core.MarkDays(java.time.LocalDate.now().minusDays(2), java.time.LocalDate.now().plusDays(4)).toString()) }
+                repo.settings.setDebts { mapOf("debt:1" to ua.monosync.core.Owed("Максим", 200_000, 980, System.currentTimeMillis() - 40 * 86_400_000L, "Позичив на ремонт").toJson()) }
+            }
             if (intent.getBooleanExtra("bank", false)) {
                 val id = "ua:privat:7788:UAH"
                 repo.db.accounts().upsert(AccountEntity(id, "Універсальна", "privat:7788", "bank", balance = 412_050, confirmed = true, sortOrder = 5))

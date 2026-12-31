@@ -1,6 +1,7 @@
 package ua.monosync.data
 
 import ua.monosync.core.Currency
+import ua.monosync.weak
 import ua.monosync.core.sync.Pairing
 import ua.monosync.common.Cash
 import android.content.Context
@@ -100,6 +101,7 @@ data class AppSettings(
     val aiUrl: String = "",
     val aiParse: Boolean = true,
     val aiSort: Boolean = true,
+    val logos: Boolean = true,
     val askReceipt: Boolean = true,
     val subRemindersOn: Boolean = true,
     val subRemindDays: Int = 3,
@@ -113,6 +115,8 @@ data class AppSettings(
     val cashLook: String = Cash.TILES,
     val accent: String = ua.monosync.common.Accent.STYLE,
     val cardLean: Boolean = true,
+    /** Less motion and memory; on by itself on weak phones. */
+    val lite: Boolean = false,
     val snow: Boolean = true,
     val winterIcon: Boolean = false,
     /** Odd things the user has closed. */
@@ -123,6 +127,10 @@ data class AppSettings(
     /** Music in Finance Wrapped. */
     val yearMusic: Boolean = true,
     val oddNews: Boolean = true,
+    /** Marks kept by the user and their days, see [ua.monosync.core.MarkDays]. */
+    val marks: Map<String, String> = emptyMap(),
+    /** Debts written by hand, see [ua.monosync.core.Owed]. */
+    val debts: Map<String, String> = emptyMap(),
 ) {
     /** The currency of category limits that are shared with Notion. */
     val budgetCur: Currency get() = Currency.byCode(notionConfig?.currency) ?: Currency.UAH
@@ -169,7 +177,10 @@ class Settings(private val context: Context) {
         val aiUrl = stringPreferencesKey("ai_url")
         val aiParse = booleanPreferencesKey("ai_parse")
         val aiSort = booleanPreferencesKey("ai_sort")
+        val logos = booleanPreferencesKey("logos")
         val askReceipt = booleanPreferencesKey("ask_receipt")
+        val marks = stringPreferencesKey("marks")
+        val debts = stringPreferencesKey("debts")
         val subRemindersOn = booleanPreferencesKey("sub_reminders_on")
         val subRemindDays = longPreferencesKey("sub_remind_days")
         val monoEnabled = booleanPreferencesKey("mono_enabled")
@@ -182,6 +193,7 @@ class Settings(private val context: Context) {
         val accent = stringPreferencesKey("accent")
         val notionFill = longPreferencesKey("notion_fill")
         val cardLean = booleanPreferencesKey("card_lean")
+        val lite = booleanPreferencesKey("lite")
         val snow = booleanPreferencesKey("snow")
         val winterIcon = booleanPreferencesKey("winter_icon")
         val tip = stringPreferencesKey("ai_tip")
@@ -216,7 +228,10 @@ class Settings(private val context: Context) {
         aiUrl = p[K.aiUrl].orEmpty(),
         aiParse = p[K.aiParse] ?: true,
         aiSort = p[K.aiSort] ?: true,
+        logos = p[K.logos] ?: true,
         askReceipt = p[K.askReceipt] ?: true,
+        marks = map(p, K.marks),
+        debts = map(p, K.debts),
         subRemindersOn = p[K.subRemindersOn] ?: true,
         subRemindDays = (p[K.subRemindDays] ?: 3L).toInt(),
         monoEnabled = p[K.monoEnabled] ?: true,
@@ -227,8 +242,9 @@ class Settings(private val context: Context) {
         cardStyle = p[K.cardStyle] ?: CardStyle.AUTO,
         cashLook = p[K.cashLook] ?: Cash.TILES,
         accent = p[K.accent] ?: ua.monosync.common.Accent.STYLE,
-        cardLean = p[K.cardLean] ?: true,
-        snow = p[K.snow] ?: true,
+        lite = p[K.lite] ?: weak,
+        cardLean = p[K.cardLean] ?: !(p[K.lite] ?: weak),
+        snow = p[K.snow] ?: !(p[K.lite] ?: weak),
         winterIcon = p[K.winterIcon] ?: false,
         calm = p[K.calm].orEmpty(),
         weekNotes = notes(p),
@@ -299,7 +315,11 @@ class Settings(private val context: Context) {
     suspend fun setAiProvider(v: String) = context.dataStore.edit { it[K.aiProvider] = v }
     suspend fun setAiModel(provider: String, v: String) = context.dataStore.edit { it[K.aiModels] = json.encodeToString(aiModels(it) + (provider to v.trim())) }
     suspend fun setAiUrl(v: String) = context.dataStore.edit { it[K.aiUrl] = v.trim() }
+    private fun map(p: Preferences, k: Preferences.Key<String>): Map<String, String> = p[k]?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
+    suspend fun setMarks(f: (Map<String, String>) -> Map<String, String>) = context.dataStore.edit { it[K.marks] = json.encodeToString(f(map(it, K.marks))) }
+    suspend fun setDebts(f: (Map<String, String>) -> Map<String, String>) = context.dataStore.edit { it[K.debts] = json.encodeToString(f(map(it, K.debts))) }
     suspend fun setAskReceipt(v: Boolean) = context.dataStore.edit { it[K.askReceipt] = v }
+    suspend fun setLogos(v: Boolean) = context.dataStore.edit { it[K.logos] = v }
     suspend fun setAiSort(v: Boolean) = context.dataStore.edit { it[K.aiSort] = v }
     suspend fun setAiParse(v: Boolean) = context.dataStore.edit { it[K.aiParse] = v }
 
@@ -307,6 +327,7 @@ class Settings(private val context: Context) {
     suspend fun setCashLook(v: String) = context.dataStore.edit { it[K.cashLook] = v }
     suspend fun setAccent(v: String) = context.dataStore.edit { it[K.accent] = v }
     suspend fun setCardStyle(v: String) = context.dataStore.edit { it[K.cardStyle] = v }
+    suspend fun setLite(v: Boolean) = context.dataStore.edit { it[K.lite] = v }
     suspend fun setCardLean(v: Boolean) = context.dataStore.edit { it[K.cardLean] = v }
     suspend fun setSnow(v: Boolean) = context.dataStore.edit { it[K.snow] = v }
     suspend fun setWinterIcon(v: Boolean) = context.dataStore.edit { it[K.winterIcon] = v }

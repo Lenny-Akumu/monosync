@@ -24,7 +24,7 @@ data class AppAction(
 
     companion object {
         val PAGES = mapOf(
-            "home" to "Головна", "operations" to "Операції", "analytics" to "Аналітика", "cards" to "Картки", "jars" to "Банки", "loans" to "Кредити",
+            "home" to "Головна", "operations" to "Операції", "analytics" to "Аналітика", "cards" to "Картки", "jars" to "Банки", "loans" to "Кредити", "marks" to "Мітки", "debts" to "Мені винні",
             "subscriptions" to "Підписки", "budgets" to "Бюджети", "categories" to "Категорії та правила", "banks" to "Мої банки", "settings" to "Налаштування",
             "appearance" to "Оформлення", "drive" to "Google Drive", "devices" to "Синхронізація пристроїв", "notion" to "Notion", "ai" to "Налаштування ШІ", "errors" to "Журнал помилок",
             "week" to "Статистика за тиждень", "year" to "Рік у грошах", "export" to "Експорт у файл", "backup" to "Резервна копія", "salary" to "Зарплата", "rates" to "Конвертер валют",

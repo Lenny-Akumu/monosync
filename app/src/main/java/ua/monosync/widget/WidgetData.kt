@@ -1,5 +1,6 @@
 package ua.monosync.widget
 
+import ua.monosync.data.db.cost
 import ua.monosync.data.db.limit
 import ua.monosync.data.db.limitSum
 import kotlinx.coroutines.flow.first
@@ -126,7 +127,7 @@ object WidgetLoader {
         return when (mode) {
             WidgetMode.BALANCE -> {
                 val a = picked ?: return WidgetData("monosync", "—", empty = "Додай картку в застосунку")
-                val spent = month.filter { it.accountId == a.id && it.kind == Kind.EXPENSE }.sumOf { -it.amount }
+                val spent = month.filter { it.accountId == a.id && it.kind == Kind.EXPENSE }.sumOf { it.cost }
                 val caption = if (a.creditLimit > 0) "Власні ${Money.formatShort(a.balance ?: 0, a.cur)} · ліміт ${Money.formatShort(a.creditLimit, a.cur)}"
                 else "За місяць ${Money.formatShort(-spent, a.cur)}"
                 WidgetData(
@@ -154,7 +155,7 @@ object WidgetLoader {
 
             WidgetMode.MONTH -> {
                 val ex = month.filter { scope(it) && it.kind == Kind.EXPENSE }
-                val sums = sums(base, ex.map { it.cur to -it.amount })
+                val sums = sums(base, ex.map { it.cur to it.cost })
                 val main = sums.firstOrNull() ?: ((picked?.cur ?: Currency.UAH) to 0L)
                 val budget = categories.limitSum(main.first, s.budgetCur).takeIf { it > 0 }
                 val inMain = ex.filter { it.cur == main.first }
@@ -165,8 +166,8 @@ object WidgetLoader {
                     caption = budget?.let { "з ${Money.formatShort(it, main.first)} бюджету" } ?: Plural.uk(ex.size, "покупка", "покупки", "покупок"),
                     progress = budget?.let { main.second.toFloat() / it },
                     rows = listOf(
-                        WidgetRow("Сьогодні", Money.formatShort(inMain.filter { it.time >= dayStart }.sumOf { -it.amount }, main.first)),
-                        WidgetRow("За 7 днів", Money.formatShort(recent.filter { scope(it) && it.kind == Kind.EXPENSE && it.cur == main.first && it.time >= weekStart }.sumOf { -it.amount }, main.first)),
+                        WidgetRow("Сьогодні", Money.formatShort(inMain.filter { it.time >= dayStart }.sumOf { it.cost }, main.first)),
+                        WidgetRow("За 7 днів", Money.formatShort(recent.filter { scope(it) && it.kind == Kind.EXPENSE && it.cur == main.first && it.time >= weekStart }.sumOf { it.cost }, main.first)),
                         WidgetRow("В середньому за день", Money.formatShort(main.second / today.dayOfMonth, main.first)),
                     ) + sums.drop(1).map { WidgetRow("У ${it.first.code}", Money.formatShort(it.second, it.first)) } +
                         inMain.spentByCategory().mapValues { it.value.first }.toList()
@@ -178,7 +179,7 @@ object WidgetLoader {
             WidgetMode.TODAY -> {
                 val tx = month.filter { scope(it) && it.time >= dayStart }
                 val ex = tx.filter { it.kind == Kind.EXPENSE }
-                val sums = sums(base, ex.map { it.cur to -it.amount })
+                val sums = sums(base, ex.map { it.cur to it.cost })
                 val main = sums.firstOrNull() ?: ((picked?.cur ?: Currency.UAH) to 0L)
                 WidgetData(
                     label = "Сьогодні · $scopeName",

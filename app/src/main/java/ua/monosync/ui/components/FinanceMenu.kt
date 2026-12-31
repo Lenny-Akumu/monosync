@@ -54,6 +54,7 @@ val financePages = listOf(
     FinancePage("subscriptions", "Підписки", MenuIcons.Subscriptions),
     FinancePage("jars", "Банки", MenuIcons.Jars),
     FinancePage("loans", "Кредити", MenuIcons.Loans),
+    FinancePage("marks", "Мітки", MenuIcons.Marks),
 )
 
 /** Room taken by the menus at the bottom of a page in "Фінанси"; null for a page opened on its own. */

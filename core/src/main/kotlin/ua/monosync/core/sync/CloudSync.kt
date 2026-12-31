@@ -6,8 +6,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
-import java.util.zip.GZIPInputStream
-import java.util.zip.GZIPOutputStream
 
 /** The shared file. [data] looks like a PC's snapshot, [seen] tells whose changes are inside. */
 @Serializable
@@ -102,7 +100,7 @@ class CloudSync(private val disk: CloudDisk, private val side: CloudSide, privat
 
     companion object {
         const val NAME = "monosync.json.gz"
-        fun pack(f: CloudFile): ByteArray = ByteArrayOutputStream().also { b -> GZIPOutputStream(b).use { it.write(syncJson.encodeToString(f).toByteArray()) } }.toByteArray()
-        fun unpack(b: ByteArray): CloudFile = syncJson.decodeFromString(GZIPInputStream(b.inputStream()).use { it.readBytes().decodeToString() })
+        fun pack(f: CloudFile): ByteArray = ByteArrayOutputStream().also { f.zip(it) }.toByteArray()
+        fun unpack(b: ByteArray): CloudFile = unzip(b.inputStream())
     }
 }

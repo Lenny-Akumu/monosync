@@ -1,5 +1,7 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.data.db.gain
+import ua.monosync.data.db.cost
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
@@ -298,15 +300,15 @@ fun HomeScreen(
     val month = remember(txs, monthStart) { txs.filter { it.time >= monthStart } }
     val (spent, earned) = remember(month, accById, mainCurrency) {
         val shown = month.filter { accById[it.accountId]?.let { a -> a.confirmed && !a.hidden } == true && it.cur == mainCurrency }
-        shown.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount } to shown.filter { it.kind == Kind.INCOME }.sumOf { it.amount }
+        shown.filter { it.kind == Kind.EXPENSE }.sumOf { it.cost } to shown.filter { it.kind == Kind.INCOME }.sumOf { it.gain }
     }
     // Budgets are common to all banks.
     val allSpent = if (banks.on == null) spent else remember(transactions, accById, mainCurrency, monthStart) {
-        transactions.filter { it.time >= monthStart && it.kind == Kind.EXPENSE && it.cur == mainCurrency && accById[it.accountId]?.let { a -> a.confirmed && !a.hidden } == true }.sumOf { -it.amount }
+        transactions.filter { it.time >= monthStart && it.kind == Kind.EXPENSE && it.cur == mainCurrency && accById[it.accountId]?.let { a -> a.confirmed && !a.hidden } == true }.sumOf { it.cost }
     }
     val flows = remember(month) {
         month.groupBy { it.accountId }.mapValues { (_, l) ->
-            MonthFlow(l.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount }, l.filter { it.kind == Kind.INCOME }.sumOf { it.amount })
+            MonthFlow(l.filter { it.kind == Kind.EXPENSE }.sumOf { it.cost }, l.filter { it.kind == Kind.INCOME }.sumOf { it.gain })
         }
     }
     val recent = remember(txs, accById) { txs.filter { !(accById[it.accountId]?.hidden ?: false) }.take(40) }
@@ -1361,11 +1363,9 @@ private fun GlassWallpaper(colors: List<Color>?) {
     val light = bg.luminance() > 0.5f
     val a = colors?.getOrNull(0)?.takeIf { it.luminance() > 0.08f } ?: Color(0xFF0A84FF)
     val b = colors?.getOrNull(1)?.takeIf { it.luminance() > 0.08f } ?: Color(0xFFBF5AF2)
-    val run = rememberInfiniteTransition(label = "wall").animateFloat(
-        0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(20000, easing = LinearEasing), RepeatMode.Restart), label = "t",
-    )
+    val run = ua.monosync.common.decor(20000, (2 * Math.PI).toFloat())
     // Slow colours do not need every frame, and each redraw makes the glass over them work.
-    val t by remember { androidx.compose.runtime.derivedStateOf { (run.value * 38).toInt() / 38f } }
+    val t by remember(run) { androidx.compose.runtime.derivedStateOf { (run.value * 38).toInt() / 38f } }
     val k = if (light) 0.45f else 0.55f
     Canvas(Modifier.fillMaxSize()) {
         drawRect(bg)

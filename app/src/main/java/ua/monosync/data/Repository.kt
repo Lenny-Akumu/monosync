@@ -1,5 +1,9 @@
 package ua.monosync.data
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.conflate
+import ua.monosync.data.db.ExtraLine
+import ua.monosync.data.db.more
 import android.content.Context
 import kotlinx.coroutines.delay
 import androidx.room.withTransaction
@@ -943,6 +947,35 @@ class Repository(
         write(
             tx.copy(deleted = true, syncState = if (inNotion(tx)) SyncState.PENDING else SyncState.SKIPPED)
         )
+    }
+
+    // Marks, shared bills and refunds
+
+    /** Links refunds and repaid debts to their purchases and puts marks by their days after every change. */
+    suspend fun keepExtra() = kotlinx.coroutines.flow.combine(db.transactions().changes(), settings.flow.map { it.marks to it.debts }.distinctUntilChanged()) { _, m -> m }
+        .conflate().collect { (marks, debts) -> settleExtra(db.transactions().extraLines(), marks, debts); kotlinx.coroutines.delay(700) }
+
+    internal suspend fun settleExtra(rows: List<ExtraLine>, marks: Map<String, String>, debts: Map<String, String> = emptyMap()) {
+        val days = marks.mapNotNull { (n, v) -> ua.monosync.core.MarkDays.of(v)?.let { n to it } }.toMap()
+        val got = ua.monosync.core.Extras.settle(rows.map { it.row() } + ua.monosync.core.Owed.rows(debts), days)
+        if (got.isEmpty()) return
+        if (got.keys.any(ua.monosync.core.Owed::isId)) settings.setDebts { ua.monosync.core.Owed.settled(it, debts, got) }
+        db.withTransaction { rows.forEach { r -> got["${r.id}"]?.let { db.transactions().setExtra(r.id, r.extra, it.toJson()) } } }
+    }
+
+    suspend fun setExtra(id: Long, f: (ua.monosync.core.Extra) -> ua.monosync.core.Extra) = db.withTransaction {
+        db.transactions().byId(id)?.let { t -> db.transactions().setExtra(id, t.extra, f(t.more).toJson()) }
+    }
+
+    /** [new] is null for a mark that is removed. */
+    suspend fun changeMark(old: String, new: String?) {
+        settings.setMarks { m ->
+            val kept = new?.let { n -> m[n]?.takeIf { ua.monosync.core.MarkDays.of(it) != null } ?: m[old] ?: ua.monosync.core.MarkSum.PLAIN }
+            m - old + (if (new != null && kept != null) mapOf(new to kept) else emptyMap())
+        }
+        db.withTransaction {
+            db.transactions().everything().forEach { t -> if (old in t.more.marks) db.transactions().setExtra(t.id, t.extra, t.more.copy(marks = t.more.marks.mapNotNull { if (it == old) new else it }.distinct()).toJson()) }
+        }
     }
 
     // Cash

@@ -122,7 +122,7 @@ fun aiTxs(state: AppState, only: (Tx) -> Boolean = { true }): List<AiTx> {
     return state.db.txs.filter(only).map {
         AiTx(it.time, it.amount, state.cur(it), it.description, state.category(it), names[it.accountId], it.note ?: it.comment, transfer = it.isTransfer, mcc = it.mcc,
             parts = state.parts(it).mapKeys { e -> e.key }, items = state.bill(it)?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty(), id = it.id, tags = it.tags,
-            accountId = it.accountId, otherId = it.transferId)
+            accountId = it.accountId, otherId = it.transferId, extra = it.more)
     }
 }
 

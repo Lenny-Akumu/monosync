@@ -31,7 +31,7 @@ object ReceiptPhoto {
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         open().use { BitmapFactory.decodeStream(it, null, size) }
         val side = maxOf(size.outWidth, size.outHeight)
-        val options = BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit((side / MAX_SIDE).coerceAtLeast(1)) }
+        val options = BitmapFactory.Options().apply { inSampleSize = generateSequence(1) { it * 2 }.first { side / (it * 2) < MAX_SIDE * 3 / 4 } }
         val raw = open().use { BitmapFactory.decodeStream(it, null, options) } ?: throw java.io.IOException("not a picture")
         val turn = when (open().use { ExifInterface(it) }.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0)) {
             ExifInterface.ORIENTATION_ROTATE_90 -> 90f
@@ -41,7 +41,8 @@ object ReceiptPhoto {
         }
         val scale = (MAX_SIDE.toFloat() / maxOf(raw.width, raw.height)).coerceAtMost(1f)
         val bitmap = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postScale(scale, scale); postRotate(turn) }, true)
-        ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+        if (bitmap !== raw) raw.recycle()
+        ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray().also { bitmap.recycle() }
     } catch (e: Exception) {
         throw AiException("Не вдалося відкрити фото")
     }

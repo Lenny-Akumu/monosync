@@ -318,4 +318,14 @@ class SyncTest {
         w.settle()
         assertTrue(w.pc.subInfo["bro 500"]!!.hidden)
     }
+
+    @Test fun `the fingerprint and files stay the same without the whole text in memory`() {
+        val s = Snapshot("db", marks = mapOf("Їжа \"й\" 🍕\n\\" to "2027-01-03:2027-01-07", "x".repeat(20_000) + "ї" to "-"), debts = mapOf("debt:1" to "{}"))
+        val text = syncJson.encodeToString(Snapshot.serializer(), s)
+        val old = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+        assertEquals(old, s.rev())
+        val file = java.io.ByteArrayOutputStream().also { s.zip(it) }.toByteArray()
+        assertEquals(text, java.util.zip.GZIPInputStream(file.inputStream()).readBytes().decodeToString())
+        assertEquals(s, unzip<Snapshot>(file.inputStream()))
+    }
 }

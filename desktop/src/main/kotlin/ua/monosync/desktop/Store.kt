@@ -2,8 +2,9 @@ package ua.monosync.desktop
 
 import kotlinx.serialization.Serializable
 import ua.monosync.core.CashBox
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -57,7 +58,14 @@ data class Tx(
     val tags: List<String> = emptyList(),
     /** The kept receipt photo, an id for [Pictures.box]. */
     val photo: String? = null,
+    /** Marks, shares and refunds, see [ua.monosync.core.Extra]. */
+    val extra: String? = null,
 ) {
+    val more by lazy { ua.monosync.core.Extra.of(extra) }
+    val aside get() = if (isTransfer) 0 else more.aside(amount)
+    /** What it cost the user. */
+    val cost get() = -amount - aside
+    val gain get() = amount - aside
     val isTransfer get() = kind == "transfer"
     val isOut get() = amount < 0 && !isTransfer
     val isIn get() = amount > 0 && !isTransfer
@@ -81,6 +89,9 @@ data class Prefs(
     val askReceipt: Boolean = true,
     val yearMusic: Boolean = true,
     val aiSort: Boolean = true,
+    val logos: Boolean = true,
+    /** Less motion and memory; null turns it on by itself on weak computers. */
+    val lite: Boolean? = null,
     val snow: Boolean = true,
     val hush: Boolean = false,
     val winterIcon: Boolean = false,
@@ -116,8 +127,11 @@ data class Db(val accounts: List<Account> = emptyList(), val txs: List<Tx> = emp
     val loans: Map<String, ua.monosync.core.Loan> = emptyMap(),
     val sorting: Map<String, String> = emptyMap(),
     val catIcons: Map<String, String> = emptyMap(),
+    val marks: Map<String, String> = emptyMap(),
+    val debts: Map<String, String> = emptyMap(),
     val id: String = java.util.UUID.randomUUID().toString())
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 object Store {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
 
@@ -143,25 +157,27 @@ object Store {
 
     fun loadPrefs(): Prefs = read("prefs.json") ?: Prefs()
     fun loadDb(): Db = read("data.json") ?: Db()
-    fun save(p: Prefs) = write("prefs.json", json.encodeToString(p))
+    fun save(p: Prefs) = write("prefs.json", p)
     fun loadCloud(): ua.monosync.core.sync.CloudState = read("cloud.json") ?: ua.monosync.core.sync.CloudState()
-    fun save(c: ua.monosync.core.sync.CloudState) = write("cloud.json", json.encodeToString(c))
+    fun save(c: ua.monosync.core.sync.CloudState) = write("cloud.json", c)
     fun loadChats(): List<ua.monosync.core.ai.Chat> = read("chats.json") ?: emptyList()
-    fun save(c: List<ua.monosync.core.ai.Chat>) = write("chats.json", json.encodeToString(c))
-    fun save(d: Db) = write("data.json", json.encodeToString(d))
+    fun save(c: List<ua.monosync.core.ai.Chat>) = write("chats.json", c)
+    fun save(d: Db) = write("data.json", d)
 
     private inline fun <reified T> read(name: String): T? {
         val f = file(name)
         if (!f.exists()) return null
-        return runCatching { json.decodeFromString<T>(f.readText()) }.getOrElse {
+        return runCatching { f.inputStream().buffered().use { json.decodeFromStream<T>(it) } }.getOrElse {
             // keep a broken file instead of overwriting it on the next save
             runCatching { Files.copy(f.toPath(), file("$name.bad").toPath(), StandardCopyOption.REPLACE_EXISTING) }
             null
         }
     }
 
+    private inline fun <reified T> write(name: String, value: T) = put(name) { json.encodeToStream(value, it) }
+
     @Synchronized
-    private fun write(name: String, text: String) {
+    private fun put(name: String, fill: (java.io.OutputStream) -> Unit) {
         try {
             dir.mkdirs()
             val tmp = file("$name.tmp")
@@ -169,7 +185,7 @@ object Store {
             tmp.createNewFile()
             tmp.setReadable(false, false); tmp.setReadable(true, true)
             tmp.setWritable(false, false); tmp.setWritable(true, true)
-            java.io.FileOutputStream(tmp).use { it.write(text.toByteArray()); it.fd.sync() }
+            java.io.FileOutputStream(tmp).use { f -> f.buffered().also(fill).flush(); f.fd.sync() }
             try {
                 Files.move(tmp.toPath(), file(name).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } catch (e: java.nio.file.AtomicMoveNotSupportedException) {

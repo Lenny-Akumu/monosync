@@ -20,9 +20,9 @@ class Report(val from: LocalDate, val to: LocalDate, txs: List<AiTx>, private va
     private val other = tr("Без категорії")
     val sums: List<ReportSum> = ops.filter { !it.transfer }.groupBy { it.currency }.entries.sortedWith(compareBy({ -it.value.size }, { it.key.ordinal })).map { (c, l) ->
         ReportSum(
-            c, l.filter { it.isOut }.sumOf { -it.amount }, l.filter { it.isIn }.sumOf { it.amount },
+            c, l.filter { it.isOut }.sumOf { it.cost }, l.filter { it.isIn }.sumOf { it.gain },
             l.filter { it.isOut }.flatMap { it.parts.entries }.groupBy({ it.key ?: other }, { it.value }).map { it.key to it.value.sum() }.filter { it.second > 0 }.sortedByDescending { it.second },
-            l.groupBy { YearMonth.from(it.day(zone)) }.toSortedMap().map { (m, x) -> Triple(m, x.filter { it.isOut }.sumOf { -it.amount }, x.filter { it.isIn }.sumOf { it.amount }) },
+            l.groupBy { YearMonth.from(it.day(zone)) }.toSortedMap().map { (m, x) -> Triple(m, x.filter { it.isOut }.sumOf { it.cost }, x.filter { it.isIn }.sumOf { it.gain }) },
         )
     }
     private val dayFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy")

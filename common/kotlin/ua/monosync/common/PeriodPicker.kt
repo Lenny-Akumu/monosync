@@ -65,10 +65,12 @@ private enum class Span(val title: String) { DAYS("Дні"), MONTHS("Місяц�
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PeriodPicker(
-    from: LocalDate?, to: LocalDate?, first: LocalDate, look: BoardLook, modifier: Modifier = Modifier, title: @Composable () -> Unit,
+    from: LocalDate?, to: LocalDate?, first: LocalDate, look: BoardLook, modifier: Modifier = Modifier, ahead: Boolean = false, done: String = "Показати", none: String = "Увесь час", title: @Composable () -> Unit,
     onClose: () -> Unit, onPick: (Pair<LocalDate, LocalDate>?) -> Unit,
 ) {
     val today = remember { LocalDate.now() }
+    // Plans may lie ahead of today.
+    val edge = if (ahead) today.plusYears(1) else today
     var a by remember { mutableStateOf(from) }
     var b by remember { mutableStateOf(to) }
     // The next tap ends the period.
@@ -79,8 +81,8 @@ fun PeriodPicker(
             else if (from.monthValue == 1 && to.monthValue == 12) Span.YEARS else Span.MONTHS,
         )
     }
-    var month by remember { mutableStateOf(YearMonth.from(to?.coerceAtMost(today) ?: today)) }
-    fun set(x: LocalDate, y: LocalDate) { a = x; b = y; open = false; month = YearMonth.from(y.coerceAtMost(today)) }
+    var month by remember { mutableStateOf(YearMonth.from(to?.coerceAtMost(edge) ?: today)) }
+    fun set(x: LocalDate, y: LocalDate) { a = x; b = y; open = false; month = YearMonth.from(y.coerceAtMost(edge)) }
     fun tap(x: LocalDate, y: LocalDate) {
         val s = a
         if (open && s != null) { a = minOf(s, x); b = maxOf(b ?: y, y); open = false } else { a = x; b = y; open = true }
@@ -126,31 +128,31 @@ fun PeriodPicker(
             }
             when (span) {
                 Span.DAYS -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    head(DateTimeFormatter.ofPattern("LLLL yyyy", look.locale).format(month).replaceFirstChar { it.uppercase() }, month > YearMonth.from(old), month < ym, { month = month.plusMonths(it) }) { set(month.atDay(1), month.atEndOfMonth()) }
+                    head(DateTimeFormatter.ofPattern("LLLL yyyy", look.locale).format(month).replaceFirstChar { it.uppercase() }, month > YearMonth.from(old), month < YearMonth.from(edge), { month = month.plusMonths(it) }) { set(month.atDay(1), month.atEndOfMonth()) }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         DayOfWeek.entries.forEach { d -> Box(Modifier.weight(1f), Alignment.Center) { look.say(d.getDisplayName(TextStyle.SHORT_STANDALONE, look.locale), 12, look.sub) } }
                     }
                     val skip = month.atDay(1).dayOfWeek.value - 1
                     (List(skip) { 0 } + (1..month.lengthOfMonth())).chunked(7).forEach { week ->
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            week.forEach { n -> if (n == 0) Spacer(Modifier.weight(1f)) else month.atDay(n).let { d -> cell("$n", has(d, d), d > today, Modifier.weight(1f)) { tap(d, d) } } }
+                            week.forEach { n -> if (n == 0) Spacer(Modifier.weight(1f)) else month.atDay(n).let { d -> cell("$n", has(d, d), d > edge, Modifier.weight(1f)) { tap(d, d) } } }
                             repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
                 Span.MONTHS -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    head("${month.year}", month.year > old.year, month.year < today.year, { month = month.plusYears(it).coerceAtMost(ym) }) { set(LocalDate.of(month.year, 1, 1), LocalDate.of(month.year, 12, 31)) }
+                    head("${month.year}", month.year > old.year, month.year < edge.year, { month = month.plusYears(it).coerceAtMost(YearMonth.from(edge)) }) { set(LocalDate.of(month.year, 1, 1), LocalDate.of(month.year, 12, 31)) }
                     (1..12).chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { n ->
                                 val m = YearMonth.of(month.year, n)
                                 val name = m.month.getDisplayName(TextStyle.FULL_STANDALONE, look.locale).replaceFirstChar { it.uppercase() }
-                                cell(name, has(m.atDay(1), m.atEndOfMonth()), m > ym, Modifier.weight(1f)) { tap(m.atDay(1), m.atEndOfMonth()) }
+                                cell(name, has(m.atDay(1), m.atEndOfMonth()), m > YearMonth.from(edge), Modifier.weight(1f)) { tap(m.atDay(1), m.atEndOfMonth()) }
                             }
                         }
                     }
                 }
-                Span.YEARS -> (old.year..today.year).reversed().chunked(3).forEach { row ->
+                Span.YEARS -> (old.year..edge.year).reversed().chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { y -> LocalDate.of(y, 1, 1).let { x -> LocalDate.of(y, 12, 31).let { z -> cell("$y", has(x, z), false, Modifier.weight(1f)) { tap(x, z) } } } }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -158,13 +160,13 @@ fun PeriodPicker(
                 }
             }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(look.soft).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                look.say(if (a == null) "Увесь час" else periodName(a!!, b!!, look.locale).replaceFirstChar { it.uppercase() }, 16, weight = FontWeight.Bold)
+                look.say(if (a == null) none else periodName(a!!, b!!, look.locale).replaceFirstChar { it.uppercase() }, 16, weight = FontWeight.Bold)
                 look.say(if (open) "Натисни ще раз, щоб вибрати кінець періоду" else "Натисни на початок і кінець періоду", 13, look.sub, lines = 2)
             }
         }
         FlowRow(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            look.button("Показати", a != null) { a?.let { x -> onPick(x to b!!) } ?: onPick(null) }
-            if (from != null) look.button("Увесь час", false) { onPick(null) }
+            look.button(done, a != null) { a?.let { x -> onPick(x to b!!) } ?: onPick(null) }
+            if (from != null) look.button(none, false) { onPick(null) }
             look.button("Скасувати", false, onClick = onClose)
         }
     }

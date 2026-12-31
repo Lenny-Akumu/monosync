@@ -1,5 +1,7 @@
 package ua.monosync.ui
 
+import ua.monosync.data.db.extraRow
+import ua.monosync.data.db.more
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalConfiguration
 import ua.monosync.ui.components.barsAndCutout
@@ -261,7 +263,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     "salary" -> salaryOpen = true
                     "rates" -> ratesOpen = true
                     "chat" -> go(if (vm.aiReady()) "chat" else "ai")
-                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "subscriptions", "drive", "settings", "week", "year", "export", "backup", "transactions", "search" -> go(deepLink.what)
+                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "marks", "subscriptions", "drive", "settings", "week", "year", "export", "backup", "transactions", "search" -> go(deepLink.what)
                 }
                 onDeepLinkHandled()
             }
@@ -301,6 +303,9 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val hasCards = remember(accounts) { homeCards(accounts, null).isNotEmpty() }
     /** The card shown on the home page is the one to add to, the form can still change it. */
     fun addTx() { newTxFor = homeCard.takeIf { route == "home" }; newTxAt = System.currentTimeMillis() }
+    var markOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    var debtsOpen by rememberSaveable { mutableStateOf(false) }
+    var findMark by rememberSaveable { mutableStateOf<String?>(null) }
     var seekText by rememberSaveable { mutableStateOf("") }
     fun act(a: AppAction) {
         val acc = AppAction.find(accounts.filter { !it.hidden }, a.account) { it.name }
@@ -325,6 +330,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 "rates" -> ratesOpen = true
                 "salary" -> salaryOpen = true
                 "budgets" -> go(a.currency?.let { "budgets?cur=${it.iso}&fill=false" } ?: "budgets")
+                "marks", "debts" -> { markOpen = null; debtsOpen = p == "debts"; go("marks") }
                 "jars", "loans", "subscriptions", "categories", "banks", "appearance", "drive", "notion", "ai", "errors", "week", "export", "backup" -> go(p)
                 "year" -> go(a.year?.let { "year?y=$it" } ?: "year")
                 else -> openTab("settings")
@@ -336,7 +342,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
         val id = i.id.substringAfter(':')
         when (i.kind) {
             ua.monosync.core.SearchKind.CARD, ua.monosync.core.SearchKind.JAR -> return go("account/${android.net.Uri.encode(id)}")
-            ua.monosync.core.SearchKind.CATEGORY -> { findDays = null; findOps = AppAction(AppAction.Verb.OPERATIONS, "", category = i.title); return go("transactions") }
+            ua.monosync.core.SearchKind.CATEGORY -> if (i.id.startsWith("mark:")) { debtsOpen = false; markOpen = id; return go("marks") } else { findDays = null; findOps = AppAction(AppAction.Verb.OPERATIONS, "", category = i.title); return go("transactions") }
             ua.monosync.core.SearchKind.CHAT -> { vm.desk.chats.firstOrNull { it.id == id }?.let(vm.desk::open); return go("chat") }
             else -> Unit
         }
@@ -539,7 +545,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 }
             }
             composable("transactions") {
-                TransactionsScreen(accounts, categories, vm.history.collectAsStateWithLifecycle().value.ifEmpty { recent }, settings.notionEnabled, padding, findOps, findDays, { findOps = null; findDays = null }, vm.questions.collectAsStateWithLifecycle().value, { vm.acceptSort(it.tx, it.category.id) }, { vm.refuseSort(it.tx, it.category) }) { openTxId = it.id }
+                TransactionsScreen(accounts, categories, vm.history.collectAsStateWithLifecycle().value.ifEmpty { recent }, settings.notionEnabled, padding, findOps, findDays, { findOps = null; findDays = null }, findMark, { findMark = null }, vm.questions.collectAsStateWithLifecycle().value, { vm.acceptSort(it.tx, it.category.id) }, { vm.refuseSort(it.tx, it.category) }) { openTxId = it.id }
             }
             composable("analytics") {
                 val month by vm.month.collectAsStateWithLifecycle()
@@ -608,6 +614,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onAccent = { vm.setAccent(it) },
                     onDynamicColor = { vm.setDynamicColor(it) },
                     onSnow = { vm.setSnow(it) },
+                    onLogos = { vm.setLogos(it) },
+                    onLite = { vm.setLite(it) },
                     onCardLean = { vm.setCardLean(it) },
                     onWinterIcon = { vm.setWinterIcon(it) },
                 )
@@ -678,6 +686,16 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             composable("accounts") { InFinance(padding) {
                 AccountsScreen(settings, accounts, onBack = { nav.popBackStack() }, onOpen = { openAccountId = it.id }, onAddCash = { cashFor = "" }, onBank = { go("banks") }, onOrder = { vm.reorderAccounts(it) })
             } }
+            composable("marks") { InFinance(padding) {
+                ua.monosync.ui.screens.MarksScreen(
+                    vm.insights.collectAsStateWithLifecycle().value?.txs.orEmpty(), settings.marks, settings.debts, markOpen, { markOpen = it }, debtsOpen, { debtsOpen = it },
+                    ua.monosync.common.ExtraActions(
+                        tx = { openTxId = it.toLongOrNull() }, ops = { findMark = it; go("transactions") }, days = {}, add = { vm.addMark(it) },
+                        rename = { a, b -> vm.changeMark(a, b) }, remove = { vm.changeMark(it, null) }, paid = { id, who, on -> id.toLongOrNull()?.let { vm.paidShare(it, who, on) } ?: vm.paidOwed(id, on) }, owe = { id, d -> vm.owe(id, d) },
+                    ),
+                    onDays = { n, d -> vm.setMarkDays(n, d) }, onBack = { nav.popBackStack() },
+                )
+            } }
             composable("loans") { InFinance(padding) {
                 val loans by vm.loans.collectAsStateWithLifecycle()
                 ua.monosync.ui.screens.LoansScreen(
@@ -739,7 +757,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 LaunchedEffect(Unit) { vm.desk.load() }
                 val loans by vm.loans.collectAsStateWithLifecycle()
                 ua.monosync.ui.screens.SearchScreen(
-                    seekText, { seekText = it }, accounts, categories, vm.history.collectAsStateWithLifecycle().value.ifEmpty { recent }, subscriptions, loans.first, vm.desk.chats, settings.customBanks,
+                    seekText, { seekText = it }, accounts, categories, vm.history.collectAsStateWithLifecycle().value.ifEmpty { recent }, subscriptions, loans.first, vm.desk.chats, settings.customBanks, settings.marks.keys,
                     if (settings.aiConfig(aiKeys).ready) vm::seek else null, ::openFound, { openTxId = it.id },
                     { f ->
                         findDays = if (f.from == null && f.to == null) null else (f.from ?: java.time.LocalDate.of(2000, 1, 1)).toEpochDay() to (f.to ?: java.time.LocalDate.now()).toEpochDay()
@@ -888,6 +906,14 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val sortTools = ua.monosync.ui.screens.SortTools(if (settings.aiSort) book else ua.monosync.core.ai.SortBook(emptyMap()), { t, c -> vm.acceptSort(t, c.id) }, { t, c -> vm.refuseSort(t, c) },
         openTx?.let { t -> insights?.takeIf { it.salary?.currency?.iso == t.currency }?.let { "${t.id}" in it.pays } }, vm::paySay, vm::setFace)
 
+    val past = if (openTx != null || newTxAt != null) vm.history.collectAsStateWithLifecycle().value else emptyList()
+    val extraTools = remember(past, recent, settings.marks, settings.debts) {
+        val all = past.ifEmpty { recent }
+        ua.monosync.ui.screens.ExtraTools(
+            (settings.marks.keys + all.flatMap { it.more.marks }).distinct(), (ua.monosync.core.Owed.all(settings.debts).values.map { it.who } + all.flatMap { t -> t.more.shares.map { it.name } }).distinctBy { it.lowercase() },
+        ) { t, q -> ua.monosync.core.Extras.choices(all.map { it.extraRow() } + ua.monosync.core.Owed.rows(settings.debts), t.extraRow(), q) }
+    }
+
     openTx?.let { tx -> key(tx.id) {
         TransactionSheet(
             initial = tx,
@@ -908,6 +934,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onCreateCategory = { name, budget, group, icon, done -> vm.createCategory(name, budget, group, icon, done) },
             receipts = photoTools,
             sorting = sortTools,
+            extras = extraTools,
             onOwnCash = if (accounts.any { it.isCash && !it.hidden }) ({ t -> vm.askCash(t) }) else null,
             onDismiss = { openTxId = null },
         )
@@ -953,6 +980,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onCreateCategory = { name, budget, group, icon, done -> vm.createCategory(name, budget, group, icon, done) },
             receipts = photoTools,
             sorting = sortTools,
+            extras = extraTools,
             onDismiss = ::closeNew,
             scan = scanNew,
             pick = pickNew,

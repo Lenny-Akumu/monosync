@@ -34,7 +34,7 @@ monosync records every transaction from Monobank and other Ukrainian banks by it
     <td width="33%" valign="top"><img src="docs/readme/ai.svg" width="100%" alt=""><br><b>AI assistant</b><br>Answers questions about your money, adds transactions and budgets. It can run right on the phone.</td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><img src="docs/readme/plan.svg" width="100%" alt=""><br><b>Plans</b><br>Budgets, subscriptions with a calendar, loans, instalments and savings jars.</td>
+    <td width="33%" valign="top"><img src="docs/readme/plan.svg" width="100%" alt=""><br><b>Plans</b><br>Budgets, subscriptions with a calendar, loans, labels for trips and projects, and who owes you.</td>
     <td width="33%" valign="top"><img src="docs/readme/sync.svg" width="100%" alt=""><br><b>Phone, PC and cloud</b><br>Pair with a QR code, or sync through Google Drive and Notion databases.</td>
     <td width="33%" valign="top"><img src="docs/readme/designs.svg" width="100%" alt=""><br><b>Five designs</b><br>Classic, bento, Cash, liquid glass and Three panes. Your own colours, photos and animated card skins.</td>
   </tr>

@@ -37,7 +37,7 @@ object I18n {
 
     fun tr(s: String): String {
         if (lang != "en" || s.none { it in '\u0400'..'\u04FF' }) return s
-        return synchronized(cache) { cache.getOrPut(s) { runCatching { translate(s) }.getOrDefault(s) } }
+        return synchronized(cache) { cache.getOrPut(s) { runCatching { ua.monosync.core.Plural.english(translate(s)) }.getOrDefault(s) } }
     }
 
     private fun match(p: Pat, s: String): List<String>? {

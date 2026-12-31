@@ -140,6 +140,7 @@ fun TxForm(state: AppState, t: Tx, isNew: Boolean, onDone: () -> Unit) {
         Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Btn(if (isNew) "Додати" else "Зберегти", ::save, primary = ready)
             Btn("Скасувати", onDone)
+            if (!isNew && kind != "transfer") Btn("Картинка", { state.facing = t.description }, icon = Icons.Rounded.Image)
         }
         if (!ready) T(if (minor == null || (swap != null && got == null)) "Впиши суму" else if (time == null) "Час у форматі 14:30" else "Вибери рахунок", color = p.sub, size = 12.sp)
     }

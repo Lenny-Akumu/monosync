@@ -64,16 +64,16 @@ fun statsOf(state: AppState, month: YearMonth, currency: Currency, everywhere: B
         val a = state.monthStart(ym); val b = state.monthStart(ym.plusMonths(1))
         return (if (everywhere) state.db.txs else state.seenTxs).filter { it.time in a until b && it.currency == currency.iso }
     }
-    fun days(ym: YearMonth, l: List<Tx>) = LongArray(ym.lengthOfMonth()).also { d -> l.forEach { if (it.isOut) d[state.day(it).dayOfMonth - 1] -= it.amount } }
+    fun days(ym: YearMonth, l: List<Tx>) = LongArray(ym.lengthOfMonth()).also { d -> l.forEach { if (it.isOut) d[state.day(it).dayOfMonth - 1] += it.cost } }
     fun parts(l: List<Tx>) = l.filter { it.isOut }.flatMap { state.parts(it).entries }.groupBy({ it.key }, { it.value })
     val cur = of(month); val prev = of(month.minusMonths(1))
     val out = cur.filter { it.isOut }
     val before = parts(prev)
     val budgets = if (everywhere || state.bank == null) state.budgets(currency) else emptyMap()
     val cats = parts(cur).map { (c, l) -> CatStat(c, l.sum(), before[c]?.sum() ?: 0, l.size, budgets[c]) }.sortedByDescending { it.spent }
-    val merchants = out.groupBy { it.description.trim() }.map { (n, l) -> Triple(n, l.size, l.sumOf { -it.amount }) }.sortedByDescending { it.third }.take(8)
+    val merchants = out.groupBy { it.description.trim() }.map { (n, l) -> Triple(n, l.size, l.sumOf { it.cost }) }.sortedByDescending { it.third }.take(8)
     return Stats(
-        month, currency, cur, out.sumOf { -it.amount }, cur.filter { it.isIn }.sumOf { it.amount }, prev.filter { it.isOut }.sumOf { -it.amount },
+        month, currency, cur, out.sumOf { it.cost }, cur.filter { it.isIn }.sumOf { it.gain }, prev.filter { it.isOut }.sumOf { it.cost },
         cats, days(month, cur), days(month.minusMonths(1), prev), budgets.values.sum(), merchants,
     )
 }

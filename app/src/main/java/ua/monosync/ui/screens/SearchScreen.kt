@@ -1,5 +1,7 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.data.db.cost
+import ua.monosync.data.db.more
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -41,7 +43,7 @@ import ua.monosync.ui.components.dayOf
 val LocalSearch = staticCompositionLocalOf<() -> Unit> { {} }
 
 private fun searchItems(
-    accounts: List<AccountEntity>, categories: List<CategoryEntity>, subs: List<SubscriptionEntity>, loans: List<LoanState>, chats: List<Chat>, custom: Map<String, String>,
+    accounts: List<AccountEntity>, categories: List<CategoryEntity>, subs: List<SubscriptionEntity>, loans: List<LoanState>, chats: List<Chat>, custom: Map<String, String>, marks: Set<String>,
 ): List<SearchItem> = buildList {
     addAll(SearchMap.phone)
     accounts.filter { it.confirmed && !it.hidden }.forEach { a ->
@@ -53,6 +55,7 @@ private fun searchItems(
         add(SearchItem(SearchKind.LOAN, l.loan.name, if (l.done) "Сплачено" else "Лишилось сплатити", if (l.loan.parts) "кредит оплата частинами" else "кредит", "loans", l.loan.name, "loan:${l.loan.id}", Money.formatShort(l.left, l.cur)))
     }
     subs.filter { !it.dismissed }.forEach { s -> add(SearchItem(SearchKind.SUB, s.name, "", "підписка subscription", "subscriptions", s.name, "sub:${s.id}", Money.formatShort(s.amount, ua.monosync.core.Currency.byIso(s.currency)))) }
+    marks.forEach { m -> add(SearchItem(SearchKind.CATEGORY, m, "Мітка", "мітка label tag", "marks", id = "mark:$m")) }
     categories.forEach { c -> add(SearchItem(SearchKind.CATEGORY, c.name, "Операції категорії", id = "cat:${c.id}")) }
     add(SearchItem(SearchKind.BANK, "Monobank", "Сповіщення, API і виписка", "банк bank токен", "mono", id = "bank:mono"))
     UaBanks.all.forEach { b -> add(SearchItem(SearchKind.BANK, b.name, "Операції й виписка", "банк bank", "banks", b.name, "bank:${b.key}")) }
@@ -64,10 +67,10 @@ private fun searchItems(
 @Composable
 fun SearchScreen(
     query: String, onQuery: (String) -> Unit, accounts: List<AccountEntity>, categories: List<CategoryEntity>, transactions: List<TransactionEntity>, subs: List<SubscriptionEntity>,
-    loans: List<LoanState>, chats: List<Chat>, custom: Map<String, String>, seek: (suspend (String, List<SearchItem>) -> Seek?)?,
+    loans: List<LoanState>, chats: List<Chat>, custom: Map<String, String>, marks: Set<String>, seek: (suspend (String, List<SearchItem>) -> Seek?)?,
     onOpen: (SearchItem) -> Unit, onOpenTx: (TransactionEntity) -> Unit, onAll: (SeekOps) -> Unit, onChat: (String) -> Unit, onClose: () -> Unit,
 ) {
-    val items = remember(accounts, categories, subs, loans, chats, custom) { searchItems(accounts, categories, subs, loans, chats, custom) }
+    val items = remember(accounts, categories, subs, loans, chats, custom, marks) { searchItems(accounts, categories, subs, loans, chats, custom, marks) }
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     val catById = remember(categories) { categories.associateBy { it.id } }
     val door = SearchDoor(
@@ -78,11 +81,12 @@ fun SearchScreen(
                 val names = listOf(accById[tx.accountId]?.name, accById[tx.transferAccountId]?.name)
                 f.fits(tx.amount, tx.kind == Kind.TRANSFER, cats, names, sequence {
                     yield(tx.description); yield(tx.comment); yield(names[0]); yieldAll(cats)
+                    yieldAll(tx.more.marks); yieldAll(tx.more.shares.map { it.name })
                     tx.bill?.items?.forEach { yield(it.name) }
                 }, dayOf(tx.time))
             }
         },
-        { if (it.kind == Kind.EXPENSE) it.cur to -it.amount else null }, seek?.let { s -> { q -> s(q, items) } }, onOpen, onOpenTx, onAll, onChat,
+        { if (it.kind == Kind.EXPENSE) it.cur to it.cost else null }, seek?.let { s -> { q -> s(q, items) } }, onOpen, onOpenTx, onAll, onChat,
     )
     SearchBoard(
         query, onQuery, door, boardLook(), onClose,

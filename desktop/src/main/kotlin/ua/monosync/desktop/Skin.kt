@@ -50,7 +50,6 @@ import ua.monosync.common.Skins
 import ua.monosync.common.pictureShade
 import ua.monosync.core.ai.AiException
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 /** Frames of a GIF or an animated WebP, decoded one after another. */
 class Film(bytes: ByteArray) {
@@ -78,7 +77,10 @@ object Pictures {
     val dir get() = File(Store.dir, "skins")
     val box = ua.monosync.core.sync.SkinBox { dir }
     private class Shot(val still: Image, val film: ByteArray?)
-    private val seen = ConcurrentHashMap<String, Shot>()
+    /** Only the last ones stay in memory: a photo takes up to 16 MB. */
+    private val seen: MutableMap<String, Shot> = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, Shot>(16, 0.75f, true) {
+        override fun removeEldestEntry(e: Map.Entry<String, Shot>) = size > 8
+    })
 
     private fun open(path: String): Shot? = seen[path] ?: runCatching {
         val bytes = File(path).readBytes()

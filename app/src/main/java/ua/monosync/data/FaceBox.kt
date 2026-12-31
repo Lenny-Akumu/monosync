@@ -26,15 +26,19 @@ class FaceBox(context: Context, private val sorter: Sorter) {
         if (owner != null && owner != key) {
             // The same picture for different names is the bank's own icon.
             prefs.edit().putBoolean("x|$hash", true).apply()
-            if (own(owner)) sorter.update { it.face(owner, null) }
+            if (own(owner)) { sorter.update { it.face(owner, null) }; prefs.edit().putBoolean("g|$owner", true).apply() }
             return
         }
         // What the user picked stays.
-        if (sorter.book.value.faces[key] != null && !own(key)) return
+        val now = sorter.book.value.faces[key]
+        if (now != null && SubIcon.parse(now).logo == null && !own(key)) return
         val icon = SubIcon(picture = SubIcon.PHOTO + Base64.encodeToString(ByteArrayOutputStream().also { img.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray(), Base64.NO_WRAP)).text()!!
         prefs.edit().putString("p|$hash", key).putString("a|$key", sha(icon.toByteArray())).apply()
         sorter.update { it.face(key, icon) }
     }
+
+    /** Whether the picture was taken away because it was the bank's own. */
+    fun free(key: String) = prefs.getBoolean("g|$key", false) && sorter.book.value.faces[key] == null
 
     /** Whether the picture there now came from a notification. */
     private fun own(key: String) = sorter.book.value.faces[key]?.let { sha(it.toByteArray()) == prefs.getString("a|$key", null) } == true

@@ -1,5 +1,7 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.data.db.gain
+import ua.monosync.data.db.cost
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.widthIn
@@ -152,14 +154,14 @@ private fun forecastText(s: Stats): String? {
     }
 }
 
-private fun spentOf(list: List<TransactionEntity>) = list.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount }
+private fun spentOf(list: List<TransactionEntity>) = list.filter { it.kind == Kind.EXPENSE }.sumOf { it.cost }
 
 private fun perDay(month: YearMonth, list: List<TransactionEntity>): LongArray {
     val out = LongArray(month.lengthOfMonth())
     list.forEach { tx ->
         if (tx.kind != Kind.EXPENSE) return@forEach
         val d = dayOf(tx.time)
-        if (d.year == month.year && d.monthValue == month.monthValue) out[d.dayOfMonth - 1] += -tx.amount
+        if (d.year == month.year && d.monthValue == month.monthValue) out[d.dayOfMonth - 1] += tx.cost
     }
     return out
 }
@@ -201,11 +203,11 @@ fun AnalyticsScreen(
             .sortedByDescending { it.second }
             .map { (id, v, n) -> id?.let { catById[it] }.let { c -> CatStat(c, v, prevByCat[id]?.first ?: 0, n, c?.takeIf { bank == null }?.limit(currency, budgetCurrency) ?: 0) } }
         val merchants = expenses.groupBy { it.description.trim() }
-            .map { (name, l) -> Triple(name, l.size, l.sumOf { -it.amount }) }
+            .map { (name, l) -> Triple(name, l.size, l.sumOf { it.cost }) }
             .sortedByDescending { it.third }
             .take(6)
         return Stats(
-            month, currency, cur, spentOf(cur), cur.filter { it.kind == Kind.INCOME }.sumOf { it.amount }, spentOf(prev), cats,
+            month, currency, cur, spentOf(cur), cur.filter { it.kind == Kind.INCOME }.sumOf { it.gain }, spentOf(prev), cats,
             perDay(month, cur), perDay(month.minusMonths(1), prev),
             if (bank == null) categories.limitSum(currency, budgetCurrency) else 0, merchants, categories, budgetCurrency,
         )
@@ -382,7 +384,7 @@ private fun MonthPanel(s: Stats, wide: Boolean, onMonth: (YearMonth) -> Unit, on
     Panel(onClick = onClick) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Витрачено, ${monthTitle(s.month, s.month.year != now.year).lowercase()}", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Витрачено, ${monthTitle(s.month, s.month.year != now.year).let { if (ua.monosync.i18n.L10n.en) it else it.lowercase() }}", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!wide) {
                     IconButton(onClick = { onMonth(s.month.minusMonths(1)) }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, ua.monosync.i18n.tr("Попередній місяць")) }
                     IconButton(onClick = { onMonth(s.month.plusMonths(1)) }, enabled = s.month < YearMonth.now(), modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, ua.monosync.i18n.tr("Наступний місяць")) }
@@ -959,7 +961,7 @@ private fun CalendarPane(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
-            val spent = list.filter { it.kind == Kind.EXPENSE }.sumOf { -it.amount }
+            val spent = list.filter { it.kind == Kind.EXPENSE }.sumOf { it.cost }
             if (spent > 0) Text("−" + Money.formatShort(spent, s.currency), style = big(16))
         }
         if (list.isEmpty()) {

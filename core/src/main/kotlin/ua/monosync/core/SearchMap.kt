@@ -24,6 +24,8 @@ object SearchMap {
         page("Картки", "cards", "cards картка рахунки рахунок готівка порядок accounts cash"),
         page("Банки", "jars", "jars банка накопичення скарбничка заощадження ціль savings goal"),
         page("Кредити", "loans", "loans credits кредит оплата частинами розстрочка іпотека борг позика installments debt mortgage"),
+        page("Мітки", "marks", "labels tags мітка позначка тег подорож поїздка проєкт ремонт label trip project"),
+        page("Мені винні", "debts", "debts борг борги винен розділити чек рахунок порівну компанія позичив позика боржник додати борг split bill owe"),
         page("Підписки", "subscriptions", "subscriptions підписка регулярні платежі календар recurring calendar"),
         page("Мої банки", "banks", "banks банк приват моно monobank токен виписка імпорт statement import token"),
         page("Налаштування", "settings", "settings параметри опції options preferences"),

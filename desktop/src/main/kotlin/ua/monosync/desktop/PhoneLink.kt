@@ -56,10 +56,10 @@ fun snapshotOf(db: Db, prefs: Prefs): Snapshot {
         txs = db.txs.map { t ->
             STx(
                 t.id, bankId(t.id), t.accountId, t.time, t.amount, t.currency, t.kindNow, t.description, t.transferId, t.opAmount, t.opCurrency, t.mcc.takeIf { it > 0 },
-                t.category, joined(t), t.receipt, t.balance?.let { it - (credit[t.accountId] ?: 0) }, t.edited, tags = t.tags, photo = t.photo,
+                t.category, joined(t), t.receipt, t.balance?.let { it - (credit[t.accountId] ?: 0) }, t.edited, tags = t.tags, photo = t.photo, extra = t.extra,
             )
         },
-        removed = db.removed, categories = prefs.categories.toSet(), budgets = prefs.budgets, moreBudgets = prefs.moreBudgets, subs = db.subs, subInfo = db.subInfo, subIcons = db.subIcons, loans = db.loans, sorting = db.sorting, catIcons = db.catIcons,
+        removed = db.removed, categories = prefs.categories.toSet(), budgets = prefs.budgets, moreBudgets = prefs.moreBudgets, subs = db.subs, subInfo = db.subInfo, subIcons = db.subIcons, loans = db.loans, sorting = db.sorting, catIcons = db.catIcons, marks = db.marks, debts = db.debts,
     )
 }
 
@@ -92,10 +92,10 @@ fun Db.with(p: Patch): Db {
             s.id, s.account, s.time, s.title, s.mcc ?: 0, s.amount, s.currency, t?.balance ?: s.balance?.let { it + (credit[s.account] ?: 0) },
             comment = if (same) t?.comment else null, note = if (same) t?.note else s.comment, category = s.category, receipt = s.receipt,
             kind = s.kind.takeIf { it == TRANSFER || it != (if (s.amount > 0) INCOME else EXPENSE) }, transferId = s.other, opAmount = s.opAmount, opCurrency = s.opCurrency,
-            edited = s.edited || t?.edited == true || (t != null && !same), tags = s.tags, photo = s.photo,
+            edited = s.edited || t?.edited == true || (t != null && !same), tags = s.tags, photo = s.photo, extra = s.extra,
         )
     }
-    return copy(accounts = list, txs = old.values.sortedByDescending { it.time }, removed = removed + p.removed - p.txs.mapTo(HashSet()) { it.id }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans, sorting = sorting + p.sorting, catIcons = (catIcons + p.catIcons).filterValues { it.isNotEmpty() })
+    return copy(accounts = list, txs = old.values.sortedByDescending { it.time }, removed = removed + p.removed - p.txs.mapTo(HashSet()) { it.id }, subs = subs + p.subs - p.unsubs, subInfo = subInfo + p.subInfo, subIcons = (subIcons + p.subIcons).filterValues { it.isNotEmpty() }, loans = loans + p.loans, sorting = sorting + p.sorting, catIcons = (catIcons + p.catIcons).filterValues { it.isNotEmpty() }, marks = (marks + p.marks).filterValues { it.isNotEmpty() }, debts = (debts + p.debts).filterValues { it.isNotEmpty() })
 }
 
 fun Prefs.with(p: Patch): Prefs {

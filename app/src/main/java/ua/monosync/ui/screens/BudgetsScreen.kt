@@ -1,5 +1,7 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.data.db.gain
+import ua.monosync.data.db.more
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -138,7 +140,7 @@ fun BudgetsScreen(
         Budgets.usual(past.map(::of), of(YearMonth.now()))
     }
     val income = remember(byMonth) {
-        fun of(ym: YearMonth) = byMonth[ym].orEmpty().filter { it.kind == Kind.INCOME }.sumOf { it.amount }.let { if (it > 0) mapOf("" to it) else emptyMap() }
+        fun of(ym: YearMonth) = byMonth[ym].orEmpty().filter { it.kind == Kind.INCOME }.sumOf { it.gain }.let { if (it > 0) mapOf("" to it) else emptyMap() }
         Budgets.usual(past.map(::of), of(YearMonth.now()))[""] ?: 0
     }
     fun suggest() {

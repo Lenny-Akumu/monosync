@@ -77,7 +77,9 @@ object Skins {
     class Note(val id: String, val code: String, val title: String, val ink: Color) {
         val skin = "note:$id"
         fun bytes(): ByteArray = checkNotNull(Skins::class.java.getResourceAsStream("/notes/$id.webp")) { id }.use { it.readBytes() }
-        val picture by lazy { runCatching { decodePicture(bytes()) }.getOrNull() }
+        private var kept = java.lang.ref.SoftReference<androidx.compose.ui.graphics.ImageBitmap>(null)
+        /** A few megabytes, so it goes away when memory runs low. */
+        val picture get() = kept.get() ?: runCatching { decodePicture(bytes()) }.getOrNull()?.also { kept = java.lang.ref.SoftReference(it) }
     }
 
     private val notes = listOf("UAH", "USD", "EUR", "PLN", "GBP", "CHF", "CZK").flatMap { c ->
@@ -104,7 +106,7 @@ fun ReadySkin(skin: String, live: Boolean = true): Boolean {
     }
     Skins.flow(skin)?.let { if (live) FlowSkin(it) else FlowFrame(it) { STILL }; return true }
     if (skin.startsWith("note:")) {
-        Skins.note(skin)?.picture?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium) }
+        remember(skin) { Skins.note(skin)?.picture }?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium) }
             ?: Box(Modifier.fillMaxSize().background(Color(0xFF2B2B2B)))
         return true
     }
@@ -120,13 +122,13 @@ private const val TURN = (2 * Math.PI).toFloat()
 private fun FlowSkin(f: Skins.Flow) {
     var t by remember { mutableFloatStateOf(0f) }
     var seen by remember { mutableStateOf(true) }
-    val on = seen && LocalWindowInfo.current.isWindowFocused
+    val on = !Lite.on && seen && LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(on) {
         if (!on || coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (true) withFrameNanos { n -> t = (t + (n - last) / 16e9f * TURN) % TURN; last = n }
     }
-    FlowFrame(f, Modifier.onGloballyPositioned { c -> seen = c.boundsInWindow().let { it.width > 0f && it.height > 0f } }) { t }
+    FlowFrame(f, Modifier.onGloballyPositioned { c -> seen = c.boundsInWindow().let { it.width > 0f && it.height > 0f } }) { if (Lite.on) STILL else t }
 }
 
 @Composable

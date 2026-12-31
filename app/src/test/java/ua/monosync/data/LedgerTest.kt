@@ -10,6 +10,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import ua.monosync.core.Currency
+import ua.monosync.data.db.cost
+import ua.monosync.data.db.gain
+import ua.monosync.data.db.more
 import ua.monosync.data.db.AccountEntity
 import ua.monosync.data.db.AppDatabase
 import ua.monosync.data.db.Kind
@@ -152,6 +155,28 @@ class LedgerTest {
         repo.applyStatementItem(db.accounts().byId("b")!!, ua.monosync.data.remote.MonoStatementItem("p5", at / 1000, "Поповнення «Відпустка»", amount = -5_200), 0, repo.settings.current())
         val t = db.transactions().byId(id)!!
         assertEquals(listOf("b", "p5", "j", 1), listOf(t.accountId, t.monoId, t.transferAccountId, db.transactions().range(0, Long.MAX_VALUE).size))
+    }
+
+    @Test fun `refunds, shares and written debts settle in the database`() = runBlocking {
+        val phone = Phone(); val db = phone.db; val repo = phone.repo
+        val at = System.currentTimeMillis() - 5 * 3600_000L
+        db.accounts().upsert(AccountEntity("a", "a", "a", "black", confirmed = true))
+        suspend fun op(h: Int, sum: Long, name: String, mcc: Int) = db.transactions().insert(TransactionEntity(accountId = "a", time = at + h * 600_000L, amount = sum, currency = 980, description = name, mcc = mcc, kind = if (sum < 0) Kind.EXPENSE else Kind.INCOME, source = "MANUAL"))
+        val shop = op(1, -50_000, "Rozetka", 5732); op(2, 20_000, "Rozetka", 5732)
+        val cafe = op(3, -90_000, "Кафе", 5812); op(4, 45_000, "Іван П.", 4829); val back = op(5, 10_000, "Оля К.", 4829)
+        repo.setExtra(cafe) { it.copy(shares = ua.monosync.core.Extra.evenly(-90_000, listOf("Іван"))) }
+        repo.settings.setDebts { mapOf("debt:1" to ua.monosync.core.Owed("Оля", 15_000, 980, at - 1).toJson()) }
+        val today = java.time.LocalDate.now()
+        repeat(2) { repo.settleExtra(db.transactions().extraLines(), mapOf("Дім" to ua.monosync.core.MarkDays(today.minusDays(2), today).toString()), repo.settings.current().debts) }
+        assertEquals(30_000L, db.transactions().byId(shop)!!.cost)
+        assertEquals(45_000L, db.transactions().byId(cafe)!!.cost)
+        assertEquals(listOf("Дім"), db.transactions().byId(cafe)!!.more.marks)
+        assertEquals(0L, db.transactions().byId(back)!!.gain)
+        assertEquals(10_000L, ua.monosync.core.Owed.of(repo.settings.current().debts["debt:1"])!!.got)
+        repo.changeMark("Дім", "Хата")
+        assertEquals(listOf("Хата"), db.transactions().byId(shop)!!.more.marks)
+        repo.settings.setDebts { emptyMap() }; repo.settings.setMarks { emptyMap() }
+        phone.close()
     }
 
     @Test fun `pushes alone give the same ledger`() = runBlocking {

@@ -1,5 +1,6 @@
 package ua.monosync.widget
 
+import ua.monosync.data.db.cost
 import ua.monosync.data.db.limit
 import ua.monosync.data.db.limitSum
 import ua.monosync.core.Planner
@@ -74,7 +75,7 @@ internal class WidgetPlans(
         return ex.filter { it.cur == cur } to cur
     }
 
-    private fun List<TransactionEntity>.byDate() = groupBy(::day).mapValues { (_, l) -> l.sumOf { -it.amount } }
+    private fun List<TransactionEntity>.byDate() = groupBy(::day).mapValues { (_, l) -> l.sumOf { it.cost } }
 
     suspend fun load(mode: WidgetMode, own: Long?): WidgetData = when (mode) {
         WidgetMode.DAY_LIMIT -> dayLimit(own)

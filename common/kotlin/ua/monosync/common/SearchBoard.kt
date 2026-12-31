@@ -76,7 +76,7 @@ private val examples = listOf("Кредити", "вчора", ">1000", "курс
 
 private val icons = mapOf(
     "home" to MenuIcons.Home.line, "operations" to MenuIcons.Operations.line, "analytics" to MenuIcons.Analytics.line, "cards" to MenuIcons.Cards.line, "jars" to MenuIcons.Jars.line,
-    "loans" to MenuIcons.Loans.line, "loan" to MenuIcons.Loans.line, "subscriptions" to MenuIcons.Subscriptions.line, "banks" to MenuIcons.Banks.line, "settings" to MenuIcons.Settings.line,
+    "loans" to MenuIcons.Loans.line, "loan" to MenuIcons.Loans.line, "marks" to MenuIcons.Marks.line, "debts" to MenuIcons.Marks.line, "subscriptions" to MenuIcons.Subscriptions.line, "banks" to MenuIcons.Banks.line, "settings" to MenuIcons.Settings.line,
     "app" to MenuIcons.Settings.line, "chat" to MenuIcons.Ai.line, "ai" to MenuIcons.Ai.line, "inbox" to Icons.Rounded.Notifications, "week" to Icons.Rounded.BarChart, "year" to Icons.Rounded.AutoAwesome,
     "add:expense" to Icons.Rounded.Add, "add:income" to Icons.Rounded.SouthWest, "add:transfer" to Icons.Rounded.SwapHoriz, "scan" to Icons.Rounded.PhotoCamera, "cash" to Icons.Rounded.Payments,
     "rates" to Icons.Rounded.CurrencyExchange, "budgets" to Icons.Rounded.PieChart, "salary" to Icons.Rounded.Payments, "categories" to Icons.Rounded.Category, "drive" to Icons.Rounded.Cloud,

@@ -56,7 +56,7 @@ fun Avatar(icon: ImageVector, fill: Color, size: Dp, tint: Color = Color.White) 
     Box(Modifier.size(size).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.5f)) }
 
 @Composable
-private fun TxAvatar(state: AppState, t: Tx, size: Dp) {
+internal fun TxAvatar(state: AppState, t: Tx, size: Dp) {
     val p = LocalPal.current
     val c = state.category(t)
     val face = if (t.isTransfer) null else ua.monosync.common.faceOf(t.description, t.isOut, t.mcc)
@@ -89,7 +89,7 @@ fun monthSums(state: AppState): MonthSums {
             if (f.category == null || f.category == c) days[state.day(t).dayOfMonth - 1] += v
         }
     }
-    return MonthSums(ym, Currency.byIso(iso) ?: Currency.UAH, days.toList(), list.filter { it.isIn }.sumOf { it.amount }, list.filter { it.isTransfer && it.amount < 0 && !ua.monosync.core.Limits.isLimit(it.id) }.sumOf { -it.amount }, cats.toList().sortedByDescending { it.second })
+    return MonthSums(ym, Currency.byIso(iso) ?: Currency.UAH, days.toList(), list.filter { it.isIn }.sumOf { it.gain }, list.filter { it.isTransfer && it.amount < 0 && !ua.monosync.core.Limits.isLimit(it.id) }.sumOf { -it.amount }, cats.toList().sortedByDescending { it.second })
 }
 
 @Composable
@@ -129,7 +129,7 @@ fun OpsScreen(state: AppState) {
 /** How much the search has found in all. */
 @Composable
 private fun Found(state: AppState, list: List<Tx>) {
-    val sums = remember(list) { list.filter { !it.isTransfer }.groupBy(state::cur).entries.sortedByDescending { it.value.size }.take(3).map { (c, l) -> Triple(c, l.filter { it.isOut }.sumOf { -it.amount }, l.filter { it.isIn }.sumOf { it.amount }) } }
+    val sums = remember(list) { list.filter { !it.isTransfer }.groupBy(state::cur).entries.sortedByDescending { it.value.size }.take(3).map { (c, l) -> Triple(c, l.filter { it.isOut }.sumOf { it.cost }, l.filter { it.isIn }.sumOf { it.gain }) } }
     Row(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         T(tr("Знайдено: ") + tr(ua.monosync.core.Plural.ops(list.size)), weight = FontWeight.SemiBold)
         sums.forEach { (c, out, got) ->
@@ -201,6 +201,7 @@ private fun Filters(state: AppState) {
         val list = state.homeCards.map(state::cur).distinct().sortedBy { it.ordinal }
         if (state.accountFilter == null && list.size > 1) CurrencyPills(list, Currency.byIso(f.currency) ?: state.mainCur) { c -> state.ops = f.copy(currency = c.iso.takeIf { c != state.mainCur }) }
         f.category?.let { Chip(tr(it) + "  ✕", true) { state.ops = f.copy(category = null) } }
+        f.mark?.let { Chip(it + "  ✕", true) { state.ops = f.copy(mark = null) } }
         Chip("Дата", false) { state.pickDays = true }
         if (f.from != null && f.to != null) Chip(ua.monosync.common.periodName(f.from, f.to, I18n.locale) + "  ✕", true) { state.ops = f.copy(from = null, to = null, currency = null) }
     }
@@ -228,7 +229,7 @@ private fun ColumnScope.OpsList(state: AppState, list: List<Tx>, wide: Boolean, 
                 if (r is Tx) OpRow(state, r, r.id == state.selectedTx, wide, four, Modifier.animateItem()) { onOpen(); state.selectedTx = if (state.selectedTx == r.id) null else r.id }
                 else if (r is LocalDate) Row(Modifier.animateItem().fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp)) {
                     T(dayTitle(r), color = p.sub, size = 13.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    val spent = days[r].orEmpty().filter { it.isOut }.groupBy { state.cur(it) }.map { (c, x) -> Money.formatShort(x.sumOf { -it.amount }, c) }
+                    val spent = days[r].orEmpty().filter { it.isOut }.groupBy { state.cur(it) }.map { (c, x) -> Money.formatShort(x.sumOf { it.cost }, c) }
                     if (spent.isNotEmpty()) T("−" + spent.joinToString(" · "), color = p.sub, size = 13.sp)
                 }
             }
@@ -244,7 +245,9 @@ private fun OpRow(state: AppState, t: Tx, on: Boolean, wide: Boolean, four: Bool
     val hover by source.collectIsHoveredAsState()
     val fill by androidx.compose.animation.animateColorAsState(p.panel2.copy(alpha = if (on) p.panel2.alpha else if (hover) p.panel2.alpha * 0.45f else 0f))
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(fill)) {
-        Row(
+        // The open one-time operation has its name and sum on its own card.
+        val again = on && remember(state.db, t.id) { repeats(state.db, t) != null }
+        AnimatedVisibility(!on || again || t.isTransfer, enter = expandVertically(tween(180)) + fadeIn(tween(180)), exit = shrinkVertically(tween(220)) + fadeOut(tween(120))) { Row(
             Modifier.fillMaxWidth().hoverable(source).tap(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -254,8 +257,9 @@ private fun OpRow(state: AppState, t: Tx, on: Boolean, wide: Boolean, four: Bool
                     T(t.description, size = 15.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
                     if (t.receipt != null || t.photo != null) Icon(Icons.Rounded.ReceiptLong, tr("Чек"), tint = p.link, modifier = Modifier.size(16.dp))
                 }
-                if (!wide) T("${state.label(t)} · ${a?.name ?: ""} · ${hm(t.time)}", color = p.sub, size = 12.sp)
-                else if (!t.note.isNullOrBlank()) T(t.note, color = p.sub, size = 12.sp)
+                val more = moreOf(t, state.cur(t))
+                if (!wide) T("${state.label(t)} · ${a?.name ?: ""} · ${hm(t.time)}" + (more?.let { " · $it" } ?: ""), color = p.sub, size = 12.sp)
+                else listOfNotNull(more, t.note?.takeIf { it.isNotBlank() }).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { T(it, color = p.sub, size = 12.sp) }
             }
             if (wide) {
                 Box(Modifier.width(140.dp)) {
@@ -269,96 +273,22 @@ private fun OpRow(state: AppState, t: Tx, on: Boolean, wide: Boolean, four: Bool
             Box(if (wide) Modifier.width(130.dp) else Modifier, contentAlignment = Alignment.CenterEnd) {
                 T(Money.format(t.amount, state.cur(t), signed = true), color = if (t.isIn) p.good else if (t.isTransfer) p.sub else p.ink, size = 15.sp, weight = FontWeight.Bold)
             }
-        }
-        AnimatedVisibility(on, enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(180)) + fadeOut(tween(120))) { Details(state, t, if (four) 4 else 2) }
+        } }
+        AnimatedVisibility(on, enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(180)) + fadeOut(tween(120))) { Details(state, t, four, onClick) }
     }
 }
 
-private class Fact(val title: String, val value: String, val icon: ImageVector? = null, val go: (() -> Unit)? = null)
-
-@Composable
-private fun Details(state: AppState, t: Tx, columns: Int) {
-    val p = LocalPal.current
-    val cur = state.cur(t)
-    var note by remember(t.id) { mutableStateOf(t.note ?: "") }
-    var kept by remember(t.id) { mutableStateOf(note) }
-    fun keepNote() { if (note.trim() != kept.trim() && state.db.txs.any { it.id == t.id }) { kept = note; state.setNote(t.id, note) } }
-    // A note that came from another device while nothing was typed here.
-    LaunchedEffect(t.note) { if (note == kept) note = t.note ?: ""; kept = t.note ?: "" }
-    LaunchedEffect(note) { delay(600); keepNote() }
-    DisposableEffect(t.id) { onDispose { keepNote() } }
-    var picking by remember(t.id) { mutableStateOf(false) }
-    var sure by remember(t.id) { mutableStateOf(false) }
-    val same = remember(state.db, t.id) {
-        val ym = YearMonth.from(state.day(t)); val from = state.monthStart(ym); val to = state.monthStart(ym.plusMonths(1))
-        state.db.txs.filter { it.time in from until to && it.isOut && it.currency == t.currency && it.description == t.description }.sumOf { -it.amount }
-    }
-    val other = state.account(t.transferId).takeIf { t.isTransfer && state.account(t.accountId) != null }
-    val facts = buildList {
-        if (t.isTransfer) {
-            // Both cards are drawn above when both are known.
-            if (other == null) state.account(t.accountId)?.let { a -> add(Fact(if (t.amount > 0) "На картку" else "З картки", a.name, Icons.Rounded.ChevronRight) { state.drill(OpsFilter(kind = "transfer"), a.id) }) }
-        } else add(Fact(if (t.tags.isEmpty()) "Категорія" else "Категорії", state.labels(t), if (picking) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore) { picking = !picking })
-        if (!t.isTransfer) add(Fact("Картинка", "Змінити", Icons.Rounded.ChevronRight) { state.facing = t.description })
-        t.balance?.let { add(Fact("Залишок після", Money.format(it, cur))) }
-        if (t.isOut) add(Fact("Тут за місяць", Money.format(same, cur), Icons.Rounded.ChevronRight) { state.drill(OpsFilter.month(YearMonth.from(state.day(t)), "out", currency = t.currency, query = t.description)) })
-        if (t.opCurrency != null) add(Fact("Сума операції", t.opAmount?.let { Money.format(it, Currency.byIso(t.opCurrency), signed = true) } ?: Currency.byIso(t.opCurrency)?.code ?: "—"))
-        if (t.mcc > 0) add(Fact("MCC", "${t.mcc}" + (Mcc.group(t.mcc)?.let { " · " + tr(it.title) } ?: "")))
-        t.comment?.let { add(Fact("Коментар", it)) }
-        if (t.receipt == null) t.photo?.let { id -> add(Fact("Чек", "Фото", Icons.Rounded.ChevronRight) { state.photoOpen = id }) }
-        add(Fact("Джерело", if (t.id.startsWith("demo")) "Демо-дані" else if (t.id.startsWith("imp:")) "Виписка з файлу" else if (t.id.startsWith("own:")) "Вручну" else "Monobank API"))
-    }
-    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (other != null) TransferPair(state, t, other)
-        remember(t, state.db.sorting, state.prefs.categories, state.prefs.aiSort) { state.suggest(t) }?.let { SortAsk(state, t, it, named = false) }
-        facts.chunked(columns).forEach { line ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                line.forEach { f ->
-                    Row(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(p.panel).tap(enabled = f.go != null) { f.go?.invoke() }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { T(f.title, color = p.sub, size = 12.sp); T(f.value, weight = FontWeight.SemiBold) }
-                        f.icon?.let { Icon(it, null, tint = p.sub, modifier = Modifier.size(18.dp)) }
-                    }
-                }
-                if (line.size < columns && facts.size > columns) repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-        AnimatedVisibility(picking) {
-            Column(Modifier.clip(RoundedCornerShape(16.dp)).background(p.panel).fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CategoryPicker(state, state.category(t), t.tags, t.category == null) { c, l -> state.setCategory(t.id, c, l) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Btn("Готово", { picking = false }, primary = true)
-                    if (t.category != null || t.tags.isNotEmpty()) Btn("Як було", { state.setCategory(t.id, null, emptyList()); picking = false })
-                }
-            }
-        }
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.panel).padding(horizontal = 16.dp, vertical = 11.dp)) {
-            if (note.isEmpty()) T("Додай нотатку", color = p.sub)
-            BasicTextField(note, { note = it }, textStyle = TextStyle(color = p.ink, fontSize = 14.sp), cursorBrush = SolidColor(p.accent), modifier = Modifier.fillMaxWidth())
-        }
-        CompositionLocalProvider(LocalPal provides p.copy(panel2 = p.panel)) {
-            FlowRowCompat {
-                Btn("Редагувати", { state.draft = t }, icon = Icons.Rounded.Edit)
-                if (t.amount > 0 && t.kindNow == "income" && !CashBox.isCash(t.accountId) && state.cashBoxes(t).isNotEmpty()) Btn("Це моя готівка", { state.cashAsked = t }, icon = Icons.Rounded.Payments)
-                if (t.isIn && state.salary?.currency == state.cur(t)) (t.id in state.pays).let { on -> Btn(if (on) "Не зарплата" else "Це зарплата", { state.paySay(t, !on) }, icon = Icons.Rounded.Payments) }
-                if (t.isOut) {
-                    if (state.reading == t.id) Btn("Читаю чек…", {}, icon = Icons.Rounded.Sync, spin = true)
-                    else if (t.receipt == null) Btn("Чек", { pickReceipt()?.let { state.readReceipt(t.id, it) } }, icon = Icons.Rounded.AddPhotoAlternate)
-                    Btn(if (SubscriptionDetector.key(t.description) in state.db.subs) "Не підписка" else "Це підписка", { state.toggleSub(t) }, icon = Icons.Rounded.EventRepeat)
-                    Btn("Це кредит або частини", { state.newLoan(t.description, -t.amount, t.currency, java.time.Instant.ofEpochMilli(t.time).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()) }, icon = Icons.Rounded.Payments)
-                }
-                if (state.isCashIn(t)) {
-                    if (state.slipBusy == t.id) Btn("Читаю чек…", {}, icon = Icons.Rounded.Sync, spin = true)
-                    else if (t.photo == null) Btn("Додати чек", { pickReceipt()?.let { state.addPhoto(t.id, it, check = true) } }, icon = Icons.Rounded.AddPhotoAlternate)
-                    else Btn("Звірити з чеком", { state.checkSlip(t.id) }, icon = Icons.Rounded.AutoAwesome)
-                    if (t.photo != null) Btn("Прибрати чек", { state.setPhoto(t.id, null) }, icon = Icons.Rounded.Close)
-                }
-                Btn(if (sure) "Точно видалити?" else "Видалити", { if (sure) state.removeTx(t.id) else sure = true }, icon = Icons.Rounded.Delete)
-            }
-        }
-        if (state.isCashIn(t) && t.photo == null) T("Касовий чек або бланк А4. Фото збережеться в операції, а вибраний сервіс ШІ звірить його з нею.", color = p.sub, size = 11.sp, maxLines = 2)
-        if (t.isOut && t.receipt == null) T("Фото чека надсилається у вибраний сервіс ШІ. У застосунку воно лишається, лише якщо його зберегти", color = p.sub, size = 11.sp, maxLines = 2)
-        state.receiptError?.takeIf { it.first == t.id }?.let { T(it.second, color = p.bad, size = 13.sp, maxLines = 4) }
-    }
+/** The own part, a refund and marks in one line. */
+private fun moreOf(t: Tx, c: Currency): String? = t.more.let { e ->
+    listOfNotNull(
+        when {
+            t.isOut && t.aside > 0 && e.shares.isEmpty() -> tr("Повернуто ${Money.formatShort(t.aside, c)}")
+            t.isOut && t.aside > 0 -> tr("Твоє ${Money.formatShort(t.cost, c)}")
+            t.isIn && e.back != null -> tr("Повернення")
+            else -> null
+        },
+        e.marks.joinToString(", ").takeIf { it.isNotEmpty() },
+    ).joinToString(" · ").ifEmpty { null }
 }
 
 // ---------- right side: receipt, cards, categories ----------

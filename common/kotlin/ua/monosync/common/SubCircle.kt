@@ -48,6 +48,9 @@ internal fun plainArcs(path: String): String = step.replace(path) { m ->
     s[0] + out.joinToString(" ")
 }
 
+private val endings = Regex("(\\.(com|io|net|org|ai|app|dev|co|me|eu|ua))?( (inc|ltd|llc|gmbh|bv|limited|corp))?\\.?$")
+private val exact by lazy { moreBrands.flatMap { b -> b.words.map { it to b } }.toMap() }
+
 fun brandOf(name: String): Brand? {
     val n = " " + name.lowercase().replace(Regex("[^\\p{L}\\p{N}.+]+"), " ").trim() + " "
     fun has(w: String): Boolean {
@@ -55,21 +58,35 @@ fun brandOf(name: String): Brand? {
         return i > 0 && !n[i - 1].isLetterOrDigit() && !n[i + w.length].isLetterOrDigit()
     }
     if (n == " x ") return brands.first { it.id == "x" }
-    return brands.firstOrNull { b -> b.words.any(::has) }
+    brands.firstOrNull { b -> b.words.any(::has) }?.let { return it }
+    // Everyday words count only as the whole name.
+    val whole = n.trim().removePrefix("www.").replace(endings, "").trim()
+    return exact[whole]
 }
 
-fun brandById(id: String) = brands.firstOrNull { it.id == id }
+private fun loose(p: ImageBitmap): Boolean {
+    val at = IntArray(1)
+    return listOf(0 to 0, p.width - 1 to 0, 0 to p.height - 1, p.width - 1 to p.height - 1).any { (x, y) ->
+        p.readPixels(at, x, y, 1, 1)
+        val c = Color(at[0])
+        c.alpha < 0.9f || (c.red > 0.94f && c.green > 0.94f && c.blue > 0.94f)
+    }
+}
+
+fun brandById(id: String) = brands.firstOrNull { it.id == id } ?: moreBrands.firstOrNull { it.id == id }
 
 @Composable
 fun SubCircle(name: String, icon: String?, size: Dp, modifier: Modifier = Modifier, font: FontFamily? = null) {
     val i = remember(icon) { SubIcon.parse(icon) }
-    val photo = remember(i.photo) { i.photo?.let { p -> runCatching { decodePicture(Base64.getDecoder().decode(p)) }.getOrNull() } }
+    val photo = remember(i.picture) { (i.photo ?: i.logo)?.let { p -> runCatching { decodePicture(Base64.getDecoder().decode(p)) }.getOrNull() } }
     val brand = remember(name, i) { if (i.letter || photo != null) null else i.brand?.let(::brandById) ?: brandOf(name) }
-    val back = i.color?.let(Accent::parse) ?: brand?.let { Color(it.color) } ?: avatarTint(name)
+    // A logo on nothing or on white gets a white circle around it, a filled one takes the whole circle.
+    val inset = remember(photo) { i.logo != null && photo != null && loose(photo) }
+    val back = if (inset) Color.White else i.color?.let(Accent::parse) ?: brand?.let { Color(it.color) } ?: avatarTint(name)
     Box(modifier.size(size).clip(CircleShape).background(back), contentAlignment = Alignment.Center) {
         val path = brand?.path
         when {
-            photo != null -> Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            photo != null -> Image(photo, null, Modifier.fillMaxSize(if (inset) 0.62f else 1f), contentScale = if (inset) ContentScale.Fit else ContentScale.Crop)
             path != null -> {
                 val shape = remember(path) { PathParser().parsePathString(plainArcs(path)).toPath() }
                 val ink = Accent.ink(back)

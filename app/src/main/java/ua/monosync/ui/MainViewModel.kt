@@ -73,11 +73,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val categories: StateFlow<List<CategoryEntity>> = repo.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val recent: StateFlow<List<TransactionEntity>> = repo.recent(2000).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     /** The whole history, only while a page needs it. */
-    val history: StateFlow<List<TransactionEntity>> = repo.recent(Int.MAX_VALUE).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val history: StateFlow<List<TransactionEntity>> = repo.recent(Int.MAX_VALUE).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000, 0), emptyList())
 
     /** Everything the insights are counted from. */
     @OptIn(kotlinx.coroutines.FlowPreview::class)
-    val insights: StateFlow<Insights?> = kotlinx.coroutines.flow.combine(kotlinx.coroutines.flow.combine(repo.recent(Int.MAX_VALUE), repo.accounts, repo.categories, repo.db.subscriptions().observeActive(), repo.loans) { _, _, _, _, _ -> }, repo.sorter.book) { _, b -> b }
+    val insights: StateFlow<Insights?> = kotlinx.coroutines.flow.combine(kotlinx.coroutines.flow.combine(repo.db.transactions().changes(), repo.accounts, repo.categories, repo.db.subscriptions().observeActive(), repo.loans) { _, _, _, _, _ -> }, repo.sorter.book) { _, b -> b }
         .debounce(250L).map { b -> ua.monosync.ai.RoomFinance(repo).let { f -> Insights(f.transactions(0, Long.MAX_VALUE), f.accounts(), f.subscriptions(), f.loans(), b) } }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), null)
     fun calmOdd(key: String) = viewModelScope.launch { repo.settings.setCalm(key) }
@@ -387,6 +387,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Transactions
 
+    fun addMark(n: String) = viewModelScope.launch { repo.settings.setMarks { m -> if (n in m) m else m + (n to ua.monosync.core.MarkSum.PLAIN) } }
+    fun setMarkDays(n: String, d: ua.monosync.core.MarkDays?) = viewModelScope.launch { repo.settings.setMarks { it + (n to (d?.toString() ?: ua.monosync.core.MarkSum.PLAIN)) } }
+    fun changeMark(old: String, new: String?) = viewModelScope.launch { repo.changeMark(old, new); afterChange() }
+    fun owe(id: String?, d: ua.monosync.core.Owed?) = viewModelScope.launch { repo.settings.setDebts { m -> if (d == null) m - id.orEmpty() else m + ((id ?: ua.monosync.core.Owed.newId()) to d.toJson()) } }
+    fun paidOwed(id: String, on: Boolean) = viewModelScope.launch { repo.settings.setDebts { m -> ua.monosync.core.Owed.of(m[id])?.let { m + (id to it.copy(done = on).toJson()) } ?: m } }
+    fun paidShare(id: Long, who: String, on: Boolean) = viewModelScope.launch { repo.setExtra(id) { e -> e.copy(shares = e.shares.map { if (it.name == who) it.copy(done = on) else it }) }; afterChange() }
+
     fun saveTransaction(tx: TransactionEntity) = viewModelScope.launch {
         repo.saveTransaction(tx)
         afterChange()
@@ -565,6 +572,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCardStyle(v: String) = viewModelScope.launch { repo.settings.setCardStyle(v) }
     fun setAccent(v: String) = viewModelScope.launch { repo.settings.setAccent(v) }
     fun setCardLean(v: Boolean) = viewModelScope.launch { repo.settings.setCardLean(v) }
+    fun setLogos(v: Boolean) = viewModelScope.launch { repo.settings.setLogos(v) }
+    fun setLite(v: Boolean) = viewModelScope.launch { repo.settings.setLite(v) }
     fun setSnow(v: Boolean) = viewModelScope.launch { repo.settings.setSnow(v) }
     fun setWinterIcon(v: Boolean) = viewModelScope.launch {
         repo.settings.setWinterIcon(v)
@@ -834,7 +843,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun photoFile(id: String): java.io.File? = app.pc.skins.path(id)?.let { java.io.File(it) }
 
     fun dropPhoto(photo: String) = viewModelScope.launch(Dispatchers.IO) {
-        val used = repo.db.transactions().everything().filter { !it.deleted }.flatMapTo(HashSet()) { Photos.ids(it.photo) }
+        val used = repo.db.transactions().photos().flatMapTo(HashSet()) { Photos.ids(it) }
         Photos.ids(photo).filter { it !in used }.forEach { photoFile(it)?.delete() }
     }
 

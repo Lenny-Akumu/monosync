@@ -1,5 +1,6 @@
 package ua.monosync.ai
 
+import ua.monosync.data.db.more
 import ua.monosync.BuildConfig
 import ua.monosync.core.Currency
 import ua.monosync.core.Money
@@ -59,7 +60,7 @@ class RoomFinance(private val repo: Repository, private val about: suspend () ->
                 it.time, it.amount, currency(it.currency), it.description, cats[it.categoryId], accounts[it.accountId], it.comment, it.kind == Kind.TRANSFER,
                 parts = it.parts.entries.groupBy({ p -> cats[p.key] }, { p -> p.value }).mapValues { p -> p.value.sum() },
                 items = it.bill?.let { b -> b.items.map { i -> "${i.name}: ${Money.format(i.amount, b.currency)}" } }.orEmpty(), id = it.id.toString(), tags = it.tagIds.mapNotNull(cats::get),
-                accountId = it.accountId, otherId = it.transferAccountId, mcc = it.mcc,
+                accountId = it.accountId, otherId = it.transferAccountId, mcc = it.mcc, extra = it.more,
             )
         }
     }
@@ -67,11 +68,14 @@ class RoomFinance(private val repo: Repository, private val about: suspend () ->
     override suspend fun subscriptions() = db.subscriptions().all().filter { !it.dismissed }
         .map { AiSub(it.name, it.amount, currency(it.currency), it.period.lowercase(), it.nextCharge) }
 
-    override suspend fun loans() = ua.monosync.core.Loans.all(
-        db.loans().all().mapNotNull { runCatching { kotlinx.serialization.json.Json.decodeFromString<ua.monosync.core.Loan>(it.data) }.getOrNull() },
+    override suspend fun loans(): List<ua.monosync.core.LoanState> {
+        val loans = db.loans().all().mapNotNull { runCatching { kotlinx.serialization.json.Json.decodeFromString<ua.monosync.core.Loan>(it.data) }.getOrNull() }
+        if (loans.none { !it.gone }) return emptyList()
+        return ua.monosync.core.Loans.all(loans,
         db.transactions().range(0, Long.MAX_VALUE).filter { it.kind == Kind.EXPENSE && it.amount < 0 }.map { ua.monosync.core.LoanOp(java.time.Instant.ofEpochMilli(it.time).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay(), it.description, -it.amount, it.currency) },
         LocalDate.now(),
     )
+    }
 
     override suspend fun budgets(): List<AiBudget> {
         val main = repo.settings.current().budgetCur

@@ -38,6 +38,7 @@ fun searchItems(state: AppState): List<SearchItem> = buildList {
         add(SearchItem(SearchKind.LOAN, l.loan.name, if (l.done) "Сплачено" else "Лишилось сплатити", if (l.loan.parts) "кредит оплата частинами" else "кредит", "loans", l.loan.name, "loan:${l.loan.id}", Money.formatShort(l.left, l.cur)))
     }
     subRows(state.db).filter { !it.hidden }.forEach { r -> add(SearchItem(SearchKind.SUB, r.shown.name, "", "підписка subscription", "subscriptions", r.shown.name, "sub:${r.found.key}:${r.found.amountMinor}", Money.formatShort(r.shown.amountMinor, r.cur))) }
+    state.markNames.forEach { m -> add(SearchItem(SearchKind.CATEGORY, m, "Мітка", "мітка label tag", "marks", id = "mark:$m")) }
     state.categories.forEach { c -> add(SearchItem(SearchKind.CATEGORY, c, "Операції категорії", "", "category", id = "cat:$c")) }
     (listOf("Monobank") + UaBanks.all.map { it.name }).forEach { b -> add(SearchItem(SearchKind.BANK, b, "Операції й виписка", "банк bank", "banks", b, "bank:$b")) }
     state.desk.chats.forEach { c -> add(SearchItem(SearchKind.CHAT, c.title, "", "чат chat", "chat", id = "chat:${c.id}")) }
@@ -48,7 +49,7 @@ fun AppState.opsOf(f: SeekOps): List<Tx> {
     return db.txs.filter { t ->
         f.fits(
             t.amount, t.isTransfer, listOf(category(t)) + parts(t).keys + t.tags, listOf(names[t.accountId], names[t.transferId]),
-            sequence { yield(t.description); yield(category(t)); yieldAll(t.tags); yield(t.note); yield(t.comment); yieldAll(parts(t).keys); bill(t)?.items?.forEach { yield(it.name) } }, day(t),
+            sequence { yield(t.description); yield(category(t)); yieldAll(t.tags); yieldAll(t.more.marks); yieldAll(t.more.shares.map { it.name }); yield(t.note); yield(t.comment); yieldAll(parts(t).keys); bill(t)?.items?.forEach { yield(it.name) } }, day(t),
         )
     }
 }
@@ -60,6 +61,7 @@ fun AppState.openFound(i: SearchItem) {
     fun open(page: String) = act(AppAction(AppAction.Verb.OPEN, "", page = page))
     when {
         i.kind == SearchKind.CARD -> drill(OpsFilter(), id)
+        i.go == "marks" && i.id.startsWith("mark:") -> { debtsOpen = false; markOpen = id; open(Screen.MARKS) }
         i.kind == SearchKind.CATEGORY -> drill(OpsFilter(category = id))
         i.kind == SearchKind.CHAT -> { desk.chats.firstOrNull { it.id == id }?.let(desk::open); open(Screen.AI) }
         i.go == "chat" -> open(Screen.AI)

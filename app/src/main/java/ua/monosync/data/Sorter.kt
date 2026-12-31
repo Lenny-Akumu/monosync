@@ -59,6 +59,18 @@ class Sorter(context: Context, private val repo: Repository) {
         }
     }
 
+    /** Looks for logos of new shops. */
+    fun watchLogos(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
+        combine(db.transactions().changes().distinctUntilChanged(), repo.settings.flow.map { it.logos }.distinctUntilChanged()) { _, on -> on }.collectLatest { on ->
+            delay(10_000)
+            while (on) {
+                val got = ua.monosync.common.shopLogos(db.transactions().shops(), book.value, repo.faces::free)
+                if (got.isEmpty()) break
+                update { it.with(got) }
+            }
+        }
+    }
+
     private suspend fun learn() {
         val s = repo.settings.current()
         val config = s.aiConfig(repo.secrets.aiKeys.value)

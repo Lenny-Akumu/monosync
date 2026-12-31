@@ -77,7 +77,7 @@ fun Modifier.shimmer(accent: Color, base: Color) = shimmer(listOf(accent, lerp(a
 /** The first and the last of [colors] are the same, so there is no seam. */
 @Composable
 fun Modifier.shimmer(colors: List<Color>): Modifier {
-    val run = rememberInfiniteTransition(label = "shimmer").animateFloat(0f, 1f, infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart), label = "shimmer")
+    val run = decor(4200)
     return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
         val w = size.width.coerceAtLeast(1f)

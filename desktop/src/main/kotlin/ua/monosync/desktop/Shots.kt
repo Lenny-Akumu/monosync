@@ -51,6 +51,8 @@ object Shots {
         }
         if (System.getProperty("shots.only") == "hush") { hush(state, out); return }
         if (System.getProperty("shots.only") == "banks") { banks(state, out); return }
+        if (System.getProperty("shots.only") == "op") { opWindow(state, out); return }
+        if (System.getProperty("shots.only") == "marks") { marks(state, out); return }
         if (System.getProperty("shots.only") == "menu") { menu(state, out); return }
         if (System.getProperty("shots.only") == "year") { yearChat(state, out); return }
         if (System.getProperty("shots.only") == "slip") { slip(state, out); return }
@@ -732,6 +734,63 @@ object Shots {
     }
 
     /** Two clicks on the balance hide the sums and two more bring them back. */
+    /** The open operation: one-time, repeating, a loan, income and a transfer. */
+    private fun opWindow(state: AppState, out: File) {
+        val now = System.currentTimeMillis(); val day = 86_400_000L; val card = state.cards.first { !it.isJar && it.currency == 980 }.id
+        fun t(id: String, ago: Long, sum: Long, name: String, mcc: Int) = Tx(id, card, now - ago, name, mcc, sum, balance = 1_248_055)
+        state.updateDb { d -> d.copy(txs = (d.txs + (0..5).map { t("r$it", it * 30 * day + 60_000, listOf(-80_300L, -80_300, -75_000, -41_000, -29_000, -29_000)[it], "Render", 5734).copy(opAmount = -2007, opCurrency = 840) } +
+            listOf(t("s1", 120_000, -41_230, "Сільпо", 5411), t("n1", 180_000, 45_000, "Іван П.", 4829), t("k1", 240_000, -420_000, "Comfy", 5732), t("g1", 300_000, -9_900, "NETLIFY.COM", 5734), t("b1", 330_000, -9_900, "Railway", 5734))).sortedByDescending { it.time }) }
+        state.saveLoan(ua.monosync.core.Loan("loan:1", "Ноутбук", 980, 4_200_000, 420_000, 10, java.time.LocalDate.now().toEpochDay(), true, match = setOf("comfy")))
+        state.markSub(state.db.txs.first { it.id == "r0" })
+        check(repeats(state.db, state.db.txs.first { it.id == "r0" })?.sub != null && repeats(state.db, state.db.txs.first { it.id == "k1" })?.loan != null && repeats(state.db, state.db.txs.first { it.id == "s1" }) == null) { "what repeats is wrong: " + listOf("r0", "k1", "s1").map { i -> repeats(state.db, state.db.txs.first { it.id == i })?.let { it.sub to it.loan?.loan } } + subRows(state.db).map { it.found.key } }
+        fun open(id: String, name: String, w: Int = 1440) { state.openTx(state.db.txs.first { it.id == id }); shot(state, File(out, "op-$name.png"), w) }
+        state.setStyle(Style.PREMIUM); state.setMode(Mode.DARK)
+        open("s1", "once"); open("r0", "sub"); open("k1", "loan"); open("n1", "income"); state.aboutOp = "sub"; open("r0", "about-sub"); state.aboutOp = "loan"; open("k1", "about-loan"); open("s1", "about-none"); state.aboutOp = ""; open("s1", "once-slim", 1000); open("r0", "sub-slim", 1000)
+        state.db.txs.firstOrNull { it.isTransfer }?.let { open(it.id, "transfer") }
+        for (st in Style.entries) { state.setStyle(st); state.setMode(Mode.LIGHT); open("s1", "once-${st.id}"); open("r0", "sub-${st.id}") }
+        state.setStyle(Style.PREMIUM); state.draft = state.db.txs.first { it.id == "s1" }; state.facing = "Сільпо"; shot(state, File(out, "op-face.png")); state.draft = null; state.facing = null
+        val r = state.db.txs.first { it.id == "r0" }; val k = state.db.txs.first { it.id == "k1" }
+        state.saySub(r, false); check(repeats(state.db, r)?.sub == null) { "still a subscription" }
+        state.saySub(r, true); check(repeats(state.db, r)?.sub != null) { "not a subscription again" }
+        state.sayLoan(k, false); check(repeats(state.db, k)?.loan == null) { "still a credit" }
+        state.sayLoan(k, true); check(repeats(state.db, k)?.loan != null && state.editingLoan == null) { "the credit did not come back" }
+        state.saySub(k, true); check(repeats(state.db, k).let { it?.loan == null && it?.sub != null }) { "a credit did not become a subscription" }
+        state.sayLoan(k, true); check(repeats(state.db, k).let { it?.loan != null && it.sub == null }) { "a subscription did not become a credit" }
+        println("OP OK")
+    }
+
+    private fun marks(state: AppState, out: File) {
+        state.setStyle(Style.PREMIUM); state.debtsOpen = false; state.open(Screen.MARKS); shot(state, File(out, "marks-empty.png"))
+        val now = System.currentTimeMillis(); val h = 3_600_000L; val card = state.cards.first { !it.isJar && it.currency == 980 }.id
+        val was = state.spentIn(java.time.YearMonth.now(), everywhere = true); val got = state.earnedIn(java.time.YearMonth.now())
+        fun t(id: String, ago: Int, sum: Long, name: String, mcc: Int) = Tx(id, card, now - ago * 60_000L, name, mcc, sum)
+        state.updateDb { d -> d.copy(txs = (d.txs + listOf(t("m1", 50, -90_000, "Пузата хата", 5812), t("m2", 45, -120_000, "ОККО", 5541), t("m3", 40, -240_000, "Rozetka", 5732), t("m4", 20, 60_000, "Rozetka", 5732))).sortedByDescending { it.time }) }
+        state.setMarkDays("Карпати", ua.monosync.core.MarkDays(java.time.LocalDate.now().minusDays(2), java.time.LocalDate.now().plusDays(4))); state.addMark("Ремонт")
+        state.setExtra("m1") { it.copy(shares = ua.monosync.core.Extra.evenly(-90_000, listOf("Іван", "Оля"))) }
+        state.updateDb { d -> d.copy(txs = (d.txs + t("m5", 10, 30_000, "Іван П.", 4829)).sortedByDescending { it.time }) }
+        val m1 = state.db.txs.first { it.id == "m1" }
+        check(m1.cost == 30_000L && m1.more.shares.map { it.left } == listOf(0L, 30_000L) && "Карпати" in m1.more.marks) { "the bill is wrong: ${m1.extra}" }
+        check(state.db.txs.first { it.id == "m3" }.cost == 180_000L) { "the refund is lost" }
+        val month = java.time.YearMonth.now()
+        if (state.db.txs.filter { it.id.matches(Regex("m\\d")) }.all { java.time.YearMonth.from(state.day(it)) == month }) {
+            check(state.spentIn(month, everywhere = true) - was == 330_000L && state.earnedIn(month) == got) { "the month is wrong" }
+            check(statsOf(state, month, Currency.UAH).let { s -> s.cats.sumOf { it.spent } == s.spent && s.days.sum() == s.spent }) { "the analytics do not add up" }
+        }
+        for (st in Style.entries) { state.setStyle(st); state.open(Screen.MARKS); shot(state, File(out, "marks-${st.id}.png")) }
+        state.setStyle(Style.PREMIUM); state.markOpen = "Карпати"; shot(state, File(out, "marks-one.png")); state.setMode(Mode.DARK); shot(state, File(out, "marks-dark.png")); state.setMode(Mode.LIGHT)
+        state.markDays = "Карпати"; shot(state, File(out, "marks-days.png")); state.markDays = null
+        state.owe(null, ua.monosync.core.Owed("Максим", 200_000, 980, now - 40 * 24 * h, "Позичив на ремонт"))
+        state.updateDb { d -> d.copy(txs = (d.txs + t("m6", 5, 50_000, "Максим Т.", 4829)).sortedByDescending { it.time }) }
+        val id = state.db.debts.keys.single()
+        check(ua.monosync.core.Owed.of(state.db.debts[id])!!.got == 50_000L && state.db.txs.first { it.id == "m6" }.gain == 0L) { "the written debt is not paid back" }
+        state.debtsOpen = true; state.markOpen = null; shot(state, File(out, "debts.png"))
+        state.openTx(state.db.txs.first { it.id == "m1" }); shot(state, File(out, "marks-op.png"))
+        state.drill(OpsFilter(mark = "Карпати")); check(state.shown().isNotEmpty() && state.shown().all { "Карпати" in it.more.marks }); shot(state, File(out, "marks-ops.png"))
+        state.renameMark("Карпати", "Гори"); check(state.db.txs.first { it.id == "m2" }.more.marks == listOf("Гори") && "Карпати" !in state.db.marks)
+        state.removeMark("Гори"); check(state.db.txs.none { "Гори" in it.more.marks })
+        println("MARKS OK")
+    }
+
     private fun banks(state: AppState, out: File) {
         val card = Account("bank:privat:7788:UAH", "ПриватБанк •7788", 980, 412050, maskedPan = "516875******7788", type = "bank", order = 4)
         val now = System.currentTimeMillis()

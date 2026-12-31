@@ -1,5 +1,8 @@
 package ua.monosync.ui.screens
 
+import ua.monosync.data.db.gain
+import ua.monosync.data.db.cost
+import ua.monosync.data.db.more
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -76,6 +79,8 @@ fun TransactionsScreen(
     /** First and last day of the period to show, as epoch days. */
     askDays: Pair<Long, Long>? = null,
     onAsked: () -> Unit = {},
+    askMark: String? = null,
+    onMarked: () -> Unit = {},
     questions: List<ua.monosync.data.Sorter.Question> = emptyList(),
     onYes: (ua.monosync.data.Sorter.Question) -> Unit = {},
     onNo: (ua.monosync.data.Sorter.Question) -> Unit = {},
@@ -89,10 +94,14 @@ fun TransactionsScreen(
     var days by rememberSaveable { mutableStateOf<Pair<Long, Long>?>(null) }
     var pickDays by rememberSaveable { mutableStateOf(false) }
     var pickAccount by rememberSaveable { mutableStateOf(false) }
+    var mark by rememberSaveable { mutableStateOf(askMark) }
+    var pickMark by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(askMark) { if (askMark != null) { banks.pick(null); query = ""; kind = null; accountId = null; categoryId = null; days = null; mark = askMark; onMarked() } }
+    val marks = remember(transactions) { transactions.flatMap { it.more.marks }.distinct() }
     var pickCategory by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(ask) {
         if (ask == null) return@LaunchedEffect
-        banks.pick(null)
+        banks.pick(null); mark = null
         query = ask.name.orEmpty(); kind = when (ask.kind) { "expense" -> Kind.EXPENSE; "income" -> Kind.INCOME; "transfer" -> Kind.TRANSFER; else -> null }; days = askDays
         accountId = ua.monosync.core.ai.AppAction.find(accounts, ask.account) { it.name }?.id
         categoryId = ua.monosync.core.ai.AppAction.find(categories, ask.category) { it.name }?.id
@@ -101,16 +110,17 @@ fun TransactionsScreen(
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     val catById = remember(categories) { categories.associateBy { it.id } }
 
-    val filtered = remember(transactions, query, kind, accountId, categoryId, days, catById, accById, banks.on) {
+    val filtered = remember(transactions, query, kind, accountId, categoryId, days, catById, accById, banks.on, mark) {
         val find = ua.monosync.core.Finder(query)
         transactions.filter { tx ->
             (kind == null || tx.kind == kind) &&
                 (if (accountId == null) banks.has(tx.accountId) else tx.accountId == accountId || tx.transferAccountId == accountId) &&
-                (categoryId == null || categoryId in tx.parts || categoryId in tx.tagIds) &&
+                (mark == null || mark in tx.more.marks) && (categoryId == null || categoryId in tx.parts || categoryId in tx.tagIds) &&
                 (days?.let { dayOf(tx.time).toEpochDay() in it.first..it.second } ?: true) &&
                 (find.isEmpty || find.matches(tx.amount, sequence {
                     yield(tx.description); yield(tx.comment); yield(accById[tx.accountId]?.name)
                     yieldAll((tx.parts.keys + tx.tagIds).map { id -> catById[id]?.name })
+                    yieldAll(tx.more.marks); yieldAll(tx.more.shares.map { it.name })
                     tx.bill?.items?.forEach { yield(it.name) }
                 }) { dayOf(tx.time) })
         }
@@ -172,6 +182,14 @@ fun TransactionsScreen(
                     label = { Text(categoryId?.let { catById[it]?.name } ?: "Категорія", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             },
+            if (marks.isEmpty() && mark == null) null else ({
+                FilterChip(
+                    selected = mark != null,
+                    onClick = { if (mark == null) pickMark = true else mark = null },
+                    label = { Text(mark ?: "Мітка", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    trailingIcon = if (mark == null) null else ({ Icon(Icons.Rounded.Close, null) }),
+                )
+            }),
         )
         BankRow(PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp))
         if (wide) FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips.forEach { it() } }
@@ -184,7 +202,7 @@ fun TransactionsScreen(
         LaunchedEffect(questions.firstOrNull()?.tx?.id) { if (questions.isNotEmpty() && scroll.firstVisibleItemIndex <= 1) scroll.scrollToItem(0) }
         // The line with the total appears above the first row and would stay out of sight.
         val bankOn = androidx.compose.runtime.rememberUpdatedState(banks.on)
-        LaunchedEffect(Unit) { snapshotFlow { listOf(query, kind, accountId, categoryId, days, bankOn.value) }.drop(1).collect { scroll.scrollToItem(0) } }
+        LaunchedEffect(Unit) { snapshotFlow { listOf(query, kind, accountId, categoryId, days, bankOn.value, mark) }.drop(1).collect { scroll.scrollToItem(0) } }
         val grouped = remember(filtered) { filtered.groupBy { dayOf(it.time) } }
         LazyColumn(
             state = scroll,
@@ -207,7 +225,7 @@ fun TransactionsScreen(
             grouped.forEach { (day, list) ->
                 item(key = "h_$day") {
                     val spent = list.filter { it.kind == Kind.EXPENSE }.groupBy { it.cur }
-                        .map { (c, l) -> Money.formatShort(l.sumOf { -it.amount }, c) }
+                        .map { (c, l) -> Money.formatShort(l.sumOf { it.cost }, c) }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         SectionLabel(dayTitle(day), Modifier.weight(1f))
                         if (spent.isNotEmpty()) {
@@ -242,6 +260,7 @@ fun TransactionsScreen(
             onNone = { accountId = null },
         )
     }
+    if (pickMark) SelectDialog(title = "Мітка", options = marks, selected = mark, label = { it }, onSelect = { mark = it }, onDismiss = { pickMark = false })
     if (pickCategory) {
         SelectDialog(
             title = "Категорія",
@@ -260,7 +279,7 @@ fun TransactionsScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Found(list: List<TransactionEntity>) {
-    val sums = remember(list) { list.filter { it.kind != Kind.TRANSFER }.groupBy { it.cur }.entries.sortedByDescending { it.value.size }.take(3).map { (c, l) -> Triple(c, l.filter { it.amount < 0 }.sumOf { -it.amount }, l.filter { it.amount > 0 }.sumOf { it.amount }) } }
+    val sums = remember(list) { list.filter { it.kind != Kind.TRANSFER }.groupBy { it.cur }.entries.sortedByDescending { it.value.size }.take(3).map { (c, l) -> Triple(c, l.filter { it.amount < 0 }.sumOf { it.cost }, l.filter { it.amount > 0 }.sumOf { it.gain }) } }
     val style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum"))
     FlowRow(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(ua.monosync.i18n.tr("Знайдено") + ": " + ua.monosync.i18n.tr(Plural.ops(list.size)), style = style)

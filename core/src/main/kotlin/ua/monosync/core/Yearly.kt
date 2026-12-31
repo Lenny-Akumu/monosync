@@ -131,7 +131,7 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
             val box = Boxes(all, accounts)
             val real = txs.filter { !it.transfer && !box.own(it) }
             if (real.count { it.isOut } < 10) return null
-            val sums = real.groupBy { it.currency }.map { (c, l) -> YearSum(c, l.filter { it.isOut }.sumOf { -it.amount }, l.filter { it.isIn }.sumOf { it.amount }, l.size) }
+            val sums = real.groupBy { it.currency }.map { (c, l) -> YearSum(c, l.filter { it.isOut }.sumOf { it.cost }, l.filter { it.isIn }.sumOf { it.gain }, l.size) }
                 .sortedWith(compareBy({ -it.count }, { it.currency.ordinal }))
             if (currency != null && real.none { it.isOut && it.currency == currency }) return null
             val cur = currency ?: real.filter { it.isOut }.groupBy { it.currency }.maxBy { it.value.size }.key
@@ -139,7 +139,7 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
             val y = Yearly(year, cur, sums.sortedBy { it.currency != cur })
             val end = minOf(today, LocalDate.of(year, 12, 31))
 
-            val byMonth = out.groupBy { it.day(zone).month }.mapValues { e -> e.value.sumOf { -it.amount } }
+            val byMonth = out.groupBy { it.day(zone).month }.mapValues { e -> e.value.sumOf { it.cost } }
             y.months = Month.entries.map { byMonth[it] ?: 0 }
             y.dearest = byMonth.maxByOrNull { it.value }?.key
             val first = out.minOf { it.day(zone) }
@@ -170,7 +170,7 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
             val loanKeys = loans.flatMapTo(HashSet()) { it.loan.match }
             val bought = out.filter { !moved(it) && !box.any(it) && it.key.length >= 3 && !billed(it) && it.key !in loanKeys && Mcc.groupForMerchant(it.description)?.key !in setOf("mobile", "digital") }
             val shops = bought.filter { kinds[it.key] !in ShopKind.notBought }
-            y.places = shops.filter { visited(it, kinds[it.key]) }.groupBy { it.key }.values.map { l -> YearPlace(l.groupingBy { it.description }.eachCount().maxBy { it.value }.key, l.size, l.sumOf { -it.amount }) }
+            y.places = shops.filter { visited(it, kinds[it.key]) }.groupBy { it.key }.values.map { l -> YearPlace(l.groupingBy { it.description }.eachCount().maxBy { it.value }.key, l.size, l.sumOf { it.cost }) }
                 .filter { it.visits > 1 && it.sum >= it.visits * 100L }.sortedWith(compareBy({ -it.visits }, { -it.sum })).take(5)
 
             val byKey = bought.filter { it.key !in kinds }.groupBy { it.key }
@@ -194,7 +194,7 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
             val clock = timed.filter { (_, t) -> t.toLocalTime() != LocalTime.MIDNIGHT && t.toLocalTime() != LocalTime.NOON }
             y.hours = List(24) { h -> clock.count { it.second.hour == h } }
             y.hour = y.hours.withIndex().maxByOrNull { it.value }?.takeIf { clock.size >= 10 }?.index
-            y.weekdays = DayOfWeek.entries.map { d -> timed.filter { it.second.dayOfWeek == d }.sumOf { -it.first.amount } }
+            y.weekdays = DayOfWeek.entries.map { d -> timed.filter { it.second.dayOfWeek == d }.sumOf { it.first.cost } }
             y.weekday = DayOfWeek.entries[y.weekdays.withIndex().maxBy { it.value }.index]
 
             val anyOut = real.filter { it.isOut }.map { it.day(zone) }.distinct().sorted()
@@ -204,7 +204,7 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
                 if (n > y.streak) { y.streak = n; y.streakFrom = from }
                 from = d.plusDays(1)
             }
-            y.record = out.groupBy { it.day(zone) }.mapValues { e -> e.value.sumOf { -it.amount } }.maxByOrNull { it.value }?.toPair()
+            y.record = out.groupBy { it.day(zone) }.mapValues { e -> e.value.sumOf { it.cost } }.maxByOrNull { it.value }?.toPair()
 
             y.biggest = shops.minByOrNull { it.amount }
             y.toJar = txs.filter { t -> t.amount < 0 && t.currency == cur && (box.any(t) || t.transfer && accounts.any { it.id == t.otherId && it.type == "jar" }) }.minByOrNull { it.amount }
@@ -212,8 +212,8 @@ class Yearly(val year: Int, val currency: Currency, val sums: List<YearSum>) {
             y.smallest = shops.filter { it.amount <= -100 }.maxByOrNull { it.amount }?.takeIf { it !== y.biggest }
 
             val paid = out.filter(::billed).groupBy { SubscriptionDetector.root(it.key) }
-            y.subsYear = paid.values.sumOf { l -> l.sumOf { -it.amount } }
-            y.topSub = paid.values.maxByOrNull { l -> l.sumOf { -it.amount } }?.let { l -> (subs.firstOrNull { SubscriptionDetector.root(SubscriptionDetector.key(it.name)) == SubscriptionDetector.root(l.first().key) }?.name ?: l.first().description) to l.sumOf { -it.amount } }
+            y.subsYear = paid.values.sumOf { l -> l.sumOf { it.cost } }
+            y.topSub = paid.values.maxByOrNull { l -> l.sumOf { it.cost } }?.let { l -> (subs.firstOrNull { SubscriptionDetector.root(SubscriptionDetector.key(it.name)) == SubscriptionDetector.root(l.first().key) }?.name ?: l.first().description) to l.sumOf { it.cost } }
             loans.filter { it.cur == cur }.forEach { l ->
                 val marks = l.schedule.filter { it.paid && it.day.year == year }
                 y.loansPaid += marks.sumOf { it.sum }

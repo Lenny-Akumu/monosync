@@ -54,6 +54,8 @@ compose.desktop {
     application {
         mainClass = "ua.monosync.desktop.MainKt"
         jvmArgs("-Dmonosync.version=$appVersion")
+        // The heap stays close to what is really used: 320 MB in all instead of 800 and more.
+        jvmArgs("-XX:+UseSerialGC", "-Xms32m", "-Xmx768m", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=25", "-XX:TieredStopAtLevel=1")
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "MonoSync"

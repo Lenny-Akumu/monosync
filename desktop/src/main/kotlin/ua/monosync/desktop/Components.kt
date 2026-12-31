@@ -126,6 +126,7 @@ fun screenIcon(s: Screen): MenuIcon = when (s) {
     Screen.SUBS -> MenuIcons.Subscriptions
     Screen.CARDS -> MenuIcons.Cards
     Screen.LOANS -> MenuIcons.Loans
+    Screen.MARKS -> MenuIcons.Marks
     Screen.JARS -> MenuIcons.Jars
     Screen.BANKS -> MenuIcons.Banks
     Screen.AI -> MenuIcons.Ai

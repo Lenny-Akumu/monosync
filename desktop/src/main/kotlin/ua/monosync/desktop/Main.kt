@@ -60,6 +60,7 @@ fun App(state: AppState) {
                             Screen.SUBS -> SubsScreen(state)
                             Screen.CARDS -> CardsScreen(state)
                             Screen.LOANS -> LoansScreen(state)
+                            Screen.MARKS -> MarksScreen(state)
                             Screen.JARS -> JarsScreen(state)
                             Screen.BANKS -> BanksScreen(state)
                             Screen.AI -> AiScreen(state)
@@ -78,7 +79,7 @@ fun App(state: AppState) {
                 state.slipFound?.let { SlipDialog(state, it) }
                 if (state.salaryOpen) SalaryDialog(state)
                 if (state.pickDays) DaysDialog(state)
-                state.facing?.let { FaceDialog(state, it) }
+                state.markDays?.let { MarkDaysDialog(state, it) }
                 state.account(state.editingJar)?.let { JarColorDialog(state, it) }
                 if (state.askPeriod) PeriodDialog(state)
                 state.week?.let { WeekSheet(state, it) }
@@ -87,13 +88,14 @@ fun App(state: AppState) {
                 state.wrapped?.let { WrappedSheet(state, it) }
                 state.pairing?.let { PairDialog(state, it) }
                 state.draft?.let { FormSheet(state, it) }
+                state.facing?.let { FaceDialog(state, it) }
                 val question = remember(state.db, state.cashAsked, state.cashLaterCount) { state.cashQuestion() }
                 if (question != null && state.draft == null && state.askCash == null && state.pairing == null) CashInDialog(state, question)
                 val late = remember(state.db, state.salary) { state.missedPay() }
                 if (late != null && question == null && state.quiet) SalaryAskDialog(state, late.first, late.second)
                 state.photoOpen?.let { PhotoView(it, { state.savePhoto(it) }) { state.photoOpen = null } }
                 state.askCash?.let { CashDialog(state, state.account(it)) }
-                if (state.prefs.snow) Snowfall(p.dark)
+                if (state.prefs.snow && !state.lite) Snowfall(p.dark)
                 val msg = state.message
                 var last by remember { mutableStateOf("") }
                 LaunchedEffect(msg) { if (msg != null) { last = msg; delay(3500); if (state.message == msg) state.message = null } }
@@ -126,6 +128,7 @@ fun main(args: Array<String>) {
     state.followAccent()
     state.followChanges()
     state.followSorting()
+    state.followLogos()
     state.drive.follow()
     application(exitProcessOnExit = false) {
         Window(

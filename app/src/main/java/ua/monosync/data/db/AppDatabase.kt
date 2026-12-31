@@ -155,6 +155,23 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE categoryId LIKE 'local:%'")
     suspend fun withLocalCategory(): List<TransactionEntity>
 
+    @Query("SELECT id, time, amount, currency, description, mcc, kind, extra FROM transactions WHERE deleted = 0")
+    suspend fun extraLines(): List<ExtraLine>
+
+    @Query("SELECT description FROM transactions WHERE deleted = 0 AND kind = 'EXPENSE' GROUP BY description ORDER BY MAX(time) DESC LIMIT 400")
+    suspend fun shops(): List<String>
+
+    /** Only tells that the table has changed. */
+    @Query("SELECT COUNT(*) FROM transactions WHERE deleted = 0")
+    fun changes(): Flow<Int>
+
+    @Query("SELECT photo FROM transactions WHERE deleted = 0 AND photo IS NOT NULL")
+    suspend fun photos(): List<String>
+
+    /** Leaves a row that was changed meanwhile. */
+    @Query("UPDATE transactions SET extra = :extra WHERE id = :id AND IFNULL(extra, '') = IFNULL(:was, '')")
+    suspend fun setExtra(id: Long, was: String?, extra: String?): Int
+
     @Query("SELECT * FROM transactions WHERE deleted = 0 AND (accountId LIKE 'cash:%' OR transferAccountId LIKE 'cash:%')")
     fun observeCash(): Flow<List<TransactionEntity>>
 
@@ -354,7 +371,7 @@ interface InboxDao {
         AccountEntity::class, TransactionEntity::class, CategoryEntity::class, RuleEntity::class,
         RawNotificationEntity::class, SubscriptionEntity::class, InboxEntity::class, LoanEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -370,9 +387,15 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "monosync.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
                 .fallbackToDestructiveMigration()
                 .build()
+    }
+}
+
+val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE transactions ADD COLUMN extra TEXT")
     }
 }
 

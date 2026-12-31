@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -60,6 +62,8 @@ fun AppearanceScreen(
     onAccent: (String) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onSnow: (Boolean) -> Unit,
+    onLogos: (Boolean) -> Unit = {},
+    onLite: (Boolean) -> Unit = {},
     onCardLean: (Boolean) -> Unit,
     onWinterIcon: (Boolean) -> Unit,
 ) {
@@ -114,6 +118,18 @@ fun AppearanceScreen(
                 )
                 GroupDivider()
             }
+            SettingRow(
+                Icons.Rounded.Storefront, "Логотипи магазинів", "Підтягуються з інтернету. Передається лише адреса сайту магазину",
+                trailing = { Switch(checked = settings.logos, onCheckedChange = onLogos) },
+                onClick = { onLogos(!settings.logos) },
+            )
+            GroupDivider()
+            SettingRow(
+                Icons.Rounded.Speed, "Легкий режим", "Менше анімацій і пам'яті, щоб слабкий телефон не гальмував. На таких вмикається сам",
+                trailing = { Switch(checked = settings.lite, onCheckedChange = onLite) },
+                onClick = { onLite(!settings.lite) },
+            )
+            GroupDivider()
             SettingRow(
                 Icons.Rounded.AcUnit, "Сніг", "Легкий сніг поверх застосунку",
                 trailing = { Switch(checked = settings.snow, onCheckedChange = onSnow) },

@@ -48,7 +48,14 @@ class AiTx(
     /** The other account of a transfer. */
     val otherId: String? = null,
     val mcc: Int? = null,
+    val extra: ua.monosync.core.Extra = ua.monosync.core.Extra.NONE,
 ) {
+    /** Not the own money of the user: parts of others, refunds and repaid debts. */
+    val aside get() = if (transfer) 0 else extra.aside(amount)
+    val marks get() = extra.marks
+    /** What it cost the user. */
+    val cost get() = -amount - aside
+    val gain get() = amount - aside
     val isOut get() = amount < 0 && !transfer
     val isIn get() = amount > 0 && !transfer
     val key by lazy { ua.monosync.core.SubscriptionDetector.key(description) }
@@ -196,10 +203,10 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
                     put("count", list.size)
                     list.groupBy { it.currency }.forEach { (c, all) ->
                         val out = all.filter { it.amount < 0 }
-                        fun totals(key: (AiTx) -> String) = out.groupBy(key).mapValues { (_, v) -> -v.sumOf { it.amount } to v.size }.entries.sortedByDescending { it.value.first }
+                        fun totals(key: (AiTx) -> String) = out.groupBy(key).mapValues { (_, v) -> v.sumOf { it.cost } to v.size }.entries.sortedByDescending { it.value.first }
                         putJsonObject(c.code) {
-                            put("spent", Money.format(-out.sumOf { it.amount }, c))
-                            put("received", Money.format(all.filter { it.amount > 0 }.sumOf { it.amount }, c))
+                            put("spent", Money.format(out.sumOf { it.cost }, c))
+                            put("received", Money.format(all.filter { it.amount > 0 }.sumOf { it.gain }, c))
                             putJsonObject("by_category") { out.flatMap { it.parts.entries }.groupBy({ it.key ?: "Uncategorized" }, { it.value }).mapValues { it.value.sum() }.entries
                                 .sortedByDescending { it.value }.forEach { (k, v) -> put(k, Money.format(v, c)) } }
                             putJsonObject("top_merchants") { totals { it.description }.take(if (client.small) 5 else 10).forEach { (k, v) -> put(k, Money.format(v.first, c) + " ×" + v.second) } }
@@ -211,7 +218,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
                 val q = input.str("query").orEmpty().trim().lowercase()
                 val limit = input.str("limit")?.toDoubleOrNull()?.toInt()?.coerceIn(1, 100) ?: if (client.small) 10 else 30
                 val paid = if (ua.monosync.core.Salary.named(q)) data.salaries(data.transactions(0, Long.MAX_VALUE)) else emptySet()
-                fun fit(t: AiTx) = q.isEmpty() || t.id in paid || (listOfNotNull(t.description, t.comment, t.category) + t.parts.keys.filterNotNull() + t.items + t.tags).any { q in it.lowercase() }
+                fun fit(t: AiTx) = q.isEmpty() || t.id in paid || (listOfNotNull(t.description, t.comment, t.category) + t.marks + t.parts.keys.filterNotNull() + t.items + t.tags).any { q in it.lowercase() }
                 val list = txs().filter(::fit).ifEmpty { if (client.small && q.isNotEmpty()) data.transactions(0, Long.MAX_VALUE).filter(::fit) else emptyList() }
                 val pays = data.salaries(list)
                 buildJsonObject {
@@ -221,7 +228,7 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
                             put("hint", "No such word. Answer with the category that means the same, spending by category in this period:")
                             txs().filter { it.amount < 0 && !it.transfer }.groupBy { it.currency }.forEach { (c, l) -> l.flatMap { it.parts.entries }.groupBy({ it.key }, { it.value }).forEach { (k, v) -> k?.let { put(it, Money.format(v.sum(), c)) } } }
                         }
-                        list.filter { it.amount < 0 && !it.transfer }.groupBy { it.currency }.forEach { (c, l) -> put("total_spent_" + c.code, Money.format(-l.sumOf { it.amount }, c)) }
+                        list.filter { it.amount < 0 && !it.transfer }.groupBy { it.currency }.forEach { (c, l) -> put("total_spent_" + c.code, Money.format(l.sumOf { it.cost }, c)) }
                     }
                     put(
                         "items",
@@ -232,6 +239,8 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
                                     put("date", Instant.ofEpochMilli(it.time).atZone(zone).toLocalDateTime().toString().take(16))
                                     put("amount", Money.format(it.amount, it.currency, signed = true))
                                     put("description", it.description)
+                                    if (it.aside > 0) put(if (it.amount < 0) "own_part" else "not_income", Money.format(if (it.amount < 0) it.cost else it.aside, it.currency))
+                                    if (it.marks.isNotEmpty()) put("labels", it.marks.joinToString())
                                     it.category?.let { v -> put("category", v) }
                                     if (it.tags.isNotEmpty()) put("more_categories", it.tags.joinToString())
                                     it.account?.let { v -> put("account", v) }
@@ -283,8 +292,8 @@ class FinanceChat(private val client: AiClient, private val data: FinanceData, r
                             put("month", ym.toString())
                             by[ym].orEmpty().groupBy { it.currency }.forEach { (c, all) ->
                                 putJsonObject(c.code) {
-                                    put("spent", Money.format(-all.filter { it.amount < 0 }.sumOf { it.amount }, c))
-                                    put("received", Money.format(all.filter { it.amount > 0 }.sumOf { it.amount }, c))
+                                    put("spent", Money.format(all.filter { it.amount < 0 }.sumOf { it.cost }, c))
+                                    put("received", Money.format(all.filter { it.amount > 0 }.sumOf { it.gain }, c))
                                     putJsonObject("by_category") { all.filter { it.amount < 0 }.flatMap { it.parts.entries }.groupBy({ it.key ?: "Uncategorized" }, { it.value }).mapValues { it.value.sum() }.entries
                                         .sortedByDescending { it.value }.take(if (client.small) 5 else 12).forEach { (k, v) -> put(k, Money.format(v, c)) } }
                                 }

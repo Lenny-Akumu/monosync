@@ -204,11 +204,11 @@ adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true; sleep 9
 twice() { adb shell "input tap $1 & sleep 0.12; input tap $1; wait"; sleep 2; }
 veiled() { at "^•••• ₴" >/dev/null; }
-B=$(at "^12.480,55 ₴$") || { echo "BALANCE MISSING"; exit 1; }
+B=$(at "^12.48(0,55|1) ₴$") || { shot privacy-missing; grep -o 'text="[^"]\+"' $OUT/ui.xml | head -40; echo "BALANCE MISSING"; exit 1; }
 for i in 1 2 3 4 5; do twice "$B"; veiled && break; adb shell input keyevent 4; sleep 1; adb shell am start -W -n $ACT; sleep 3; done
 shot hush
 veiled || { echo "SUMS NOT HIDDEN"; exit 1; }
-at "12.480" && { echo "SUMS STILL SEEN"; exit 1; }
+at "12.48" && { echo "SUMS STILL SEEN"; exit 1; }
 adb shell am start -W -n $ACT --es open settings; sleep 4; shot privacy
 adb shell input tap $(at "^Приховати суми$"); sleep 2
 adb shell locksettings set-pin 1234; sleep 2
@@ -234,6 +234,21 @@ adb shell input tap $P; sleep 2; shot bank-one
 ! at "^Чорна$" || { echo "OTHER BANK STILL SHOWN"; exit 1; }
 adb shell input tap $(at "^Аналітика$"); sleep 3; shot bank-analytics
 adb shell input tap $(at "^(All banks|Усі банки)$"); sleep 1
+# Labels, shares and debts.
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --ez token true --ez marks true; sleep 9
+adb shell am start -W -n $ACT --es open marks; sleep 5; shot marks
+P=$(at "^Карпати$") || { echo "LABEL MISSING"; exit 1; }
+adb shell input tap $P; sleep 2; shot mark-one
+P=$(seek "^(Change days|Змінити дні)$") || { echo "LABEL PAGE MISSING"; exit 1; }
+adb shell input tap $P; sleep 2; shot mark-days; adb shell input keyevent BACK; sleep 1
+adb shell input keyevent BACK; sleep 1
+adb shell input tap $(at "^(Owed to me|Мені винні)$"); sleep 2; shot debts
+at "^Максим$" && at "^(All paid back|Усе повернуто)$" || { echo "DEBTS WRONG"; exit 1; }
+adb shell input tap $(at "^(Add a debt|Додати борг)$"); sleep 2; shot debt-new
+at "^(New debt|Новий борг)$" || { echo "DEBT FORM MISSING"; exit 1; }
+P=$(seek "^Пузата хата$") && { adb shell input tap $P; sleep 3; shot mark-op; }
+adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS|Java Heap|Native Heap:|Graphics" || true
+echo "MARKS OK"
 # The rest of the checks expect one bank.
 adb shell pm clear $PKG; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 echo "BANKS OK"

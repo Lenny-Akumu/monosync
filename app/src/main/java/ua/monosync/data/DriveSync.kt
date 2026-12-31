@@ -26,12 +26,12 @@ import ua.monosync.core.sync.Patch
 import ua.monosync.core.sync.Snapshot
 import ua.monosync.core.sync.driveProblem
 import ua.monosync.core.sync.syncJson
+import ua.monosync.core.sync.unzip
+import ua.monosync.core.sync.zip
 import ua.monosync.sync.SyncScheduler
 import ua.monosync.sync.afterNewCharges
 import ua.monosync.widget.BalanceWidget
 import java.io.File
-import java.util.zip.GZIPInputStream
-import java.util.zip.GZIPOutputStream
 
 /** Two-way exchange with monosync's file in the user's Google Drive. */
 class DriveSync(private val context: Context, private val repo: Repository, private val pc: PcSync) {
@@ -75,6 +75,8 @@ class DriveSync(private val context: Context, private val repo: Repository, priv
         }
         run(force = true)
     }
+
+    fun rest() { if (mutex.tryLock()) try { engine = null } finally { mutex.unlock() } }
 
     suspend fun leave() = mutex.withLock { forget() }
 
@@ -122,11 +124,11 @@ class DriveSync(private val context: Context, private val repo: Repository, priv
         }
     }
 
-    private fun load(): CloudState = runCatching { syncJson.decodeFromString<CloudState>(GZIPInputStream(file.inputStream()).use { it.readBytes().decodeToString() }) }.getOrNull() ?: CloudState()
+    private fun load(): CloudState = runCatching { unzip<CloudState>(file.inputStream()) }.getOrNull() ?: CloudState()
 
     private fun save(s: CloudState) {
         val tmp = File(file.path + ".tmp")
-        GZIPOutputStream(tmp.outputStream()).use { it.write(syncJson.encodeToString(s).toByteArray()) }
+        s.zip(tmp.outputStream())
         tmp.renameTo(file)
     }
 }

@@ -84,7 +84,7 @@ object L10n {
     private fun trOrThrow(s: String): String {
         if (!en || s.isEmpty() || !hasCyrillic(s)) return s
         synchronized(cache) { cache[s]?.let { return it } }
-        val out = translate(s)
+        val out = ua.monosync.core.Plural.english(translate(s))
         synchronized(cache) {
             if (cache.size > 3000) cache.clear()
             cache[s] = out

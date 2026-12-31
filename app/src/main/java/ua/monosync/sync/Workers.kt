@@ -216,6 +216,7 @@ class SubscriptionWorker(context: Context, params: WorkerParameters) : Coroutine
         val repo = applicationContext.app.repo
         return runCatching {
             repo.refreshSubscriptions()
+            applicationContext.app.pc.tidyPhotos()
             repo.dueReminders().forEach { (sub, days) -> Notifier.subscriptionDue(applicationContext, sub, days) }
             repo.remindLoans()
             tellOdd(repo)

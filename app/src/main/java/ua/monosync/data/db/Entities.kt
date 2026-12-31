@@ -87,6 +87,8 @@ data class TransactionEntity(
     val tags: String? = null,
     /** File name of the kept receipt photo. */
     val photo: String? = null,
+    /** Marks, shares and refunds, see [ua.monosync.core.Extra]. */
+    val extra: String? = null,
 )
 
 @Entity(tableName = "categories")
@@ -199,9 +201,25 @@ private val receipts = android.util.LruCache<String, Receipt>(300)
 val TransactionEntity.bill: Receipt?
     get() = receipt?.let { r -> receipts.get(r) ?: Receipt.fromJson(r)?.also { receipts.put(r, it) } }
 
+private val extras = android.util.LruCache<String, ua.monosync.core.Extra>(500)
+
+val TransactionEntity.more: ua.monosync.core.Extra
+    get() = extra?.let { e -> extras.get(e) ?: ua.monosync.core.Extra.of(e).also { extras.put(e, it) } } ?: ua.monosync.core.Extra.NONE
+val TransactionEntity.aside: Long get() = if (extra == null || kind == Kind.TRANSFER) 0 else more.aside(amount)
+/** What an expense cost the user, without the parts of others and refunds. */
+val TransactionEntity.cost: Long get() = -amount - aside
+val TransactionEntity.gain: Long get() = amount - aside
+
+/** What the marks and debts are counted from. */
+class ExtraLine(val id: Long, val time: Long, val amount: Long, val currency: Int, val description: String, val mcc: Int?, val kind: String, val extra: String?) {
+    fun row() = ua.monosync.core.ExtraRow("$id", time, amount, currency, description, mcc, kind == Kind.TRANSFER, ua.monosync.core.Extra.of(extra))
+}
+
+fun TransactionEntity.extraRow() = ua.monosync.core.ExtraRow("$id", time, amount, currency, description, mcc, kind == Kind.TRANSFER, more)
+
 /** Expense by category, taken from the receipt when there is one. */
 val TransactionEntity.parts: Map<String?, Long>
-    get() = (if (kind == Kind.EXPENSE) bill else null)?.split(-amount, categoryId, cur) ?: mapOf(categoryId to -amount)
+    get() = ((if (kind == Kind.EXPENSE) bill else null)?.split(-amount, categoryId, cur) ?: mapOf(categoryId to -amount)).let { if (kind == Kind.EXPENSE) ua.monosync.core.Extra.net(it, aside) else it }
 
 /** Category to money spent and number of operations. */
 fun List<TransactionEntity>.spentByCategory(): Map<String?, Pair<Long, Int>> =

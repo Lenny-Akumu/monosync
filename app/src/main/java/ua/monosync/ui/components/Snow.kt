@@ -12,6 +12,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -35,9 +38,12 @@ fun Snowfall(dark: Boolean, modifier: Modifier = Modifier, count: Int = 34) {
         }
     }
     var time by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
-        val start = withFrameNanos { it }
-        while (true) withFrameNanos { time = it - start }
+    val on = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(on) {
+        if (!on || coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        // Slow flakes look the same at half the frames.
+        while (true) { delay(25); withFrameNanos { n -> time += n - last; last = n } }
     }
     val base = if (dark) Color.White else Color(0xFF8FB2DA)
     Canvas(modifier.fillMaxSize()) {

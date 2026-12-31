@@ -445,7 +445,7 @@ fun WrappedShow(years: List<Yearly>, look: BoardLook, start: Int = 0, live: Bool
         withContext(RealTime) { time.animateTo(1f, tween(((1f - time.value) * 8000).toInt(), easing = LinearEasing)) }
         at++
     }
-    val drift = if (live) rememberInfiniteTransition(label = "drift").animateFloat(0f, 1f, infiniteRepeatable(tween(26_000, easing = LinearEasing)), label = "drift") else remember { mutableFloatStateOf(0.1f) }
+    val drift = if (live && !Lite.on && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused) rememberInfiniteTransition(label = "drift").animateFloat(0f, 1f, infiniteRepeatable(tween(26_000, easing = LinearEasing)), label = "drift") else remember { mutableFloatStateOf(0.1f) }
     fun go(d: Int) { at = (at + d).coerceIn(0, last) }
 
     BoxWithConstraints(

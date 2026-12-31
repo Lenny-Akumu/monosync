@@ -56,12 +56,12 @@ import ua.monosync.core.ai.SortTx
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class Screen(val title: String) { HOME("Головна"), OPS("Операції"), ANALYTICS("Аналітика"), SUBS("Підписки"), LOANS("Кредити"), CARDS("Картки"), JARS("Банки"), BANKS("Мої банки"), AI("ШІ"), SETTINGS("Налаштування") }
+enum class Screen(val title: String) { HOME("Головна"), OPS("Операції"), ANALYTICS("Аналітика"), SUBS("Підписки"), LOANS("Кредити"), MARKS("Мітки"), CARDS("Картки"), JARS("Банки"), BANKS("Мої банки"), AI("ШІ"), SETTINGS("Налаштування") }
 
 class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
     var prefs by mutableStateOf(Store.loadPrefs())
         private set
-    var db by mutableStateOf(fixCurrencies(Store.loadDb()))
+    var db by mutableStateOf(settled(null, fixCurrencies(Store.loadDb())))
         private set
     var screen by mutableStateOf(Screen.HOME)
     var selectedTx by mutableStateOf<String?>(null)
@@ -199,7 +199,11 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun account(id: String?) = db.accounts.firstOrNull { it.id == id }
     val syncing get() = syncJob?.isActive == true
 
+    private val weakPc = ((java.lang.management.ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)?.totalMemorySize ?: Long.MAX_VALUE) < 5_000_000_000L || Runtime.getRuntime().availableProcessors() <= 2
+    val lite: Boolean get() = prefs.lite ?: weakPc
+
     init {
+        ua.monosync.common.Lite.on = lite
         ua.monosync.common.decodePicture = { b -> org.jetbrains.skia.Image.makeFromEncoded(b).toComposeImageBitmap() }
         I18n.apply(prefs.lang)
         ua.monosync.common.Hush.on = prefs.hush
@@ -211,13 +215,14 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun updatePrefs(f: (Prefs) -> Prefs) = synchronized(lock) {
         prefs = f(prefs)
+        ua.monosync.common.Lite.on = lite
         Store.save(prefs)
     }
 
     private var saved: Db? = null
 
     internal fun updateDb(f: (Db) -> Db) = synchronized(lock) {
-        db = countCash(f(db))
+        db = countCash(settled(db, f(db)))
         scope.launch(io) { if (db !== saved) db.let { Store.save(it); saved = it } }
     }
 
@@ -232,7 +237,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         private set
 
     /** The system does not report changes, so the colour is read again now and then. */
-    fun followAccent() = scope.launch(Dispatchers.IO) { while (true) { systemAccent = ua.monosync.desktop.systemAccent(); delay(15_000) } }
+    fun followAccent() = scope.launch(Dispatchers.IO) { while (true) { if (systemAccent == null || prefs.accent == ua.monosync.common.Accent.SYSTEM) systemAccent = ua.monosync.desktop.systemAccent(); delay(15_000) } }
 
     val accent get() = ua.monosync.common.Accent.color(prefs.accent, systemAccent)
     fun setMode(m: Mode) = updatePrefs { it.copy(mode = m.id) }
@@ -395,6 +400,29 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun removeCash(id: String) = updateDb { d -> d.copy(accounts = d.accounts.filter { it.id != id || !it.isCash }) }
 
     // operations
+    fun setExtra(txId: String, f: (ua.monosync.core.Extra) -> ua.monosync.core.Extra) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(extra = f(it.more).toJson()) else it }) }
+
+    val markNames get() = (db.marks.keys + db.txs.flatMap { it.more.marks }).distinct()
+    /** People who were in a bill before, the latest first. */
+    val people get() = (ua.monosync.core.Owed.all(db.debts).values.map { it.who } + db.txs.sortedByDescending { it.time }.flatMap { t -> t.more.shares.map { it.name } }).distinctBy { it.lowercase() }
+    fun backs(t: Tx, find: String) = (rowsOf(db.txs) + ua.monosync.core.Owed.rows(db.debts)).let { l -> ua.monosync.core.Extras.choices(l, l.first { it.id == t.id }, find) }
+
+    fun owe(id: String?, d: ua.monosync.core.Owed?) = updateDb { it.copy(debts = if (d == null) it.debts - id.orEmpty() else it.debts + ((id ?: ua.monosync.core.Owed.newId()) to d.toJson())) }
+    fun paidShare(id: String, who: String, on: Boolean) = ua.monosync.core.Owed.of(db.debts[id])?.let { owe(id, it.copy(done = on)) }
+        ?: setExtra(id) { e -> e.copy(shares = e.shares.map { if (it.name == who) it.copy(done = on) else it }) }
+
+    var markOpen by mutableStateOf<String?>(null)
+    var debtsOpen by mutableStateOf(false)
+    var markDays by mutableStateOf<String?>(null)
+    fun addMark(n: String) = updateDb { d -> if (n in d.marks) d else d.copy(marks = d.marks + (n to ua.monosync.core.MarkSum.PLAIN)) }
+    fun setMarkDays(n: String, d: ua.monosync.core.MarkDays?) = updateDb { it.copy(marks = it.marks + (n to (d?.toString() ?: ua.monosync.core.MarkSum.PLAIN))) }
+    private fun Db.eachMark(f: (List<String>) -> List<String>) = txs.map { t -> val l = f(t.more.marks).distinct(); if (l == t.more.marks) t else t.copy(extra = t.more.copy(marks = l).toJson()) }
+    fun renameMark(old: String, new: String) = updateDb { d ->
+        val days = d.marks[new]?.takeIf { ua.monosync.core.MarkDays.of(it) != null } ?: d.marks[old] ?: ua.monosync.core.MarkSum.PLAIN
+        d.copy(marks = d.marks - old + (new to days), txs = d.eachMark { l -> l.map { if (it == old) new else it } })
+    }
+    fun removeMark(n: String) = updateDb { d -> d.copy(marks = d.marks - n, txs = d.eachMark { it - n }) }
+
     fun setNote(txId: String, note: String) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(note = note.ifBlank { null }) else it }) }
     /** [tags] stand next to the main category; null leaves them. */
     fun setCategory(txId: String, cat: String?, tags: List<String>? = null) {
@@ -454,6 +482,36 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         val k = SubscriptionDetector.key(t.description)
         val r = subRows(db).firstOrNull { it.hidden && it.found.key == k }
         if (r != null) saveSub(r) else if (k !in db.subs) toggleSub(t)
+    }
+
+    /** What the operation window shows right away: "sub", "loan" or nothing. */
+    internal var aboutOp = ""
+
+    /** Whether the merchant is a subscription; it cannot be a credit at the same time. */
+    fun saySub(t: Tx, on: Boolean) {
+        val k = SubscriptionDetector.key(t.description)
+        if (on) { if (repeats(db, t)?.loan != null) sayLoan(t, false); markSub(t); return }
+        if (k in db.subs) toggleSub(t)
+        subRows(db).filter { !it.hidden && it.found.key == k }.forEach { saveSub(it, hidden = true) }
+    }
+
+    /** Loans that a merchant was taken off, to put it back with one tap. */
+    private val offLoan = HashMap<String, String>()
+
+    /** Ties the merchant to a credit, asking for its details when there is none, or takes it off. */
+    fun sayLoan(t: Tx, on: Boolean) {
+        val k = SubscriptionDetector.key(t.description)
+        if (!on) {
+            db.loans.values.filter { !it.gone && k in it.match }.forEach { offLoan[k] = it.id; saveLoan(it.copy(match = it.match - k)) }
+            return
+        }
+        val old = db.loans[offLoan.remove(k)]?.takeIf { !it.gone }
+        val sub = repeats(db, t)?.sub
+        when {
+            old != null -> { if (sub != null) saySub(t, false); saveLoan(old.copy(match = old.match + k)) }
+            sub != null -> subToLoan(sub)
+            else -> newLoan(t.description, -t.amount, t.currency, day(t).toEpochDay())
+        }
     }
 
     fun saveSub(r: SubRow, name: String = r.shown.name, amount: Long = r.shown.amountMinor, period: ua.monosync.core.Period = r.shown.period, hidden: Boolean = false) = updateDb { d ->
@@ -586,6 +644,20 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             delay(4_000)
             if (System.currentTimeMillis() < sortAfter) delay(sortAfter - System.currentTimeMillis())
             if (!prefs.demo) learnSorting()
+        }
+    }
+
+    /** Looks for logos of new shops. */
+    fun followLogos() = scope.launch(Dispatchers.IO) {
+        androidx.compose.runtime.snapshotFlow { db.txs to prefs.logos }.collectLatest { (txs, on) ->
+            delay(8_000)
+            if (!on || prefs.demo) return@collectLatest
+            val names = txs.filter { it.isOut && !it.isTransfer }.sortedByDescending { it.time }.map { it.description }.distinct().take(400)
+            while (true) {
+                val got = ua.monosync.common.shopLogos(names, SortBook(db.sorting))
+                if (got.isEmpty()) break
+                updateDb { it.copy(sorting = it.sorting + got) }
+            }
         }
     }
 
@@ -970,7 +1042,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             val (name, fee) = Fees.name(m.description, m.counterName, m.amount)
             if (prev?.edited == true) prev.copy(balance = m.balance)
             else Tx(m.id, acc.id, m.time * 1000, name ?: m.description, m.mcc, m.amount, acc.currency, m.balance, Fees.comment(m.comment, fee), prev?.note, prev?.category, prev?.receipt,
-                prev?.kind, prev?.transferId, if (foreign != null) m.operationAmount else null, foreign, tags = prev?.tags.orEmpty(), photo = prev?.photo).let { asJar(d.accounts, if (prev == null) agreed(asCash(d, it)) else it) }
+                prev?.kind, prev?.transferId, if (foreign != null) m.operationAmount else null, foreign, tags = prev?.tags.orEmpty(), photo = prev?.photo, extra = prev?.extra).let { asJar(d.accounts, if (prev == null) agreed(asCash(d, it)) else it) }
         }
         val ids = added.map { it.id }.toMutableSet()
         // The phone may have brought the same purchase earlier, from a notification.
@@ -979,7 +1051,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
             if (t.id in known) return@map t
             val e = early.filter { (it.amount == t.amount || (it.opAmount != null && it.opAmount == t.opAmount)) && kotlin.math.abs(it.time - t.time) <= 15 * 60_000L }.minByOrNull { kotlin.math.abs(it.time - t.time) } ?: return@map t
             early -= e; ids += e.id
-            t.copy(note = e.note, category = e.category, tags = e.tags, photo = e.photo, receipt = e.receipt, kind = e.kind, transferId = e.transferId)
+            t.copy(note = e.note, category = e.category, tags = e.tags, photo = e.photo, extra = e.extra, receipt = e.receipt, kind = e.kind, transferId = e.transferId)
         }
         d.copy(txs = pairTransfers((d.txs.filter { it.id !in ids } + fresh).sortedByDescending { it.time }, d.accounts))
     }
@@ -1058,7 +1130,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     /** Money spent in the operation by category, from the receipt when there is one. */
     fun parts(t: Tx): Map<String, Long> = category(t).let { main ->
-        bill(t)?.split(-t.amount, main, cur(t))?.mapKeys { it.key ?: main } ?: mapOf(main to -t.amount)
+        ua.monosync.core.Extra.net(bill(t)?.split(-t.amount, main, cur(t))?.mapKeys { it.key ?: main } ?: mapOf(main to -t.amount), if (t.isOut) t.aside else 0)
     }
 
     fun setReceipt(txId: String, r: Receipt?) = updateDb { d -> d.copy(txs = d.txs.map { if (it.id == txId) it.copy(receipt = r?.toJson(), photo = it.photo.takeIf { r != null }) else it }) }
@@ -1316,6 +1388,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 "cards" -> open(Screen.CARDS)
                 "jars" -> open(Screen.JARS)
                 "loans" -> open(Screen.LOANS)
+                "marks", "debts" -> { markOpen = null; debtsOpen = a.page == "debts"; open(Screen.MARKS) }
                 "subscriptions" -> open(Screen.SUBS)
                 "budgets" -> { open(Screen.ANALYTICS); budgetSetup = a.currency ?: mainCur }
                 "banks" -> open(Screen.BANKS)
@@ -1342,14 +1415,14 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         return (if (account == null) seenTxs else db.txs).filter { t ->
             (account == null || t.accountId == account || t.transferId == account) &&
                 when (filter) { "out" -> t.isOut; "in" -> t.isIn; "transfer" -> t.isTransfer; else -> true } &&
-                (find.isEmpty || find.matches(t.amount, sequence { yield(t.description); yield(category(t)); yieldAll(t.tags); yield(t.note); yield(t.comment); yieldAll(this@AppState.parts(t).keys); bill(t)?.items?.forEach { yield(it.name) } }) { day(t) })
+                (find.isEmpty || find.matches(t.amount, sequence { yield(t.description); yield(category(t)); yieldAll(t.tags); yieldAll(t.more.marks); yieldAll(t.more.shares.map { it.name }); yield(t.note); yield(t.comment); yieldAll(this@AppState.parts(t).keys); bill(t)?.items?.forEach { yield(it.name) } }) { day(t) })
         }
     }
 
     fun shown(): List<Tx> = ops.let { f ->
         txs(f.kind, f.query).filter { t ->
             (f.category == null || (t.isOut && (f.category in parts(t) || f.category in t.tags)) || (!t.isOut && f.category == category(t))) &&
-                (f.currency == null || t.currency == f.currency) && (f.from == null || day(t) >= f.from) && (f.to == null || day(t) <= f.to)
+                (f.mark == null || f.mark in t.more.marks) && (f.currency == null || t.currency == f.currency) && (f.from == null || day(t) >= f.from) && (f.to == null || day(t) <= f.to)
         }
     }
 
@@ -1366,12 +1439,12 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
 
     fun spentIn(ym: java.time.YearMonth, currency: Int = 980, everywhere: Boolean = false): Long {
         val a = monthStart(ym); val b = monthStart(ym.plusMonths(1))
-        return (if (everywhere) db.txs else seenTxs).filter { it.time in a until b && it.isOut && it.currency == currency }.sumOf { -it.amount }
+        return (if (everywhere) db.txs else seenTxs).filter { it.time in a until b && it.isOut && it.currency == currency }.sumOf { it.cost }
     }
 
     fun earnedIn(ym: java.time.YearMonth, currency: Int = 980): Long {
         val a = monthStart(ym); val b = monthStart(ym.plusMonths(1))
-        return seenTxs.filter { it.time in a until b && it.isIn && it.currency == currency }.sumOf { it.amount }
+        return seenTxs.filter { it.time in a until b && it.isIn && it.currency == currency }.sumOf { it.gain }
     }
 
     fun byCategory(ym: java.time.YearMonth, currency: Int = 980): List<Pair<String, Long>> {
@@ -1393,7 +1466,7 @@ data class Spot(val screen: Screen, val tab: Int, val ops: OpsFilter, val accoun
 
 data class OpsFilter(
     val kind: String = "all", val category: String? = null, val from: LocalDate? = null, val to: LocalDate? = null,
-    val query: String = "", val currency: Int? = null,
+    val query: String = "", val currency: Int? = null, val mark: String? = null,
 ) {
     companion object {
         fun month(ym: java.time.YearMonth, kind: String = "out", category: String? = null, currency: Int? = null, query: String = "") =
@@ -1412,6 +1485,16 @@ internal fun cashSum(txs: List<Tx>, box: String, currency: Int) =
 
 /** When the cash account was started: its first balance entry. */
 internal fun cashSince(txs: List<Tx>, box: String) = txs.filter { it.accountId == box && it.isTransfer && it.transferId == null }.minOfOrNull { it.time }
+
+internal fun rowsOf(txs: List<Tx>) = txs.map { ua.monosync.core.ExtraRow(it.id, it.time, it.amount, it.currency, it.description, it.mcc.takeIf { m -> m > 0 }, it.isTransfer, it.more) }
+
+/** Refunds, repaid debts and marks of a period follow every change of the operations. */
+internal fun settled(old: Db?, d: Db): Db {
+    if (old != null && old.txs === d.txs && old.marks == d.marks && old.debts == d.debts) return d
+    val days = d.marks.mapNotNull { (n, v) -> ua.monosync.core.MarkDays.of(v)?.let { n to it } }.toMap()
+    val got = ua.monosync.core.Extras.settle(rowsOf(d.txs) + ua.monosync.core.Owed.rows(d.debts), days)
+    return if (got.isEmpty()) d else d.copy(debts = ua.monosync.core.Owed.settled(d.debts, d.debts, got), txs = d.txs.map { t -> got[t.id]?.let { t.copy(extra = it.toJson()) } ?: t })
+}
 
 internal fun countCash(d: Db): Db {
     if (d.accounts.none { it.isCash }) return d

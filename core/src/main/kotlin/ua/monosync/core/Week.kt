@@ -14,13 +14,13 @@ class Week(val from: LocalDate, val currency: Currency, txs: List<AiTx>, zone: Z
     val to: LocalDate = from.plusDays(6)
     private val out = txs.filter { it.isOut && it.currency == currency }.groupBy { it.day(zone).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
     val ops = out[from].orEmpty().sortedBy { it.amount }
-    val days = List(7) { i -> ops.filter { it.day(zone) == from.plusDays(i.toLong()) }.sumOf { -it.amount } }
+    val days = List(7) { i -> ops.filter { it.day(zone) == from.plusDays(i.toLong()) }.sumOf { it.cost } }
     val spent = days.sum()
-    val before = out[from.minusWeeks(1)].orEmpty().sumOf { -it.amount }
+    val before = out[from.minusWeeks(1)].orEmpty().sumOf { it.cost }
     private val past = (1L..4L).mapNotNull { out[from.minusWeeks(it)] }
     /** An average week of the month before, 0 without one. */
-    val usual = if (past.size < 2) 0 else past.sumOf { l -> l.sumOf { -it.amount } } / past.size
-    val income = txs.filter { it.isIn && it.currency == currency && it.day(zone) in from..to }.sumOf { it.amount }
+    val usual = if (past.size < 2) 0 else past.sumOf { l -> l.sumOf { it.cost } } / past.size
+    val income = txs.filter { it.isIn && it.currency == currency && it.day(zone) in from..to }.sumOf { it.gain }
     val change: Int? = usual.takeIf { it > 0 }?.let { ((spent - it) * 100 / it).toInt() }
     val cats: List<WeekCat>
     /** Categories well above their usual week. */

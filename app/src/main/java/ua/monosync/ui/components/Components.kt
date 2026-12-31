@@ -1,5 +1,8 @@
 package ua.monosync.ui.components
 
+import ua.monosync.data.db.aside
+import ua.monosync.data.db.cost
+import ua.monosync.data.db.more
 import ua.monosync.common.spot
 import ua.monosync.ui.theme.LocalLook
 import ua.monosync.common.avatarTint
@@ -156,12 +159,16 @@ fun TxRow(
     val subtitle = buildString {
         when (tx.kind) {
             Kind.TRANSFER -> if (tx.transferAccountId == null) append(name(account)) else if (tx.amount < 0) append("${name(account)} → ${name(transferTo)}") else append("${name(transferTo)} → ${name(account)}")
-            Kind.INCOME -> append(if (ua.monosync.ui.LocalInsights.current?.data?.pays?.contains("${tx.id}") == true) "Зарплата" else "Надходження")
+            Kind.INCOME -> append(if (tx.more.back != null) "Повернення" else if (ua.monosync.ui.LocalInsights.current?.data?.pays?.contains("${tx.id}") == true) "Зарплата" else "Надходження")
             else -> (listOf(category?.name ?: "Без категорії") + more).joinTo(this) { ua.monosync.i18n.tr(it) }
         }
         append(" · ")
         append(timeOf(tx.time))
         if (tx.kind != Kind.TRANSFER && account != null) append(" · ").append(name(account))
+        if (tx.extra != null) {
+            if (tx.kind == Kind.EXPENSE && tx.aside > 0) append(" · ").append(ua.monosync.i18n.tr(if (tx.more.shares.isEmpty()) "Повернуто ${Money.formatShort(tx.aside, tx.cur)}" else "Твоє ${Money.formatShort(tx.cost, tx.cur)}"))
+            if (tx.more.marks.isNotEmpty()) append(" · ").append(tx.more.marks.joinToString(", "))
+        }
     }
     ListItem(
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick),

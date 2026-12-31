@@ -164,7 +164,7 @@ private val RED = Color(0xFFD8475B)
 private val VIOLET = Color(0xFF8E5CF7)
 private val GREY = Color(0xFF6B7370)
 
-private enum class Panel { SUM, CATEGORIES, ACCOUNT, OTHER, DATE, KIND, COMMENT, RECEIPT, MORE }
+private enum class Panel { SUM, CATEGORIES, ACCOUNT, OTHER, DATE, KIND, COMMENT, RECEIPT, MORE, MARKS, SPLIT, BACK }
 
 /** What the user can do with the photo of a receipt. */
 class ReceiptTools(
@@ -189,6 +189,9 @@ class SortTools(
     val face: (String, String?) -> Unit = { _, _ -> },
 )
 
+/** What marks, shared bills and refunds are chosen from. */
+class ExtraTools(val marks: List<String> = emptyList(), val people: List<String> = emptyList(), val find: (TransactionEntity, String) -> List<ua.monosync.core.Back> = { _, _ -> emptyList() })
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TransactionSheet(
@@ -207,6 +210,7 @@ fun TransactionSheet(
     onMarkSubscription: ((TransactionEntity) -> Unit)? = null,
     receipts: ReceiptTools = ReceiptTools(),
     sorting: SortTools = SortTools(),
+    extras: ExtraTools = ExtraTools(),
     scan: Boolean = false,
     pick: Boolean = false,
     twin: suspend (Receipt) -> TransactionEntity? = { null },
@@ -243,6 +247,9 @@ fun TransactionSheet(
     var incoming by rememberSaveable { mutableStateOf(initial.amount > 0) }
     var categoryId by rememberSaveable { mutableStateOf(initial.categoryId) }
     var tags by rememberSaveable(saver = listSaver<MutableState<List<String>>, String>({ it.value }, { mutableStateOf(it) })) { mutableStateOf(initial.tagIds) }
+    var extraJson by rememberSaveable { mutableStateOf(initial.extra) }
+    val extra = remember(extraJson) { ua.monosync.core.Extra.of(extraJson) }
+    fun extra(e: ua.monosync.core.Extra) { extraJson = e.toJson() }
     var comment by rememberSaveable { mutableStateOf(initial.comment ?: "") }
     var time by rememberSaveable { mutableStateOf(initial.time) }
 
@@ -280,6 +287,7 @@ fun TransactionSheet(
             time = time,
             receipt = if (expense) receiptJson else null,
             photo = if (expense || cashIn) photo else null,
+            extra = when (kind) { Kind.EXPENSE -> extra.copy(back = null, alone = false).toJson(); Kind.INCOME -> ua.monosync.core.Extra(back = extra.back, alone = extra.alone).toJson(); else -> null },
             operationAmount = gave.takeIf { cashIn } ?: initial.operationAmount,
         )
     }
@@ -435,6 +443,13 @@ fun TransactionSheet(
                 if (kind == Kind.TRANSFER) InfoTile(Icons.Rounded.CalendarMonth, "Дата", when_, BLUE) { panel = Panel.DATE }
                 else InfoTile(Icons.Rounded.ChatBubble, "Коментар", comment.ifBlank { "Додати" }, GREY) { panel = Panel.COMMENT }
             }
+            if (expense) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val owed = extra.shares.sumOf { it.left }
+                InfoTile(ua.monosync.common.MenuIcons.Marks.fill, "Мітки", extra.marks.joinToString(", ").ifEmpty { "Додати" }, VIOLET) { panel = Panel.MARKS }
+                InfoTile(Icons.Rounded.Payments, "Розділити", if (extra.shares.isEmpty()) "Хтось винен?" else if (owed > 0) "Винні ${Money.formatShort(owed, currency)}" else "Усе повернуто", GREEN) { panel = Panel.SPLIT }
+            }
+            if (expense && extra.refund > 0) Text("Повернено магазином ${Money.format(extra.refund, currency)}", style = type.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp))
+            if (kind == Kind.INCOME) Row { InfoTile(Icons.Rounded.Autorenew, "Повернення", extra.back?.let { b -> b.who?.let { "$it · ${b.title}" } ?: b.title } ?: "Ні, окреме надходження", VIOLET) { panel = Panel.BACK } }
             if (kind == Kind.INCOME && !isNew) sorting.pay?.let { on -> Row { InfoTile(Icons.Rounded.Payments, "Зарплата", if (on) "Так, це вона" else "Ні", GREEN) { sorting.paySay(initial, !on) } } }
             if (kind == Kind.TRANSFER) Row { InfoTile(Icons.Rounded.ChatBubble, "Коментар", comment.ifBlank { "Додати" }, GREY) { panel = Panel.COMMENT } }
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -511,6 +526,12 @@ fun TransactionSheet(
                     Text(it, style = type.bodySmall, color = scheme.error)
                     if (shot != null && !cashIn) TextButton({ photo = shot; done() }) { Text("Зберегти лише фото") }
                 }
+            }
+            Panel.MARKS -> PanelBox("Мітки", done) { ua.monosync.common.MarksEdit(extras.marks, extra.marks, boardLook()) { extra(extra.marked(it)) } }
+            Panel.SPLIT -> PanelBox("Розділити рахунок", done) { ua.monosync.common.SplitEdit((amount ?: 0) - extra.refund, currency, extra.shares, extras.people, boardLook()) { extra(extra.copy(shares = it)) } }
+            Panel.BACK -> PanelBox("Повернення", done) {
+                val asked = remember(amount, description, accountId, time) { initial.copy(amount = amount ?: 0, description = description, currency = currency.iso, time = time) }
+                ua.monosync.common.BackEdit(extra.back, currency, boardLook(), find = { q -> extras.find(asked, q) }) { extra(extra.copy(back = it, alone = it == null)) }
             }
             Panel.MORE -> PanelBox("Ще", done, button = false) {
                 Surface(shape = RoundedCornerShape(22.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {

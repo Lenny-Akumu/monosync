@@ -1,5 +1,12 @@
 package ua.monosync.core.sync
 
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -54,6 +61,8 @@ data class STx(
     val tags: List<String> = emptyList(),
     /** The receipt photo, see [SkinBox]. */
     val photo: String? = null,
+    /** Marks, shares and refunds, see [ua.monosync.core.Extra]. */
+    val extra: String? = null,
 )
 
 /** A subscription the user changed or dismissed. [was] is the price of its latest charge, it tells apart subscriptions of one merchant. */
@@ -84,9 +93,26 @@ data class Snapshot(
     val sorting: Map<String, String> = emptyMap(),
     /** Icons chosen for categories, by name; empty in a patch takes the choice away. */
     val catIcons: Map<String, String> = emptyMap(),
+    /** Days of the marks, see [ua.monosync.core.MarkDays]; empty takes the days away. */
+    val marks: Map<String, String> = emptyMap(),
+    /** Debts written by hand, see [ua.monosync.core.Owed]; empty takes one away. */
+    val debts: Map<String, String> = emptyMap(),
 ) {
-    fun rev(): String = MessageDigest.getInstance("SHA-256").digest(syncJson.encodeToString(this).toByteArray()).joinToString("") { "%02x".format(it) }
+    @OptIn(ExperimentalSerializationApi::class)
+    fun rev(): String = MessageDigest.getInstance("SHA-256").also { d ->
+        object : OutputStream() {
+            override fun write(b: Int) = d.update(b.toByte())
+            override fun write(b: ByteArray, off: Int, len: Int) = d.update(b, off, len)
+        }.buffered().use { syncJson.encodeToStream(this, it) }
+    }.digest().joinToString("") { "%02x".format(it) }
 }
+
+/** Straight into the file, without the whole text in memory. */
+@OptIn(ExperimentalSerializationApi::class)
+inline fun <reified T> T.zip(to: OutputStream) = GZIPOutputStream(to).buffered().use { syncJson.encodeToStream(this, it) }
+
+@OptIn(ExperimentalSerializationApi::class)
+inline fun <reified T> unzip(from: InputStream): T = GZIPInputStream(from).buffered().use { syncJson.decodeFromStream(it) }
 
 /** Changes one device has to make. Zero in [budgets] takes the budget away. */
 @Serializable
@@ -109,9 +135,13 @@ data class Patch(
     val sorting: Map<String, String> = emptyMap(),
     /** Icons chosen for categories, by name; empty in a patch takes the choice away. */
     val catIcons: Map<String, String> = emptyMap(),
+    /** Days of the marks, see [ua.monosync.core.MarkDays]; empty takes the days away. */
+    val marks: Map<String, String> = emptyMap(),
+    /** Debts written by hand, see [ua.monosync.core.Owed]; empty takes one away. */
+    val debts: Map<String, String> = emptyMap(),
 ) {
     val isEmpty get() = this == Patch()
-    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + moreBudgets.size + subs.size + unsubs.size + subInfo.size + subIcons.size + loans.size + sorting.size + catIcons.size
+    val size get() = txs.size + removed.size + accounts.size + categories.size + dropped.size + budgets.size + moreBudgets.size + subs.size + unsubs.size + subInfo.size + subIcons.size + loans.size + sorting.size + catIcons.size + marks.size + debts.size
 }
 
 /** What the phone remembers of the last sync: which rows are the same and how both sides looked. */

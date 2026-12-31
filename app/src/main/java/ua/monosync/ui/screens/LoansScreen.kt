@@ -78,7 +78,7 @@ fun LoansScreen(list: List<LoanState>, hints: List<LoanHint>, accounts: List<Acc
 }
 
 @Composable
-private fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) =
+internal fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) =
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().clickable(null, null, onClick = onDismiss).onScreen().imePadding(), contentAlignment = Alignment.Center) {
             Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 460.dp).clickable(null, null) {}) {

@@ -138,7 +138,7 @@ private fun watchText(look: BoardLook) = look.text.copy(color = cream, fontSize 
 /** Every tile in its turn makes a quarter of a circle. */
 @Composable
 private fun Mosaic(year: Int, look: BoardLook, pieces: List<Piece>, columns: Int, side: Int) {
-    val time = rememberInfiniteTransition(label = "mosaic").animateFloat(0f, 4f, infiniteRepeatable(tween(4 * 1100 * pieces.size, easing = LinearEasing), RepeatMode.Restart), label = "time")
+    val time = decor(4 * 1100 * pieces.size, 4f)
     val measurer = rememberTextMeasurer()
     val digits = remember(look, year, side) { measurer.measure("${year % 100}", look.number.copy(color = soot, fontSize = (side * 0.48f).sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.05).em)) }
     Canvas(Modifier.size((side * columns).dp, (side * (pieces.size / columns)).dp)) {

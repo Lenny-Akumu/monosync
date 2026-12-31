@@ -1,10 +1,5 @@
 package ua.monosync.common
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -36,8 +31,8 @@ private const val STEPS = 300
 /** A quiet light that slowly walks around a pill. Goes before clip: the glow lies outside the shape. */
 @Composable
 fun Modifier.glowRing(color: Color): Modifier {
-    val run = rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(LAP, easing = LinearEasing)))
-    val at by remember { derivedStateOf { (run.value * STEPS).toInt() / STEPS.toFloat() } }
+    val run = decor(LAP)
+    val at by remember(run) { derivedStateOf { (run.value * STEPS).toInt() / STEPS.toFloat() } }
     return drawWithCache {
         val angles = pillAngles(size)
         val line = 1.5.dp.toPx()
@@ -81,8 +76,8 @@ private fun pillAngles(size: Size): FloatArray {
 /** All the [colors] at once run around any [shape]. Goes before clip, like [glowRing]. */
 @Composable
 fun Modifier.colorRing(colors: List<Color>, shape: Shape): Modifier {
-    val run = rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(LAP, easing = LinearEasing)))
-    val at by remember { derivedStateOf { (run.value * STEPS).toInt() / STEPS.toFloat() } }
+    val run = decor(LAP)
+    val at by remember(run) { derivedStateOf { (run.value * STEPS).toInt() / STEPS.toFloat() } }
     return drawWithCache {
         val edge = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
         val spots = edgeAngles(edge, size)

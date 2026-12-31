@@ -11,6 +11,7 @@ import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.launch
 import ua.monosync.app
 import ua.monosync.core.BankPush
+import ua.monosync.core.NotificationParser
 import ua.monosync.core.UaBanks
 import ua.monosync.data.Repository
 import ua.monosync.data.db.Kind
@@ -37,10 +38,11 @@ class MonoListenerService : NotificationListenerService() {
             val result = runCatching { app.repo.ingestNotification(sbn.key ?: sbn.id.toString(), sbn.postTime, title, body) }
                 .getOrElse { return@launch }
             if (result is Repository.IngestResult.LimitNews && app.repo.secrets.monoToken.value != null) SyncScheduler.monoNow(applicationContext, delaySeconds = 5)
+            // The statement may have been first, or the bank posts again with the picture: it is still worth keeping.
+            val name = if (result is Repository.IngestResult.Recorded) result.tx.takeIf { !it.genericDescription && it.kind != Kind.TRANSFER }?.description
+                else NotificationParser.parse(title, body)?.takeIf { it.otherCard == null && it.jarName == null }?.description
+            if (face != null && name != null) runCatching { face.loadDrawable(applicationContext)?.let { app.repo.faces.seen(name, it) } }
             if (result !is Repository.IngestResult.Recorded) return@launch
-            if (face != null && !result.tx.genericDescription && result.tx.kind != Kind.TRANSFER) runCatching {
-                face.loadDrawable(applicationContext)?.let { app.repo.faces.seen(result.tx.description, it) }
-            }
             // The record is saved; a failure in the follow-ups must not take the app down.
             runCatching {
                 if (result.newAccount) Notifier.newAccount(applicationContext, result.account)
