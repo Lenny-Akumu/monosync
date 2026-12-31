@@ -46,13 +46,14 @@ fun rememberOwnerCheck(onOk: () -> Unit): () -> Unit {
     return { if (activity != null && !Guard.ask(activity, onOk)) Guard.codeIntent(activity)?.let { runCatching { code.launch(it) } } }
 }
 
-/** The user's own code when there is one, otherwise the phone asks. */
+/** The user's own code when there is one, otherwise the phone asks; with neither there is nothing to ask for. */
 @Composable
 fun rememberGuardCheck(onOk: () -> Unit): () -> Unit {
     var asking by remember { mutableStateOf(false) }
     val owner = rememberOwnerCheck { asking = false; onOk() }
     if (asking) AskPassDialog(owner, onOk = { asking = false; onOk() }) { asking = false }
-    return { if (Guard.pass != null) asking = true else owner() }
+    val context = LocalContext.current
+    return { if (Guard.pass != null) asking = true else if (Guard.possible(context)) owner() else onOk() }
 }
 
 /** Closed: nothing of the app is drawn, and its place is kept for later. */

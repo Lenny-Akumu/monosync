@@ -238,7 +238,7 @@ at "^Привіт! Це monosync$" || { adb logcat -d -s AndroidRuntime | tail -
 adb shell input tap $(at "^Пропустити$"); sleep 4; shot demo-empty
 at "12.48" && { echo "DEMO SHOWS DATA"; exit 1; }
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open settings; sleep 6
-adb shell input tap $(at "^Демо-режим$"); sleep 10; shot demo-off
+adb shell input tap $(seek "^Твої дані сховані"); sleep 10; shot demo-off
 pinned || { echo "DEMO LEFT WITHOUT PIN"; exit 1; }
 adb shell input text 0427; sleep 5; shot demo-back
 at "12.48" || { echo "DATA NOT BACK AFTER DEMO"; exit 1; }
