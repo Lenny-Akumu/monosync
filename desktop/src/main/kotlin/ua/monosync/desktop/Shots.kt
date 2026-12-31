@@ -50,6 +50,7 @@ object Shots {
             state.wrapped = null; return
         }
         if (System.getProperty("shots.only") == "hush") { hush(state, out); return }
+        if (System.getProperty("shots.only") == "doubles") return doubles(state, out)
         if (System.getProperty("shots.only") == "loans") return loansCheck(state, out)
         if (System.getProperty("shots.only") == "jars") {
             state.open(Screen.JARS); shot(state, File(out, "road.png"), 1300, 850); state.updatePrefs { it.copy(jarGlass = true) }
@@ -146,6 +147,7 @@ object Shots {
         leanCheck(state, out)
         moneyCheck(state, out)
         loansCheck(state, out)
+        doubles(state, out)
         receiptCheck(state, out)
         looksCheck(state, out)
         insights(state, out)
@@ -203,7 +205,9 @@ object Shots {
         for ((id, s, d) in listOf(Triple("l1", Style.PREMIUM, true), Triple("l2", Style.CLASSIC, false), Triple("l1", Style.GLASS, false), Triple("l3", Style.BENTO, true))) {
             state.setStyle(s); state.setMode(if (d) Mode.DARK else Mode.LIGHT); state.loanOpen = id; shot(state, File(out, "loan-page-$id-${s.id}.png"), 1300, 850)
         }
-        state.setStyle(Style.PREMIUM); shot(state, File(out, "loan-page-small.png"), 700, 1100); state.setMode(Mode.LIGHT); state.open(Screen.LOANS)
+        state.setStyle(Style.PREMIUM); shot(state, File(out, "loan-page-small.png"), 700, 1100); state.setMode(Mode.LIGHT)
+        state.loanOpen = "l1"; tapped(state, out, "loan-open-wide", 1300, 850, 420f, 300f); tapped(state, out, "loan-open-small", 700, 1100, 340f, 300f)
+        state.setMode(Mode.LIGHT); state.open(Screen.LOANS)
         state.setStyle(was)
         println("LOANS OK")
     }
@@ -932,6 +936,36 @@ object Shots {
         check(!Lock.matches("чуже") && Lock.closed) { "wrong password opened" }
         check(Lock.matches("секрет")) { "right password refused" }
         Lock.set(null); state.setMode(Mode.STYLE)
+    }
+
+    private fun doubles(state: AppState, out: File) {
+        val t = state.db.txs.first { it.isOut }
+        state.updateDb { d -> d.copy(txs = (d.txs + listOf(t.copy(id = "own:x1", time = t.time - 60_000), t.copy(id = "own:x2", time = t.time - 120_000))).sortedByDescending { it.time }) }
+        check(state.doubles.keys == setOf("own:x1", "own:x2")) { "DOUBLES ${state.doubles.keys}" }
+        val was = state.style
+        for ((s, m) in listOf(Style.PREMIUM to Mode.LIGHT, Style.CLASSIC to Mode.DARK, Style.GLASS to Mode.LIGHT)) {
+            state.setStyle(s); state.setMode(m)
+            state.open(Screen.HOME); shot(state, File(out, "double-home-${s.id}.png"))
+            state.openTx(state.db.txs.first { it.id == "own:x1" }); shot(state, File(out, "double-open-${s.id}.png"))
+        }
+        state.answerDouble("own:x1", true); state.answerDouble("own:x2", false)
+        check(state.doubles.isEmpty() && state.db.txs.none { it.id == "own:x1" } && state.db.txs.any { it.id == "own:x2" }) { "DOUBLES LEFT" }
+        state.removeTx("own:x2"); state.setMode(Mode.LIGHT); state.setStyle(was); state.open(Screen.HOME)
+        println("DOUBLES OK")
+    }
+
+    /** A click and what moves after it. */
+    private fun tapped(state: AppState, out: File, name: String, w: Int, h: Int, x: Float, y: Float) = ImageComposeScene(w, h, Density(1f)) { App(state) }.use { scene ->
+        for (i in 0..24) scene.render(i * 100_000_000L)
+        fun press(y: Float) = listOf(androidx.compose.ui.input.pointer.PointerEventType.Move, androidx.compose.ui.input.pointer.PointerEventType.Press, androidx.compose.ui.input.pointer.PointerEventType.Release).forEach { type ->
+            scene.sendPointerEvent(type, androidx.compose.ui.geometry.Offset(x, y), button = androidx.compose.ui.input.pointer.PointerButton.Primary.takeIf { type != androidx.compose.ui.input.pointer.PointerEventType.Move })
+        }
+        press(y)
+        for (ms in 0..2800 step 20) {
+            val img = scene.render(2_500_000_000 + ms * 1_000_000L)
+            if (ms in listOf(320, 1400, 2800)) File(out, "$name-$ms.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            if (ms == 1400) press(216f)
+        }
     }
 
     private fun shot(state: AppState, f: File, w: Int = 1440, h: Int = 900) {

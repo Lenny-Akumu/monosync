@@ -31,6 +31,10 @@ data class Extra(
     val back: Back? = null,
     /** The user said it pays nothing back. */
     val alone: Boolean = false,
+    /** The user said it is not a copy of another operation. */
+    val real: Boolean = false,
+    /** Deleted as a copy: the bank's row belongs to the other one. */
+    val twin: Boolean = false,
 ) {
     val isEmpty get() = this == NONE
 

@@ -219,6 +219,8 @@ fun TransactionSheet(
     onAddCash: (Map<Currency, Long>, (String) -> Unit) -> Unit = { _, _ -> },
     otherAmount: Long? = null,
     onOwnCash: ((TransactionEntity) -> Unit)? = null,
+    twinOf: TransactionEntity? = null,
+    onDouble: (Boolean) -> Unit = {},
 ) {
     var panel by rememberSaveable { mutableStateOf(if (isNew && !scan && !pick && initial.amount == 0L) Panel.SUM else null) }
     var addCash by rememberSaveable { mutableStateOf(false) }
@@ -406,6 +408,13 @@ fun TransactionSheet(
 
     val tiles: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            twinOf?.let { t ->
+                val like = listOfNotNull(tr(t.description), Money.format(t.amount, t.cur), accounts.firstOrNull { it.id == t.accountId }?.name?.let(::tr), timeOf(t.time)).joinToString(" · ")
+                ua.monosync.common.DoubleAsk(like, boardLook()) { copy ->
+                    onDouble(copy)
+                    if (copy) close(initial.photo) else extra(extra.copy(real = true))
+                }
+            }
             same?.let { t ->
                 Surface(shape = RoundedCornerShape(24.dp), color = scheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

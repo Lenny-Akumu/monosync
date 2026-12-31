@@ -160,6 +160,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     val categories by vm.categories.collectAsStateWithLifecycle()
     remember(categories) { ua.monosync.common.CatTints.learn(categories.map { it.groupKey to it.name }) }
     val recent by vm.recent.collectAsStateWithLifecycle()
+    val doubles by vm.doubles.collectAsStateWithLifecycle()
     val pending by vm.pendingCount.collectAsStateWithLifecycle()
     val pairing by vm.pairing.collectAsStateWithLifecycle()
     val listener by vm.listenerEnabled.collectAsStateWithLifecycle()
@@ -426,7 +427,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                 if (glass) Modifier.layerBackdrop(glassBackdrop).background(MaterialTheme.colorScheme.background) else Modifier,
             ),
         ) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalInsights provides door, ua.monosync.ui.screens.LocalBanks provides bankPick) { NavHost(
+        androidx.compose.runtime.CompositionLocalProvider(LocalInsights provides door, LocalDoubles provides doubles.keys, ua.monosync.ui.screens.LocalBanks provides bankPick) { NavHost(
             nav, startDestination = "home",
             enterTransition = { fadeIn(tween(220)) }, exitTransition = { fadeOut(tween(140)) },
         ) {
@@ -924,6 +925,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     openTx?.let { tx -> key(tx.id) {
         TransactionSheet(
             initial = tx,
+            twinOf = doubles[tx.id],
+            onDouble = { vm.answerDouble(tx, it) },
             otherAmount = remember(tx, recent) { otherSide(tx, accounts, recent) },
             isNew = false,
             accounts = accounts,

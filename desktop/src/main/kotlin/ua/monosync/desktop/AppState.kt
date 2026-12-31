@@ -476,6 +476,18 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         d.copy(txs = (d.txs.filter { it.id !in ids } + fresh).sortedByDescending { it.time })
     }
 
+    /** Operations that look recorded twice, and what they repeat. */
+    val doubles: Map<String, Tx> by androidx.compose.runtime.derivedStateOf {
+        fun bank(id: String) = !id.startsWith("own:")
+        val rows = db.txs.filter { !ua.monosync.core.Limits.isLimit(it.id) }
+        val used = rows.filter { bank(it.id) }.mapTo(HashSet()) { it.accountId }
+        val empty = db.accounts.filter { it.id !in used && it.balance == 0L }.mapTo(HashSet()) { it.id }
+        val byId = rows.associateBy { it.id }
+        ua.monosync.core.Doubles.find(rows.map { ua.monosync.core.DoubleRow(it.id, it.accountId, it.time, it.amount, it.currency, it.description, it.kindNow, it.balance, bank(it.id), it.accountId in empty, it.edited, it.more.real) }).mapValues { byId.getValue(it.value) }
+    }
+
+    fun answerDouble(id: String, copy: Boolean) { if (copy) { if (selectedTx == id) selectedTx = null; removeTx(id) } else setExtra(id) { it.copy(real = true) } }
+
     /** The id is remembered, so that the next sync or statement does not bring the operation back. */
     fun removeTx(id: String) = updateDb { d -> d.copy(txs = d.txs.filter { it.id != id }, removed = d.removed + id) }
 

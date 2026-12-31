@@ -157,6 +157,26 @@ class LedgerTest {
         assertEquals(listOf("b", "p5", "j", 1), listOf(t.accountId, t.monoId, t.transferAccountId, db.transactions().range(0, Long.MAX_VALUE).size))
     }
 
+    @Test fun `a copy goes away and the bank still finds the real one`() = runBlocking {
+        val phone = Phone(); val db = phone.db; val repo = phone.repo
+        val at = System.currentTimeMillis() - 3 * 3600_000L
+        db.accounts().upsert(AccountEntity("a", "Чорна", "a", "black", balance = 1000, confirmed = true))
+        db.accounts().upsert(AccountEntity("d", "Дія", "d", "madeInUkraine", balance = 0, confirmed = true))
+        suspend fun op(card: String, shift: Long) = db.transactions().insert(TransactionEntity(accountId = card, time = at + shift * MIN, amount = -31_700, currency = 980, description = "Фора", mcc = 5411, kind = Kind.EXPENSE, source = ua.monosync.data.db.Source.NOTIFICATION))
+        val idle = op("d", 0); val main = op("a", 2); val copy = op("a", 1)
+        suspend fun copies() = Copies.find(phone.rows(), db.accounts().all()).keys
+        assertEquals(setOf(idle, main), copies())
+        repo.answerDouble(db.transactions().byId(idle)!!, true); repo.answerDouble(db.transactions().byId(main)!!, true)
+        assertEquals(emptySet<Long>(), copies())
+        repo.applyStatementItem(db.accounts().byId("a")!!, MonoStatementItem("f1", (at + 2 * MIN) / 1000, "Фора", 5411, amount = -31_700), 0, repo.settings.current())
+        assertEquals(listOf(copy to "f1"), phone.rows().map { it.id to it.monoId })
+        val real = op("a", 3)
+        assertEquals(setOf(real), copies())
+        repo.answerDouble(db.transactions().byId(real)!!, false)
+        assertEquals(emptySet<Long>() to 2, copies() to phone.rows().size)
+        phone.close()
+    }
+
     @Test fun `refunds, shares and written debts settle in the database`() = runBlocking {
         val phone = Phone(); val db = phone.db; val repo = phone.repo
         val at = System.currentTimeMillis() - 5 * 3600_000L

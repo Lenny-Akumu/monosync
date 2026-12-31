@@ -89,15 +89,16 @@ fun Chip(text: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 fun TxRow(state: AppState, t: Tx, selected: Boolean = false, onClick: () -> Unit = { state.openTx(t) }) {
     val p = LocalPal.current
+    val doubted = t.id in state.doubles
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(animateColorAsState(if (selected) p.sideOn else p.sideOn.copy(alpha = 0f)).value)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (doubted) ua.monosync.common.DoubleTint.copy(alpha = 0.16f) else Color.Transparent).background(animateColorAsState(if (selected) p.sideOn else p.sideOn.copy(alpha = 0f)).value)
             .tap(onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TxAvatar(state, t, if (p.cash) 42.dp else 36.dp)
         Column(Modifier.weight(1f)) {
             T(t.description, weight = FontWeight.SemiBold)
-            T("${tr(state.category(t))} · ${tr(dayTitle(state.day(t)))}, ${hm(t.time)}", color = p.sub, size = 12.sp)
+            T((if (doubted) tr("Дублікат?") + " · " else "") + "${tr(state.category(t))} · ${tr(dayTitle(state.day(t)))}, ${hm(t.time)}", color = p.sub, size = 12.sp)
         }
         T(Money.format(if (p.cash && t.isOut) -t.amount else t.amount, state.cur(t), signed = !(p.cash && t.isOut)), color = if (t.isIn) p.good else if (t.isTransfer) p.sub else p.ink, weight = FontWeight.SemiBold)
     }

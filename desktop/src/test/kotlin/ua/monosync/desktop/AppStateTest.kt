@@ -109,6 +109,16 @@ class AppStateTest {
         assertTrue(AppState().prefs.jarGlass)
     }
 
+    @Test fun copiesAreAskedAbout() {
+        val s = fresh(); val t = s.db.txs.first { it.amount < 0 }
+        assertTrue(s.doubles.isEmpty())
+        s.updateDb { d -> d.copy(txs = d.txs + t.copy(id = "own:1", time = t.time + 60_000) + t.copy(id = "own:2", time = t.time + 90_000)) }
+        assertEquals(setOf("own:1", "own:2"), s.doubles.keys)
+        s.answerDouble("own:1", true); s.answerDouble("own:2", false); s.flush()
+        assertTrue(s.doubles.isEmpty())
+        assertEquals(listOf("own:2"), AppState().db.txs.map { it.id }.filter { it.startsWith("own:") })
+    }
+
     @Test fun linuxTheme() {
         assertEquals(true, portalDark("(<<uint32 1>>,)")); assertEquals(false, portalDark("(<<uint32 2>>,)")); assertNull(portalDark("(<<uint32 0>>,)")); assertNull(portalDark("Error"))
         assertEquals(true, kdeDark("[Colors:Window]\nBackgroundNormal=32,35,38")); assertEquals(false, kdeDark("[Colors:Window]\nBackgroundNormal=239,240,241")); assertNull(kdeDark(""))

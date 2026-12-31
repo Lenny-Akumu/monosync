@@ -39,4 +39,5 @@ class Insights(val txs: List<AiTx>, val accounts: List<AiAccount>, val subs: Lis
 /** What the home pages need for their insight cards. */
 class InsightDoor(val data: Insights?, val calm: Set<String>, val hide: (String) -> Unit, val open: (String) -> Unit, val openOdd: (Odd) -> Unit)
 
+val LocalDoubles = androidx.compose.runtime.compositionLocalOf<Set<Long>> { emptySet() }
 val LocalInsights = staticCompositionLocalOf<InsightDoor?> { null }

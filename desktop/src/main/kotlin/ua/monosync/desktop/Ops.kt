@@ -64,7 +64,7 @@ internal fun ShopMark(name: String, size: Dp) {
 }
 
 @Composable
-internal fun TxAvatar(state: AppState, t: Tx, size: Dp) {
+internal fun TxAvatar(state: AppState, t: Tx, size: Dp) = ua.monosync.common.Doubted(t.id in state.doubles) {
     val p = LocalPal.current
     val c = state.category(t)
     val face = if (t.isTransfer) null else ua.monosync.common.faceOf(t.description, t.isOut, t.mcc)
@@ -252,7 +252,8 @@ private fun OpRow(state: AppState, t: Tx, on: Boolean, wide: Boolean, four: Bool
     val source = remember { MutableInteractionSource() }
     val hover by source.collectIsHoveredAsState()
     val fill by androidx.compose.animation.animateColorAsState(p.panel2.copy(alpha = if (on) p.panel2.alpha else if (hover) p.panel2.alpha * 0.45f else 0f))
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(fill)) {
+    val doubted = t.id in state.doubles
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (doubted) ua.monosync.common.DoubleTint.copy(alpha = 0.16f) else Color.Transparent).background(fill)) {
         // The open one-time operation has its name and sum on its own card.
         val again = on && remember(state.db, t.id) { repeats(state.db, t) != null }
         AnimatedVisibility(!on || again || t.isTransfer, enter = expandVertically(tween(180)) + fadeIn(tween(180)), exit = shrinkVertically(tween(220)) + fadeOut(tween(120))) { Row(
@@ -265,7 +266,7 @@ private fun OpRow(state: AppState, t: Tx, on: Boolean, wide: Boolean, four: Bool
                     T(t.description, size = 15.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
                     if (t.receipt != null || t.photo != null) Icon(Icons.Rounded.ReceiptLong, tr("Чек"), tint = p.link, modifier = Modifier.size(16.dp))
                 }
-                val more = moreOf(t, state.cur(t))
+                val more = moreOf(t, state.cur(t), doubted)
                 if (!wide) T("${state.label(t)} · ${a?.name ?: ""} · ${hm(t.time)}" + (more?.let { " · $it" } ?: ""), color = p.sub, size = 12.sp)
                 else listOfNotNull(more, t.note?.takeIf { it.isNotBlank() }).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { T(it, color = p.sub, size = 12.sp) }
             }
@@ -287,8 +288,9 @@ private fun OpRow(state: AppState, t: Tx, on: Boolean, wide: Boolean, four: Bool
 }
 
 /** The own part, a refund and marks in one line. */
-private fun moreOf(t: Tx, c: Currency): String? = t.more.let { e ->
+private fun moreOf(t: Tx, c: Currency, doubted: Boolean): String? = t.more.let { e ->
     listOfNotNull(
+        tr("Дублікат?").takeIf { doubted },
         when {
             t.isOut && t.aside > 0 && e.shares.isEmpty() -> tr("Повернуто ${Money.formatShort(t.aside, c)}")
             t.isOut && t.aside > 0 -> tr("Твоє ${Money.formatShort(t.cost, c)}")

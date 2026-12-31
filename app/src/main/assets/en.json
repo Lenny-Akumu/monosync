@@ -2340,5 +2340,9 @@
   "до {}": "until {}",
   "платіж {}": "payment {}",
   "через {}": "in {}",
-  "завтра": "tomorrow"
+  "завтра": "tomorrow",
+  "Дублікат?": "Duplicate?",
+  "Це дублікат чи справжня операція?": "Is this a duplicate or a real operation?",
+  "Схожа на {}": "Looks like {}",
+  "Так, це дублікат": "Yes, a duplicate"
 }

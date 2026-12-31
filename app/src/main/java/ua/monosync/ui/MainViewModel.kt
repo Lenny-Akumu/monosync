@@ -75,6 +75,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** The whole history, only while a page needs it. */
     val history: StateFlow<List<TransactionEntity>> = repo.recent(Int.MAX_VALUE).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000, 0), emptyList())
 
+    /** Operations that look recorded twice, and what they repeat. */
+    val doubles: StateFlow<Map<Long, TransactionEntity>> = combine(recent, repo.accounts) { all, cards -> ua.monosync.data.Copies.find(all, cards) }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     /** Everything the insights are counted from. */
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     val insights: StateFlow<Insights?> = kotlinx.coroutines.flow.combine(kotlinx.coroutines.flow.combine(repo.db.transactions().changes(), repo.accounts, repo.categories, repo.db.subscriptions().observeActive(), repo.loans) { _, _, _, _, _ -> }, repo.sorter.book) { _, b -> b }
@@ -486,6 +490,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteTransaction(tx: TransactionEntity) = viewModelScope.launch {
         repo.deleteTransaction(tx)
+        afterChange()
+    }
+
+    fun answerDouble(tx: TransactionEntity, copy: Boolean) = viewModelScope.launch {
+        repo.answerDouble(tx, copy)
         afterChange()
     }
 

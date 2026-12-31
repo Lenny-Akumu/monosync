@@ -91,6 +91,11 @@ class DemoActivity : Activity() {
                 // An ATM withdrawal has to land in the cash account: 1 250 + 500.
                 repo.ingestNotification("atm", System.currentTimeMillis() + 1000, "Банкомат ПриватБанк", "−500.00₴\nБаланс 1 980.55₴")
             }
+            if (intent.getBooleanExtra("twice", false)) listOf("a", "a", "b").forEachIndexed { i, card ->
+                repo.db.transactions().insert(
+                    TransactionEntity(accountId = card, time = now + 60_000L * i, amount = -31_700, currency = 980, description = "Фора", mcc = 5411, kind = Kind.EXPENSE, source = Source.NOTIFICATION, syncState = SyncState.SKIPPED),
+                )
+            }
             if (intent.getBooleanExtra("vape", false) && repo.db.transactions().byMonoId("v0") == null) {
                 repo.addLocalCategory("Вейпи", null, null)
                 repo.db.transactions().insert(TransactionEntity(monoId = "v0", accountId = "a", time = now, amount = -42_000, currency = 980, description = "VapeCity", mcc = 5993, kind = Kind.EXPENSE, source = Source.API, syncState = SyncState.SKIPPED))

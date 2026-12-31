@@ -74,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -156,7 +157,9 @@ fun TxRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     fun name(a: AccountEntity?) = ua.monosync.i18n.tr(a?.name ?: "?")
+    val doubles = ua.monosync.ui.LocalDoubles.current
     val subtitle = buildString {
+        if (tx.id in doubles) append(ua.monosync.i18n.tr("Дублікат?")).append(" · ")
         when (tx.kind) {
             Kind.TRANSFER -> if (tx.transferAccountId == null) append(name(account)) else if (tx.amount < 0) append("${name(account)} → ${name(transferTo)}") else append("${name(transferTo)} → ${name(account)}")
             Kind.INCOME -> append(if (tx.more.back != null) "Повернення" else if (ua.monosync.ui.LocalInsights.current?.data?.pays?.contains("${tx.id}") == true) "Зарплата" else "Надходження")
@@ -170,10 +173,11 @@ fun TxRow(
             if (tx.more.marks.isNotEmpty()) append(" · ").append(tx.more.marks.joinToString(", "))
         }
     }
+    val doubted = tx.id in doubles
     ListItem(
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = scheme.surfaceContainerLow),
-        leadingContent = {
+        colors = ListItemDefaults.colors(containerColor = if (doubted) ua.monosync.common.DoubleTint.copy(alpha = 0.18f).compositeOver(scheme.surfaceContainerLow) else scheme.surfaceContainerLow),
+        leadingContent = { ua.monosync.common.Doubted(doubted) {
             val face = if (tx.kind == Kind.TRANSFER) null else ua.monosync.common.faceOf(tx.description, tx.kind == Kind.EXPENSE, tx.mcc)
             if (face != null) ua.monosync.common.SubCircle(tx.description, face, if (LocalLook.current.premium) 46.dp else 44.dp, font = MaterialTheme.typography.bodyMedium.fontFamily)
             else if (LocalLook.current.premium) CashAvatar(tx, category, transferTo?.isJar == true || account?.isJar == true)
@@ -182,7 +186,7 @@ fun TxRow(
                 if (tx.kind == Kind.INCOME) scheme.tertiaryContainer else scheme.secondaryContainer,
                 if (tx.kind == Kind.INCOME) scheme.onTertiaryContainer else scheme.onSecondaryContainer,
             )
-        },
+        } },
         headlineContent = { Text(tx.description, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium) },
         supportingContent = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) },
         trailingContent = {

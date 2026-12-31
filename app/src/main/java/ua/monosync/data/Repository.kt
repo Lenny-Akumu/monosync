@@ -382,7 +382,7 @@ class Repository(
             val (account, _) = bankAccount(source, bankName, r.card, r.currency)
             touched += account.id
             val window = if (r.hasTime) 15 * 60_000L else 18 * 3600_000L
-            val twin = db.transactions().unmatched(account.id, r.time - window, r.time + window)
+            val twin = unclaimed(account.id, r.time - window, r.time + window)
                 .filter { sameOperation(it, r.amountMinor, r.operationMinor) }
                 .minByOrNull { abs(it.time - r.time) } ?: latePush(account.id, r.time, r.amountMinor, r.operationMinor, r.balanceMinor)
             if (twin != null) {
@@ -415,10 +415,12 @@ class Repository(
         ImportSummary(added, linked, skipped, touched.size)
     }
 
+    private suspend fun unclaimed(accountId: String, from: Long, to: Long) = db.transactions().unmatched(accountId, from, to).filter { !(it.deleted && it.more.twin) }
+
     /** The phone was off and the push came hours later: the same sum and the same balance left. */
     private suspend fun latePush(accountId: String, time: Long, amount: Long, operation: Long?, balance: Long?): TransactionEntity? =
         if (balance == null) null
-        else db.transactions().unmatched(accountId, time, time + LATE).filter { it.balanceAfter == balance && sameOperation(it, amount, operation) }.minByOrNull { it.time }
+        else unclaimed(accountId, time, time + LATE).filter { it.balanceAfter == balance && sameOperation(it, amount, operation) }.minByOrNull { it.time }
 
     /** Paid in another currency without a rate: the card's balance before and after tells the real amount. */
     private suspend fun byBalance(account: AccountEntity, parsed: ParsedNotification): Long? {
@@ -456,7 +458,7 @@ class Repository(
         val cards = db.accounts().all().associateBy { it.id }
         val taken = HashSet<Long>()
         db.transactions().fromNotificationsBetween(from, to - 20 * 60_000L)
-            .filter { !it.userEdited && (it.kind != Kind.TRANSFER || cards[it.transferAccountId]?.isJar == true) }
+            .filter { !it.userEdited && !it.more.real && (it.kind != Kind.TRANSFER || cards[it.transferAccountId]?.isJar == true) }
             .filter { n -> cards[n.accountId].let { a -> a == null || a.id.startsWith("card:") || (a.fromApi && !a.isJar && !a.id.startsWith("eb:") && a.lastStatementAt > n.time + 20 * 60_000L) } }
             .forEach { n ->
                 val twin = api.filter { a ->
@@ -950,6 +952,12 @@ class Repository(
         )
     }
 
+    /** The answer about an operation that looks like a copy of another one. */
+    suspend fun answerDouble(tx: TransactionEntity, copy: Boolean) {
+        val t = tx.copy(extra = tx.more.copy(real = !copy, twin = copy).toJson())
+        if (copy) deleteTransaction(t) else write(t)
+    }
+
     // Marks, shared bills and refunds
 
     /** Links refunds and repaid debts to their purchases and puts marks by their days after every change. */
@@ -1431,10 +1439,10 @@ class Repository(
             c.genericDescription -> 2
             else -> 3
         }
-        val candidates = db.transactions().unmatched(account.id, time - 15 * 60_000L, time + 15 * 60_000L)
+        val candidates = unclaimed(account.id, time - 15 * 60_000L, time + 15 * 60_000L)
             .filter { c -> sameOperation(c, item.amount, item.operationAmount) }
             .filter { c -> !partOfMove(c) && (!ownTitle || rank(c) < 3 || movesMoney(c) || alike(c.description, apiDescription)) }
-            .sortedWith(compareBy({ rank(it) }, { abs(it.time - time) }))
+            .sortedWith(compareBy({ rank(it) }, { it.deleted }, { abs(it.time - time) }))
         // A notification recorded on the wrong card (it named none, or a card of another currency).
         val elsewhere = if (candidates.isEmpty()) {
             val all = db.accounts().all()

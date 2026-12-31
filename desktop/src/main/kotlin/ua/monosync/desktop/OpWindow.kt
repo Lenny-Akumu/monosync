@@ -140,6 +140,10 @@ internal fun Details(state: AppState, t: Tx, wide: Boolean, onClose: () -> Unit)
     }
     val writing: @Composable (Modifier) -> Unit = { m -> typing(m.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.panel).padding(horizontal = 16.dp, vertical = 13.dp)) }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = if (again == null && !t.isTransfer) 12.dp else 0.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        state.doubles[t.id]?.let { d ->
+            val like = listOfNotNull(tr(d.description), Money.format(d.amount, state.cur(d)), state.account(d.accountId)?.name, hm(d.time)).joinToString(" · ")
+            ua.monosync.common.DoubleAsk(like, boardLook()) { state.answerDouble(t.id, it) }
+        }
         if (other != null) TransferPair(state, t, other)
         remember(t, state.db.sorting, state.prefs.categories, state.prefs.aiSort) { state.suggest(t) }?.let { SortAsk(state, t, it, named = false) }
         when {
