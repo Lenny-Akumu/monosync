@@ -37,7 +37,7 @@ run() {
   grep -E "AndroidRuntime|FATAL|monosync" $OUT/$name-logcat.txt | grep -v -E "^\s*$" | head -300
 }
 
-# "wide": the lock, jars and operations; "loans": credits and copies; "days": insights, exchange with a PC and the phone on its side; "store": pictures for stores; "main": the rest.
+# "wide": the lock, jars and operations; "loans": credits and copies; "days": insights and cash; "sides": exchange with a PC and the phone on its side; "store": pictures for stores; "main": the rest.
 PART=${1:-main}
 shot() {
   { set +x; } 2>/dev/null
@@ -527,7 +527,9 @@ echo "PAGES OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez box true; sleep 10
 shot cash-home
 adb shell am start -W -n $ACT --es open add; sleep 5
-adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2; adb shell input tap $(at "^Рахунок$"); sleep 2; shot cash-add
+shot cash-new
+for i in 1 2; do at "^Рахунок$" && break; adb shell input keyevent 4; sleep 2; done
+adb shell input tap $(at "^Рахунок$"); sleep 2; shot cash-add
 at "^Готівка$" || { echo "CASH CHIP MISSING"; exit 1; }
 adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2
 adb shell am start -W -n $ACT; sleep 3
@@ -546,6 +548,14 @@ adb shell input tap $(at "Готівка → |→ Чорна"); sleep 4; shot ca
 adb shell input tap $(at "^Чек$|^Додати чек$"); sleep 2; shot cash-in-photo
 at "^Касовий чек або бланк А4" || { echo "NO RECEIPT FOR CASH TOP-UP"; exit 1; }
 echo "CASH IN OK"
+exit 0
+fi
+if [ "$PART" = sides ]; then
+adb shell settings put secure show_ime_with_hard_keyboard 1
+adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true --ez loans true --ez vape true; sleep 9
 # Exchange with a PC: rows, edits, deletions, categories and budgets, both ways.
 adb shell am force-stop $PKG; adb logcat -c
 adb shell am start -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez pc true; sleep 15
