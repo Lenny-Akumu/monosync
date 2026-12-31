@@ -391,31 +391,6 @@ fun PeriodDialog(state: AppState) {
 }
 
 @Composable
-internal fun CashTile(id: String, title: String, on: Boolean, dark: Boolean, onClick: () -> Unit) {
-    val p = LocalPal.current
-    val c = palFor(Style.PREMIUM, dark)
-    Column(
-        Modifier.width(220.dp).clip(RoundedCornerShape(18.dp)).border(if (on) 3.dp else 1.dp, if (on) p.accent else p.line, RoundedCornerShape(18.dp))
-            .tap(title, lift = true, onClick = onClick).padding(10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(10.dp)).background(c.bg).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (id == Cash.CARD) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { TiltedCard(cardTint(0), Modifier.width(104.dp)) {} }
-            else {
-                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(c.panel).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(64.dp, 14.dp).clip(RoundedCornerShape(4.dp)).background(c.ink))
-                    Spacer(Modifier.weight(1f))
-                    Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(9.dp)).background(c.accent))
-                }
-                Column(Modifier.width(56.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(Art.BARS, Art.JAR).forEach { a -> Box(Modifier.fillMaxWidth().height(41.dp).clip(RoundedCornerShape(10.dp)).background(c.panel), contentAlignment = Alignment.Center) { CashArt(a, Modifier.size(28.dp)) } }
-                }
-            }
-        }
-        T(title, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-    }
-}
-
-@Composable
 fun StyleTile(s: Style, on: Boolean, dark: Boolean, accent: Color?, onClick: () -> Unit) {
     val p = LocalPal.current
     val sp = palFor(s, dark, accent)

@@ -42,7 +42,7 @@ object Shots {
         val state = AppState()
         state.setLang("uk")
         state.loadDemo(); state.message = null
-        state.updatePrefs { it.copy(snow = false, mode = Mode.STYLE.id) }
+        state.updatePrefs { it.copy(snow = false, mode = Mode.SYSTEM.id) }
         if (System.getProperty("shots.only") == "logos") { logos(out); periods(state, out); return }
         if (System.getProperty("shots.only") == "wrapped") {
             state.open(Screen.AI); state.wrappedAt = 99; state.wrapped = java.time.LocalDate.now().year
@@ -98,7 +98,7 @@ object Shots {
         state.setStyle(Style.CLASSIC)
         shot(state, File(out, "ai-chat.png"))
         state.desk.lines = listOf(ChatLine(true, "Як додати витрату на мою єврову картку?"), ChatLine(false, HELP), ChatLine(true, "Запиши каву 85 грн з чорної і постав ліміт на кафе 2000"), ChatLine(false, NOTE))
-        state.setStyle(Style.PREMIUM); shot(state, File(out, "ai-help.png")); state.setMode(Mode.DARK); shot(state, File(out, "ai-help-dark.png")); state.setMode(Mode.STYLE); state.setStyle(Style.CLASSIC)
+        state.setStyle(Style.PREMIUM); shot(state, File(out, "ai-help.png")); state.setMode(Mode.DARK); shot(state, File(out, "ai-help-dark.png")); state.setMode(Mode.SYSTEM); state.setStyle(Style.CLASSIC)
         plans(state, out)
         chatCheck(state)
         ImageComposeScene(400, 1300, Density(1f)) {
@@ -114,16 +114,16 @@ object Shots {
             state.setStyle(style); state.setMode(mode)
             for (screen in listOf(if (style == Style.PANES) Screen.OPS else Screen.HOME, Screen.ANALYTICS)) { state.open(screen); shot(state, File(out, "${style.id}-${mode.id}-${screen.name.lowercase()}.png")) }
         }
-        state.setMode(Mode.STYLE); state.setStyle(Style.PREMIUM)
+        state.setMode(Mode.SYSTEM); state.setStyle(Style.PREMIUM)
         state.setBudget("Продукти", 1500000); state.setBudget("Одяг", 2500000)
-        for (look in listOf(ua.monosync.common.Cash.TILES, ua.monosync.common.Cash.CARD)) {
-            state.updatePrefs { it.copy(cash = look) }
-            for (screen in listOf(Screen.HOME, Screen.OPS, Screen.SETTINGS)) { state.open(screen); shot(state, File(out, "cash-$look-${screen.name.lowercase()}.png")) }
+        for (mode in listOf(Mode.LIGHT, Mode.DARK)) {
+            state.setMode(mode)
+            for (screen in listOf(Screen.HOME, Screen.OPS, Screen.SETTINGS)) { state.open(screen); shot(state, File(out, "cash-${mode.id}-${screen.name.lowercase()}.png")) }
         }
         state.setMode(Mode.LIGHT); state.open(Screen.HOME); shot(state, File(out, "cash-card-light.png"))
-        state.setMode(Mode.STYLE); shot(state, File(out, "cash-card-small.png"), 1100, 700)
+        state.setMode(Mode.SYSTEM); shot(state, File(out, "cash-card-small.png"), 1100, 700)
         railCheck(state, out)
-        state.setBudget("Одяг", null); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.TILES) }
+        state.setBudget("Одяг", null)
         state.setMode(Mode.LIGHT); state.setStyle(Style.PANES)
         state.askPeriod = true; shot(state, File(out, "period.png")); state.askPeriod = false
         state.setBudget("Продукти", 600000); state.setBudget("Транспорт", 100000)
@@ -158,7 +158,7 @@ object Shots {
         for ((name, look) in listOf("cash" to Style.PREMIUM, "bento" to Style.BENTO, "glass" to Style.GLASS)) {
             state.setStyle(look); state.update = UpdateState.Busy(Release(99, "1.0.99", "", "", 0, null, ""), 0.46f); shot(state, File(out, "update-$name.png"))
         }
-        state.update = UpdateState.Idle; state.setMode(Mode.STYLE); state.updatePrefs { it.copy(snow = false, slim = null) }
+        state.update = UpdateState.Idle; state.setMode(Mode.SYSTEM); state.updatePrefs { it.copy(snow = false, slim = null) }
         state.setLang("en"); state.setStyle(Style.CLASSIC); state.screen = Screen.HOME
         shot(state, File(out, "en-classic-home.png"))
         state.setLang("uk")
@@ -265,8 +265,7 @@ object Shots {
         check(File(own).exists()) { "own skin was cleaned" }
         state.setAiProvider("claude"); state.setAiKey("demo")
         for (style in Style.entries) { state.setStyle(style); state.open(Screen.HOME); shot(state, File(out, "skins-${style.id}.png")) }
-        state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }; state.setStyle(Style.PREMIUM); shot(state, File(out, "skins-cash-card.png"))
-        state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.TILES) }
+        state.setStyle(Style.PREMIUM); shot(state, File(out, "skins-cash-card.png"))
         state.setStyle(Style.PANES); state.open(Screen.CARDS); shot(state, File(out, "skins-cards.png"))
         state.editing = state.cards.first(); shot(state, File(out, "skins-editor-small.png"), 1100, 700); state.editing = null
         File(own).setLastModified(0)
@@ -299,7 +298,7 @@ object Shots {
         state.closeLoan(); state.updatePrefs { it.copy(aiKeys = emptyMap()) }; state.open(Screen.SETTINGS)
         state.part = Part.LINKS; shot(state, File(out, "set-small.png"), 1000, 700)
         val token = state.prefs.token; state.updatePrefs { it.copy(token = "x") }; shot(state, File(out, "set-mono.png")); state.updatePrefs { it.copy(token = token) }
-        state.setMode(Mode.DARK); shot(state, File(out, "set-dark.png")); state.setMode(Mode.STYLE)
+        state.setMode(Mode.DARK); shot(state, File(out, "set-dark.png")); state.setMode(Mode.SYSTEM)
         state.setStyle(Style.CLASSIC)
     }
 
@@ -308,7 +307,7 @@ object Shots {
         val card = state.homeCards.first { it.currency != 980 }
         for (style in Style.entries) { state.setStyle(style); state.open(Screen.HOME); state.accountFilter = card.id; shot(state, File(out, "home-cur-${style.id}.png")) }
         state.setStyle(Style.PREMIUM)
-        for (look in listOf(ua.monosync.common.Cash.CARD, ua.monosync.common.Cash.TILES)) { state.updatePrefs { it.copy(cash = look) }; state.accountFilter = card.id; shot(state, File(out, "home-cur-$look.png")) }
+        state.accountFilter = card.id; shot(state, File(out, "home-cur-cash.png"))
         state.accountFilter = null
         val order = state.cards.map { it.id }
         state.reorder(listOf(card.id) + (order - card.id))
@@ -444,12 +443,12 @@ object Shots {
             ua.monosync.core.RateTable(ua.monosync.core.RateFrom.NBU, now, listOf(pair("USD", 41.44), pair("EUR", 48.52), pair("PLN", 11.38), pair("GBP", 55.31), pair("CHF", 51.9), pair("XDR", 58.1)), day),
             ua.monosync.core.RateTable(ua.monosync.core.RateFrom.WORLD, now, listOf("UAH" to 41.4, "EUR" to 0.853, "PLN" to 3.64, "JPY" to 156.2, "GEL" to 2.7, "BRL" to 5.4).map { (c, v) -> ua.monosync.core.RatePair("USD", c, v) }, day),
         )
-        for ((st, cash, dark) in listOf(Triple(Style.PREMIUM, ua.monosync.common.Cash.TILES, false), Triple(Style.PREMIUM, ua.monosync.common.Cash.CARD, true), Triple(Style.CLASSIC, ua.monosync.common.Cash.TILES, false), Triple(Style.BENTO, ua.monosync.common.Cash.TILES, true), Triple(Style.GLASS, ua.monosync.common.Cash.TILES, false))) {
-            state.updatePrefs { it.copy(style = st.id, cash = cash, mode = (if (dark) Mode.DARK else Mode.LIGHT).id) }
+        for ((st, dark) in listOf(Style.PREMIUM to false, Style.PREMIUM to true, Style.CLASSIC to false, Style.BENTO to true, Style.GLASS to false)) {
+            state.updatePrefs { it.copy(style = st.id, mode = (if (dark) Mode.DARK else Mode.LIGHT).id) }
             state.rateBook = ua.monosync.core.RateBook(); if (st == Style.CLASSIC) shot(state, File(out, "rates-none.png"))
             state.rateBook = ua.monosync.core.RateBook(tables)
-            state.open(Screen.HOME); shot(state, File(out, "rates-home-$st-$cash.png"))
-            state.ratesOpen = true; shot(state, File(out, "rates-$st-$cash.png")); state.ratesOpen = false
+            state.open(Screen.HOME); shot(state, File(out, "rates-home-$st-$dark.png"))
+            state.ratesOpen = true; shot(state, File(out, "rates-$st-$dark.png")); state.ratesOpen = false
         }
         state.rateBook = ua.monosync.core.RateBook(tables, "UAH", "JPY", ua.monosync.core.RateFrom.WORLD)
         state.ratesOpen = true; shot(state, File(out, "rates-world.png")); state.ratesOpen = false
@@ -466,7 +465,7 @@ object Shots {
         val year = (0..300 step 3).map { i -> t.copy(id = "y$i", time = at(today.minusDays(65L + i), 8 + i % 13), description = listOf("Сільпо", "Aroma Kava", "WOG", "Нова пошта")[i / 3 % 4], amount = -(9000L + i * 97 % 60000), mcc = listOf(5411, 5814, 5541, 4215)[i / 3 % 4]) }
         state.updateDb { it.copy(loans = mapOf(loan.id to loan), txs = (it.txs + year + listOf(t.copy(id = "d1", time = at(today.minusDays(1), 12)), t.copy(id = "d2", time = at(today.minusDays(1), 12) + 90_000))).sortedByDescending { x -> x.time }) }
         for (style in Style.entries) { state.setStyle(style); state.open(Screen.HOME); shot(state, File(out, "ins-home-${style.id}.png"), 1440, 1400) }
-        state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }; shot(state, File(out, "ins-home-card.png"), 1440, 1400)
+        state.setStyle(Style.PREMIUM); shot(state, File(out, "ins-home-card.png"), 1440, 1400)
         state.week = ua.monosync.core.Week.start(today); shot(state, File(out, "week-card.png")); state.setStyle(Style.CLASSIC)
         state.setAiKey("test"); shot(state, File(out, "week.png"), 1440, 1200); state.week = null
         state.exporting = true; shot(state, File(out, "export.png")); state.exporting = false
@@ -510,7 +509,7 @@ object Shots {
         state.updateDb { Db() }; state.updatePrefs { it.copy(demo = false) }; state.readCopy(copy)
         println("COPY ${copy.length()} bytes: $n -> ${state.db.txs.size}, loans ${state.db.loans.size}")
         state.setAiKey(""); state.updateDb { was }; state.updatePrefs { it.copy(demo = true) }
-        state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.TILES) }; state.setStyle(Style.CLASSIC)
+        state.setStyle(Style.CLASSIC)
     }
 
     private fun plans(state: AppState, out: File) {
@@ -579,7 +578,6 @@ object Shots {
 
     /** Pictures for the README. */
     private fun designs(state: AppState, out: File) {
-        state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }
         for (style in Style.entries) for (mode in listOf(Mode.DARK, Mode.LIGHT)) {
             state.setStyle(style); state.setMode(mode)
             val theme = mode.name.lowercase()
@@ -652,8 +650,7 @@ object Shots {
     }
 
     private fun opsCheck(state: AppState, out: File, bill: Tx) {
-        val cash = state.prefs.cash
-        state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }
+        state.setStyle(Style.PREMIUM)
         val plain = state.db.txs.first { it.isOut && it.id != bill.id }
         shot(state, File(out, "ops-receipt.png"), 1890, 1018); shot(state, File(out, "ops-receipt-small.png"), 1100, 700)
         state.selectedTx = plain.id
@@ -678,14 +675,14 @@ object Shots {
             check(state.selectedTx != null) { "operation not opened" }
             File(out, "ops-click.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
-        state.updatePrefs { it.copy(cash = cash) }; state.accountFilter = null; state.setStyle(Style.CLASSIC); state.openTx(bill)
+        state.accountFilter = null; state.setStyle(Style.CLASSIC); state.openTx(bill)
         println("OPS OK")
     }
 
     /** Setting limits in two currencies: the empty page, the slider, the switch. */
     private fun budgetCheck(state: AppState, out: File) {
         val keep = state.prefs
-        state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD, budgets = emptyMap(), moreBudgets = emptyMap(), linkKey = "x", phoneName = "Pixel 8", phoneSeen = System.currentTimeMillis()) }
+        state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(budgets = emptyMap(), moreBudgets = emptyMap(), linkKey = "x", phoneName = "Pixel 8", phoneSeen = System.currentTimeMillis()) }
         state.open(Screen.ANALYTICS); state.analyticsTab = 1
         shot(state, File(out, "budget-empty.png"), 1890, 1018)
         suggestBudgets(state, Currency.UAH); suggestBudgets(state, Currency.EUR); state.message = null
@@ -723,7 +720,7 @@ object Shots {
             state.openTx(move); shot(state, File(out, "p-move-$n.png"), w, h)
         }
         for (s in Style.entries) { state.setStyle(s); all(s.id) }
-        state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }
+        state.setStyle(Style.PREMIUM)
         all("wide", 1890, 1018); all("small", 1000, 680)
         state.openTx(state.db.txs.first { it.transferId == "demo-jar2" }); shot(state, File(out, "p-move-jar.png"), 1890, 1018)
         state.open(Screen.SUBS); state.addSub = true; shot(state, File(out, "p-subs-add.png")); state.addSub = false
@@ -735,7 +732,7 @@ object Shots {
     private fun looksCheck(state: AppState, out: File) {
         val keep = state.prefs
         for ((s, c) in listOf(Style.CLASSIC to "#7C4DFF", Style.BENTO to "#FF7A00", Style.PREMIUM to "#1F6FFF", Style.GLASS to "#E5383B", Style.PANES to "#0A9396")) for (m in listOf(Mode.LIGHT, Mode.DARK)) {
-            state.setStyle(s); state.setMode(m); state.updatePrefs { it.copy(accent = c, snow = false, cash = ua.monosync.common.Cash.CARD) }
+            state.setStyle(s); state.setMode(m); state.updatePrefs { it.copy(accent = c, snow = false) }
             state.open(if (s == Style.PANES) Screen.OPS else Screen.HOME); shot(state, File(out, "accent-${s.id}-${m.id}.png"))
         }
         state.setStyle(Style.PREMIUM); state.setMode(Mode.DARK); state.open(Screen.SETTINGS); shot(state, File(out, "accent-pick.png"))
@@ -858,7 +855,7 @@ object Shots {
 
     private fun hush(state: AppState, out: File) {
         for (st in listOf(Style.PREMIUM to Offset(420f, 128f), Style.GLASS to Offset(390f, 211f), Style.CLASSIC to Offset(370f, 192f))) {
-            state.setStyle(st.first); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD) }; state.open(Screen.HOME)
+            state.setStyle(st.first); state.open(Screen.HOME)
             ImageComposeScene(1440, 900, Density(1f)) { App(state) }.use { scene ->
                 var t = 0L
                 fun frames(n: Int) = repeat(n) { t += 20_000_000L; scene.render(t) }
@@ -888,7 +885,7 @@ object Shots {
     /** The big card turns after the mouse. */
     private fun leanCheck(state: AppState, out: File) {
         val keep = state.prefs
-        state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(cash = ua.monosync.common.Cash.CARD, snow = false) }; state.open(Screen.HOME)
+        state.setStyle(Style.PREMIUM); state.updatePrefs { it.copy(snow = false) }; state.open(Screen.HOME)
         val seen = listOf("left" to Offset(850f, 150f), "right" to Offset(1330f, 330f)).map { (n, at) ->
             ImageComposeScene(1890, 1018, Density(1f)) { App(state) }.use { scene ->
                 var t = 0L
@@ -935,7 +932,7 @@ object Shots {
         }
         check(!Lock.matches("чуже") && Lock.closed) { "wrong password opened" }
         check(Lock.matches("секрет")) { "right password refused" }
-        Lock.set(null); state.setMode(Mode.STYLE)
+        Lock.set(null); state.setMode(Mode.SYSTEM)
     }
 
     private fun doubles(state: AppState, out: File) {

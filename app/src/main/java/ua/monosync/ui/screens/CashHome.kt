@@ -138,14 +138,12 @@ internal fun CashHome(
 ) {
     val scheme = MaterialTheme.colorScheme
     val mainCurrency = cur.on
-    val card = settings.cashLook == Cash.CARD
     val pager = rememberPagerState { visible.size.coerceAtLeast(1) }
     val current = visible.getOrNull(pager.currentPage.coerceIn(0, (visible.size - 1).coerceAtLeast(0)))
     LaunchedEffect(current?.id) { actions.shown(current?.id) }
     val lean = rememberPhoneLean(settings.cardLean && current != null)
     val wide = isWide()
-    val sheetCard = !card || wide
-    val side = if (sheetCard) 14.dp else 0.dp
+    val side = if (wide) 14.dp else 0.dp
     val banner = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
 
     val under = PaddingValues(bottom = contentPadding.calculateBottomPadding() + if (visible.isEmpty()) 96.dp else 14.dp)
@@ -155,7 +153,6 @@ internal fun CashHome(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ua.monosync.common.LoadTitle(brandStyle.copy(fontSize = 30.sp, color = scheme.onSurface), scheme.primary, Modifier.weight(1f).padding(end = 8.dp))
-            if (!card) HeadButton(LocalSearch.current) { Icon(Icons.Rounded.Search, "Пошук") }
             HeadButton(onOpenInbox) {
                 BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else "$unread") } }) {
                     Icon(if (unread > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, "Сповіщення")
@@ -195,46 +192,30 @@ internal fun CashHome(
         }
 
         if (current != null) item(key = "balance") {
-            if (card) CardBalance(visible, pager, current, actions, lean) else TileBalance(visible, pager, actions, onAdd, lean)
+            CardBalance(visible, pager, current, actions, lean)
             if (visible.size > 1) Dots(visible.size, pager.currentPage)
         }
 
-        if (card) item(key = "actions") {
+        item(key = "actions") {
             Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = if (wide) 14.dp else 22.dp, bottom = 22.dp)) {
                 RoundAction(Modifier.weight(1f), Icons.Rounded.Add, "Додати", main = true, onClick = onAdd)
                 if (current != null) RoundAction(Modifier.weight(1f), Icons.Rounded.Edit, "Вигляд") { actions.edit(current) }
                 ua.monosync.common.LocalRates.current?.let { RoundAction(Modifier.weight(1f), Icons.Rounded.CurrencyExchange, "Валюти", onClick = it.open) }
                 RoundAction(Modifier.weight(1f), Icons.Rounded.Search, "Пошук", onClick = LocalSearch.current)
             }
-        } else item(key = "tiles") {
-            val budget = remember(categories, mainCurrency, settings.budgetCur) { categories.limitSum(mainCurrency, settings.budgetCur) }
-            val pay = LocalInsights.current?.data
-            Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CurrencyRow(cur)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Tile(Modifier.weight(1f), Art.BARS, "Витрати", Money.formatShort(spent, mainCurrency), onAnalytics)
-                    Tile(Modifier.weight(1f), Art.JAR, "Надійшло", Money.formatShort(earned, mainCurrency), onAnalytics)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (budget > 0) Tile(Modifier.weight(1f), Art.COIN, if (budget >= allSpent) "Лишилось" else "Понад бюджет", Money.formatShort(abs(budget - allSpent), mainCurrency)) { onBudgets(mainCurrency) }
-                    else Tile(Modifier.weight(1f), Art.COIN, "Бюджети", tr("Додати")) { onBudgets(mainCurrency) }
-                    Tile(Modifier.weight(1f), Art.CALENDAR, if (pay?.earned != null) "Зароблено" else if (pay?.payday?.advance == true) "До авансу" else if (pay?.payday != null) "До зарплати" else "Зарплата",
-                        pay?.earned?.let { Money.formatShort(it, pay.salary?.currency) } ?: tr(pay?.payIn?.let { Plural.uk(it, "день", "дні", "днів") } ?: "Додати"), onSalary)
-                }
-            }
         }
 
         item(key = "ai") {
-            HomeRows(Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp), onAskAi, rates = !card)
+            HomeRows(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), onAskAi, rates = false)
         }
-        if (card && cur.list.size > 1) item(key = "cur") { CurrencyRow(cur, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) }
-        item(key = "soon") { HomeAhead(mainCurrency, Modifier.padding(start = 14.dp, end = 14.dp, top = if (card) 0.dp else 12.dp, bottom = if (card) 14.dp else 0.dp)) }
+        if (cur.list.size > 1) item(key = "cur") { CurrencyRow(cur, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) }
+        item(key = "soon") { HomeAhead(mainCurrency, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) }
 
     }
     val ops: LazyListScope.() -> Unit = {
         item(key = "ops") {
             Row(
-                Modifier.padding(start = side, end = side, top = if (card || wide) 0.dp else 12.dp).fillMaxWidth()
+                Modifier.padding(start = side, end = side).fillMaxWidth()
                     .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(scheme.surfaceContainerLow)
                     .clickable(onClick = onSeeAll).padding(start = 20.dp, end = 16.dp, top = 22.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -259,7 +240,7 @@ internal fun CashHome(
             }
         }
         item(key = "end") {
-            val shape = if (!sheetCard) RectangleShape else RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
+            val shape = if (!wide) RectangleShape else RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
             Box(Modifier.padding(horizontal = side).fillMaxWidth().clip(shape).background(scheme.surfaceContainerLow).heightIn(min = 20.dp), contentAlignment = Alignment.Center) {
                 if (recent.size >= 40) TextButton(onClick = onSeeAll, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Text("Усі операції") }
             }
@@ -282,40 +263,6 @@ internal fun CashHome(
 private fun title(acc: AccountEntity) = acc.name + (acc.maskedPan?.let { " •• " + it.takeLast(4) } ?: "")
 
 private fun sum(acc: AccountEntity) = acc.available?.let { Money.format(it, acc.cur) } ?: "—"
-
-/** On a white tile light does not show, so the far side gets a little darker instead. */
-private fun DrawScope.tileShade(lean: Offset) {
-    val k = (abs(lean.x) * 0.07f).coerceAtMost(0.07f)
-    val clear = Color.Black.copy(alpha = 0f); val dark = Color.Black.copy(alpha = k)
-    drawRect(Brush.horizontalGradient(if (lean.x > 0) listOf(dark, clear) else listOf(clear, dark)))
-}
-
-@Composable
-private fun TileBalance(cards: List<AccountEntity>, pager: PagerState, actions: CardActions, onAdd: () -> Unit, lean: State<Offset>?) {
-    val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(30.dp)
-    val anyCredit = cards.any { creditSplit(it) != null }
-    HorizontalPager(pager, contentPadding = PaddingValues(horizontal = 14.dp), pageSpacing = 10.dp, modifier = Modifier.fillMaxWidth()) { page ->
-        val acc = cards[page]
-        val ink = Skins.ink(acc.skin) ?: scheme.onSurface
-        val turn = if (lean == null) Modifier else Modifier.graphicsLayer {
-            rotationY = lean.value.x * 7f; rotationX = -lean.value.y * 6f; cameraDistance = 12f * density; compositingStrategy = CompositingStrategy.Offscreen
-        }
-        HoldBox(acc, actions, shape, turn.fillMaxWidth().background(scheme.surfaceContainerLow, shape)) {
-            if (acc.skin != null) Box(Modifier.matchParentSize()) { CardSkin(acc.skin) }
-            if (lean != null) Canvas(Modifier.matchParentSize()) { if (acc.skin != null) glare(lean.value) else tileShade(lean.value) }
-            Column(Modifier.padding(20.dp)) {
-                Text(title(acc), color = ink, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BigSum(AnnotatedString(sum(acc)), bigNum.copy(color = ink, fontSize = 60.sp), Modifier.fillMaxWidth().padding(top = 6.dp).hushTap())
-                if (anyCredit) Text(creditSplit(acc).orEmpty(), color = ink.copy(alpha = 0.65f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CashPill(Modifier.weight(1f), "Додати", scheme.primaryContainer, scheme.onPrimaryContainer, onAdd)
-                    CashPill(Modifier.weight(1f), "Операції", scheme.surfaceContainerHigh, scheme.onSurface) { actions.open(acc, Tabs.ALL) }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun CardBalance(cards: List<AccountEntity>, pager: PagerState, current: AccountEntity, actions: CardActions, lean: State<Offset>?) {
@@ -367,13 +314,6 @@ private fun HeadButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun CashPill(modifier: Modifier, label: String, bg: Color, fg: Color, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = bg, contentColor = fg, modifier = modifier.height(52.dp)) {
-        Box(contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    }
-}
-
-@Composable
 private fun RoundAction(modifier: Modifier, icon: ImageVector, label: String, main: Boolean = false, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -385,17 +325,5 @@ private fun RoundAction(modifier: Modifier, icon: ImageVector, label: String, ma
             Box(contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(26.dp)) }
         }
         Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-    }
-}
-
-@Composable
-private fun Tile(modifier: Modifier, art: Art, title: String, value: String, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(onClick = onClick, shape = RoundedCornerShape(30.dp), color = scheme.surfaceContainerLow, modifier = modifier) {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 20.dp)) {
-            CashArt(art, Modifier.size(46.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 18.dp))
-            BigSum(AnnotatedString(value), bigNum.copy(color = scheme.onSurface, fontSize = 27.sp), Modifier.fillMaxWidth().padding(top = 2.dp))
-        }
     }
 }

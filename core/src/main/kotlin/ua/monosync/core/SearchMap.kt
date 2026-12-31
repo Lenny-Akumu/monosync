@@ -78,6 +78,7 @@ object SearchMap {
         row("Зимова іконка", "appearance", LOOK, "новорічна святкова іконка winter icon", P),
         row("Зимова іконка", "appearance", VIEW, "новорічна святкова іконка winter icon", D),
         row("Дизайн", "appearance", VIEW, "вигляд стиль оформлення скло бенто cash класичний design style", D),
+        row("Тема", "appearance", LOOK, "темна світла ніч dark light theme", P),
         row("Тема", "appearance", VIEW, "темна світла ніч dark light theme", D),
         row("Файли застосунку", "app", SET, "папка дані folder files", D),
         tool("Вигляд картки", "cards", "скін шкін фон фото гіф гривня картинка колір картки skin card gif image", hint = "Картки"),

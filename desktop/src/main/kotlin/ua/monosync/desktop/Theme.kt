@@ -52,16 +52,15 @@ data class Pal(
 }
 
 enum class Mode(val id: String, val title: String) {
-    STYLE("style", "Як у дизайні"), SYSTEM("system", "Як у системі"), LIGHT("light", "Світла"), DARK("dark", "Темна");
+    SYSTEM("system", "Як у системі"), LIGHT("light", "Світла"), DARK("dark", "Темна");
 
-    fun dark(s: Style, system: Boolean, cash: String = Cash.TILES) = when (this) {
-        STYLE -> s == Style.BENTO || s == Style.PREMIUM && cash == Cash.CARD
+    fun dark(system: Boolean) = when (this) {
         SYSTEM -> system
         LIGHT -> false
         DARK -> true
     }
 
-    companion object { fun byId(id: String) = entries.firstOrNull { it.id == id } ?: STYLE }
+    companion object { fun byId(id: String) = entries.firstOrNull { it.id == id } ?: SYSTEM }
 }
 
 fun palFor(s: Style, dark: Boolean = s == Style.BENTO, accent: Color? = null): Pal = (if (dark) darkPal(s) else lightPal(s)).let { p -> if (accent == null) p else p.with(s, accent) }

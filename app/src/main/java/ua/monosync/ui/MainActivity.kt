@@ -18,7 +18,8 @@ import androidx.compose.runtime.DisposableEffect
 import ua.monosync.data.HomeStyle
 import ua.monosync.data.Settings
 import ua.monosync.BuildConfig
-import ua.monosync.common.Cash
+import ua.monosync.data.Theme
+import ua.monosync.data.shownTheme
 import kotlinx.coroutines.runBlocking
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -65,7 +66,7 @@ class MainActivity : ComponentActivity() {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val bento = settings.homeStyle == HomeStyle.BENTO
             val cash = settings.homeStyle == HomeStyle.PREMIUM
-            val dark = if (cash) settings.cashLook == Cash.CARD else bento || isSystemInDarkTheme()
+            val dark = when (settings.shownTheme) { Theme.DARK -> true; Theme.LIGHT -> false; else -> isSystemInDarkTheme() }
             androidx.compose.runtime.LaunchedEffect(Guard.lock) { Guard.cover(this@MainActivity) }
             DisposableEffect(dark) {
                 val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }

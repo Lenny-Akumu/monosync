@@ -25,7 +25,7 @@ class DemoActivity : Activity() {
         val repo = (application as MonoSyncApp).repo
         runBlocking(Dispatchers.IO) {
             intent.getStringExtra("style")?.let { repo.settings.setHomeStyle(it) }
-            intent.getStringExtra("cash")?.let { repo.settings.setCashLook(it) }
+            intent.getStringExtra("theme")?.let { repo.settings.setTheme(it) }
             intent.getStringExtra("accent")?.let { repo.settings.setAccent(it) }
             repo.settings.setSnow(false)
             if (intent.getBooleanExtra("token", false)) repo.secrets.setMonoToken("demo")

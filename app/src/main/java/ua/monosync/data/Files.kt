@@ -24,7 +24,7 @@ class Files(private val context: Context) {
     /** Built in the cache first, so a failure never leaves half a copy in the user's folder. */
     suspend fun save(to: Uri) {
         val s = repo.settings.current()
-        val look = Backup.look(mapOf("style" to s.homeStyle, "cash" to s.cashLook, "accent" to s.accent, "lang" to L10n.choice, "snow" to "${s.snow}", "cards" to s.cardStyle, "system" to "${s.dynamicColor}"))
+        val look = Backup.look(mapOf("style" to s.homeStyle, "mode" to s.shownTheme, "accent" to s.accent, "lang" to L10n.choice, "snow" to "${s.snow}", "cards" to s.cardStyle, "system" to "${s.dynamicColor}"))
         val tmp = File.createTempFile("copy", null, context.cacheDir)
         try {
             tmp.outputStream().use { Backup.write(it, context.app.drive.side, box, look) }
@@ -41,7 +41,7 @@ class Files(private val context: Context) {
         if (fresh) copy.looks.let { l ->
             val set = repo.settings
             l["style"]?.takeIf { it in setOf(HomeStyle.CLASSIC, HomeStyle.BENTO, HomeStyle.PREMIUM, HomeStyle.GLASS) }?.let { set.setHomeStyle(it) }
-            l["cash"]?.let { set.setCashLook(it) }
+            l["mode"]?.takeIf { v -> Theme.all.any { it.first == v } }?.let { set.setTheme(it) }
             l["accent"]?.let { set.setAccent(it) }
             l["cards"]?.let { set.setCardStyle(it) }
             l["system"]?.toBooleanStrictOrNull()?.let { set.setDynamicColor(it) }

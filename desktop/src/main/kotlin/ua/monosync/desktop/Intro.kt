@@ -160,6 +160,6 @@ private fun Bank(state: AppState) {
 private fun Look(state: AppState) = Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     val system = isDark(state)
     Head(Icons.Rounded.Palette, "Обери дизайн", "Змінити його, тему й кольори можна будь-коли в налаштуваннях.")
-    FlowRowCompat { Style.entries.forEach { s -> StyleTile(s, state.style == s, state.mode.dark(s, system, state.prefs.cash), state.accent) { state.setStyle(s) } } }
+    FlowRowCompat { Style.entries.forEach { s -> StyleTile(s, state.style == s, state.mode.dark(system), state.accent) { state.setStyle(s) } } }
     FlowRowCompat { Mode.entries.forEach { m -> Chip(m.title, state.mode == m) { state.setMode(m) } } }
 }

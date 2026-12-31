@@ -18,6 +18,7 @@ import ua.monosync.core.ai.Device
 import ua.monosync.core.ai.Step
 import ua.monosync.data.AppSettings
 import ua.monosync.data.HomeStyle
+import ua.monosync.data.shownTheme
 import ua.monosync.data.NotionSync
 import ua.monosync.data.Repository
 import ua.monosync.data.db.CategoryEntity
@@ -34,6 +35,7 @@ private fun Boolean.flag() = if (this) "on" else "off"
 
 fun AppSettings.options(): List<AiOption> = listOf(
     AiOption("design", "Оформлення", homeStyle, mapOf(HomeStyle.CLASSIC to "Класичний", HomeStyle.BENTO to "Бенто", HomeStyle.PREMIUM to "Cash", HomeStyle.GLASS to "Скло")),
+    AiOption("theme", "Тема", shownTheme, ua.monosync.data.Theme.all.toMap()),
     AiOption("snow", "Сніг", snow.flag(), onOff),
     AiOption("offer_receipt_photo", "Пропонувати фото чека", askReceipt.flag(), onOff),
     AiOption("confirm_records", "Підтверджувати записи", notifyOnRecord.flag(), onOff),
@@ -183,6 +185,7 @@ class PhoneHost(
     private suspend fun option(key: String, v: String) = repo.settings.run {
         when (key) {
             "design" -> setHomeStyle(v)
+            "theme" -> setTheme(v)
             "snow" -> setSnow(v == "on")
             "offer_receipt_photo" -> setAskReceipt(v == "on")
             "confirm_records" -> setNotifyOnRecord(v == "on")

@@ -45,6 +45,8 @@ import ua.monosync.ui.theme.systemAccent
 import ua.monosync.data.AppSettings
 import ua.monosync.data.CardStyle
 import ua.monosync.data.HomeStyle
+import ua.monosync.data.Theme
+import ua.monosync.data.shownTheme
 import ua.monosync.ui.components.GroupDivider
 import ua.monosync.ui.components.Group
 import ua.monosync.ui.components.SectionLabel
@@ -62,7 +64,7 @@ fun AppearanceScreen(
     onBack: () -> Unit,
     onHomeStyle: (String) -> Unit,
     onCardStyle: (String) -> Unit,
-    onCashLook: (String) -> Unit,
+    onTheme: (String) -> Unit,
     onAccent: (String) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onSnow: (Boolean) -> Unit,
@@ -76,19 +78,21 @@ fun AppearanceScreen(
         SectionLabel("Стиль")
         StyleChoice(settings, onHomeStyle)
         Spacer(Modifier.height(8.dp))
+        SectionLabel("Тема")
+        Group {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Theme.all.forEach { (id, label) ->
+                    FilterChip(settings.shownTheme == id, { onTheme(id) }, { Text(label, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1, softWrap = false) }, Modifier.weight(if (id == Theme.SYSTEM) 1.35f else 1f))
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         if (settings.homeStyle == HomeStyle.GLASS) {
             Hint("Скло в стилі iPhone: картки гаманцем, плаваюча скляна панель вкладок і кнопки, що заломлюють усе під собою. Повний ефект заломлення працює на Android 13 і новіших, на старіших скло просто розмите.")
             Spacer(Modifier.height(8.dp))
-        } else if (settings.homeStyle == HomeStyle.PREMIUM) {
-            SectionLabel("Вигляд Cash")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                Choice(Modifier.weight(1f), "Світлі плитки", settings.cashLook == Cash.TILES, { onCashLook(Cash.TILES) }, 150) { cashPic(false) }
-                Choice(Modifier.weight(1f), "Чорний з карткою", settings.cashLook == Cash.CARD, { onCashLook(Cash.CARD) }, 150) { cashPic(true) }
-            }
-            Spacer(Modifier.height(8.dp))
-        } else {
+        } else if (settings.homeStyle != HomeStyle.PREMIUM) {
         SectionLabel("Картки на головній")
-        val dark = bento
+        val dark = isDark()
         CardStyle.all.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                 pair.forEach { id ->
@@ -111,7 +115,7 @@ fun AppearanceScreen(
         Spacer(Modifier.height(8.dp))
         SectionLabel("Акцентний колір")
         Group {
-            AccentPicker(settings.accent, styleAccent(), systemAccent(), pickerInk(), Modifier.padding(horizontal = 12.dp, vertical = 16.dp), onAccent)
+            AccentPicker(settings.accent, styleAccent(), systemAccent(isDark()), pickerInk(), Modifier.padding(horizontal = 12.dp, vertical = 16.dp), onAccent)
         }
         Spacer(Modifier.height(8.dp))
         SectionLabel("Ефекти й іконка")
@@ -169,7 +173,7 @@ internal fun StyleChoice(settings: AppSettings, onHomeStyle: (String) -> Unit) {
             pair.forEach { (id, label) ->
                 Choice(Modifier.weight(1f), label, settings.homeStyle == id, { onHomeStyle(id) }, 120) {
                     when (id) {
-                        HomeStyle.PREMIUM -> cashPic(settings.cashLook == Cash.CARD)
+                        HomeStyle.PREMIUM -> cashPic()
                         HomeStyle.GLASS -> glassPic()
                         else -> stylePic(id == HomeStyle.BENTO)
                     }
@@ -218,34 +222,18 @@ private fun DrawScope.stylePic(bento: Boolean) {
     }
 }
 
-private fun DrawScope.cashPic(card: Boolean) {
+private fun DrawScope.cashPic() {
     val h = size.height
     val pw = h * 0.56f
     val x0 = (size.width - pw) / 2
     val m = pw * 0.07f
-    if (card) {
-        box(x0, 0f, pw, h, Cash.Night, 22f)
-        drawRoundRect(Color(0xFF3A3A3A), Offset(x0, 0f), Size(pw, h), CornerRadius(22f), style = Stroke(2f))
-        rotate(-6f, Offset(x0 + pw / 2, h * 0.24f)) { box(x0 + pw * 0.16f, h * 0.12f, pw * 0.68f, h * 0.24f, Cash.Green, 10f) }
-        box(x0 + pw * 0.2f, h * 0.44f, pw * 0.6f, h * 0.07f, Color.White, 6f)
-        repeat(4) { drawCircle(if (it == 0) Cash.Green else Cash.Button, pw * 0.08f, Offset(x0 + pw * (0.17f + it * 0.22f), h * 0.6f)) }
-        box(x0 + m, h * 0.7f, pw - 2 * m, h * 0.26f, Cash.Panel, 14f)
-        repeat(2) { drawCircle(listOf(Color(0xFFD65A00), Color(0xFF7C4DFF))[it], pw * 0.05f, Offset(x0 + pw * 0.2f, h * (0.77f + it * 0.12f))) }
-    } else {
-        box(x0, 0f, pw, h, Color(0xFFE9E9E9), 22f)
-        box(x0 + m, m, pw - 2 * m, h * 0.36f, Color.White, 16f)
-        box(x0 + pw * 0.15f, h * 0.1f, pw * 0.6f, h * 0.08f, Cash.Ink, 6f)
-        box(x0 + pw * 0.15f, h * 0.26f, pw * 0.33f, h * 0.09f, Cash.Green, 20f)
-        box(x0 + pw * 0.52f, h * 0.26f, pw * 0.33f, h * 0.09f, Color(0xFFEDEDED), 20f)
-        val w = (pw - 3 * m) / 2
-        for (i in 0..3) {
-            val x = x0 + m + (i % 2) * (w + m)
-            val y = h * 0.43f + (i / 2) * (h * 0.27f)
-            box(x, y, w, h * 0.25f, Color.White, 14f)
-            box(x + w * 0.15f, y + h * 0.04f, w * 0.26f, h * 0.07f, Cash.Green, 6f)
-            box(x + w * 0.15f, y + h * 0.15f, w * 0.6f, h * 0.045f, Cash.Ink, 4f)
-        }
-    }
+    box(x0, 0f, pw, h, Cash.Night, 22f)
+    drawRoundRect(Color(0xFF3A3A3A), Offset(x0, 0f), Size(pw, h), CornerRadius(22f), style = Stroke(2f))
+    rotate(-6f, Offset(x0 + pw / 2, h * 0.24f)) { box(x0 + pw * 0.16f, h * 0.12f, pw * 0.68f, h * 0.24f, Cash.Green, 10f) }
+    box(x0 + pw * 0.2f, h * 0.44f, pw * 0.6f, h * 0.07f, Color.White, 6f)
+    repeat(4) { drawCircle(if (it == 0) Cash.Green else Cash.Button, pw * 0.08f, Offset(x0 + pw * (0.17f + it * 0.22f), h * 0.6f)) }
+    box(x0 + m, h * 0.7f, pw - 2 * m, h * 0.26f, Cash.Panel, 14f)
+    repeat(2) { drawCircle(listOf(Color(0xFFD65A00), Color(0xFF7C4DFF))[it], pw * 0.05f, Offset(x0 + pw * 0.2f, h * (0.77f + it * 0.12f))) }
 }
 
 private fun DrawScope.glassPic() {

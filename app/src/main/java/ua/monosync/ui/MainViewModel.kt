@@ -571,7 +571,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (path != null) repo.db.accounts().setSkin(account.id, path)
     }
-    fun setCashLook(v: String) = viewModelScope.launch { repo.settings.setCashLook(v) }
+    fun setTheme(v: String) = viewModelScope.launch { repo.settings.setTheme(v) }
     fun setCardStyle(v: String) = viewModelScope.launch { repo.settings.setCardStyle(v) }
     fun setAccent(v: String) = viewModelScope.launch { repo.settings.setAccent(v) }
     fun setCardLean(v: Boolean) = viewModelScope.launch { repo.settings.setCardLean(v) }

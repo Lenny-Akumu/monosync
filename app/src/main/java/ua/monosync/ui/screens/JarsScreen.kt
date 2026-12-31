@@ -9,6 +9,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.semantics.Role
+import ua.monosync.common.LocalSlosh
 import ua.monosync.common.jarSign
 import ua.monosync.common.roadSign
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +74,7 @@ import ua.monosync.ui.components.Text
 import ua.monosync.ui.components.Uk
 import ua.monosync.ui.components.dayOf
 import ua.monosync.ui.components.isWide
+import ua.monosync.ui.components.rememberSlosh
 import ua.monosync.ui.theme.LocalMoneyColors
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -101,6 +104,8 @@ fun JarsScreen(accounts: List<AccountEntity>, transactions: List<TransactionEnti
             JarInfo(j, saved[now] ?: 0, Jars.reached(j.balance ?: 0, j.goal, Jars.pace(saved, now), now))
         }
     }
+    val slosh = rememberSlosh(jars.isNotEmpty() && (glass || paint != null))
+    CompositionLocalProvider(LocalSlosh provides slosh) {
     SubScreenWith({ SubScreenBar("Банки", onBack) { if (jars.isNotEmpty()) ViewSwitch(glass, onGlass) } }) {
         if (jars.isEmpty()) { Hint("Банок поки немає. Створи банку в monobank, і вона з'явиться тут після синхронізації"); return@SubScreenWith }
         fun by(v: (JarInfo) -> Long) = jars.groupBy { it.a.cur }.map { (c, l) -> c to l.sumOf(v) }.sortedBy { it.first.ordinal }
@@ -136,6 +141,7 @@ fun JarsScreen(accounts: List<AccountEntity>, transactions: List<TransactionEnti
             },
             confirmButton = { TextButton(onClick = { paint = null }) { Text("Готово") } },
         )
+    }
     }
 }
 

@@ -373,7 +373,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
     }
     val wide = isWide()
     val rail = wide && isTab && !glass
-    val barColor = if (LocalLook.current.premium && settings.cashLook == Cash.CARD) Color(0xFF151918) else MaterialTheme.colorScheme.surfaceContainer
+    val barColor = if (LocalLook.current.premium && ua.monosync.ui.screens.isDark()) Color(0xFF151918) else MaterialTheme.colorScheme.surfaceContainer
     Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     if (rail) SideRail(barColor, tabRoute) { openTab(it) }
     Scaffold(
@@ -612,7 +612,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     onBack = { nav.popBackStack() },
                     onHomeStyle = { vm.setHomeStyle(it) },
                     onCardStyle = { vm.setCardStyle(it) },
-                    onCashLook = { vm.setCashLook(it) },
+                    onTheme = { vm.setTheme(it) },
                     onAccent = { vm.setAccent(it) },
                     onDynamicColor = { vm.setDynamicColor(it) },
                     onSnow = { vm.setSnow(it) },

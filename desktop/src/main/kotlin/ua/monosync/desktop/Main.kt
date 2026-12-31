@@ -56,7 +56,7 @@ fun isDark(state: AppState) = state.systemDark ?: isSystemInDarkTheme()
 
 @Composable
 private fun Pages(state: AppState) {
-    val p = palFor(state.style, state.mode.dark(state.style, isDark(state), state.prefs.cash), state.accent)
+    val p = palFor(state.style, state.mode.dark(isDark(state)), state.accent)
     I18n.lang
     remember(state.categories) { ua.monosync.common.CatTints.learn(state.categories.map { c -> ua.monosync.core.Mcc.groups.firstOrNull { it.title == c }?.key to c }) }
     MaterialTheme(colorScheme = if (p.dark) darkColorScheme(primary = p.accent, background = p.bg) else lightColorScheme(primary = p.accent, background = p.bg)) {

@@ -116,7 +116,23 @@ private val PremiumDark = darkColorScheme(
     error = Color(0xFFFF6B5E),
 )
 
-private val BentoScheme = darkColorScheme(
+private val BentoLight = lightColorScheme(
+    primary = Color(0xFF3F6B00), onPrimary = Color(0xFFE4FFB0),
+    primaryContainer = Color(0xFFC8F169), onPrimaryContainer = Color(0xFF111312),
+    secondary = Color(0xFF2B6CB0), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE0E4D8), onSecondaryContainer = Color(0xFF151815),
+    tertiary = Color(0xFFC2410C), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE3F5BC), onTertiaryContainer = Color(0xFF2C4A00),
+    background = Color(0xFFF1F3EC), onBackground = Color(0xFF151815),
+    surface = Color(0xFFF1F3EC), onSurface = Color(0xFF151815),
+    surfaceVariant = Color(0xFFE6E9DF), onSurfaceVariant = Color(0xFF5C625A),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = Color.White,
+    surfaceContainerHigh = Color(0xFFE6E9DF), surfaceContainerHighest = Color(0xFFDCE0D5),
+    outline = Color(0xFF8A9086), outlineVariant = Color(0xFFDCE0D5),
+    inverseSurface = Color(0xFF1C1F1D), inverseOnSurface = Color(0xFFF2F3EE),
+)
+
+private val BentoDark = darkColorScheme(
     primary = Color(0xFFC8F169), onPrimary = Color(0xFF111312),
     primaryContainer = Color(0xFFC8F169), onPrimaryContainer = Color(0xFF111312),
     secondary = Color(0xFF9CC9FF), onSecondary = Color(0xFF111312),
@@ -223,13 +239,13 @@ private fun ColorScheme.with(c: Color, dark: Boolean, filled: Boolean, soft: Boo
 }
 
 @Composable
-fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, premium: Boolean = false, glass: Boolean = false, dark: Boolean = bento || isSystemInDarkTheme(), accent: String = Accent.STYLE, content: @Composable () -> Unit) {
+fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, premium: Boolean = false, glass: Boolean = false, dark: Boolean = isSystemInDarkTheme(), accent: String = Accent.STYLE, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val chosen = Accent.color(accent, systemAccent(dark))
     // Material You already follows the system by itself.
     val wallpaper = dynamic && accent == Accent.STYLE || accent == Accent.SYSTEM
     val own = when {
-        bento -> BentoScheme
+        bento -> if (dark) BentoDark else BentoLight
         glass -> if (dark) GlassDark else GlassLight
         premium -> if (dark) PremiumDark else PremiumLight
         wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
@@ -244,7 +260,7 @@ fun MonoSyncTheme(dynamic: Boolean = true, bento: Boolean = false, premium: Bool
     } else if (premium) {
         MoneyColors(if (dark) Cash.Green else Color(0xFF00802F), scheme.onSurface, Color(0xFF5E9CFF), if (dark) Color(0xFFFF453A) else Color(0xFFD92D20))
     } else if (bento) {
-        MoneyColors(Bento.Lime, scheme.onSurface, Bento.Sky, Bento.Coral)
+        if (dark) MoneyColors(Bento.Lime, scheme.onSurface, Bento.Sky, Bento.Coral) else MoneyColors(Color(0xFF3F7D00), scheme.onSurface, Color(0xFF2B6CB0), Color(0xFFC2410C))
     } else if (dark) {
         MoneyColors(Color(0xFF8FD89A), scheme.onSurface, Color(0xFFAAC7FF), Color(0xFFFFB4AB))
     } else {

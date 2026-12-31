@@ -56,7 +56,7 @@ fun CashHome(state: AppState) {
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 BankPills(state)
-                if (state.prefs.cash == Cash.CARD) CardTop(state, sel, cards) else TilesTop(state, sel, cards)
+                CardTop(state, sel, cards)
                 HomeInsights(state, rememberHomeCur(state).value, 16.dp, rates = false)
                 if (!wide) Panel(Modifier.fillMaxWidth()) { Ops(state, sel, 8) }
             }
@@ -94,58 +94,6 @@ private fun tintOf(state: AppState, a: Account): CardTint {
 private fun subsMonthly(state: AppState, c: Currency): Long = subscriptions(state.db).filter { it.currencyIso == c.iso }.fold(0L) { sum, s ->
     val cost = kotlin.math.abs(s.amountMinor)
     sum + when (s.period) { Period.WEEKLY -> cost * 52 / 12; Period.MONTHLY -> cost; Period.YEARLY -> cost / 12 }
-}
-
-@Composable
-private fun TilesTop(state: AppState, sel: Account, cards: List<Account>) {
-    val p = LocalPal.current
-    Panel(Modifier.fillMaxWidth(), padding = 28.dp) {
-        T(sel.name + pan(sel), size = 17.sp, weight = FontWeight.SemiBold)
-        Big(Money.format(rolled(sel.available()), state.cur(sel)), 100, Modifier.fillMaxWidth().hushTap().padding(top = 8.dp))
-        creditSplit(state, sel)?.let { T(it, color = p.sub, size = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
-        Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Pill("Додати", Modifier.weight(1f), primary = true) { state.accountFilter = sel.id; state.newTx() }
-            Pill("Операції", Modifier.weight(1f)) { state.drill(OpsFilter(), sel.id) }
-            Pill("Редагувати", Modifier.weight(1f)) { state.editing = sel }
-        }
-    }
-    Rates(state)
-    val cur = rememberHomeCur(state)
-    val c = cur.value
-    val jars = state.homeJars.filter { it.currency == c.iso }
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        SpendPanel(state, cur, Modifier.weight(1.35f).height(286.dp))
-        if (jars.isNotEmpty()) Panel(Modifier.weight(1f).height(286.dp).tap(lift = true) { state.open(Screen.JARS) }, padding = 22.dp) {
-            TileHead("Банки", jars.sumOf { it.balance }, c, Art.JAR)
-            Spacer(Modifier.weight(1f))
-            jars.take(2).forEach { j ->
-                Column(Modifier.padding(top = 12.dp)) {
-                    Row { T(j.name, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); T(Money.formatShort(j.balance, state.cur(j)), weight = FontWeight.SemiBold) }
-                    j.goal?.takeIf { it > 0 }?.let { g -> Line((j.balance.toFloat() / g).coerceIn(0f, 1f), Modifier.padding(top = 8.dp)) }
-                }
-            }
-        }
-    }
-    if (cards.size > 1) Rail(236.dp, 16.dp, Modifier.fillMaxWidth(), cards.indexOfFirst { it.id == sel.id }) {
-        cards.forEach { a ->
-            val t = tintOf(state, a)
-            val shape = RoundedCornerShape(28.dp)
-            CardMenu(state, a) {
-                val ink = Skins.ink(a.skin) ?: t.ink
-                Box(
-                    Modifier.size(236.dp, 148.dp).border(3.dp, animateColorAsState(if (a.id == sel.id) p.ink else Color.Transparent).value, shape).padding(5.dp)
-                        .clip(RoundedCornerShape(23.dp)).background(t.main).tap(a.name, lift = true) { state.accountFilter = a.id },
-                ) {
-                    CardSkin(a.skin)
-                    Column(Modifier.fillMaxSize().padding(16.dp)) {
-                        Row { T(a.name, color = ink, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); a.maskedPan?.let { T(it.takeLast(4), color = ink, weight = FontWeight.Medium) } }
-                        Spacer(Modifier.weight(1f))
-                        T(Money.format(a.available(), state.cur(a)), color = ink, size = 23.sp, weight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable

@@ -994,7 +994,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     internal fun writeCopy(f: File) {
         val tmp = File(f.path + ".tmp")
         try {
-            tmp.outputStream().use { Backup.write(it, side, Pictures.box, Backup.look(prefs.run { mapOf("style" to style, "mode" to mode, "cash" to cash, "accent" to accent, "lang" to lang, "snow" to "$snow") })) }
+            tmp.outputStream().use { Backup.write(it, side, Pictures.box, Backup.look(prefs.run { mapOf("style" to style, "mode" to mode, "accent" to accent, "lang" to lang, "snow" to "$snow") })) }
             java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         } finally { tmp.delete() }
     }
@@ -1008,7 +1008,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         val fresh = db.accounts.isEmpty() && db.txs.isEmpty()
         copy.restore(side, Pictures.box)
         if (fresh) copy.looks.let { l ->
-            updatePrefs { p -> p.copy(style = l["style"]?.takeIf { s -> Style.entries.any { it.id == s } } ?: p.style, mode = l["mode"] ?: p.mode, cash = l["cash"] ?: p.cash, accent = l["accent"] ?: p.accent, snow = l["snow"]?.toBooleanStrictOrNull() ?: p.snow) }
+            updatePrefs { p -> p.copy(style = l["style"]?.takeIf { s -> Style.entries.any { it.id == s } } ?: p.style, mode = l["mode"]?.let { Mode.byId(it).id } ?: p.mode, accent = l["accent"] ?: p.accent, snow = l["snow"]?.toBooleanStrictOrNull() ?: p.snow) }
             l["lang"]?.let(::setLang)
         }
     }

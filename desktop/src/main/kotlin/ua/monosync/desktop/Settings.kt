@@ -164,17 +164,7 @@ private fun LookPart(state: AppState) {
     val p = LocalPal.current
     val system = isDark(state)
     SetPanel(Icons.Rounded.Dashboard, Tint.Look, "Дизайн", state.style.title) {
-        FlowRowCompat(Modifier.padding(top = 16.dp)) { Style.entries.forEach { s -> StyleTile(s, state.style == s, state.mode.dark(s, system, state.prefs.cash), state.accent) { state.setStyle(s) } } }
-        AnimatedVisibility(state.style == Style.PREMIUM) {
-            Column {
-                T("Вигляд Cash", weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 12.dp))
-                FlowRowCompat {
-                    listOf(Cash.TILES to "Світлі плитки", Cash.CARD to "Чорний з карткою").forEach { (id, title) ->
-                        CashTile(id, title, state.prefs.cash == id, state.mode.dark(Style.PREMIUM, system, id)) { state.updatePrefs { it.copy(cash = id) } }
-                    }
-                }
-            }
-        }
+        FlowRowCompat(Modifier.padding(top = 16.dp)) { Style.entries.forEach { s -> StyleTile(s, state.style == s, state.mode.dark(system), state.accent) { state.setStyle(s) } } }
     }
     SetPanel(Icons.Rounded.DarkMode, Tint.Mind, "Тема") {
         FlowRowCompat(Modifier.padding(top = 14.dp)) { Mode.entries.forEach { m -> Chip(m.title, state.mode == m) { state.setMode(m) } } }

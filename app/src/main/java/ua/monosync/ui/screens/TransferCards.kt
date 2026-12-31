@@ -87,7 +87,9 @@ private fun Mini(accounts: List<AccountEntity>, a: AccountEntity, amount: Long?,
     if (a.isJar) {
         val i = accounts.filter { it.isJar && it.confirmed && !it.hidden }.sortedBy { it.sortOrder }.indexOfFirst { it.id == a.id }
         Column(modifier.clip(shape).clickable(onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            JarGlass(Jars.title(a.name), a.goal?.takeIf { it > 0 }?.let { (a.balance ?: 0).toFloat() / it }, jarColor(a.skin, i), isDark(), bigNumber(18), Modifier.size(84.dp, 96.dp))
+            androidx.compose.runtime.CompositionLocalProvider(ua.monosync.common.LocalSlosh provides ua.monosync.ui.components.rememberSlosh(true)) {
+                JarGlass(Jars.title(a.name), a.goal?.takeIf { it > 0 }?.let { (a.balance ?: 0).toFloat() / it }, jarColor(a.skin, i), isDark(), bigNumber(18), Modifier.size(84.dp, 96.dp))
+            }
             Text(Jars.title(a.name), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             if (amount != null) {
                 Text(if (amount < 0) "Знято" else "Поповнено", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

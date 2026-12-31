@@ -43,8 +43,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 object Cash {
-    const val TILES = "tiles"
-    const val CARD = "card"
     val Green = Color(0xFF00D64F)
     val Ink = Color(0xFF0A0A0A)
     val Night = Color(0xFF0E1110)

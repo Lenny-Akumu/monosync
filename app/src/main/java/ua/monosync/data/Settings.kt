@@ -3,7 +3,6 @@ package ua.monosync.data
 import ua.monosync.core.Currency
 import ua.monosync.weak
 import ua.monosync.core.sync.Pairing
-import ua.monosync.common.Cash
 import android.content.Context
 import ua.monosync.core.ai.AI_PROVIDERS
 import ua.monosync.core.ai.CLAUDE_MODELS
@@ -112,7 +111,8 @@ data class AppSettings(
     val eb: EbConfig = EbConfig(),
     val homeStyle: String = HomeStyle.CLASSIC,
     val cardStyle: String = CardStyle.AUTO,
-    val cashLook: String = Cash.TILES,
+    /** Null until the user picks one. */
+    val theme: String? = null,
     val accent: String = ua.monosync.common.Accent.STYLE,
     val cardLean: Boolean = true,
     /** Jars are drawn as jars, not as bars. */
@@ -192,7 +192,7 @@ class Settings(private val context: Context) {
         val eb = stringPreferencesKey("eb_config")
         val homeStyle = stringPreferencesKey("home_style")
         val cardStyle = stringPreferencesKey("card_style")
-        val cashLook = stringPreferencesKey("cash_look")
+        val theme = stringPreferencesKey("theme")
         val accent = stringPreferencesKey("accent")
         val notionFill = longPreferencesKey("notion_fill")
         val cardLean = booleanPreferencesKey("card_lean")
@@ -244,7 +244,7 @@ class Settings(private val context: Context) {
         eb = p[K.eb]?.let { runCatching { json.decodeFromString<EbConfig>(it) }.getOrNull() } ?: EbConfig(),
         homeStyle = (p[K.homeStyle] ?: HomeStyle.CLASSIC).let { if (it == HomeStyle.GLASS && !HomeStyle.glassReady) HomeStyle.CLASSIC else it },
         cardStyle = p[K.cardStyle] ?: CardStyle.AUTO,
-        cashLook = p[K.cashLook] ?: Cash.TILES,
+        theme = p[K.theme],
         accent = p[K.accent] ?: ua.monosync.common.Accent.STYLE,
         lite = p[K.lite] ?: weak,
         cardLean = p[K.cardLean] ?: !(p[K.lite] ?: weak),
@@ -329,7 +329,7 @@ class Settings(private val context: Context) {
     suspend fun setAiParse(v: Boolean) = context.dataStore.edit { it[K.aiParse] = v }
 
     suspend fun setHomeStyle(v: String) = context.dataStore.edit { it[K.homeStyle] = v }
-    suspend fun setCashLook(v: String) = context.dataStore.edit { it[K.cashLook] = v }
+    suspend fun setTheme(v: String) = context.dataStore.edit { it[K.theme] = v }
     suspend fun setAccent(v: String) = context.dataStore.edit { it[K.accent] = v }
     suspend fun setCardStyle(v: String) = context.dataStore.edit { it[K.cardStyle] = v }
     suspend fun setLite(v: Boolean) = context.dataStore.edit { it[K.lite] = v }
@@ -524,3 +524,13 @@ object CardStyle {
     }
     fun resolve(id: String, bento: Boolean) = if (id == AUTO) (if (bento) BENTO else WALLET) else id
 }
+
+object Theme {
+    const val SYSTEM = "system"
+    const val LIGHT = "light"
+    const val DARK = "dark"
+    val all = listOf(SYSTEM to "Як у системі", LIGHT to "Світла", DARK to "Темна")
+}
+
+/** Until a theme is chosen, Bento and Cash are dark and the rest follow the phone. */
+val AppSettings.shownTheme: String get() = theme ?: if (homeStyle == HomeStyle.BENTO || homeStyle == HomeStyle.PREMIUM) Theme.DARK else Theme.SYSTEM

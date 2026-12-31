@@ -67,10 +67,10 @@ run classic --es monosync.style classic
 run glass --es monosync.style glass
 adb logcat -b crash -c || true
 adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
-for look in "cash-tiles premium tiles" "cash-card premium card" "demo-classic classic tiles" "demo-bento bento tiles" "demo-glass glass tiles"; do
+for look in "cash-light premium light" "cash-card premium dark" "demo-classic classic light" "demo-bento bento light" "demo-glass glass light"; do
   set -- $look
   adb shell am force-stop $PKG
-  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true
+  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es theme $3 --ez token true
   sleep 12
   shot $1
 done
@@ -88,10 +88,10 @@ adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml $OUT/ui.xml
 grep -q "For 6 months\|За 6 місяців" $OUT/ui.xml || { echo "SYNC MENU MISSING"; exit 1; }
 adb shell pidof $PKG || { echo "DEMO CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
 # The name of the app fills while something loads.
-for look in "title-pc premium card pc" "title-bad glass tiles bad" "title-file classic tiles file"; do
+for look in "title-pc premium dark pc" "title-bad glass light bad" "title-file classic light file"; do
   set -- $look
   adb shell am force-stop $PKG; adb logcat -c
-  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true --es load $4
+  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es theme $3 --ez token true --es load $4
   sleep 18; shot $1
   for i in $(seq 25); do adb logcat -d -s monosync | grep -q "TITLE $4 over" && break; sleep 1; done
   shot $1-end; sleep 3; shot $1-off
@@ -111,15 +111,21 @@ A=$(at "(Drag|Перетягнути) Чорна"); B=$(at "(Drag|Перетяг
 [ ${A#* } -gt ${B#* } ] || { echo "DRAG FAILED: $A / $B"; exit 1; }
 echo "DRAG OK"
 # Cash card leaned by a fixed amount.
-for way in "lean-left card -0.9,0.4" "lean-right card 0.6,-0.5" "lean-far card 1,1" "lean-far2 card -1,-1" "lean-tile tiles 0.9,0.3"; do
+for way in "lean-left dark -0.9,0.4" "lean-right dark 0.6,-0.5" "lean-far dark 1,1" "lean-far2 dark -1,-1"; do
   set -- $way
   adb shell am force-stop $PKG
-  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash $2 --es lean "$3" --ez token true
+  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme $2 --es lean "$3" --ez token true
   sleep 7
   shot $1
   timeout 20 adb shell pidof $PKG || { echo "LEAN CRASHED"; timeout 20 adb logcat -b crash -d | tail -80; exit 1; }
 done
 echo "LEAN OK"
+for look in "bento light" "bento dark" "premium light" "premium dark" "classic dark" "glass dark"; do set -- $look
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $1 --es theme $2 --ez token true; sleep 9; shot theme-$1-$2
+  for page in transactions settings appearance; do adb shell am start -W -n $ACT --es open $page; sleep 4; shot theme-$1-$2-$page; done
+done
+at "^(Світла|Light)$" || { echo "THEME CHOICE MISSING"; exit 1; }
+echo "THEMES OK"
 # Widgets on a tiny home screen: every content, several sizes, themes and colours.
 adb shell appwidget grantbind --package $PKG --user 0
 widgets() {
@@ -183,10 +189,10 @@ bar() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/de
 bar enter; bar clock -e hhmm 1200; bar notifications -e visible false; bar battery -e level 100 -e plugged false; bar network -e wifi show -e level 4 -e mobile hide
 for lang in uk-UA en-US; do
   adb shell am force-stop $PKG; adb shell cmd locale set-app-locales $PKG --user 0 --locales $lang
-  for look in "card premium card" "bento bento tiles" "tiles premium tiles" "glass glass tiles"; do
+  for look in "card premium dark" "bento bento dark" "light premium light" "glass glass light"; do
     set -- $look
     adb shell am force-stop $PKG
-    adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true --ez insights true
+    adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es theme $3 --ez token true --ez insights true
     sleep 14; shot store-${lang%-*}-$1
     if [ $1 = card ]; then adb shell input tap $(at "^(Analytics|Аналітика)$"); sleep 5; shot store-${lang%-*}-analytics; fi
   done
@@ -201,7 +207,7 @@ adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerServ
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 # Two taps on the balance hide the sums, two more show them; the lock asks for the code of the phone.
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true; sleep 9
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme light --ez token true; sleep 9
 twice() { adb shell "input tap $1 & sleep 0.12; input tap $1; wait"; sleep 2; }
 veiled() { at "^••••.₴" >/dev/null; }
 B=$(at "^12.48(0,55|1).₴$") || { shot privacy-missing; grep -o 'text="[^"]\+"' $OUT/ui.xml | head -40; echo "BALANCE MISSING"; exit 1; }
@@ -282,7 +288,7 @@ adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerServ
 echo "BANKS OK"
 # Budget page in Ukrainian: the longest labels in the narrowest tiles.
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme dark --ez token true; sleep 9
 adb shell input tap $(at "^Аналітика$"); sleep 3; shot analytics
 B=$(seek "^Бюджет$") || { echo "BUDGET PANEL MISSING"; exit 1; }
 shot analytics-more
@@ -311,6 +317,12 @@ adb shell input keyevent BACK; sleep 1
 adb shell am start -W -n $ACT --es open jars; sleep 4; shot jars
 at "^Відкладено$" || { echo "JARS PAGE MISSING"; exit 1; }
 adb shell input tap $(at "^Вигляд: банка$"); sleep 5; shot jars-glass
+adb shell settings put global animator_duration_scale 1
+for n in "right -5:8:2" "left 6:6:2" "over 1:-9:1"; do set -- $n
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme dark --ez token true; sleep 9
+  adb shell am start -W -n $ACT --es open jars; sleep 4; timeout 20 adb emu sensor set acceleration $2 || true; sleep 5; shot pour-$1
+done
+timeout 20 adb emu sensor set acceleration 0:9.8:0 || true
 at "^46%$" || { echo "JARS NOT DRAWN"; exit 1; }
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open jars; sleep 7
 at "^Відкладено$" && at "^46%$" && ! at "^ще " || { shot jars-again; echo "JARS VIEW FORGOTTEN"; exit 1; }
@@ -341,7 +353,7 @@ adb shell am start -W -n $ACT --es open jars; sleep 4
 adb shell input tap $(at "^Змінити колір$"); sleep 4; shot jar-color
 at "^Колір банки$" || { echo "JAR COLOR MISSING"; exit 1; }
 # "Add" under the second card adds to that card.
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme dark --ez token true; sleep 9
 adb shell input swipe 280 180 40 180 200; sleep 2
 adb shell input tap $(at "^Додати$"); sleep 3; shot receipt-ask
 adb shell input tap $(at "^Не показувати знову$"); sleep 1; adb shell input tap $(at "^Заповнити вручну$"); sleep 3; shot add-second
@@ -349,9 +361,9 @@ adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2; shot a
 seek "^Біла$" || { echo "ADD IGNORES THE CARD"; exit 1; }
 echo "ADD CARD OK"
 # Several categories, and a question about a category of one's own, in every design.
-for look in "premium card" "glass tiles" "classic tiles"; do
+for look in "premium dark" "glass light" "classic light"; do
   set -- $look
-  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $1 --es cash $2 --ez token true --ez vape true; sleep 9
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $1 --es theme $2 --ez token true --ez vape true; sleep 9
   adb shell input tap $(at "^Фінанси$"); sleep 3; shot sort-$1
   at "^Кредити$" || { echo "FINANCE MENU DOES NOT FIT"; exit 1; }
   at "VapeCity: це «Вейпи»" || { echo "SORT QUESTION MISSING"; exit 1; }
@@ -369,7 +381,7 @@ adb shell input keyevent 4; sleep 1; at "^Зберегти$" || { adb shell inpu
 at "Вейпи, " || at ", Вейпи" || { echo "CATEGORIES NOT SAVED"; exit 1; }
 timeout 20 adb shell pidof $PKG || { echo "OPERATION CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
 echo "OPERATION OK"
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez vape true; sleep 8
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme dark --ez token true --ez vape true; sleep 8
 adb shell am start -W -n $ACT --es open categories; sleep 3; shot categories
 adb shell input tap $(at "^Вейпи$"); sleep 3; shot category-icons
 at "^Сигарети$" || { echo "CATEGORY ICONS MISSING"; exit 1; }
@@ -379,7 +391,7 @@ if [ "$PART" = loans ]; then
 adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true; sleep 9
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme light --ez token true; sleep 9
 # A credit: empty page, the form, the card with payments.
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open loans; sleep 8; shot loans-empty
 adb shell input tap $(at "^Додати$"); sleep 3; shot loan-form
@@ -389,7 +401,7 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 P=$(at "^Назва$"); adb shell input tap $((${P% *} + 60)) $((${P#* } + 36)); sleep 4; shot loan-typing
 adb shell dumpsys input_method | grep -q "mInputShown=true" || { echo "KEYBOARD DID NOT OPEN"; exit 1; }
 at "^Зберегти$" || { echo "LOAN BUTTONS UNDER THE KEYBOARD"; exit 1; }
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez loans true; sleep 9
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme dark --ez token true --ez loans true; sleep 9
 adb shell am start -W -n $ACT --es open loans; sleep 5; shot loans
 at "^Лишилось сплатити$" || { echo "LOANS PAGE MISSING"; adb logcat -b crash -d | tail -80; exit 1; }
 adb shell input tap $(seek "^Ноутбук$"); sleep 3; shot loan-page
@@ -402,7 +414,7 @@ adb shell input tap $(at "^Змінити кредит$"); sleep 3; shot loan-ed
 at "^Зберегти$" || { echo "LOAN PENCIL DEAD"; exit 1; }
 echo "LOANS OK"
 # One purchase recorded three times: a copy is deleted, the other one is called real.
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez twice true; sleep 9
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme dark --ez token true --ez twice true; sleep 9
 adb shell am start -W -n $ACT --es open transactions; sleep 5; P=$(seek "Дублікат"); shot doubles
 [ -n "$P" ] || { echo "DOUBLES MISSING"; adb logcat -b crash -d | tail -80; exit 1; }
 adb shell input tap $(seek "Дублікат"); sleep 3; shot double-ask
@@ -420,10 +432,10 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true --ez loans true --ez vape true; sleep 9
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme light --ez token true --ez loans true --ez vape true; sleep 9
 # Free money, charges, odd things, the week, the year, files.
 adb logcat -c
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez insights true --ez files true --ez news true; sleep 14; shot ahead-classic
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es theme light --ez token true --ez insights true --ez files true --ez news true; sleep 14; shot ahead-classic
 adb logcat -d -s monosync | grep "FILES"
 adb logcat -d -s monosync | grep -q "FILES copy" || { echo "FILES FAILED"; adb logcat -d | grep -A25 "FILES FAILED" | head -60; exit 1; }
 adb logcat -d -s monosync | grep -q "CARDS OK" || { echo "CARDS FAILED"; adb logcat -d | grep -A25 "LIMITS FAILED" | head -40; exit 1; }
@@ -437,9 +449,9 @@ for i in $(seq 6); do grep -q "Схоже на подвійне списання
 grep -q "Схоже на подвійне списання" $OUT/notes.txt || { echo "ODD NEWS MISSING"; exit 1; }
 for i in $(seq 12); do grep -q "Статистика за цей тиждень" $OUT/notes.txt && break; sleep 10; adb shell dumpsys notification --noredact > $OUT/notes.txt; done
 grep -q "Статистика за цей тиждень" $OUT/notes.txt || { echo "WEEK NEWS MISSING"; adb shell dumpsys jobscheduler ua.monosync.app.debug | head -60; adb logcat -d | grep -i "WM-\|WeekWorker" | tail -20; exit 1; }
-for look in "ahead-bento bento tiles" "ahead-glass glass tiles" "ahead-tiles premium tiles" "ahead-card premium card"; do
+for look in "ahead-bento bento light" "ahead-glass glass light" "ahead-light premium light" "ahead-card premium dark"; do
   set -- $look
-  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true; sleep 9
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es theme $3 --ez token true; sleep 9
   at "^Пошук$" > /dev/null || { echo "SEARCH BUTTON MISSING: $1"; exit 1; }
   seek "Можна витратити" || { echo "FREE MONEY MISSING: $1"; exit 1; }
   shot $1
@@ -474,7 +486,7 @@ adb shell input tap $(at "^Цей місяць$"); sleep 1; adb shell input tap 
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 7
 adb shell input swipe 160 180 160 520 700; sleep 1; shot pull; sleep 4
 timeout 20 adb shell pidof $PKG || { echo "PULL CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true --ez payday true; sleep 12; shot pay-ask
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme dark --ez token true --ez payday true; sleep 12; shot pay-ask
 at "^Чи прийшла зарплата?$" || at "Чи прийшла зарплата" || { echo "SALARY QUESTION MISSING"; exit 1; }
 adb shell dumpsys notification --noredact | grep -q "Чи прийшла зарплата" || { echo "SALARY NEWS MISSING"; exit 1; }
 at "^Цього разу не буде$" || { echo "SALARY BUTTONS OFF SCREEN"; exit 1; }
@@ -513,18 +525,18 @@ adb shell date $WAS; adb shell settings put global auto_time 1
 [ $R = 0 ] || { echo "SUNDAY ROW MISSING"; exit 1; }
 echo "INSIGHTS OK"
 for look in classic bento glass; do
-  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $look --es cash tiles --ez token true; sleep 9
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $look --es theme light --ez token true; sleep 9
   for page in accounts jars subscriptions; do adb shell am start -W -n $ACT --es open $page; sleep 4; shot $look-$page; done
   timeout 20 adb shell pidof $PKG || { echo "PAGES CRASHED: $look"; adb logcat -b crash -d | tail -80; exit 1; }
 done
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --es accent '\#1F6FFF' --ez token true; sleep 9; shot accent-cash
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --es accent system --ez token true; sleep 9; shot accent-system
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style bento --es cash tiles --es accent '\#FF7A00' --ez token true; sleep 9; shot accent-bento
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme light --es accent '\#1F6FFF' --ez token true; sleep 9; shot accent-cash
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es theme light --es accent system --ez token true; sleep 9; shot accent-system
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style bento --es theme light --es accent '\#FF7A00' --ez token true; sleep 9; shot accent-bento
 timeout 20 adb shell pidof $PKG || { echo "ACCENT CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --es accent style --ez token true; sleep 9
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es theme light --es accent style --ez token true; sleep 9
 echo "PAGES OK"
 # Cash account: opened with 1 250, an ATM withdrawal adds 500.
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez box true; sleep 10
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es theme light --ez token true --ez box true; sleep 10
 shot cash-home
 adb shell am start -W -n $ACT --es open add; sleep 5
 shot cash-new
@@ -540,7 +552,7 @@ grep -q "→ Готівка" $OUT/ui.xml || { echo "ATM NOT MOVED TO CASH"; exit
 adb shell am start -W -n $ACT --es confirm_account cash:UAH; sleep 4; shot cash-account
 echo "CASH OK"
 # A MoneyGram top-up asks whether it was own cash.
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez moneygram true; sleep 12; shot cash-in
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es theme light --ez token true --ez moneygram true; sleep 12; shot cash-in
 at "^Галерея$" || { echo "NO RECEIPT IN CASH QUESTION"; exit 1; }
 adb shell input tap $(at "^Списати з готівки$"); sleep 3
 adb shell input tap $(at "^Фінанси$"); sleep 3; shot cash-in-done
@@ -556,10 +568,10 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true --ez loans true --ez vape true; sleep 9
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme light --ez token true --ez loans true --ez vape true; sleep 9
 # Exchange with a PC: rows, edits, deletions, categories and budgets, both ways.
 adb shell am force-stop $PKG; adb logcat -c
-adb shell am start -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez pc true; sleep 15
+adb shell am start -n $PKG/ua.monosync.DemoActivity --es style classic --es theme light --ez token true --ez pc true; sleep 15
 adb logcat -d -s monosync | grep PC-SYNC
 adb logcat -d -s monosync | grep -q "PC-SYNC done" && ! adb logcat -d -s monosync | grep -q "PC-SYNC.*FAILED" || { echo "PC SYNC FAILED"; adb logcat -d | grep -A25 "PC-SYNC FAILED\|Синхронізація з ПК" | head -60; exit 1; }
 adb shell am start -W -n $ACT --es open pc; sleep 4; shot pc-linked
@@ -568,7 +580,7 @@ adb shell input swipe 160 480 160 200 300; sleep 1
 adb shell input tap $(at "^Від.єднати ПК$"); sleep 3; shot pc-setup
 at "^Сканувати код$" || { echo "PC NOT UNLINKED"; exit 1; }
 echo "PC SYNC OK"
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme dark --ez token true; sleep 9
 adb shell input tap $(at "^Аналітика$"); sleep 3
 adb shell input tap $(seek "^Бюджет$"); sleep 3
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open settings; sleep 7; shot settings-1
@@ -576,7 +588,7 @@ for i in 2 3 4; do adb shell input swipe 160 500 160 140 500; sleep 2; shot sett
 adb shell am start -W -n $ACT --es open drive; sleep 4; shot drive
 adb shell input tap $(at "^Увійти через Google$"); sleep 6; shot drive-account
 timeout 20 adb shell pidof $PKG || { echo "DRIVE CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash card --ez token true; sleep 9
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme dark --ez token true; sleep 9
 adb shell input tap $(at "^Аналітика$"); sleep 3
 adb shell input tap $(seek "^Бюджет$"); sleep 3
 # The same page after turning the phone, then every design on its side.
@@ -586,10 +598,10 @@ adb shell input tap $(at "^Календар$"); sleep 2; shot wide-calendar
 adb shell input tap $(at "^Фінанси$"); sleep 3; shot wide-operations
 adb shell input tap $(at "^Rozetka$|^Сільпо$"); sleep 3; shot wide-op; adb shell input keyevent 4; sleep 2
 adb shell input tap $(at "^Налаштування$"); sleep 3; shot wide-settings
-for look in "wide-card premium card" "wide-tiles premium tiles" "wide-classic classic tiles" "wide-bento bento tiles" "wide-glass glass tiles"; do
+for look in "wide-card premium dark" "wide-light premium light" "wide-classic classic light" "wide-bento bento light" "wide-glass glass light"; do
   set -- $look
   adb shell am force-stop $PKG
-  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true
+  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es theme $3 --ez token true
   sleep 9; shot $1
   timeout 20 adb shell pidof $PKG || { echo "WIDE CRASHED: $1"; adb logcat -b crash -d | tail -80; exit 1; }
 done
@@ -597,10 +609,10 @@ adb shell input tap $(at "^Аналітика$"); sleep 3; shot wide-glass-analy
 adb shell input tap $(at "^Бюджет$"); sleep 2; shot wide-glass-budget
 # The same with the screen of a real phone, 890x400 dp.
 adb shell wm size 400x890; adb shell wm density 160
-for look in "phone-card premium card" "phone-glass glass tiles"; do
+for look in "phone-card premium dark" "phone-glass glass light"; do
   set -- $look
   adb shell am force-stop $PKG
-  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es cash $3 --ez token true
+  adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $2 --es theme $3 --ez token true
   sleep 9; shot $1
   adb shell input tap $(at "^Аналітика$"); sleep 3
   adb shell input tap $(at "^Бюджет$"); sleep 2; shot $1-budget
@@ -612,9 +624,9 @@ adb shell wm size reset; adb shell wm density reset
 adb shell settings put system user_rotation 0; sleep 3
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
 # The chosen size reaches the pages and survives turning the phone.
-tab() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml $OUT/ui.xml >/dev/null; python3 -c 'import re,sys; b=re.search(r"text=\"Операції\"[^>]*bounds=\"\[(\d+),\d+\]\[(\d+),", open(sys.argv[1]).read()); print(int(b[2])-int(b[1]) if b else 0)' $OUT/ui.xml; }
+tab() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml $OUT/ui.xml >/dev/null; python3 -c 'import re,sys; b=re.search(r"text=\"Додати\"[^>]*bounds=\"\[(\d+),\d+\]\[(\d+),", open(sys.argv[1]).read()); print(int(b[2])-int(b[1]) if b else 0)' $OUT/ui.xml; }
 for n in 100 120; do
-  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true --ei scale $n; sleep 9; shot scale-$n
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme light --ez token true --ei scale $n; sleep 9; shot scale-$n
   eval "W$n=$(tab)"
 done
 adb shell settings put system user_rotation 1; sleep 4; shot scale-turned; adb shell settings put system user_rotation 0; sleep 4; TURNED=$(tab)
@@ -698,7 +710,7 @@ echo "DEVICE AI PASSED"
 # The same through the sensor, swinging both ways.
 adb shell settings put global animator_duration_scale 1
 adb shell am force-stop ua.monosync.app.debug
-timeout 90 adb shell am start -W -n ua.monosync.app.debug/ua.monosync.DemoActivity --es style premium --es cash card --ez token true
+timeout 90 adb shell am start -W -n ua.monosync.app.debug/ua.monosync.DemoActivity --es style premium --es theme dark --ez token true
 sleep 8
 for n in 1 2 3; do for g in 1:7:7 3:7:6 4:8:4 2:9:3 0:7:7 -2:6:8 -4:5:8 -3:7:6 0:7:7 4:7:6; do timeout 20 adb emu sensor set acceleration $g; sleep 0.7; done; done; sleep 1
 timeout 20 adb shell pidof ua.monosync.app.debug || { echo "SENSOR LEAN FAILED"; timeout 20 adb logcat -b crash -d | tail -80; exit 1; }
