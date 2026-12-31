@@ -34,7 +34,7 @@ import ua.monosync.ui.components.glass
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalConfiguration
+import ua.monosync.ui.components.screenWidth
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.derivedStateOf
@@ -1146,7 +1146,7 @@ private fun GlassHome(
                             else Modifier.fillMaxWidth().padding(start = 20.dp, end = 222.dp, top = 4.dp).heightIn(min = 56.dp),
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            ua.monosync.common.LoadTitle(brandStyle.copy(fontSize = with(density) { (if (wide) 34f else ((LocalConfiguration.current.screenWidthDp - 242) / 5.1f).coerceIn(18f, 26f)).dp.toSp() }, color = scheme.onSurface), scheme.primary)
+                            ua.monosync.common.LoadTitle(brandStyle.copy(fontSize = with(density) { (if (wide) 34f else ((screenWidth() - 242) / 5.1f).coerceIn(18f, 26f)).dp.toSp() }, color = scheme.onSurface), scheme.primary)
                             if (visible.isNotEmpty()) Text(
                                 monthTitle(YearMonth.now(), false) + " · " + Plural.uk(visible.size, "картка", "картки", "карток"),
                                 style = if (wide) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,

@@ -51,6 +51,11 @@ object Shots {
         }
         if (System.getProperty("shots.only") == "hush") { hush(state, out); return }
         if (System.getProperty("shots.only") == "banks") { banks(state, out); return }
+        if (System.getProperty("shots.only") == "scale") {
+            state.open(Screen.SETTINGS); state.part = Part.LOOK
+            for (n in listOf(80, 150)) { state.setScale(n); shot(state, File(out, "scale-$n.png"), 1890, 1050); shot(state, File(out, "scale-$n-small.png"), 1100, 700) }
+            state.setScale(125); state.openTx(state.db.txs.first { it.isOut }); shot(state, File(out, "scale-op.png"), 1890, 1050); state.setScale(100); return
+        }
         if (System.getProperty("shots.only") == "intro") { intro(state, out); return }
         if (System.getProperty("shots.only") == "op") { opWindow(state, out); return }
         if (System.getProperty("shots.only") == "marks") { marks(state, out); return }

@@ -21,6 +21,7 @@ class DemoActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         intent.getStringExtra("lean")?.split(",")?.map { it.toFloat() }?.let { demoLean = Offset(it[0], it[1]) }
+        if (intent.hasExtra("scale")) ua.monosync.ui.components.UiScale.save(this, intent.getIntExtra("scale", 100))
         val repo = (application as MonoSyncApp).repo
         runBlocking(Dispatchers.IO) {
             intent.getStringExtra("style")?.let { repo.settings.setHomeStyle(it) }

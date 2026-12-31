@@ -200,7 +200,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun account(id: String?) = db.accounts.firstOrNull { it.id == id }
     val syncing get() = syncJob?.isActive == true
 
-    private val weakPc = ((java.lang.management.ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)?.totalMemorySize ?: Long.MAX_VALUE) < 5_000_000_000L || Runtime.getRuntime().availableProcessors() <= 2
+    private val weakPc = runCatching { (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize }.getOrDefault(Long.MAX_VALUE) < 5_000_000_000L || Runtime.getRuntime().availableProcessors() <= 2
     val lite: Boolean get() = prefs.lite ?: weakPc
 
     init {
@@ -268,6 +268,10 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     var part by mutableStateOf(Part.LINKS)
     var budgetSetup by mutableStateOf<Currency?>(null)
     fun setLang(l: String) { updatePrefs { it.copy(lang = l) }; I18n.apply(l) }
+
+    fun setScale(n: Int) { updatePrefs { it.copy(scale = n) } }
+    /** One step up or down. */
+    fun zoom(by: Int) { val i = SCALES.indexOf(prefs.scale).takeIf { it >= 0 } ?: SCALES.indexOf(100); setScale(SCALES[(i + by).coerceIn(SCALES.indices)]) }
 
     // cards
     fun saveCard(a: Account) = updateDb { d -> d.copy(accounts = d.accounts.map { if (it.id == a.id) a else it }) }
@@ -1586,6 +1590,8 @@ internal fun pairTransfers(all: List<Tx>, accounts: List<Account>): List<Tx> {
     pair(free.filter { it.amount < 0 && (it.mcc == 4829 || it.mcc == 0) }, free.filter { it.amount > 0 }.toMutableList())
     return if (pairs.isEmpty()) txs else txs.map { t -> pairs[t.id]?.let { t.copy(kind = "transfer", transferId = it, category = null) } ?: t }
 }
+
+val SCALES = listOf(80, 90, 100, 110, 125, 150)
 
 fun Account.available() = balance + creditLimit
 

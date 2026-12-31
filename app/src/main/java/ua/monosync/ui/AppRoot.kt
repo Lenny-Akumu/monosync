@@ -3,7 +3,7 @@ package ua.monosync.ui
 import ua.monosync.data.db.extraRow
 import ua.monosync.data.db.more
 import androidx.activity.compose.BackHandler
-import androidx.compose.ui.platform.LocalConfiguration
+import ua.monosync.ui.components.screenWidth
 import ua.monosync.ui.components.barsAndCutout
 import ua.monosync.ui.components.isWide
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -887,12 +887,12 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     action = if (route == "home" || route == "transactions") Icons.Rounded.Add else null,
                     actionLabel = "Додати",
                     onAction = ::addTx,
-                    modifier = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (wide) 6.dp else 12.dp).widthIn(max = if (wide) minOf(440, LocalConfiguration.current.screenWidthDp - 290).dp else 640.dp),
+                    modifier = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (wide) 6.dp else 12.dp).widthIn(max = if (wide) minOf(440, screenWidth() - 290).dp else 640.dp),
                 )
             }
         }
         if (glass && wide) androidx.compose.animation.AnimatedVisibility(money != null, Modifier.align(Alignment.BottomStart), enter = fadeIn(), exit = fadeOut()) {
-            val width = LocalConfiguration.current.screenWidthDp
+            val width = screenWidth()
             FinanceMenu(money ?: lastMoney, ::openTab, Modifier.navigationBarsPadding().padding(start = 16.dp, bottom = 12.dp).width((width - minOf(440, width - 290) - 90).coerceAtLeast(180).dp), glassBackdrop)
         }
         }

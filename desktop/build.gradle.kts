@@ -62,7 +62,7 @@ compose.desktop {
             packageVersion = appVersion
             description = "Облік операцій Monobank"
             vendor = "MonoSync"
-            modules("java.net.http", "jdk.crypto.ec", "java.logging", "java.naming", "java.sql", "java.management", "jdk.unsupported", "jdk.localedata")
+            modules("java.net.http", "jdk.crypto.ec", "java.logging", "java.naming", "java.sql", "java.management", "jdk.management", "jdk.unsupported", "jdk.localedata")
             windows {
                 menu = true
                 iconFile.set(project.file("icon.ico"))

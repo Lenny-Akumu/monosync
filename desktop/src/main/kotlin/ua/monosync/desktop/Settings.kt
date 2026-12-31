@@ -180,6 +180,9 @@ private fun LookPart(state: AppState) {
     SetPanel(Icons.Rounded.DarkMode, Tint.Mind, "Тема") {
         FlowRowCompat(Modifier.padding(top = 14.dp)) { Mode.entries.forEach { m -> Chip(m.title, state.mode == m) { state.setMode(m) } } }
     }
+    SetPanel(Icons.Rounded.ZoomIn, Tint.App, "Масштаб інтерфейсу", "Також Ctrl і + або −, а Ctrl+0 повертає 100%. Якщо у вікні замало місця, масштаб сам трохи зменшиться") {
+        FlowRowCompat(Modifier.padding(top = 14.dp)) { SCALES.forEach { n -> Chip("$n%", state.prefs.scale == n) { state.setScale(n) } } }
+    }
     SetPanel(Icons.Rounded.Palette, Tint.Plan, "Акцентний колір") {
         AccentPicker(state.prefs.accent, palFor(state.style, p.dark).accent, state.systemAccent, pickerInk(), Modifier.padding(top = 14.dp).widthIn(max = 1100.dp)) { c -> state.updatePrefs { it.copy(accent = c) } }
     }

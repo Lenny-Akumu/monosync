@@ -2291,5 +2291,7 @@
 "Відкрити api.monobank.ua": "Open api.monobank.ua",
 "Інший банк?": "Another bank?",
 "Виписку файлом можна додати потім: Мої банки": "You can add a statement file later: My banks",
-"Змінити його, тему й кольори можна будь-коли в налаштуваннях.": "You can change it, the theme and colours any time in settings."
+"Змінити його, тему й кольори можна будь-коли в налаштуваннях.": "You can change it, the theme and colours any time in settings.",
+"Масштаб інтерфейсу": "Interface size",
+"Також Ctrl і + або −, а Ctrl+0 повертає 100%. Якщо у вікні замало місця, масштаб сам трохи зменшиться": "Also Ctrl with + or −, and Ctrl+0 returns to 100%. If the window is too small, the size is reduced a little"
 }

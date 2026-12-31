@@ -15,13 +15,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** A phone on its side or a tablet: room for two columns. */
 @Composable
-fun isWide(): Boolean = LocalConfiguration.current.let { it.screenWidthDp >= 560 && it.screenWidthDp > it.screenHeightDp }
+fun isWide(): Boolean = screenWidth().let { it >= 560 && it > screenHeight() }
 
 val barsAndCutout: WindowInsets
     @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -30,7 +29,7 @@ val barsAndCutout: WindowInsets
 @Composable
 fun SidePane(modifier: Modifier = Modifier, width: Dp = 300.dp, side: @Composable ColumnScope.() -> Unit, main: @Composable () -> Unit) {
     if (isWide()) Row(modifier.fillMaxSize()) {
-        Column(Modifier.width(minOf(width, (LocalConfiguration.current.screenWidthDp * 0.36f).dp)).fillMaxHeight().verticalScroll(rememberScrollState()), content = side)
+        Column(Modifier.width(minOf(width, (screenWidth() * 0.36f).dp)).fillMaxHeight().verticalScroll(rememberScrollState()), content = side)
         Box(Modifier.weight(1f)) { main() }
     } else Column(modifier.fillMaxSize()) {
         side()

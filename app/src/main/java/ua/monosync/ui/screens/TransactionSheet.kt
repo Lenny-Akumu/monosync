@@ -103,7 +103,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
+import ua.monosync.ui.components.screenHeight
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -738,7 +738,7 @@ private fun PanelBox(title: String, onDone: () -> Unit, button: Boolean = true, 
             Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             extra()
         }
-        Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * if (isWide()) 0.6f else 0.5f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+        Column(Modifier.heightIn(max = (screenHeight() * if (isWide()) 0.6f else 0.5f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
         if (button) Wide(label, null, Modifier.fillMaxWidth(), onClick = onDone)
         else TextButton(onDone, Modifier.align(Alignment.CenterHorizontally)) { Text("Назад") }
     }

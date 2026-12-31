@@ -25,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
@@ -36,8 +38,21 @@ import kotlinx.coroutines.delay
 import androidx.compose.foundation.LocalContextMenuRepresentation
 import ua.monosync.common.LocalAccent
 
+/** The smallest window the pages are made for. */
+private const val MIN_W = 1100
+private const val MIN_H = 700
+
+/** Everything in the chosen size, but never so big that the pages stop fitting. */
 @Composable
-fun App(state: AppState) {
+fun App(state: AppState) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val d = LocalDensity.current
+    val most = minOf(maxWidth.value / MIN_W, maxHeight.value / MIN_H).coerceAtLeast(1f)
+    val k = (state.prefs.scale / 100f).coerceAtMost(most)
+    CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale)) { Pages(state) }
+}
+
+@Composable
+private fun Pages(state: AppState) {
     val p = palFor(state.style, state.mode.dark(state.style, isSystemInDarkTheme(), state.prefs.cash), state.accent)
     I18n.lang
     remember(state.categories) { ua.monosync.common.CatTints.learn(state.categories.map { c -> ua.monosync.core.Mcc.groups.firstOrNull { it.title == c }?.key to c }) }
@@ -139,7 +154,13 @@ fun main(args: Array<String>) {
             onPreviewKeyEvent = { e ->
                 if (e.type != KeyEventType.KeyDown) false
                 else if (e.key == Key.Escape) state.closeTop()
-                else if (e.key in setOf(Key.K, Key.F) && (e.isCtrlPressed || e.isMetaPressed)) { state.search(); true } else false
+                else if (e.key in setOf(Key.K, Key.F) && (e.isCtrlPressed || e.isMetaPressed)) { state.search(); true }
+                else if (e.isCtrlPressed || e.isMetaPressed) when (e.key) {
+                    Key.Equals, Key.Plus, Key.NumPadAdd -> { state.zoom(1); true }
+                    Key.Minus, Key.NumPadSubtract -> { state.zoom(-1); true }
+                    Key.Zero, Key.NumPad0 -> { state.setScale(100); true }
+                    else -> false
+                } else false
             },
         ) {
             LaunchedEffect(Unit) {
@@ -147,7 +168,11 @@ fun main(args: Array<String>) {
                 while (true) { state.checkUpdate(quiet = true); delay(30 * 60_000L) }
             }
             LaunchedEffect(Unit) { while (true) { state.freshRates(); delay(5 * 60_000L) } }
-            window.minimumSize = java.awt.Dimension(1100, 700)
+            LaunchedEffect(state.prefs.scale) {
+                val room = window.graphicsConfiguration.let { g -> val i = window.toolkit.getScreenInsets(g); java.awt.Dimension(g.bounds.width - i.left - i.right, g.bounds.height - i.top - i.bottom) }
+                val k = maxOf(state.prefs.scale / 100f, 1f)
+                window.minimumSize = java.awt.Dimension(maxOf(MIN_W, minOf((MIN_W * k).toInt(), room.width)), maxOf(MIN_H, minOf((MIN_H * k).toInt() + window.insets.top, room.height)))
+            }
             LaunchedEffect(Unit) { snapshotFlow { state.spot }.collect(state::track) }
             DisposableEffect(Unit) { val stop = mouseSteps(state::goBack, state::goForward); onDispose(stop) }
             App(state)

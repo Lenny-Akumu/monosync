@@ -2,6 +2,7 @@ package ua.monosync.ui.screens
 
 import androidx.compose.material.icons.rounded.ScreenRotation
 import android.os.Build
+import android.app.Activity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -30,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +50,7 @@ import ua.monosync.ui.components.Group
 import ua.monosync.ui.components.SectionLabel
 import ua.monosync.ui.components.SettingRow
 import ua.monosync.ui.components.Text
+import ua.monosync.ui.components.UiScale
 
 private val Lime = Color(0xFFC8F169)
 private val Graphite = Color(0xFF1C1F1D)
@@ -95,6 +99,16 @@ fun AppearanceScreen(
             }
         }
         }
+        SectionLabel("Масштаб інтерфейсу")
+        Group {
+            val activity = LocalContext.current as? Activity
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                UiScale.steps.forEach { n ->
+                    FilterChip(n == UiScale.now, { activity?.let { UiScale.set(it, n) } }, { Text("$n%", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1, softWrap = false) }, Modifier.weight(1f))
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         SectionLabel("Акцентний колір")
         Group {
             AccentPicker(settings.accent, styleAccent(), systemAccent(), pickerInk(), Modifier.padding(horizontal = 12.dp, vertical = 16.dp), onAccent)

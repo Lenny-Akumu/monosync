@@ -77,6 +77,8 @@ data class Prefs(
     val token: String? = null,
     val style: String = Style.PANES.id,
     val lang: String = "system",
+    /** The size of everything in the window, percent. */
+    val scale: Int = 100,
     /** The welcome was shown. */
     val met: Boolean = false,
     /** Own card pictures to go back to, see [ua.monosync.core.sync.OwnShelf]. */
