@@ -317,6 +317,11 @@ at "^Відкладено$" && at "^46%$" && ! at "^ще " || { shot jars-again;
 adb shell input tap $(at "^Вигляд: боковий графік$"); sleep 1
 adb shell am start -W -n $ACT --es open subscriptions; sleep 4; shot subs
 at "^На місяць$" || { echo "SUBS PAGE MISSING"; exit 1; }
+adb shell input tap $(seek "^Коли нагадати$"); sleep 3
+adb shell input tap $(at "^За 1 день$"); sleep 1; shot subs-remind
+adb shell input tap $(at "^Готово$"); sleep 3; shot subs-reminded
+at "^За 3 дні, за 1 день$" || { echo "REMINDERS NOT KEPT"; exit 1; }
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open subscriptions; sleep 5
 adb shell input tap $(at "^Додати підписку$"); sleep 3; shot subs-add
 at "^Вибери витрату, яка повторюється$" || { echo "SUB PICKER MISSING"; exit 1; }
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open subscriptions; sleep 4

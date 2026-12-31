@@ -645,7 +645,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setSubReminders(on: Boolean) = viewModelScope.launch { repo.settings.setSubReminders(on) }
-    fun setSubRemindDays(days: Int) = viewModelScope.launch { repo.settings.setSubRemindDays(days) }
+    fun setSubRemindDays(days: Set<Int>) = viewModelScope.launch { repo.settings.setSubRemindDays(days) }
 
     // Enable Banking
 

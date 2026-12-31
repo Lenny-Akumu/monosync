@@ -10,6 +10,7 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import ua.monosync.core.Remind
 import ua.monosync.core.CardKeys
 import ua.monosync.core.CashBox
 import ua.monosync.core.CashIn
@@ -1877,9 +1878,9 @@ class Repository(
         loanStates().forEach { l ->
             val next = l.next ?: return@forEach
             val days = ChronoUnit.DAYS.between(LocalDate.now(), next).toInt()
-            if (days !in -3..s.subRemindDays) return@forEach
+            val step = if (days in -3..-1) 0 else Remind.step(s.subRemindDays, days) ?: return@forEach
             val time = if (days < 0) "Дата вже минула" else if (days == 0) "Сьогодні" else if (days == 1) "Завтра" else "Через ${Plural.days(days)}"
-            notify("loan:${l.loan.id}:$next:${days < 0}", InboxKind.DUE, "Платіж: ${l.loan.name}", "$time · ${Money.format(l.nextSum, l.cur)}", "loans")
+            notify("loan:${l.loan.id}:$next:${days < 0}" + if (days < 0 || step == s.subRemindDays.max()) "" else ":$step", InboxKind.DUE, "Платіж: ${l.loan.name}", "$time · ${Money.format(l.nextSum, l.cur)}", "loans")
         }
     }
 
@@ -1891,15 +1892,16 @@ class Repository(
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         return db.subscriptions().all()
-            .filter { !it.dismissed && it.remind && it.notifiedFor != it.nextCharge }
+            .filter { !it.dismissed && it.remind }
             .mapNotNull { sub ->
                 val dueDay = Instant.ofEpochMilli(sub.nextCharge).atZone(zone).toLocalDate()
                 val daysLeft = ChronoUnit.DAYS.between(today, dueDay).toInt()
-                if (daysLeft < 0 || daysLeft > s.subRemindDays || sub.nextCharge < now - day) return@mapNotNull null
-                db.subscriptions().update(sub.copy(notifiedFor = sub.nextCharge))
+                val step = Remind.step(s.subRemindDays, daysLeft) ?: return@mapNotNull null
+                if (sub.nextCharge < now - day || !Remind.isNew(sub.notifiedFor, sub.nextCharge, step)) return@mapNotNull null
+                db.subscriptions().update(sub.copy(notifiedFor = Remind.mark(sub.nextCharge, step)))
                 val cur = Currency.byIso(sub.currency)
                 notify(
-                    "due:${sub.id}:${sub.nextCharge}", InboxKind.DUE, "Скоро списання: ${sub.name}",
+                    "due:${sub.id}:${sub.nextCharge}:$step", InboxKind.DUE, "Скоро списання: ${sub.name}",
                     (if (daysLeft == 0) "Сьогодні" else if (daysLeft == 1) "Завтра" else "Через ${Plural.days(daysLeft)}") +
                         " · ${Money.format(sub.amount, cur)}",
                     "subscriptions", push = false,

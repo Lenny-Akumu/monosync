@@ -99,7 +99,6 @@
 "Нагадування": "Reminders",
 "Нагадувати про списання": "Remind about charges",
 "Сповіщення перед кожним платежем": "A notification before each payment",
-"За скільки днів": "How many days before",
 "У день списання": "On the charge day",
 "За {}": "{} before",
 "Активні": "Active",
@@ -108,8 +107,6 @@
 " · без нагадування": " · no reminder",
 "Шукати підписки зараз": "Look for subscriptions now",
 "Переглянути операції за останній рік": "Scan the last year of transactions",
-"Нагадувати за": "Remind",
-"За {} до списання": "{} before the charge",
 "Підписка": "Subscription",
 "Сума": "Amount",
 "Як часто": "How often",
@@ -2334,5 +2331,8 @@
   "Вигляд: боковий графік": "View: bars",
   "Спершу постав свій PIN або пароль, тоді запрацюють відбиток і обличчя": "Set your own PIN or password first, then fingerprint and face will work too",
   "Прибереш код, і замок вимкнеться разом із відбитком": "Removing the code turns the lock off, fingerprint included",
-  "з {}, {}": "of {}, {}"
+  "з {}, {}": "of {}, {}",
+  "Коли нагадати": "When to remind",
+  "Можна вибрати кілька": "You can pick several",
+  "За 1 день": "1 day before"
 }

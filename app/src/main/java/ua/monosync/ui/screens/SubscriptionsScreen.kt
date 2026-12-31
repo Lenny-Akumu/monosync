@@ -57,6 +57,7 @@ import ua.monosync.data.AppSettings
 import ua.monosync.data.db.SubscriptionEntity
 import ua.monosync.data.db.TransactionEntity
 import ua.monosync.ui.Busy
+import ua.monosync.i18n.tr
 import ua.monosync.ui.components.Group
 import ua.monosync.ui.components.GroupDivider
 import ua.monosync.ui.components.SectionLabel
@@ -95,7 +96,7 @@ fun SubscriptionsScreen(
     busy: Busy,
     onBack: () -> Unit,
     onRemindersOn: (Boolean) -> Unit,
-    onRemindDays: (Int) -> Unit,
+    onRemindDays: (Set<Int>) -> Unit,
     onRefresh: () -> Unit,
     onUpdate: (SubscriptionEntity) -> Unit,
     onDismiss: (SubscriptionEntity) -> Unit,
@@ -169,11 +170,8 @@ fun SubscriptionsScreen(
             )
             GroupDivider()
             SettingRow(
-                null, "За скільки днів",
-                when (settings.subRemindDays) {
-                    0 -> "У день списання"
-                    else -> "За ${Plural.days(settings.subRemindDays)}"
-                },
+                null, "Коли нагадати",
+                settings.subRemindDays.sortedDescending().mapIndexed { i, d -> tr(remindText(d)).let { if (i == 0) it else it.replaceFirstChar(Char::lowercase) } }.joinToString(", "),
                 trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
                 onClick = { pickDays = true },
             )
@@ -186,16 +184,7 @@ fun SubscriptionsScreen(
     }
 
     if (adding) AddSubDialog(transactions, subscriptions.map { it.key }.toSet(), onAdd) { adding = false }
-    if (pickDays) {
-        SelectDialog(
-            title = "Нагадувати за",
-            options = listOf(0, 1, 2, 3, 5, 7),
-            selected = settings.subRemindDays,
-            label = { if (it == 0) "У день списання" else "За ${Plural.days(it)} до списання" },
-            onSelect = onRemindDays,
-            onDismiss = { pickDays = false },
-        )
-    }
+    if (pickDays) RemindPicker(settings.subRemindDays, onRemindDays) { pickDays = false }
     editingId?.let { id -> subscriptions.firstOrNull { it.id == id } }?.let { sub ->
         SubscriptionDialog(sub, onSave = onUpdate, onNotSubscription = { onDismiss(sub) }, onLoan = { onLoan(sub) }, onClose = { editingId = null })
     }

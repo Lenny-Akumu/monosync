@@ -104,7 +104,7 @@ data class AppSettings(
     val logos: Boolean = true,
     val askReceipt: Boolean = true,
     val subRemindersOn: Boolean = true,
-    val subRemindDays: Int = 3,
+    val subRemindDays: Set<Int> = setOf(3),
     val monoEnabled: Boolean = true,
     val uaBanks: Set<String> = emptySet(),
     /** Banks added by the app that posts their notifications: package to display name. */
@@ -185,6 +185,7 @@ class Settings(private val context: Context) {
         val debts = stringPreferencesKey("debts")
         val subRemindersOn = booleanPreferencesKey("sub_reminders_on")
         val subRemindDays = longPreferencesKey("sub_remind_days")
+        val subRemindList = stringPreferencesKey("sub_remind_list")
         val monoEnabled = booleanPreferencesKey("mono_enabled")
         val uaBanks = stringPreferencesKey("ua_banks")
         val customBanks = stringPreferencesKey("custom_banks")
@@ -236,7 +237,7 @@ class Settings(private val context: Context) {
         marks = map(p, K.marks),
         debts = map(p, K.debts),
         subRemindersOn = p[K.subRemindersOn] ?: true,
-        subRemindDays = (p[K.subRemindDays] ?: 3L).toInt(),
+        subRemindDays = ua.monosync.core.Remind.load(p[K.subRemindList]) ?: setOf((p[K.subRemindDays] ?: 3L).toInt()),
         monoEnabled = p[K.monoEnabled] ?: true,
         uaBanks = p[K.uaBanks]?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty(),
         customBanks = p[K.customBanks]?.split('\n')?.mapNotNull { l -> l.split('|', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }?.toMap().orEmpty(),
@@ -355,7 +356,7 @@ class Settings(private val context: Context) {
     }
 
     suspend fun setSubReminders(on: Boolean) = context.dataStore.edit { it[K.subRemindersOn] = on }
-    suspend fun setSubRemindDays(days: Int) = context.dataStore.edit { it[K.subRemindDays] = days.toLong() }
+    suspend fun setSubRemindDays(days: Set<Int>) = context.dataStore.edit { if (days.isNotEmpty()) it[K.subRemindList] = ua.monosync.core.Remind.save(days) }
 
     suspend fun tip(): Pair<Long, String>? = context.dataStore.data.first().let { p -> p[K.tip]?.let { (p[K.tipAt] ?: 0L) to it } }
     suspend fun setTip(text: String) = context.dataStore.edit { it[K.tip] = text; it[K.tipAt] = System.currentTimeMillis() }
