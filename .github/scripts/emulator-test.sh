@@ -416,6 +416,7 @@ echo "DOUBLES OK"
 exit 0
 fi
 if [ "$PART" = days ]; then
+adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
@@ -432,6 +433,7 @@ shot ahead-classic-more
 seek "^Найближчі списання$" || { echo "CHARGES MISSING"; exit 1; }
 at "Ноутбук|Ремонт" || { echo "LOANS NOT IN CHARGES"; exit 1; }
 adb shell dumpsys notification --noredact > $OUT/notes.txt
+for i in $(seq 6); do grep -q "Схоже на подвійне списання" $OUT/notes.txt && break; sleep 10; adb shell dumpsys notification --noredact > $OUT/notes.txt; done
 grep -q "Схоже на подвійне списання" $OUT/notes.txt || { echo "ODD NEWS MISSING"; exit 1; }
 for i in $(seq 12); do grep -q "Статистика за цей тиждень" $OUT/notes.txt && break; sleep 10; adb shell dumpsys notification --noredact > $OUT/notes.txt; done
 grep -q "Статистика за цей тиждень" $OUT/notes.txt || { echo "WEEK NEWS MISSING"; adb shell dumpsys jobscheduler ua.monosync.app.debug | head -60; adb logcat -d | grep -i "WM-\|WeekWorker" | tail -20; exit 1; }
