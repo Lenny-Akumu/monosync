@@ -22,6 +22,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,9 +86,15 @@ fun AppearanceScreen(
         Spacer(Modifier.height(8.dp))
         SectionLabel("Тема")
         Group {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val scheme = MaterialTheme.colorScheme
+            Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Theme.all.forEach { (id, label) ->
-                    FilterChip(settings.shownTheme == id, { onTheme(id) }, { Text(label, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1, softWrap = false) }, Modifier.weight(if (id == Theme.SYSTEM) 1.35f else 1f))
+                    val on = settings.shownTheme == id
+                    Box(
+                        Modifier.weight(1f).height(44.dp).clip(CircleShape).background(if (on) scheme.primaryContainer else scheme.surfaceContainerHigh)
+                            .selectable(on, role = Role.RadioButton) { onTheme(id) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) scheme.onPrimaryContainer else scheme.onSurface, maxLines = 1, softWrap = false) }
                 }
             }
         }

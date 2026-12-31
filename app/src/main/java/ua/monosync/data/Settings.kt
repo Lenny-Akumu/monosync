@@ -529,7 +529,7 @@ object Theme {
     const val SYSTEM = "system"
     const val LIGHT = "light"
     const val DARK = "dark"
-    val all = listOf(SYSTEM to "Як у системі", LIGHT to "Світла", DARK to "Темна")
+    val all = listOf(SYSTEM to "Системна", LIGHT to "Світла", DARK to "Темна")
 }
 
 /** Until a theme is chosen, Bento and Cash are dark and the rest follow the phone. */

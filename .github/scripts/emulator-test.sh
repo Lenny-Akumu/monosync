@@ -446,7 +446,7 @@ seek "^Найближчі списання$" || { echo "CHARGES MISSING"; exit 1
 at "Ноутбук|Ремонт" || { echo "LOANS NOT IN CHARGES"; exit 1; }
 adb shell dumpsys notification --noredact > $OUT/notes.txt
 for i in $(seq 6); do grep -q "Схоже на подвійне списання" $OUT/notes.txt && break; sleep 10; adb shell dumpsys notification --noredact > $OUT/notes.txt; done
-grep -q "Схоже на подвійне списання" $OUT/notes.txt || { echo "ODD NEWS MISSING"; exit 1; }
+grep -q "Схоже на подвійне списання" $OUT/notes.txt || { echo "ODD NEWS MISSING"; grep -E "pkg=$PKG|android.title" $OUT/notes.txt | head -30; adb logcat -d -s monosync NotificationService | tail -30; exit 1; }
 for i in $(seq 12); do grep -q "Статистика за цей тиждень" $OUT/notes.txt && break; sleep 10; adb shell dumpsys notification --noredact > $OUT/notes.txt; done
 grep -q "Статистика за цей тиждень" $OUT/notes.txt || { echo "WEEK NEWS MISSING"; adb shell dumpsys jobscheduler ua.monosync.app.debug | head -60; adb logcat -d | grep -i "WM-\|WeekWorker" | tail -20; exit 1; }
 for look in "ahead-bento bento light" "ahead-glass glass light" "ahead-light premium light" "ahead-card premium dark"; do
