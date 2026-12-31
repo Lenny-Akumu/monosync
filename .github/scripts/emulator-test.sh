@@ -278,6 +278,7 @@ adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS|Java Heap|Native Heap:|Graph
 echo "MARKS OK"
 # The rest of the checks expect one bank.
 adb shell pm clear $PKG; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
 echo "BANKS OK"
 # Budget page in Ukrainian: the longest labels in the narrowest tiles.
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
@@ -313,8 +314,7 @@ adb shell am start -W -n $ACT --es open subscriptions; sleep 4; shot subs
 at "^На місяць$" || { echo "SUBS PAGE MISSING"; exit 1; }
 adb shell input tap $(at "^Додати підписку$"); sleep 3; shot subs-add
 at "^Вибери витрату, яка повторюється$" || { echo "SUB PICKER MISSING"; exit 1; }
-adb shell am start -W -n $ACT --es open subscriptions; sleep 3; adb shell input keyevent BACK; sleep 1
-adb shell am start -W -n $ACT --es open subscriptions; sleep 4
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open subscriptions; sleep 4
 adb shell input tap $(seek "^Netflix$"); sleep 3
 at "^Літера$" || adb shell input tap $(seek "^через ") ; sleep 3; shot sub-edit
 at "^Літера$" || { echo "SUB ICONS MISSING"; exit 1; }
