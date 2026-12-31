@@ -624,7 +624,7 @@ adb shell wm size reset; adb shell wm density reset
 adb shell settings put system user_rotation 0; sleep 3
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
 # The chosen size reaches the pages and survives turning the phone.
-tab() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml $OUT/ui.xml >/dev/null; python3 -c 'import re,sys; b=re.search(r"text=\"Додати\"[^>]*bounds=\"\[(\d+),\d+\]\[(\d+),", open(sys.argv[1]).read()); print(int(b[2])-int(b[1]) if b else 0)' $OUT/ui.xml; }
+tab() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml $OUT/ui.xml >/dev/null; python3 -c 'import re,sys; b=re.search(r"text=\"Monobank\"[^>]*bounds=\"\[(\d+),\d+\]\[(\d+),", open(sys.argv[1]).read()); print(int(b[2])-int(b[1]) if b else 0)' $OUT/ui.xml; }
 for n in 100 120; do
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme light --ez token true --ei scale $n; sleep 9; shot scale-$n
   eval "W$n=$(tab)"

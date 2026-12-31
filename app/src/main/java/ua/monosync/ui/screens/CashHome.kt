@@ -319,7 +319,7 @@ private fun RoundAction(modifier: Modifier, icon: ImageVector, label: String, ma
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             onClick = onClick, shape = CircleShape, modifier = Modifier.size(58.dp),
-            color = if (main) scheme.primary else scheme.surfaceContainerHigh, contentColor = if (main) scheme.onPrimary else scheme.onSurface,
+            color = if (main) scheme.primaryContainer else scheme.surfaceContainerHigh, contentColor = if (main) scheme.onPrimaryContainer else scheme.onSurface,
             border = if (main) null else BorderStroke(1.dp, scheme.outlineVariant),
         ) {
             Box(contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(26.dp)) }
