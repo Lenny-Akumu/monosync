@@ -115,6 +115,8 @@ data class AppSettings(
     val cashLook: String = Cash.TILES,
     val accent: String = ua.monosync.common.Accent.STYLE,
     val cardLean: Boolean = true,
+    /** Jars are drawn as jars, not as bars. */
+    val jarGlass: Boolean = false,
     /** Less motion and memory; on by itself on weak phones. */
     val lite: Boolean = false,
     val snow: Boolean = true,
@@ -193,6 +195,7 @@ class Settings(private val context: Context) {
         val accent = stringPreferencesKey("accent")
         val notionFill = longPreferencesKey("notion_fill")
         val cardLean = booleanPreferencesKey("card_lean")
+        val jarGlass = booleanPreferencesKey("jar_glass")
         val lite = booleanPreferencesKey("lite")
         val snow = booleanPreferencesKey("snow")
         val winterIcon = booleanPreferencesKey("winter_icon")
@@ -244,6 +247,7 @@ class Settings(private val context: Context) {
         accent = p[K.accent] ?: ua.monosync.common.Accent.STYLE,
         lite = p[K.lite] ?: weak,
         cardLean = p[K.cardLean] ?: !(p[K.lite] ?: weak),
+        jarGlass = p[K.jarGlass] ?: false,
         snow = p[K.snow] ?: !(p[K.lite] ?: weak),
         winterIcon = p[K.winterIcon] ?: false,
         calm = p[K.calm].orEmpty(),
@@ -329,6 +333,7 @@ class Settings(private val context: Context) {
     suspend fun setCardStyle(v: String) = context.dataStore.edit { it[K.cardStyle] = v }
     suspend fun setLite(v: Boolean) = context.dataStore.edit { it[K.lite] = v }
     suspend fun setCardLean(v: Boolean) = context.dataStore.edit { it[K.cardLean] = v }
+    suspend fun setJarGlass(v: Boolean) = context.dataStore.edit { it[K.jarGlass] = v }
     suspend fun setSnow(v: Boolean) = context.dataStore.edit { it[K.snow] = v }
     suspend fun setWinterIcon(v: Boolean) = context.dataStore.edit { it[K.winterIcon] = v }
 

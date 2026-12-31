@@ -23,6 +23,8 @@ import ua.monosync.common.TintPicker
 import ua.monosync.common.jarColor
 import ua.monosync.common.jarOwnColor
 import ua.monosync.common.jarSkin
+import ua.monosync.common.jarSign
+import ua.monosync.common.roadSign
 import ua.monosync.common.jarTint
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.clickable
@@ -66,7 +68,7 @@ fun JarsScreen(state: AppState) {
     val p = LocalPal.current
     val jars = remember(state.db) { jarInfo(state) }
     Column(Modifier.fillMaxSize()) {
-        Header("Банки", if (jars.isEmpty()) null else Plural.uk(jars.size, "банка", "банки", "банок"))
+        Header("Банки", if (jars.isEmpty()) null else Plural.uk(jars.size, "банка", "банки", "банок")) { if (jars.isNotEmpty()) ViewSwitch(state) }
         if (jars.isEmpty()) {
             T("Банок поки немає", size = 18.sp, weight = FontWeight.SemiBold)
             T("Створи банку в monobank, і вона з'явиться тут після синхронізації", color = p.sub, maxLines = 3, modifier = Modifier.padding(top = 6.dp))
@@ -80,19 +82,67 @@ fun JarsScreen(state: AppState) {
             Fact("До всіх цілей", by { it.rest ?: 0 }.map { (c, v) -> Money.formatShort(v, c) })
             Fact("Найближча ціль", next?.let { listOf(it.name, dueMonth(it.due!!)) } ?: listOf("—"))
         }
-        BoxWithConstraints(Modifier.weight(1f)) {
+        if (state.prefs.jarGlass) BoxWithConstraints(Modifier.weight(1f)) {
+            val columns = (maxWidth / 250.dp).toInt().coerceIn(2, 6)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                jars.withIndex().chunked(columns).forEach { line ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        line.forEach { (i, j) -> Box(Modifier.weight(1f)) { JarActions(state, j) { JarTile(state, j, i) } } }
+                        repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        } else BoxWithConstraints(Modifier.weight(1f)) {
             val h = ((maxHeight - 16.dp * (jars.size - 1)) / jars.size).coerceIn(112.dp, 190.dp)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 jars.forEachIndexed { i, j ->
-                    ContextMenuArea(items = {
-                        listOf(
-                            MenuItem(tr("Показати операції"), Icons.Rounded.ReceiptLong) { state.drill(OpsFilter(query = j.name)) },
-                            MenuItem(tr("Змінити колір"), Icons.Rounded.Palette) { state.editingJar = j.a.id },
-                        )
-                    }) { JarRoad(state, j, i, Modifier.fillMaxWidth().height(h)) }
+                    JarActions(state, j) { JarRoad(state, j, i, Modifier.fillMaxWidth().height(h)) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun JarActions(state: AppState, j: JarInfo, content: @Composable () -> Unit) = ContextMenuArea(items = {
+    listOf(
+        MenuItem(tr("Показати операції"), Icons.Rounded.ReceiptLong) { state.drill(OpsFilter(query = j.name)) },
+        MenuItem(tr("Змінити колір"), Icons.Rounded.Palette) { state.editingJar = j.a.id },
+    )
+}, content = content)
+
+/** Bars or jars, in the corner of the page. */
+@Composable
+private fun ViewSwitch(state: AppState) {
+    val p = LocalPal.current
+    Row(Modifier.clip(CircleShape).background(p.panel2).padding(4.dp)) {
+        listOf(false to roadSign, true to jarSign).forEach { (id, icon) ->
+            val on = state.prefs.jarGlass == id
+            Box(Modifier.size(42.dp, 32.dp).clip(CircleShape).background(if (on) p.ink else Color.Transparent).tap(if (id) "Вигляд: банка" else "Вигляд: боковий графік") { state.updatePrefs { it.copy(jarGlass = id) } }, contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = if (on) p.bg.copy(alpha = 1f) else p.ink, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun JarTile(state: AppState, j: JarInfo, i: Int) {
+    val p = LocalPal.current
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(p.radius.dp)).background(p.panel).tap(lift = true) { state.drill(OpsFilter(query = j.name)) }.padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        T(j.name, size = 16.sp, weight = FontWeight.SemiBold)
+        JarGlass(j.name, j.goal?.let { j.part }, jarColor(j.a.skin, i), p.dark, TextStyle(fontFamily = if (p.cash) Onest else null, fontSize = 27.sp), Modifier.padding(top = 12.dp, bottom = 10.dp).size(126.dp, 160.dp))
+        T(Money.formatShort(j.a.balance, j.cur), size = 24.sp, weight = FontWeight.Bold)
+        T(
+            when {
+                j.goal == null -> "Без цілі"
+                j.rest == 0L -> "Ціль досягнуто"
+                j.due != null -> "з ${Money.formatShort(j.goal, j.cur)}, ${dueMonth(j.due)}"
+                else -> "з ${Money.formatShort(j.goal, j.cur)}"
+            }, color = p.sub, size = 13.sp,
+        )
     }
 }
 

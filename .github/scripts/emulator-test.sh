@@ -213,19 +213,18 @@ adb shell am start -W -n $ACT --es open settings; sleep 4; shot privacy
 adb shell input tap $(at "^Приховати суми$"); sleep 2
 adb shell locksettings set-pin 1234; sleep 2
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open settings; sleep 6
-adb shell input tap $(at "^Замок на вхід$"); sleep 4
-adb shell input text 1234; adb shell input keyevent 66; sleep 4; shot lock-on
+# No fingerprint without an own code.
+adb shell input tap $(at "^Замок на вхід$"); sleep 3; shot lock-code
+P=$(at "^PIN, 4–8 цифр$") || { echo "LOCK WITHOUT A CODE"; exit 1; }
+adb shell input tap $P; sleep 1; adb shell input text 0427
+adb shell input tap $(at "^Ще раз$"); sleep 1; adb shell input text 0427; sleep 1; shot pin-new
+adb shell input tap $(at "^Зберегти$"); sleep 4; shot lock-on
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; shot locked
 at "₴" && { echo "LOCK SHOWS SUMS"; exit 1; }
 adb shell input text 1234; adb shell input keyevent 66; sleep 5; shot unlocked
 at "₴" || { echo "NOT UNLOCKED"; exit 1; }
 adb shell locksettings clear --old 1234; sleep 1
 # The user's own PIN, and the demo that hides everything and gives it back.
-adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open settings; sleep 6
-adb shell input tap $(seek "^Свій PIN або пароль$"); sleep 3
-adb shell input tap $(at "^PIN, 4–8 цифр$"); sleep 1; adb shell input text 0427
-adb shell input tap $(at "^Ще раз$"); sleep 1; adb shell input text 0427; sleep 1; shot pin-new
-adb shell input tap $(at "^Зберегти$"); sleep 4
 pinned() { at "^Введи PIN, щоб відкрити$" && ! at "₴" >/dev/null; }
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; shot pin-ask
 pinned || { echo "PIN NOT ASKED"; exit 1; }
@@ -245,6 +244,7 @@ at "12.48" || { echo "DATA NOT BACK AFTER DEMO"; exit 1; }
 adb shell am start -W -n $ACT --es open settings; sleep 4
 adb shell input tap $(seek "^Свій PIN або пароль$"); sleep 3; adb shell input text 0427; adb shell input tap $(at "^Далі$"); sleep 3
 adb shell input tap $(at "^Прибрати код$"); sleep 2
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; at "₴" || { echo "LOCK LEFT WITHOUT A CODE"; exit 1; }
 echo "PIN AND DEMO OK"
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open errors; sleep 5
 adb shell dumpsys shortcut $PKG | grep -c "ShortcutInfo {" || { echo "SHORTCUTS MISSING"; exit 1; }
@@ -310,6 +310,11 @@ at "^Робочі дні$" || { echo "RATE MISSING"; exit 1; }
 adb shell input keyevent BACK; sleep 1
 adb shell am start -W -n $ACT --es open jars; sleep 4; shot jars
 at "^Відкладено$" || { echo "JARS PAGE MISSING"; exit 1; }
+adb shell input tap $(at "^Вигляд: банка$"); sleep 5; shot jars-glass
+at "^46%$" || { echo "JARS NOT DRAWN"; exit 1; }
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open jars; sleep 7
+at "^Відкладено$" && at "^46%$" && ! at "^ще " || { shot jars-again; echo "JARS VIEW FORGOTTEN"; exit 1; }
+adb shell input tap $(at "^Вигляд: боковий графік$"); sleep 1
 adb shell am start -W -n $ACT --es open subscriptions; sleep 4; shot subs
 at "^На місяць$" || { echo "SUBS PAGE MISSING"; exit 1; }
 adb shell input tap $(at "^Додати підписку$"); sleep 3; shot subs-add

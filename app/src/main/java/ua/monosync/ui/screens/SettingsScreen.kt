@@ -178,7 +178,8 @@ fun SettingsScreen(
         val toggle = rememberGuardCheck { Guard.set(!Guard.lock) }
         val change = rememberGuardCheck { newPass = true }
         val phoneLock = Guard.possible(context)
-        val flip = { if (Guard.lock || phoneLock || Guard.pass != null) toggle() else newPass = true }
+        // The fingerprint only comes along with an own code.
+        val flip = { if (Guard.lock || Guard.pass != null) toggle() else newPass = true }
         val passRow = { if (Guard.lock) change() else newPass = true }
         if (newPass) NewPassDialog { newPass = false }
         if (World.demo) Section("Демо-режим", { DemoRow() })
@@ -186,7 +187,7 @@ fun SettingsScreen(
             {
                 SettingRow(
                     Icons.Rounded.Lock, "Замок на вхід",
-                    if (phoneLock) "Відбиток, обличчя або код телефона. Просить знову, якщо застосунок був згорнутий понад хвилину" else "Просить код, якщо застосунок був згорнутий понад хвилину",
+                    if (Guard.pass == null && !Guard.lock) "Спершу постав свій PIN або пароль, тоді запрацюють відбиток і обличчя" else if (phoneLock) "Відбиток, обличчя або код телефона. Просить знову, якщо застосунок був згорнутий понад хвилину" else "Просить код, якщо застосунок був згорнутий понад хвилину",
                     trailing = { Switch(checked = Guard.lock, onCheckedChange = { flip() }) }, onClick = flip, tint = Tint.Bad,
                 )
             },

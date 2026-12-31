@@ -82,11 +82,12 @@ import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SubScreenBar(title: String, onBack: () -> Unit, busy: Busy = Busy.Idle) {
+fun SubScreenBar(title: String, onBack: () -> Unit, busy: Busy = Busy.Idle, extra: @Composable () -> Unit = {}) {
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = { if (LocalFinance.current == null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") } },
         actions = {
+            extra()
             if (busy is Busy.Working) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(22.dp), strokeWidth = 2.5.dp)
         },
     )

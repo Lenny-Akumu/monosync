@@ -566,6 +566,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCardStyle(v: String) = viewModelScope.launch { repo.settings.setCardStyle(v) }
     fun setAccent(v: String) = viewModelScope.launch { repo.settings.setAccent(v) }
     fun setCardLean(v: Boolean) = viewModelScope.launch { repo.settings.setCardLean(v) }
+    fun setJarGlass(v: Boolean) = viewModelScope.launch { repo.settings.setJarGlass(v) }
     fun setLogos(v: Boolean) = viewModelScope.launch { repo.settings.setLogos(v) }
     fun setLite(v: Boolean) = viewModelScope.launch { repo.settings.setLite(v) }
     fun setSnow(v: Boolean) = viewModelScope.launch { repo.settings.setSnow(v) }

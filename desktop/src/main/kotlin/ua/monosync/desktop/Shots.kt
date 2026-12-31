@@ -50,6 +50,11 @@ object Shots {
             state.wrapped = null; return
         }
         if (System.getProperty("shots.only") == "hush") { hush(state, out); return }
+        if (System.getProperty("shots.only") == "jars") {
+            state.open(Screen.JARS); shot(state, File(out, "road.png"), 1300, 850); state.updatePrefs { it.copy(jarGlass = true) }
+            for (s in Style.entries) { state.setStyle(s); shot(state, File(out, "jars-${s.id}.png"), 1300, 850) }
+            state.setMode(Mode.DARK); shot(state, File(out, "jars-dark.png"), 1300, 850); return
+        }
         if (System.getProperty("shots.only") == "lock") { lock(state, out); return }
         if (System.getProperty("shots.only") == "banks") { banks(state, out); return }
         if (System.getProperty("shots.only") == "scale") {
@@ -704,6 +709,7 @@ object Shots {
         fun all(n: String, w: Int = 1440, h: Int = 900) {
             state.open(Screen.CARDS); shot(state, File(out, "p-cards-$n.png"), w, h)
             state.open(Screen.JARS); shot(state, File(out, "p-jars-$n.png"), w, h)
+            state.updatePrefs { it.copy(jarGlass = true) }; shot(state, File(out, "p-glass-$n.png"), w, h); state.updatePrefs { it.copy(jarGlass = false) }
             state.open(Screen.SUBS); shot(state, File(out, "p-subs-$n.png"), w, h)
             state.openTx(move); shot(state, File(out, "p-move-$n.png"), w, h)
         }

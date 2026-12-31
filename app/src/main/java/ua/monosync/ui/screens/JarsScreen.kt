@@ -3,7 +3,14 @@ package ua.monosync.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.semantics.Role
+import ua.monosync.common.jarSign
+import ua.monosync.common.roadSign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,7 +88,7 @@ private fun monthText(m: YearMonth): String =
     DateTimeFormatter.ofPattern(if (m < YearMonth.now().plusMonths(11)) "LLLL" else "LLLL yyyy", Uk).format(m.atDay(1)).lowercase()
 
 @Composable
-fun JarsScreen(accounts: List<AccountEntity>, transactions: List<TransactionEntity>, onBack: () -> Unit, onTint: (AccountEntity, String?) -> Unit = { _, _ -> }, onOpen: (AccountEntity) -> Unit) {
+fun JarsScreen(accounts: List<AccountEntity>, transactions: List<TransactionEntity>, glass: Boolean, onGlass: (Boolean) -> Unit, onBack: () -> Unit, onTint: (AccountEntity, String?) -> Unit = { _, _ -> }, onOpen: (AccountEntity) -> Unit) {
     var paint by rememberSaveable { mutableStateOf<String?>(null) }
     val jars = remember(accounts, transactions) {
         val now = YearMonth.now()
@@ -94,8 +101,8 @@ fun JarsScreen(accounts: List<AccountEntity>, transactions: List<TransactionEnti
             JarInfo(j, saved[now] ?: 0, Jars.reached(j.balance ?: 0, j.goal, Jars.pace(saved, now), now))
         }
     }
-    SubScreen("Банки", onBack) {
-        if (jars.isEmpty()) { Hint("Банок поки немає. Створи банку в monobank, і вона з'явиться тут після синхронізації"); return@SubScreen }
+    SubScreenWith({ SubScreenBar("Банки", onBack) { if (jars.isNotEmpty()) ViewSwitch(glass, onGlass) } }) {
+        if (jars.isEmpty()) { Hint("Банок поки немає. Створи банку в monobank, і вона з'явиться тут після синхронізації"); return@SubScreenWith }
         fun by(v: (JarInfo) -> Long) = jars.groupBy { it.a.cur }.map { (c, l) -> c to l.sumOf(v) }.sortedBy { it.first.ordinal }
         val plus = jars.any { it.month > 0 }
         TwoPanes({
@@ -105,7 +112,13 @@ fun JarsScreen(accounts: List<AccountEntity>, transactions: List<TransactionEnti
             }
         }) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                jars.forEachIndexed { i, j -> JarRoad(j, i, { paint = j.a.id }) { onOpen(j.a) } }
+                if (!glass) jars.forEachIndexed { i, j -> JarRoad(j, i, { paint = j.a.id }) { onOpen(j.a) } }
+                else jars.withIndex().chunked(2).forEach { line ->
+                    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        line.forEach { (i, j) -> JarTile(j, i, { paint = j.a.id }) { onOpen(j.a) } }
+                        if (line.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
             }
         }
     }
@@ -135,6 +148,43 @@ internal fun RowScope.Tile(title: String, values: List<String>, color: Color = C
     Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp)).background(scheme.surfaceContainerLow).padding(horizontal = 18.dp, vertical = 14.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         values.forEachIndexed { i, v -> FitLine(v, bigNumber(if (i == 0) 25 else 19, color)) }
+    }
+}
+
+/** Bars or jars, in the corner of the page. */
+@Composable
+private fun ViewSwitch(glass: Boolean, pick: (Boolean) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(Modifier.padding(end = 12.dp).clip(CircleShape).background(scheme.surfaceContainerHigh).padding(4.dp)) {
+        listOf(false to roadSign, true to jarSign).forEach { (id, icon) ->
+            val on = glass == id
+            Box(Modifier.size(40.dp, 32.dp).clip(CircleShape).background(if (on) scheme.inverseSurface else Color.Transparent).selectable(on, role = Role.RadioButton) { pick(id) }, contentAlignment = Alignment.Center) {
+                Icon(icon, tr(if (id) "Вигляд: банка" else "Вигляд: боковий графік"), tint = if (on) scheme.inverseOnSurface else scheme.onSurface, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RowScope.JarTile(j: JarInfo, i: Int, onPaint: () -> Unit, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp)).background(scheme.surfaceContainerLow)
+            .combinedClickable(onLongClickLabel = tr("Змінити колір"), onLongClick = onPaint, onClick = onClick).padding(horizontal = 12.dp, vertical = 15.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(j.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        JarGlass(j.name, j.goal?.let { j.part }, jarColor(j.a.skin, i), isDark(), bigNumber(22), Modifier.padding(top = 10.dp, bottom = 8.dp).size(96.dp, 122.dp))
+        FitLine(Money.formatShort(j.saved, j.a.cur), bigNumber(20))
+        Text(
+            when {
+                j.goal == null -> "Без цілі"
+                j.rest == 0L -> "Ціль досягнуто"
+                j.due != null -> "з ${Money.formatShort(j.goal, j.a.cur)}, ${monthText(j.due)}"
+                else -> "з ${Money.formatShort(j.goal, j.a.cur)}"
+            }, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

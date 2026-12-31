@@ -103,6 +103,12 @@ class AppStateTest {
         assertTrue(after(200, 1f) > 0.4f)
     }
 
+    @Test fun jarsViewIsRemembered() {
+        val s = fresh(); assertFalse(s.prefs.jarGlass)
+        s.updatePrefs { it.copy(jarGlass = true) }; s.flush()
+        assertTrue(AppState().prefs.jarGlass)
+    }
+
     @Test fun linuxTheme() {
         assertEquals(true, portalDark("(<<uint32 1>>,)")); assertEquals(false, portalDark("(<<uint32 2>>,)")); assertNull(portalDark("(<<uint32 0>>,)")); assertNull(portalDark("Error"))
         assertEquals(true, kdeDark("[Colors:Window]\nBackgroundNormal=32,35,38")); assertEquals(false, kdeDark("[Colors:Window]\nBackgroundNormal=239,240,241")); assertNull(kdeDark(""))

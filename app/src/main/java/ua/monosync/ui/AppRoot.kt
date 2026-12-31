@@ -706,7 +706,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             } }
             composable("jars") { InFinance(padding) {
                 val halfYear by vm.halfYear.collectAsStateWithLifecycle()
-                JarsScreen(accounts, halfYear, onBack = { nav.popBackStack() }, onTint = { a, skin -> vm.setCardPreset(a, skin) }, onOpen = { go("account/${android.net.Uri.encode(it.id)}") })
+                JarsScreen(accounts, halfYear, settings.jarGlass, vm::setJarGlass, onBack = { nav.popBackStack() }, onTint = { a, skin -> vm.setCardPreset(a, skin) }, onOpen = { go("account/${android.net.Uri.encode(it.id)}") })
             } }
             composable(
                 "budgets?cur={cur}&fill={fill}",

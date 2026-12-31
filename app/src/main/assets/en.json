@@ -2329,5 +2329,9 @@
   "Скинути забутий код із самого застосунку не можна, тож запам'ятай його. Файли на диску замок не шифрує": "A forgotten code cannot be reset in the app, so remember it. The lock does not encrypt the files on the disk",
   "Замок увімкнено": "Lock is on",
   "Прибрати код": "Remove the code",
-  "Стерти": "Erase"
+  "Стерти": "Erase",
+  "Вигляд: банка": "View: jars",
+  "Вигляд: боковий графік": "View: bars",
+  "Спершу постав свій PIN або пароль, тоді запрацюють відбиток і обличчя": "Set your own PIN or password first, then fingerprint and face will work too",
+  "Прибереш код, і замок вимкнеться разом із відбитком": "Removing the code turns the lock off, fingerprint included"
 }

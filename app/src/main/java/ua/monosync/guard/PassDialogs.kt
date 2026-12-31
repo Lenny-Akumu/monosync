@@ -69,6 +69,7 @@ internal fun NewPassDialog(onClose: () -> Unit) {
                 }
                 Secret(one, { one = it }, if (pin) "PIN, 4–8 цифр" else "Пароль, від 4 символів", pin, {})
                 Secret(two, { two = it }, "Ще раз", pin, ::save, error = two.isNotEmpty() && !one.startsWith(two))
+                if (Guard.pass != null) Text("Прибереш код, і замок вимкнеться разом із відбитком", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     if (Guard.possible(context)) "Забудеш код, зайдеш відбитком або кодом телефона й поставиш новий" else "На телефоні немає блокування екрана, тож без цього коду не зайти. Запам'ятай його",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -78,7 +79,7 @@ internal fun NewPassDialog(onClose: () -> Unit) {
         confirmButton = { TextButton(::save, enabled = ready) { Text("Зберегти") } },
         dismissButton = {
             Row {
-                if (Guard.pass != null) TextButton({ Guard.keepPass(null); if (!Guard.possible(context)) Guard.set(false); onClose() }) { Text("Прибрати код") }
+                if (Guard.pass != null) TextButton({ Guard.keepPass(null); Guard.set(false); onClose() }) { Text("Прибрати код") }
                 TextButton(onClose) { Text("Скасувати") }
             }
         },

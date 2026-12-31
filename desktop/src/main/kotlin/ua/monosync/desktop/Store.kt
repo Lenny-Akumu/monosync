@@ -98,6 +98,8 @@ data class Prefs(
     val lite: Boolean? = null,
     val snow: Boolean = true,
     val hush: Boolean = false,
+    /** Jars are drawn as jars, not as bars. */
+    val jarGlass: Boolean = false,
     val winterIcon: Boolean = false,
     val slim: Boolean? = null,
     val categories: List<String> = emptyList(),

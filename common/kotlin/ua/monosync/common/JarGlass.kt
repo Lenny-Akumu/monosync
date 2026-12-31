@@ -19,7 +19,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -28,6 +27,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -63,12 +65,29 @@ fun JarGlass(name: String, part: Float?, tint: Color, dark: Boolean, font: TextS
     }
 }
 
+/** Shoulders under the lid, round corners at the bottom. */
+private fun jarBody(r: Rect) = Path().apply {
+    val w = r.width; val h = r.height; val c = w * 0.2f
+    moveTo(r.left + w * 0.2f, r.top); lineTo(r.right - w * 0.2f, r.top)
+    cubicTo(r.right - w * 0.06f, r.top + h * 0.04f, r.right, r.top + h * 0.11f, r.right, r.top + h * 0.22f)
+    lineTo(r.right, r.bottom - c); quadraticTo(r.right, r.bottom, r.right - c, r.bottom)
+    lineTo(r.left + c, r.bottom); quadraticTo(r.left, r.bottom, r.left, r.bottom - c)
+    lineTo(r.left, r.top + h * 0.22f)
+    cubicTo(r.left, r.top + h * 0.11f, r.left + w * 0.06f, r.top + h * 0.04f, r.left + w * 0.2f, r.top)
+    close()
+}
+
+private fun sign(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.Black)).build()
+
+val jarSign: ImageVector by lazy { sign("jar", "M7.5 2h9A1.5 1.5 0 0 1 16.5 5h-9A1.5 1.5 0 0 1 7.5 2zM7.5 6.5h9Q20 8.5 20 12v6q0 4-4 4H8q-4 0-4-4v-6Q4 8.500 7.500 6.500z") }
+val roadSign: ImageVector by lazy { sign("road", "M4.500 4h15a2 2 0 0 1 0 4h-15a2 2 0 0 1 0-4zM4.500 10h8a2 2 0 0 1 0 4h-8a2 2 0 0 1 0-4zM4.500 16h11.500a2 2 0 0 1 0 4h-11.500a2 2 0 0 1 0-4z") }
+
 /** [t] runs from 0 to 1 while the liquid rises. */
 private fun DrawScope.jar(level: Float, t: Float, tint: Color, glass: Color, lid: Float, line: Float) {
     val w = size.width; val h = size.height
-    drawRoundRect(glass.copy(alpha = lid), Offset(w * 0.09f, 0f), Size(w * 0.82f, h * 0.1f), CornerRadius(h * 0.04f))
+    drawRoundRect(glass.copy(alpha = lid), Offset(w * 0.16f, 0f), Size(w * 0.68f, h * 0.11f), CornerRadius(h * 0.04f))
     val body = Rect(line / 2, h * 0.13f, w - line / 2, h - line / 2)
-    val shape = Path().apply { addRoundRect(RoundRect(body, CornerRadius(w * 0.17f))) }
+    val shape = jarBody(body)
     drawPath(shape, glass.copy(alpha = 0.06f))
     val swing = body.height * (0.018f + 0.05f * (1 - t))
     val top = body.bottom - body.height * level * minOf(1f, t * 1.8f)
