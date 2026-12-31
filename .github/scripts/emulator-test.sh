@@ -37,7 +37,7 @@ run() {
   grep -E "AndroidRuntime|FATAL|monosync" $OUT/$name-logcat.txt | grep -v -E "^\s*$" | head -300
 }
 
-# "wide": cash, exchange with a PC and the phone on its side; "store": pictures for stores; "main": the rest.
+# "wide": the lock, jars and operations; "loans": credits and copies; "days": insights, exchange with a PC and the phone on its side; "store": pictures for stores; "main": the rest.
 PART=${1:-main}
 shot() {
   { set +x; } 2>/dev/null
@@ -365,7 +365,7 @@ for tile in Рахунок Дата Тип Коментар; do adb shell input 
 adb shell input swipe 160 500 160 150 400; sleep 1
 adb shell input tap $(at "^Ще$"); sleep 2; shot op-more
 at "^Видалити$" || { echo "OPERATION MENU MISSING"; exit 1; }
-adb shell input keyevent 4; sleep 1; adb shell input tap $(at "^Зберегти$"); sleep 2; shot op-saved
+adb shell input keyevent 4; sleep 1; at "^Зберегти$" || { adb shell input swipe 160 500 160 150 400; sleep 1; }; adb shell input tap $(at "^Зберегти$"); sleep 2; shot op-saved
 at "Вейпи, " || at ", Вейпи" || { echo "CATEGORIES NOT SAVED"; exit 1; }
 timeout 20 adb shell pidof $PKG || { echo "OPERATION CRASHED"; adb logcat -b crash -d | tail -80; exit 1; }
 echo "OPERATION OK"
@@ -373,6 +373,13 @@ adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActi
 adb shell am start -W -n $ACT --es open categories; sleep 3; shot categories
 adb shell input tap $(at "^Вейпи$"); sleep 3; shot category-icons
 at "^Сигарети$" || { echo "CATEGORY ICONS MISSING"; exit 1; }
+exit 0
+fi
+if [ "$PART" = loans ]; then
+adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true; sleep 9
 # A credit: empty page, the form, the card with payments.
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT --es open loans; sleep 8; shot loans-empty
 adb shell input tap $(at "^Додати$"); sleep 3; shot loan-form
@@ -406,6 +413,13 @@ adb shell input tap $(at "Дублікат"); sleep 3; adb shell input tap $(at 
 adb shell input keyevent 4; sleep 3; shot doubles-done
 ! at "Дублікат" && at "^Фора$" || { echo "DOUBLES LEFT"; exit 1; }
 echo "DOUBLES OK"
+exit 0
+fi
+if [ "$PART" = days ]; then
+adb shell cmd notification allow_listener $PKG/ua.monosync.sync.MonoListenerService || true
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true; sleep 9
 # Free money, charges, odd things, the week, the year, files.
 adb logcat -c
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es cash tiles --ez token true --ez insights true --ez files true --ez news true; sleep 14; shot ahead-classic

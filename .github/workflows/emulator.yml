@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [ 34, 33 ]
-        part: [ main, wide ]
+        part: [ main, wide, loans, days ]
         include:
           - { api: 34, part: store }
     steps:
