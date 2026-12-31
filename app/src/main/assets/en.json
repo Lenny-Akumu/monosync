@@ -2333,5 +2333,6 @@
   "Вигляд: банка": "View: jars",
   "Вигляд: боковий графік": "View: bars",
   "Спершу постав свій PIN або пароль, тоді запрацюють відбиток і обличчя": "Set your own PIN or password first, then fingerprint and face will work too",
-  "Прибереш код, і замок вимкнеться разом із відбитком": "Removing the code turns the lock off, fingerprint included"
+  "Прибереш код, і замок вимкнеться разом із відбитком": "Removing the code turns the lock off, fingerprint included",
+  "з {}, {}": "of {}, {}"
 }
