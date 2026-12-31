@@ -434,8 +434,8 @@ adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es theme light --ez token true --ez loans true --ez vape true; sleep 9
 # Free money, charges, odd things, the week, the year, files.
-adb logcat -c
-adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es theme light --ez token true --ez insights true --ez files true --ez news true; sleep 14; shot ahead-classic
+adb logcat -b main,events -c
+adb shell am force-stop $PKG; timeout 60 adb shell am wait-for-broadcast-idle | tail -1; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style classic --es theme light --ez token true --ez insights true --ez files true --ez news true; sleep 14; shot ahead-classic
 adb logcat -d -s monosync | grep "FILES"
 adb logcat -d -s monosync | grep -q "FILES copy" || { echo "FILES FAILED"; adb logcat -d | grep -A25 "FILES FAILED" | head -60; exit 1; }
 adb logcat -d -s monosync | grep -q "CARDS OK" || { echo "CARDS FAILED"; adb logcat -d | grep -A25 "LIMITS FAILED" | head -40; exit 1; }
@@ -444,6 +444,7 @@ seek "Можна витратити" || { echo "FREE MONEY MISSING"; exit 1; }
 shot ahead-classic-more
 seek "^Найближчі списання$" || { echo "CHARGES MISSING"; exit 1; }
 at "Ноутбук|Ремонт" || { echo "LOANS NOT IN CHARGES"; exit 1; }
+adb logcat -b events -d | grep -E "notification_(enqueue|cancel|cancel_all|canceled)|am_kill" | grep $PKG | cut -c1-200
 adb shell dumpsys notification --noredact > $OUT/notes.txt
 for i in $(seq 6); do grep -q "Схоже на подвійне списання" $OUT/notes.txt && break; sleep 10; adb shell dumpsys notification --noredact > $OUT/notes.txt; done
 grep -q "Схоже на подвійне списання" $OUT/notes.txt || { echo "ODD NEWS MISSING"; grep -E "pkg=$PKG|android.title" $OUT/notes.txt | head -30; adb logcat -d -s monosync NotificationService | tail -30; exit 1; }
