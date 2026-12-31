@@ -993,7 +993,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                 val client = withContext(Dispatchers.IO) { api.client() }
                 mergeClient(client)
                 val now = System.currentTimeMillis() / 1000
-                val from = syncFrom(prefs.lastSync, now, if (prefs.limitsSeen) days else maxOf(days, 31))
+                val from = syncFrom(prefs.lastSync, now, days)
                 val mine = client.accounts.map { it.id }.toSet()
                 val targets = cards.filter { it.id in mine }
                 val windows = History.windows(from, now)
@@ -1017,7 +1017,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
                     }
                     mergeLimits(acc.id, got, client.accounts.firstOrNull { it.id == acc.id }?.let { Limits.Point(asked, 0, it.balance) })
                 }
-                updatePrefs { it.copy(lastSync = now * 1000, limitsSeen = true) }
+                updatePrefs { it.copy(lastSync = now * 1000) }
                 message = "Синхронізовано"
             } catch (e: MonoError) {
                 message = e.message

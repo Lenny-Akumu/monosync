@@ -305,7 +305,7 @@ fun SyncDot(state: AppState, slim: Boolean) {
     }
     SyncMenu(state) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { state.sync() }.padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).tap("Лише нове") { state.sync() }.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(Icons.Rounded.Sync, tr("Синхронізувати"), tint = p.sideSub, modifier = Modifier.size(18.dp).turning(state.syncStatus != null))
@@ -344,7 +344,7 @@ fun SyncMenu(state: AppState, content: @Composable () -> Unit) = ContextMenuArea
 }) { content() }
 
 @Composable
-fun SyncBtn(state: AppState, tint: Color = LocalPal.current.ink) = SyncMenu(state) { IconBtn(Icons.Rounded.Sync, "Синхронізувати", { state.sync() }, tint, spin = state.syncStatus != null) }
+fun SyncBtn(state: AppState, tint: Color = LocalPal.current.ink) = SyncMenu(state) { IconBtn(Icons.Rounded.Sync, "Лише нове", { state.sync() }, tint, spin = state.syncStatus != null) }
 
 /** Right-click menu for a card: edit, move, hide, make primary. */
 @Composable
