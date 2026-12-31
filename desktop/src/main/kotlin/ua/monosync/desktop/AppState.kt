@@ -8,6 +8,7 @@ import ua.monosync.core.Moves
 import ua.monosync.core.Finder
 import ua.monosync.core.History
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
@@ -206,6 +207,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         ua.monosync.common.Lite.on = lite
         ua.monosync.common.decodePicture = { b -> org.jetbrains.skia.Image.makeFromEncoded(b).toComposeImageBitmap() }
         I18n.apply(prefs.lang)
+        shelve()
         ua.monosync.common.Hush.on = prefs.hush
         ua.monosync.common.Hush.keep = { v -> updatePrefs { it.copy(hush = v) } }
         if (prefs.style == Style.PANES.id && screen == Screen.HOME) screen = Screen.OPS
@@ -337,7 +339,18 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     var editingJar by mutableStateOf<String?>(null)
     fun setJarColor(id: String, c: androidx.compose.ui.graphics.Color?) = updateDb { d -> d.copy(accounts = d.accounts.map { if (it.id == id) it.copy(skin = c?.let { ua.monosync.common.jarSkin(it) }) else it }) }
 
-    private fun tidySkins() = Pictures.keepOnly(db.accounts.mapNotNull { it.skin }.toSet(), db.txs.flatMapTo(HashSet()) { t -> Photos.ids(t.photo).map(Pictures.box::name) })
+    /** [fresh] was just picked and may not be on a card yet. */
+    fun shelve(fresh: String? = null): String? {
+        val used = db.accounts.mapNotNull { it.skin }.filter { ua.monosync.common.Skins.isFile(it) }
+        fresh?.let { f -> ua.monosync.core.sync.OwnShelf.same(prefs.ownSkins, f, Pictures.box::id) }?.let { return it }
+        val list = ua.monosync.core.sync.OwnShelf.put(prefs.ownSkins.filter { java.io.File(it).isFile }, listOfNotNull(fresh) + used, used.toSet() + listOfNotNull(fresh), Pictures.box::id)
+        if (list != prefs.ownSkins) updatePrefs { it.copy(ownSkins = list) }
+        return fresh
+    }
+
+    fun forgetSkin(path: String) { updatePrefs { it.copy(ownSkins = it.ownSkins - path) }; tidySkins() }
+
+    private fun tidySkins() = shelve().let { Pictures.keepOnly(db.accounts.mapNotNull { it.skin }.toSet() + prefs.ownSkins, db.txs.flatMapTo(HashSet()) { t -> Photos.ids(t.photo).map(Pictures.box::name) }) }
 
     fun moveCard(id: String, delta: Int) {
         val list = cards.toMutableList()
@@ -652,10 +665,18 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         androidx.compose.runtime.snapshotFlow { db.txs to prefs.logos }.collectLatest { (txs, on) ->
             delay(8_000)
             if (!on || prefs.demo) return@collectLatest
-            val names = txs.filter { it.isOut && !it.isTransfer }.sortedByDescending { it.time }.map { it.description }.distinct().take(400)
+            val names = txs.filter { it.isOut && !it.isTransfer && !ua.monosync.common.toPerson(it.mcc) }.sortedByDescending { it.time }.map { it.description }.distinct()
             while (true) {
                 val got = ua.monosync.common.shopLogos(names, SortBook(db.sorting))
-                if (got.isEmpty()) break
+                if (got.isEmpty()) {
+                    val config = aiConfig
+                    if (!config.ready || !prefs.aiSort || System.currentTimeMillis() < sortAfter) break
+                    val more = try { SortBook(db.sorting).sites({ config.open() }, names.filter { ua.monosync.common.brandOf(it)?.path == null }) }
+                        catch (e: CancellationException) { throw e } catch (_: Exception) { sortAfter = System.currentTimeMillis() + 3600_000; break }
+                    if (more.isEmpty()) break
+                    updateDb { it.copy(sorting = it.sorting + more) }
+                    continue
+                }
                 updateDb { it.copy(sorting = it.sorting + got) }
             }
         }
@@ -691,7 +712,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun resetData() {
         syncJob?.cancel()
         drive.leave(); unpair()
-        desk.wipe(); updateDb { Db() }; tidySkins()
+        desk.wipe(); updateDb { Db() }; updatePrefs { it.copy(ownSkins = emptyList()) }; tidySkins()
         updatePrefs { it.copy(lastSync = 0, demo = false, budgets = emptyMap(), moreBudgets = emptyMap(), categories = emptyList()) }
         message = "Дані на цьому комп'ютері стерто"
     }
@@ -701,6 +722,7 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
     fun loadDemo() {
         syncJob?.cancel()
         updateDb { Demo.db() }
+        intro = false
         updatePrefs { it.copy(demo = true) }
         message = "Завантажено демо-дані"
     }
@@ -718,6 +740,21 @@ class AppState(private val scope: CoroutineScope = CoroutineScope(SupervisorJob(
         server?.port?.let { p -> if (p != prefs.linkPort) updatePrefs { it.copy(linkPort = p) } }
         // The data id has to survive a restart.
         updateDb { it }
+    }
+
+    /** The welcome is for an empty app only. */
+    var intro by mutableStateOf(!prefs.met && !prefs.demo && prefs.token == null && prefs.phoneSeen == 0L && db.txs.isEmpty() && db.accounts.isEmpty())
+    var introPage by mutableIntStateOf(0)
+
+    /** A code for the welcome screen; null without a network. */
+    fun introPair() { pair(); introCode = pairing; pairing = null; message = null }
+    var introCode by mutableStateOf<Pairing?>(null)
+
+    fun endIntro() {
+        intro = false
+        // Nobody scanned the code, so nothing has to listen.
+        if (prefs.linkKey != null && prefs.phoneSeen == 0L) unpair()
+        updatePrefs { it.copy(met = true) }
     }
 
     fun pair() {

@@ -55,6 +55,14 @@ fun categoryTint(title: String): Color = groupTint(Mcc.groups.firstOrNull { it.t
 fun Avatar(icon: ImageVector, fill: Color, size: Dp, tint: Color = Color.White) =
     Box(Modifier.size(size).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.5f)) }
 
+/** A shop outside the list of operations. */
+@Composable
+internal fun ShopMark(name: String, size: Dp) {
+    val p = LocalPal.current
+    val face = ua.monosync.common.faceOf(name, true, null)
+    if (face != null) ua.monosync.common.SubCircle(name, face, size, font = if (p.cash) Onest else null) else Avatar(Icons.Rounded.Storefront, p.panel2, size, p.ink)
+}
+
 @Composable
 internal fun TxAvatar(state: AppState, t: Tx, size: Dp) {
     val p = LocalPal.current

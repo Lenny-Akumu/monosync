@@ -85,6 +85,7 @@ class PcSync(private val context: Context, private val repo: Repository) {
     val status: StateFlow<PcStatus> = _status.asStateFlow()
 
     internal val skins = SkinBox { File(context.filesDir, "skins") }
+    internal val own = OwnSkins(context, skins)
     private var bell: Bell? = null
     private var onChange: (() -> Unit)? = null
     fun onChange(f: () -> Unit) { onChange = f }
@@ -258,6 +259,8 @@ class PcSync(private val context: Context, private val repo: Repository) {
     suspend fun tidyPhotos() {
         val used = db.transactions().photos().flatMapTo(HashSet()) { p -> Photos.ids(p).map(skins::name) }
         val cards = db.accounts().all().mapNotNullTo(HashSet()) { it.skin }
+        own.keep(cards.toList())
+        cards += own.shelf.value
         File(context.filesDir, "skins").listFiles()?.filter { Regex("s[0-9a-f]{32}").matches(it.nameWithoutExtension) && it.nameWithoutExtension !in used && it.path !in cards && System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.delete() }
     }
 

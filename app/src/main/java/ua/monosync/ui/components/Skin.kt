@@ -30,11 +30,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.graphics.Color
 import coil.compose.AsyncImage
 import java.io.File
 import ua.monosync.common.ReadySkin
 import ua.monosync.common.Skins
 import ua.monosync.common.pictureShade
+import ua.monosync.i18n.tr
 
 /** A card's skin under its text: a ready gradient, moving colours, or an own picture or GIF. */
 @Composable
@@ -47,7 +52,7 @@ fun CardSkin(skin: String?) {
 
 /** Grid of ready skins plus an own picture; picks a skin string, null to remove, or asks for a photo. */
 @Composable
-fun SkinPicker(current: String?, currency: String?, onPick: (String?) -> Unit, onPhoto: () -> Unit, onDismiss: () -> Unit) {
+fun SkinPicker(current: String?, currency: String?, own: List<String>, used: Set<String>, onForget: (String) -> Unit, onPick: (String?) -> Unit, onPhoto: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Скін картки") },
@@ -63,11 +68,24 @@ fun SkinPicker(current: String?, currency: String?, onPick: (String?) -> Unit, o
                 Grid(Skins.presets.map { "preset:" + it.id to it.title }, current, onPick)
                 SectionTitle("Своє")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Tile(Modifier.weight(1f), "Фото або GIF", Skins.isFile(current), onPhoto) {
+                    Tile(Modifier.weight(1f), "Фото або GIF", false, onPhoto) {
                         Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.align(Alignment.Center))
                     }
                     Tile(Modifier.weight(1f), "Без скіна", current == null, { onPick(null) }) {
                         Icon(Icons.Rounded.Block, null, Modifier.align(Alignment.Center))
+                    }
+                }
+                own.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 10.dp)) {
+                        row.forEach { path ->
+                            Tile(Modifier.weight(1f), if (path.endsWith(".gif")) "GIF" else "Фото", current == path, { onPick(path) }) {
+                                CardSkin(path)
+                                if (path !in used) Box(Modifier.align(Alignment.TopEnd).size(40.dp).clickable(onClickLabel = tr("Прибрати")) { onForget(path) }, contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.Close, tr("Прибрати"), Modifier.size(24.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(4.dp), tint = Color.White)
+                                }
+                            }
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }

@@ -163,11 +163,9 @@ private fun ColumnScope.Editor(state: AppState, a: Account, index: Int) {
                 items(Skins.presets, key = { it.id }) { s -> "preset:${s.id}".let { id -> Look(s.title, skin == id, { skin = id }) { CardSkin(id) } } }
                 items(cardLooks.indices.toList(), key = { "look$it" }) { i -> Look(cardLooks[i].first, skin == null && look == i, { skin = null; look = i }) { Box(Modifier.fillMaxSize().background(Brush.linearGradient(cardLooks[i].second))) } }
             }
-            Tab.OWN -> item {
-                Look("Вибрати файл", Skins.isFile(skin), { ownPicture(state) { skin = it } }) {
-                    if (Skins.isFile(skin)) CardSkin(skin)
-                    Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.align(Alignment.Center), tint = if (Skins.isFile(skin)) Color.White else p.ink)
-                }
+            Tab.OWN -> {
+                item { Look("Вибрати файл", false, { ownPicture(state) { skin = it } }) { Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.align(Alignment.Center), tint = p.ink) } }
+                items(state.prefs.ownSkins, key = { it }) { f -> Look(ownTitle(f), skin == f, { skin = f }) { CardSkin(f); if (f != skin) Forget(state, f) } }
             }
         }
     }

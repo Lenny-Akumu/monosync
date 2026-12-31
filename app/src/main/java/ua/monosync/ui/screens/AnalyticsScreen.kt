@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -552,6 +553,14 @@ private fun HalfYear(s: Stats, months: List<Pair<YearMonth, Long>>, onMonth: (Ye
 }
 
 @Composable
+private fun ShopMark(name: String, size: androidx.compose.ui.unit.Dp) {
+    val scheme = MaterialTheme.colorScheme
+    val face = ua.monosync.common.faceOf(name, true, null)
+    if (face != null) ua.monosync.common.SubCircle(name, face, size, font = MaterialTheme.typography.bodyMedium.fontFamily)
+    else Box(Modifier.size(size).clip(CircleShape).background(scheme.surfaceContainerHighest), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Storefront, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(size * 0.5f)) }
+}
+
+@Composable
 private fun Shops(s: Stats, onClick: () -> Unit) {
     if (s.merchants.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
@@ -559,7 +568,7 @@ private fun Shops(s: Stats, onClick: () -> Unit) {
         OpenTitle("Де найбільше")
         s.merchants.take(4).forEach { (name, n, v) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(scheme.surfaceContainerHighest), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), style = MaterialTheme.typography.titleSmall) }
+                ShopMark(name, 40.dp)
                 Column(Modifier.weight(1f)) {
                     Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(Plural.uk(n, "раз", "рази", "разів"), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
@@ -877,8 +886,9 @@ private fun Compare(s: Stats) {
             val top = s.merchants.first().third.coerceAtLeast(1)
             s.merchants.forEach { (name, n, v) ->
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row {
-                        Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ShopMark(name, 28.dp)
+                        Text(name, Modifier.padding(start = 10.dp).weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(" · " + Plural.uk(n, "раз", "рази", "разів"), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                         Text(Money.formatShort(v, s.currency), style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum")))
                     }

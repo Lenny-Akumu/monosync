@@ -158,7 +158,7 @@ interface TransactionDao {
     @Query("SELECT id, time, amount, currency, description, mcc, kind, extra FROM transactions WHERE deleted = 0")
     suspend fun extraLines(): List<ExtraLine>
 
-    @Query("SELECT description FROM transactions WHERE deleted = 0 AND kind = 'EXPENSE' GROUP BY description ORDER BY MAX(time) DESC LIMIT 400")
+    @Query("SELECT description FROM transactions WHERE deleted = 0 AND kind = 'EXPENSE' AND (mcc IS NULL OR mcc NOT IN (4829, 6010, 6011, 6012, 6051, 6536, 6537, 6538, 6540)) GROUP BY description ORDER BY MAX(time) DESC")
     suspend fun shops(): List<String>
 
     /** Only tells that the table has changed. */

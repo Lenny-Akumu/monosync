@@ -1023,6 +1023,8 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
             onDismiss = { openAccountId = null },
             onSkin = { vm.setCardSkin(fresh, it) },
             onPreset = { vm.setCardPreset(fresh, it) },
+            ownSkins = vm.ownSkins.collectAsStateWithLifecycle().value,
+            onForget = { vm.forgetSkin(it) },
             onCash = { cashFor = fresh.id },
             onLimit = { a, b -> vm.noteLimit(fresh, a, b) },
         )

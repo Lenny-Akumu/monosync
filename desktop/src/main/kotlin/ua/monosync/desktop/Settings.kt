@@ -189,7 +189,7 @@ private fun LookPart(state: AppState) {
         }
     }
     Rows {
-        OnRow(Icons.Rounded.Storefront, Tint.Sync, "Логотипи магазинів", "Підтягуються з інтернету. Передається лише адреса сайту магазину", state.prefs.logos) { state.updatePrefs { it.copy(logos = !it.logos) } }
+        OnRow(Icons.Rounded.Storefront, Tint.Sync, "Логотипи магазинів", "Для всіх операцій, і старих теж. Передається лише адреса сайту магазину, а невідомий підкаже ШІ", state.prefs.logos) { state.updatePrefs { it.copy(logos = !it.logos) } }
         OnRow(Icons.Rounded.Speed, Tint.Sync, "Легкий режим", "Менше анімацій і пам'яті, щоб слабкий комп'ютер не гальмував. На таких вмикається сам", state.lite) { state.updatePrefs { it.copy(lite = !state.lite) } }
         OnRow(Icons.Rounded.AcUnit, Tint.Cold, "Сніг", "Легкий снігопад у вікні", state.prefs.snow) { state.updatePrefs { it.copy(snow = !it.snow) } }
         OnRow(Icons.Rounded.CardGiftcard, Tint.Cold, "Зимова іконка", "Святковий знак monosync", state.prefs.winterIcon) { state.updatePrefs { it.copy(winterIcon = !it.winterIcon) } }

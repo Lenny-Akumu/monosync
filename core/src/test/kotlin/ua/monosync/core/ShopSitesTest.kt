@@ -26,4 +26,13 @@ class ShopSitesTest {
         assertEquals(emptyList<Any>(), ShopSites.wanted(listOf("Сільпо"), SortBook().face("Сільпо", null), 1))
         assertEquals(1, ShopSites.wanted(listOf("Сільпо"), SortBook().face("Сільпо", null), 1) { true }.size)
     }
+
+    @Test fun `uses the site the AI has named`() {
+        val names = listOf("Сільпо", "Кавʼярня Вишня", "Кавʼярня Вишня", "Двір")
+        assertEquals(listOf("Кавʼярня Вишня", "Двір"), ShopSites.unknown(names, SortBook()))
+        val book = SortBook().with(mapOf(ShopSites.said("Кавʼярня Вишня", "https://www.Vyshnia.ua/menu"), ShopSites.said("Двір", null)))
+        assertEquals(emptyList<String>(), ShopSites.unknown(names, book))
+        assertEquals(listOf("Сільпо" to "silpo.ua", "Кавʼярня Вишня" to "vyshnia.ua"), ShopSites.wanted(names, book, 1))
+        listOf("не знаю", "liqpay.ua", "a b.ua", "").forEach { assertEquals("-", ShopSites.said("Двір", it).second) }
+    }
 }

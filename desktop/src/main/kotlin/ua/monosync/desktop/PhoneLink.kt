@@ -157,7 +157,7 @@ fun PairDialog(state: AppState, pairing: Pairing) {
 }
 
 @Composable
-private fun Qr(text: String, modifier: Modifier) {
+internal fun Qr(text: String, modifier: Modifier) {
     val m = remember(text) { QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0) }
     Canvas(modifier.background(Color.White)) {
         val cell = floor(size.width / m.width)

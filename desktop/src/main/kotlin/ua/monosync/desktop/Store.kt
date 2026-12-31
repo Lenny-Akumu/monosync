@@ -77,6 +77,10 @@ data class Prefs(
     val token: String? = null,
     val style: String = Style.PANES.id,
     val lang: String = "system",
+    /** The welcome was shown. */
+    val met: Boolean = false,
+    /** Own card pictures to go back to, see [ua.monosync.core.sync.OwnShelf]. */
+    val ownSkins: List<String> = emptyList(),
     val lastSync: Long = 0,
     /** Older cuts of the credit limit were looked for once. */
     val limitsSeen: Boolean = false,

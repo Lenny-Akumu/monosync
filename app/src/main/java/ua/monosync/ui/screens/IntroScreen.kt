@@ -79,6 +79,7 @@ fun IntroScreen(
     onBank: (String, Boolean) -> Unit,
     onStyle: (String) -> Unit,
     onRestore: () -> Unit,
+    onPc: () -> Unit,
     onDone: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -114,6 +115,7 @@ fun IntroScreen(
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
                     if (page == 0) TextButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("У мене є копія на Google Drive") }
+                    if (page == 0) TextButton(onClick = onPc, modifier = Modifier.fillMaxWidth()) { Text("monosync уже є на ПК") }
                     Button(onClick = { if (page == PAGES - 1) onDone() else page++ }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                         Text(if (page == PAGES - 1) "Готово" else if (page == 1 && !listenerOn) "Пізніше" else "Далі", style = MaterialTheme.typography.titleMedium)
                     }

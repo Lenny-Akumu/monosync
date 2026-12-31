@@ -278,7 +278,7 @@ private fun Shops(state: AppState, s: Stats, modifier: Modifier) {
             Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 s.merchants.take(fit).forEach { (name, n, v) ->
                     Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).tap { state.drill(OpsFilter.month(s.month, "out", null, s.currency.iso, name)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(p.panel2), contentAlignment = Alignment.Center) { T(name.take(1).uppercase(), weight = FontWeight.Bold) }
+                        ShopMark(name, 40.dp)
                         Column(Modifier.weight(1f)) { T(name, weight = FontWeight.SemiBold); T(Plural.uk(n, "раз", "рази", "разів"), color = p.sub, size = 12.sp) }
                         T(Money.formatShort(v, s.currency), weight = FontWeight.Bold)
                     }

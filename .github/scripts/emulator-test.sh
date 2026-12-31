@@ -203,8 +203,8 @@ adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb shell cmd locale set-app-locales $PKG --user 0 --locales uk-UA
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style premium --es cash tiles --ez token true; sleep 9
 twice() { adb shell "input tap $1 & sleep 0.12; input tap $1; wait"; sleep 2; }
-veiled() { at "^•••• ₴" >/dev/null; }
-B=$(at "^12.48(0,55|1) ₴$") || { shot privacy-missing; grep -o 'text="[^"]\+"' $OUT/ui.xml | head -40; echo "BALANCE MISSING"; exit 1; }
+veiled() { at "^••••.₴" >/dev/null; }
+B=$(at "^12.48(0,55|1).₴$") || { shot privacy-missing; grep -o 'text="[^"]\+"' $OUT/ui.xml | head -40; echo "BALANCE MISSING"; exit 1; }
 for i in 1 2 3 4 5; do twice "$B"; veiled && break; adb shell input keyevent 4; sleep 1; adb shell am start -W -n $ACT; sleep 3; done
 shot hush
 veiled || { echo "SUMS NOT HIDDEN"; exit 1; }

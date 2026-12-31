@@ -176,7 +176,7 @@ fun TxRow(
         leadingContent = {
             val face = if (tx.kind == Kind.TRANSFER) null else ua.monosync.common.faceOf(tx.description, tx.kind == Kind.EXPENSE, tx.mcc)
             if (face != null) ua.monosync.common.SubCircle(tx.description, face, if (LocalLook.current.premium) 46.dp else 44.dp, font = MaterialTheme.typography.bodyMedium.fontFamily)
-            else if (LocalLook.current.premium) CashAvatar(tx, transferTo?.isJar == true || account?.isJar == true)
+            else if (LocalLook.current.premium) CashAvatar(tx, category, transferTo?.isJar == true || account?.isJar == true)
             else IconBadge(
                 if (tx.kind == Kind.TRANSFER && (transferTo?.isJar == true || account?.isJar == true)) Icons.Rounded.Savings else iconFor(tx, category),
                 if (tx.kind == Kind.INCOME) scheme.tertiaryContainer else scheme.secondaryContainer,
@@ -207,12 +207,15 @@ fun TxRow(
     )
 }
 
+private fun shop(tx: TransactionEntity) = tx.kind == Kind.EXPENSE && !ua.monosync.common.toPerson(tx.mcc)
+
 @Composable
-private fun CashAvatar(tx: TransactionEntity, jar: Boolean) = Box(
-    Modifier.size(46.dp).clip(CircleShape).background(avatarTint(tx.description)),
+private fun CashAvatar(tx: TransactionEntity, category: CategoryEntity?, jar: Boolean) = Box(
+    Modifier.size(46.dp).clip(CircleShape).background(if (shop(tx)) ua.monosync.common.groupTint(category?.groupKey, category?.name ?: "Без категорії") else avatarTint(tx.description)),
     contentAlignment = Alignment.Center,
 ) {
     if (tx.kind == Kind.TRANSFER) Icon(if (jar) Icons.Rounded.Savings else iconFor(tx, null), null, tint = Color.White, modifier = Modifier.size(22.dp))
+    else if (shop(tx)) Icon(iconFor(tx, category), null, tint = Color.White, modifier = Modifier.size(22.dp))
     else Text(tx.description.trim().take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleMedium)
 }
 

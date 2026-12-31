@@ -94,11 +94,7 @@ fun TxRow(state: AppState, t: Tx, selected: Boolean = false, onClick: () -> Unit
             .tap(onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val face = if (t.isTransfer) null else ua.monosync.common.faceOf(t.description, t.isOut, t.mcc)
-        if (face != null) ua.monosync.common.SubCircle(t.description, face, if (p.cash) 42.dp else 36.dp, font = if (p.cash) Onest else null)
-        else Box(Modifier.size(if (p.cash) 42.dp else 36.dp).clip(CircleShape).background(if (p.cash) avatarTint(t.description) else p.panel2), contentAlignment = Alignment.Center) {
-            T(t.description.take(1).uppercase(), color = if (p.cash) Color.White else p.sub, size = if (p.cash) 17.sp else 14.sp, weight = FontWeight.Bold)
-        }
+        TxAvatar(state, t, if (p.cash) 42.dp else 36.dp)
         Column(Modifier.weight(1f)) {
             T(t.description, weight = FontWeight.SemiBold)
             T("${tr(state.category(t))} · ${tr(dayTitle(state.day(t)))}, ${hm(t.time)}", color = p.sub, size = 12.sp)

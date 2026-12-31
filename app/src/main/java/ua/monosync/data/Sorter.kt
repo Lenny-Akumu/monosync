@@ -68,7 +68,26 @@ class Sorter(context: Context, private val repo: Repository) {
                 if (got.isEmpty()) break
                 update { it.with(got) }
             }
+            if (on) askSites()
         }
+    }
+
+    /** The AI names the sites of shops the app does not know; their logos are looked for right after. */
+    private suspend fun askSites() {
+        val s = repo.settings.current(); val config = s.aiConfig(repo.secrets.aiKeys.value)
+        if (!config.ready || !s.aiSort || System.currentTimeMillis() < after) return
+        val names = db.transactions().shops().filter { ua.monosync.common.brandOf(it)?.path == null }
+        try {
+            while (true) {
+                val more = book.value.sites({ config.open() }, names).ifEmpty { return }
+                update { it.with(more) }
+                while (true) {
+                    val got = ua.monosync.common.shopLogos(names, book.value, repo.faces::free)
+                    if (got.isEmpty()) break
+                    update { it.with(got) }
+                }
+            }
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { after = System.currentTimeMillis() + 3600_000 }
     }
 
     private suspend fun learn() {

@@ -51,6 +51,7 @@ object Shots {
         }
         if (System.getProperty("shots.only") == "hush") { hush(state, out); return }
         if (System.getProperty("shots.only") == "banks") { banks(state, out); return }
+        if (System.getProperty("shots.only") == "intro") { intro(state, out); return }
         if (System.getProperty("shots.only") == "op") { opWindow(state, out); return }
         if (System.getProperty("shots.only") == "marks") { marks(state, out); return }
         if (System.getProperty("shots.only") == "menu") { menu(state, out); return }
@@ -250,7 +251,9 @@ object Shots {
         state.editing = state.cards.first(); shot(state, File(out, "skins-editor-small.png"), 1100, 700); state.editing = null
         File(own).setLastModified(0)
         was.forEach { state.editCard(it.id, it.name, it.color, it.skin) }
-        check(!File(own).exists()) { "unused skin was left on disk" }
+        check(File(own).exists() && own in state.prefs.ownSkins) { "own skin left the shelf" }
+        state.forgetSkin(own)
+        check(!File(own).exists()) { "a dropped skin was left on disk" }
         state.setAiKey("")
         for ((n, at) in listOf("a" to 0.6f, "b" to 2.4f)) ImageComposeScene(1290, 1040, Density(1f)) {
             Skins.flows.forEachIndexed { i, f ->
@@ -651,7 +654,7 @@ object Shots {
             check(state.accountFilter == state.cards.first().id) { "card not picked: ${state.accountFilter}" }
             click(1650f, 135f)
             check(state.accountFilter == null) { "card not released" }
-            click(500f, 440f); click(500f, 440f + 60f)
+            click(500f, 440f); if (state.selectedTx == null) click(500f, 440f + 60f)
             check(state.selectedTx != null) { "operation not opened" }
             File(out, "ops-click.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
@@ -734,6 +737,30 @@ object Shots {
     }
 
     /** Two clicks on the balance hide the sums and two more bring them back. */
+    private fun intro(state: AppState, out: File) {
+        val pics = listOf(0xFFAA3355.toInt(), 0xFF3355AA.toInt()).mapIndexed { i, c ->
+            val s = org.jetbrains.skia.Surface.makeRasterN32Premul(400, 250); s.canvas.clear(c)
+            File(out, "p$i.png").also { it.writeBytes(s.makeImageSnapshot().encodeToData()!!.bytes) }
+        }
+        val card = state.db.accounts.first()
+        val (one, two) = pics.map { state.shelve(Pictures.add(it))!! }
+        check(state.shelve(Pictures.add(pics[0])) == one) { "a double" }
+        state.editCard(card.id, card.name, card.color, one); state.editCard(card.id, card.name, card.color, null)
+        check(state.prefs.ownSkins == listOf(two, one) && File(one).isFile) { "the picture is gone ${state.prefs.ownSkins}" }
+        state.editCard(card.id, card.name, card.color, two); state.editing = state.db.accounts.first { it.id == card.id }
+        shot(state, File(out, "shelf.png")); state.editing = null
+        state.open(Screen.CARDS); state.cardOn = card.id; shot(state, File(out, "shelf-page.png")); state.cardOn = null
+        state.leaveDemo(); state.intro = true
+        state.introCode = ua.monosync.core.sync.Pairing(listOf("192.168.0.10"), 47123, ua.monosync.core.sync.Pairing.newKey(), "PC"); state.updatePrefs { it.copy(linkKey = "demo") }
+        for (i in 0..3) { state.introPage = i; shot(state, File(out, "intro-$i.png")) }
+        state.introPage = 1; shot(state, File(out, "intro-small.png"), 1100, 700)
+        for (st in Style.entries) { state.setStyle(st); shot(state, File(out, "intro-${st.id}.png")) }
+        state.updatePrefs { it.copy(phoneSeen = 1, phoneName = "Pixel") }; shot(state, File(out, "intro-linked.png"))
+        state.updatePrefs { it.copy(phoneSeen = 0) }; state.endIntro()
+        check(state.prefs.linkKey == null && state.prefs.met && !AppState().intro) { "the welcome stays" }
+        println("INTRO OK")
+    }
+
     /** The open operation: one-time, repeating, a loan, income and a transfer. */
     private fun opWindow(state: AppState, out: File) {
         val now = System.currentTimeMillis(); val day = 86_400_000L; val card = state.cards.first { !it.isJar && it.currency == 980 }.id

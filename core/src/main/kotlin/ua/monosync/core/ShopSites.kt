@@ -15,7 +15,7 @@ object ShopSites {
         metro.ua=metro cash,метро кеш,metro
         fozzyshop.ua=fozzy,фоззі
         fora.ua=фора,fora
-        ekomarket.com.ua=екомаркет,ekomarket
+        eko.com.ua=екомаркет,ekomarket
         blyzenko.ua=близенько,blyzenko
         rukavychka.ua=рукавичка,rukavychka
         zakaz.ua=zakaz
@@ -38,7 +38,7 @@ object ShopSites {
         jysk.ua=jysk
         novapost.com=нова пошта,nova poshta,novaposhta,nova post,нова пост
         ukrposhta.ua=укрпошта,ukrposhta
-        meest.com=meest,міст
+        meestposhta.com.ua=meest,міст
         eva.ua=eva,єва
         prostor.ua=prostor,простор
         watsons.ua=watsons
@@ -47,19 +47,19 @@ object ShopSites {
         podorozhnyk.ua=подорожник,podorozhnyk
         tabletki.ua=tabletki,таблетки
         okko.ua=окко,okko
-        wog.ua=wog
+        www.wog.ua=wog
         upg.ua=upg
         socar.ua=socar
         ukrnafta.com=укрнафта,ukrnafta
         uklon.com.ua=uklon,уклон
         bolt.eu=bolt,bolt food,болт
-        uz.gov.ua=укрзалізниця,ukrzaliznytsia
+        booking.uz.gov.ua=укрзалізниця,ukrzaliznytsia
         kyivstar.ua=kyivstar,київстар
         lifecell.ua=lifecell,лайфсел
         megogo.net=megogo
         sweet.tv=sweet tv
         aromakava.ua=aroma kava,арома кава
-        puzatahata.kiev.ua=пузата хата,puzata hata
+        puzatahata.ua=пузата хата,puzata hata
         lvivcroissants.com=львівські круасани,lviv croissants
         dominos.ua=dominos,domino's,domino's pizza
         kfc-ukraine.com=kfc
@@ -107,7 +107,9 @@ object ShopSites {
         return known[plain(low.replace(Regex("[№#]\\s*\\d+|\\b\\d{2,}\\b"), " ")).split(" ").filter { it !in extra }.joinToString(" ")]
     }
 
-    private const val TRIED = "w|"
+    private const val TRIED = "logo|"
+    private const val SAID = "site|"
+    private val site1 = Regex("[a-z0-9-]+(\\.[a-z0-9-]+)+")
     private const val AGAIN = 30L
 
     /** Shops still without a picture: their names and sites; [free] lets a dropped picture be looked up. */
@@ -118,8 +120,19 @@ object ShopSites {
             if (k.isEmpty() || !seen.add(k)) return@mapNotNull null
             if (SortBook.FACE + k in book.map && !free(k)) return@mapNotNull null
             if (book.map[TRIED + k]?.toLongOrNull()?.let { today - it < AGAIN } == true) return@mapNotNull null
-            of(n)?.let { n to it }
+            (of(n) ?: book.map[SAID + k]?.takeIf { it != "-" })?.let { n to it }
         }.take(limit).toList()
+    }
+
+    /** Shops from [names] that nobody knows the site of yet. */
+    fun unknown(names: List<String>, book: SortBook, limit: Int = 120): List<String> =
+        names.asSequence().filter { n -> SubscriptionDetector.key(n).let { it.isNotEmpty() && SAID + it !in book.map && SortBook.FACE + it !in book.map } && of(n) == null }
+            .distinctBy(SubscriptionDetector::key).take(limit).toList()
+
+    /** Remembers the answer about the site, a useless one too. */
+    fun said(name: String, site: String?): Pair<String, String> {
+        val s = site.orEmpty().trim().lowercase().substringAfter("://").removePrefix("www.").substringBefore('/')
+        return SAID + SubscriptionDetector.key(name) to if (site1.matches(s) && s.length <= 60 && s !in between) s else "-"
     }
 
     fun tried(name: String, today: Long) = TRIED + SubscriptionDetector.key(name) to today.toString()

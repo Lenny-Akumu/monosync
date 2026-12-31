@@ -536,23 +536,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Misc
 
     fun setHomeStyle(v: String) = viewModelScope.launch { repo.settings.setHomeStyle(v) }
-    /** Two cards can share one picture after a sync. */
-    private suspend fun dropSkin(a: AccountEntity) {
-        val old = a.skin?.takeIf { ua.monosync.common.Skins.isFile(it) } ?: return
-        if (repo.db.accounts().all().none { it.id != a.id && it.skin == old }) java.io.File(old).delete()
-    }
+    val ownSkins get() = app.pc.own.shelf
+    private suspend fun cardSkins() = repo.db.accounts().all().map { it.skin }
+    fun forgetSkin(path: String) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { if (path !in cardSkins()) app.pc.own.forget(path) }
 
     fun setCardPreset(account: AccountEntity, skin: String?) = viewModelScope.launch {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            dropSkin(account)
-        }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.pc.own.keep(cardSkins()) }
         repo.db.accounts().setSkin(account.id, skin)
     }
-    fun setCardSkin(account: AccountEntity, uri: android.net.Uri?) = viewModelScope.launch {
+    fun setCardSkin(account: AccountEntity, uri: android.net.Uri) = viewModelScope.launch {
         val path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val dir = java.io.File(app.filesDir, "skins").apply { mkdirs() }
-            dropSkin(account)
-            uri ?: return@withContext null
             val type = app.contentResolver.getType(uri).orEmpty()
             val ext = when {
                 type.contains("gif") -> "gif"
@@ -562,11 +556,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val file = java.io.File(dir, "${account.id.hashCode().toUInt()}-${System.currentTimeMillis()}.$ext")
             runCatching {
-                app.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
-                file.absolutePath
-            }.getOrNull()
+                app.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+                app.pc.own.same(file.path)?.also { file.delete() } ?: file.path.also { app.pc.own.keep(cardSkins(), it) }
+            }.onFailure { file.delete() }.getOrNull()
         }
-        repo.db.accounts().setSkin(account.id, path)
+        if (path != null) repo.db.accounts().setSkin(account.id, path)
     }
     fun setCashLook(v: String) = viewModelScope.launch { repo.settings.setCashLook(v) }
     fun setCardStyle(v: String) = viewModelScope.launch { repo.settings.setCardStyle(v) }
@@ -884,7 +878,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun pickRates(a: String, b: String, from: ua.monosync.core.RateFrom?) = viewModelScope.launch { repo.pickRates(a, b, from) }
 
     /** Logos of subscriptions work for their operations too. */
-    val faces: StateFlow<Map<String, String>> = combine(sortBook, subscriptions) { b, subs -> subs.mapNotNull { s -> s.icon?.let { s.key to it } }.toMap() + b.faces }
+    val faces: StateFlow<Map<String, String>> = combine(sortBook, subscriptions) { b, subs -> ua.monosync.common.allFaces(subs.mapNotNull { s -> s.icon?.let { s.key to it } }.toMap(), b) }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     fun setFace(name: String, icon: String?) { viewModelScope.launch(Dispatchers.IO) { repo.sorter.update { it.face(name, icon) }; app.pc.run() } }
     fun paySay(t: TransactionEntity, yes: Boolean) { viewModelScope.launch(Dispatchers.IO) { repo.sorter.update { it.paySay(ua.monosync.core.SubscriptionDetector.key(t.description), yes) }; afterChange() } }

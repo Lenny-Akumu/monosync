@@ -64,8 +64,10 @@ fun AccountDialog(
     onMerge: (into: AccountEntity) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
-    onSkin: (android.net.Uri?) -> Unit = {},
+    onSkin: (android.net.Uri) -> Unit = {},
     onPreset: (String?) -> Unit = {},
+    ownSkins: List<String> = emptyList(),
+    onForget: (String) -> Unit = {},
     onCash: () -> Unit = {},
     onLimit: (from: Long, to: Long) -> Unit = { _, _ -> },
 ) {
@@ -76,8 +78,11 @@ fun AccountDialog(
     if (skinMenu) ua.monosync.ui.components.SkinPicker(
         current = account.skin,
         currency = account.cur.code,
+        own = ownSkins,
+        used = allAccounts.mapNotNullTo(HashSet()) { it.skin },
+        onForget = onForget,
         onPick = { onPreset(it) },
-        onPhoto = { skinMenu = false; pickSkin.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onPhoto = { pickSkin.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onDismiss = { skinMenu = false },
     )
     var name by rememberSaveable { mutableStateOf(account.name) }

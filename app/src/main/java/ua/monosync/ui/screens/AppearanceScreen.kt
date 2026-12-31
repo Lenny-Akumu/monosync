@@ -119,7 +119,7 @@ fun AppearanceScreen(
                 GroupDivider()
             }
             SettingRow(
-                Icons.Rounded.Storefront, "Логотипи магазинів", "Підтягуються з інтернету. Передається лише адреса сайту магазину",
+                Icons.Rounded.Storefront, "Логотипи магазинів", "Для всіх операцій, і старих теж. Передається лише адреса сайту магазину, а невідомий підкаже ШІ",
                 trailing = { Switch(checked = settings.logos, onCheckedChange = onLogos) },
                 onClick = { onLogos(!settings.logos) },
             )

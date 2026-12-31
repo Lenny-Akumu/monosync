@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
                         ua.monosync.guard.LockGate {
                             if (intro.value) IntroScreen(
                                 settings, vm.listenerEnabled.collectAsStateWithLifecycle().value, vm::setMonoEnabled, vm::setUaBank, vm::setHomeStyle,
-                                onRestore = { deepLink.value = DeepLink.Open("drive") }, onDone = ::finish,
+                                onRestore = { deepLink.value = DeepLink.Open("drive") }, onPc = { deepLink.value = DeepLink.Open("pc") }, onDone = ::finish,
                             ) else AppRoot(vm, deepLink.value, onDeepLinkHandled = { deepLink.value = null })
                         }
                     }

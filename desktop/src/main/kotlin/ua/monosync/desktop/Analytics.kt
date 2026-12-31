@@ -374,7 +374,8 @@ private fun Compare(state: AppState, s: Stats) {
             Title("Де витрачаєш найбільше")
             s.merchants.take(5).forEach { (name, n, v) ->
                 Column(Modifier.clip(RoundedCornerShape(12.dp)).tap { state.drill(OpsFilter.month(s.month, "out", null, s.currency.iso, name)) }.padding(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ShopMark(name, 28.dp)
                         T("$name · ${Plural.uk(n, "раз", "рази", "разів")}", weight = FontWeight.Medium, modifier = Modifier.weight(1f))
                         T(Money.formatShort(v, s.currency), weight = FontWeight.SemiBold)
                     }

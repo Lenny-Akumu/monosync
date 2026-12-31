@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -161,7 +162,18 @@ fun squareJpeg(bytes: ByteArray, side: Int): ByteArray {
 /** The phone's skins plus the PC gradients. */
 fun ownPicture(state: AppState, onSkin: (String) -> Unit) {
     val f = pickFile("Фото або GIF", "jpg", "jpeg", "png", "webp", "gif") ?: return
-    runCatching { Pictures.add(f) }.onSuccess(onSkin).onFailure { state.message = (it as? AiException)?.message ?: "Не вдалося відкрити фото" }
+    runCatching { Pictures.add(f) }.onSuccess { onSkin(state.shelve(it) ?: it) }.onFailure { state.message = (it as? AiException)?.message ?: "Не вдалося відкрити фото" }
+}
+
+fun ownTitle(path: String) = if (path.endsWith(".gif")) "GIF" else "Фото"
+
+/** Takes a picture off the shelf unless it is on a card. */
+@Composable
+fun BoxScope.Forget(state: AppState, path: String) {
+    if (state.db.accounts.any { it.skin == path }) return
+    Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(RoundedCornerShape(11.dp)).background(Color.Black.copy(alpha = 0.5f)).tap("Прибрати") { state.forgetSkin(path) }, contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.Close, tr("Прибрати"), Modifier.size(14.dp), tint = Color.White)
+    }
 }
 
 @Composable
@@ -175,12 +187,8 @@ fun SkinPicker(state: AppState, currency: String?, skin: String?, look: Int, onS
     FlowRowCompat { Skins.flows.forEach { f -> "anim:${f.id}".let { id -> Swatch(f.title, skin == id, { onSkin(id) }) { CardSkin(id) } } } }
     Head("Своє")
     FlowRowCompat {
-        Swatch("Фото або GIF", Skins.isFile(skin), {
-            ownPicture(state, onSkin)
-        }) {
-            if (Skins.isFile(skin)) CardSkin(skin)
-            Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.align(Alignment.Center), tint = if (Skins.isFile(skin)) Color.White else p.ink)
-        }
+        Swatch("Фото або GIF", false, { ownPicture(state, onSkin) }) { Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.align(Alignment.Center), tint = p.ink) }
+        state.prefs.ownSkins.forEach { f -> Swatch(ownTitle(f), skin == f, { onSkin(f) }) { CardSkin(f); if (f != skin) Forget(state, f) } }
         Swatch("Без скіна", skin == null && look !in cardLooks.indices, { onLook(-1) }) { Icon(Icons.Rounded.Block, null, Modifier.align(Alignment.Center), tint = p.ink) }
     }
     Head("Кольори")
