@@ -80,7 +80,7 @@ fun <T> SelectDialog(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = { if (tapped < 0) onDismiss() }, sheetState = sheet, containerColor = scheme.surfaceContainerLow) {
+    ModalBottomSheet(onDismissRequest = { if (tapped < 0) onDismiss() }, sheetState = sheet, containerColor = scheme.surfaceContainerLow, contentColor = scheme.onSurface) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 18.dp)) {
             Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 14.dp))
             LazyColumn(Modifier.clip(RoundedCornerShape(22.dp)), state = list, verticalArrangement = Arrangement.spacedBy(3.dp)) {

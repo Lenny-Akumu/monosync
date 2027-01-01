@@ -53,7 +53,7 @@ internal fun RemindPicker(now: Set<Int>, onSave: (Set<Int>) -> Unit, onDismiss: 
     var picked by remember { mutableStateOf(now) }
     fun close() { if (picked.isNotEmpty() && picked != now) onSave(picked); onDismiss() }
 
-    ModalBottomSheet(onDismissRequest = ::close, sheetState = sheet, containerColor = scheme.surfaceContainerLow) {
+    ModalBottomSheet(onDismissRequest = ::close, sheetState = sheet, containerColor = scheme.surfaceContainerLow, contentColor = scheme.onSurface) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 18.dp)) {
             Text("Коли нагадати", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text("Можна вибрати кілька", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp))

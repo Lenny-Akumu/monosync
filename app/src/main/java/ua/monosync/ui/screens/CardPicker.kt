@@ -56,7 +56,7 @@ internal fun CardPicker(accounts: List<AccountEntity>, selected: String?, onDism
     val columns = if (isWide()) 4 else 2
     fun pick(id: String?) { onPick(id); scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() } }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = scheme.surfaceContainerLow, sheetMaxWidth = if (columns == 4) 900.dp else 640.dp) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = scheme.surfaceContainerLow, contentColor = scheme.onSurface, sheetMaxWidth = if (columns == 4) 900.dp else 640.dp) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Картка", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
