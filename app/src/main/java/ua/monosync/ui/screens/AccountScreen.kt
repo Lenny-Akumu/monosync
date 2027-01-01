@@ -326,6 +326,7 @@ fun AccountScreen(
             onDismiss = { pick = null },
             noneLabel = "Усі категорії",
             onNone = { categoryId = null },
+            icon = { ua.monosync.ui.components.CategoryTile(it) },
         )
         "range" -> SelectDialog(
             title = "Сума, ${account.cur.code}",

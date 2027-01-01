@@ -225,7 +225,7 @@ fun MonoScreen(
             title = "Скільки історії завантажити",
             options = listOf(1, 3, 7, 14, 31, 92, 183, 366),
             selected = settings.historyDays,
-            label = { historyLabel(it) },
+            label = { historyLabel(it).replaceFirstChar(Char::uppercase) },
             onSelect = onHistoryDays,
             onDismiss = { pickDays = false },
         )

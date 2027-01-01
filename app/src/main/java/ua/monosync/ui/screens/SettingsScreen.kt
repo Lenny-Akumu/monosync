@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.AlertDialog
 import ua.monosync.data.CardStyle
 import ua.monosync.i18n.L10n
@@ -101,6 +99,7 @@ import ua.monosync.ui.components.Group
 import ua.monosync.ui.components.GroupDivider
 import ua.monosync.ui.components.NotionLogo
 import ua.monosync.ui.components.SectionLabel
+import ua.monosync.ui.components.SelectDialog
 import ua.monosync.ui.components.SettingRow
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -368,27 +367,10 @@ private fun Language(chevron: @Composable () -> Unit) {
     )
     if (pickLang) {
         val activity = LocalContext.current as? android.app.Activity
-        AlertDialog(
-            onDismissRequest = { pickLang = false },
-            title = { Text("Мова") },
-            text = {
-                Column {
-                    listOf(L10n.SYSTEM to "Як у системі", L10n.UK to "Українська", L10n.EN to "English").forEach { (id, label) ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
-                                pickLang = false
-                                if (id != L10n.choice) { L10n.set(id); activity?.window?.decorView?.post { activity.recreate() } }
-                            }.padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = L10n.choice == id, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            androidx.compose.material3.Text(if (id == L10n.SYSTEM) L10n.tr(label) else label)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { pickLang = false }) { Text("Закрити") } },
+        SelectDialog(
+            "Мова", listOf(L10n.SYSTEM, L10n.UK, L10n.EN), L10n.choice,
+            { when (it) { L10n.UK -> "Українська"; L10n.EN -> "English"; else -> "Як у системі" } },
+            { if (it != L10n.choice) { L10n.set(it); activity?.window?.decorView?.post { activity.recreate() } } }, { pickLang = false },
         )
     }
 }

@@ -290,7 +290,7 @@ fun ReceiptViewer(
         val item = receipt?.items?.getOrNull(i) ?: return@let
         SelectDialog("Категорія", categories, categories.firstOrNull { it.id == (item.category ?: mainCategory) }, { it.name }, { c ->
             onChange(receipt.copy(items = receipt.items.mapIndexed { n, x -> if (n == i) x.copy(category = c.id) else x }))
-        }, { editing = null })
+        }, { editing = null }, icon = { ua.monosync.ui.components.CategoryTile(it) })
     }
 }
 

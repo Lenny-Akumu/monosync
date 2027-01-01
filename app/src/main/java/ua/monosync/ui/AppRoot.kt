@@ -264,7 +264,7 @@ fun AppRoot(vm: MainViewModel, deepLink: DeepLink?, onDeepLinkHandled: () -> Uni
                     "salary" -> salaryOpen = true
                     "rates" -> ratesOpen = true
                     "chat" -> go(if (vm.aiReady()) "chat" else "ai")
-                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "marks", "subscriptions", "drive", "settings", "appearance", "week", "year", "export", "backup", "transactions", "search" -> go(deepLink.what)
+                    "ai", "categories", "pc", "budgets", "accounts", "jars", "loans", "marks", "subscriptions", "drive", "settings", "mono", "appearance", "week", "year", "export", "backup", "transactions", "search" -> go(deepLink.what)
                 }
                 onDeepLinkHandled()
             }

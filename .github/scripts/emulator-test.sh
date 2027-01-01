@@ -385,6 +385,17 @@ adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActi
 adb shell am start -W -n $ACT --es open categories; sleep 3; shot categories
 adb shell input tap $(at "^Вейпи$"); sleep 3; shot category-icons
 at "^Сигарети$" || { echo "CATEGORY ICONS MISSING"; exit 1; }
+# The choice menu: a sheet, the new choice stays.
+for th in "premium light" "premium dark" "classic light" "bento dark" "glass dark"; do set -- $th
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/ua.monosync.DemoActivity --es style $1 --es theme $2 --ez token true; sleep 8
+  adb shell am start -W -n $ACT --es open mono; sleep 4; adb shell input tap $(at "^(1 день|3 дні|7 днів|14 днів|31 день|3 місяці|6 місяців|рік)$"); sleep 2; shot pick-$1-$2
+  at "^Скільки історії завантажити$" && at "^14 днів$" || { echo "CHOICE MENU MISSING"; exit 1; }
+done
+adb shell input tap $(at "^14 днів$"); sleep 3; shot pick-done
+at "^Скільки історії завантажити$" && { echo "CHOICE MENU STAYS"; exit 1; }
+at "^14 днів$" || { echo "CHOICE LOST"; exit 1; }
+adb shell am start -W -n $ACT --es open transactions; sleep 4; for i in 1 2 3 4; do at "^Категорія$" && break; adb shell input swipe 280 180 80 180 300; sleep 1; done; adb shell input tap $(at "^Категорія$"); sleep 2; shot pick-category
+at "^Усі категорії$" || { echo "CATEGORY CHOICE MISSING"; exit 1; }
 exit 0
 fi
 if [ "$PART" = loans ]; then

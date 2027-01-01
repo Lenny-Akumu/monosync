@@ -260,6 +260,7 @@ fun TransactionsScreen(
             onDismiss = { pickCategory = false },
             noneLabel = "Усі категорії",
             onNone = { categoryId = null },
+            icon = { ua.monosync.ui.components.CategoryTile(it) },
         )
     }
 }
